@@ -72,6 +72,7 @@ func parseWwiseDep(dataDir *stingray.DataDir, fileID stingray.FileID) (string, e
 		return "", err
 	}
 	validMagicNums := [][4]byte{
+		{0x74, '/', 'v', 'x'},   // launch build (2024-02-08)
 		{0xd8, '/', 'v', 'x'},   // < patch 1.003.200
 		{0x85, 0xf1, 0xa3, 'x'}, // >= patch 1.003.200
 		{0xb1, 0xf2, 0xa3, 'x'}, // >= patch 1.410.000
@@ -527,16 +528,20 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 
 	skinOverrideGroups, err := LoadSkinOverrides(dataDir, mapping)
 	if err != nil {
-		return nil, fmt.Errorf("error loading skin overrides: %v", err)
+		// Optional cosmetic metadata; older game builds use other layouts.
+		fmt.Fprintf(os.Stderr, "[WARNING] skipping skin overrides: %v\n", err)
+		skinOverrideGroups = nil
 	}
 
 	weaponPaintSchemes, err := LoadPaintSchemes(dataDir, mapping)
 	if err != nil {
-		return nil, fmt.Errorf("error loading weapon paint schemes: %v", err)
+		fmt.Fprintf(os.Stderr, "[WARNING] skipping weapon paint schemes: %v\n", err)
+		weaponPaintSchemes = nil
 	}
 	attachmentSlots, err := LoadAttachmentSlots(dataDir, mapping, lookupHash)
 	if err != nil {
-		return nil, fmt.Errorf("error loading weapon attachment slots: %v", err)
+		fmt.Fprintf(os.Stderr, "[WARNING] skipping weapon attachment slots: %v\n", err)
+		attachmentSlots = make(map[stingray.Hash]enum.WeaponCustomizationSlot)
 	}
 
 	entityVarMapping := LoadEntityVariableMappings(dataDir)
