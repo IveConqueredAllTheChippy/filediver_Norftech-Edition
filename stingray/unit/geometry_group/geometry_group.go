@@ -141,6 +141,7 @@ func LoadGeometryGroup(mainR io.ReadSeeker) (*GeometryGroup, error) {
 		if err := binary.Read(mainR, binary.LittleEndian, &layout); err != nil {
 			return nil, err
 		}
+		layout.FixLaunchBuildFormats()
 		meshLayouts = append(meshLayouts, layout)
 	}
 

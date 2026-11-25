@@ -1183,6 +1183,7 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			if err := binary.Read(mainR, binary.LittleEndian, &meshLayouts[i]); err != nil {
 				return nil, err
 			}
+			meshLayouts[i].FixLaunchBuildFormats()
 		}
 	}
 
@@ -1388,4 +1389,40 @@ func LoadMeshes(gpuR io.ReadSeeker, meshInfos []MeshInfo, meshLayouts []MeshLayo
 		meshes[id] = mesh
 	}
 	return meshes, nil
+}
+
+// itemsSize returns the summed size of all items, or -1 if any format is unknown.
+func (l *MeshLayout) itemsSize() int {
+	n := 0
+	for _, item := range l.Items[:min(l.NumItems, uint32(len(l.Items)))] {
+		sz := item.Format.Size()
+		if sz < 0 {
+			return -1
+		}
+		n += sz
+	}
+	return n
+}
+
+// FixLaunchBuildFormats converts vertex format IDs from launch-era game builds
+// (e.g. 2024-02-08) to the current numbering. In those builds every format ID
+// from 17 upwards is 4 lower than today (old 26 = packed normal, old 29 =
+// [2]float16, old 24 = [4]uint8, ...). The remap is only applied when it makes
+// the item sizes add up to the vertex stride and the current numbering does
+// not, so layouts from current builds are never touched.
+func (l *MeshLayout) FixLaunchBuildFormats() {
+	if l.NumItems > uint32(len(l.Items)) || l.itemsSize() == int(l.VertexStride) {
+		return
+	}
+	fixed := *l
+	changed := false
+	for i := range fixed.Items[:fixed.NumItems] {
+		if f := fixed.Items[i].Format; f >= 17 && f < 32 {
+			fixed.Items[i].Format = f + 4
+			changed = true
+		}
+	}
+	if changed && fixed.itemsSize() == int(fixed.VertexStride) {
+		*l = fixed
+	}
 }

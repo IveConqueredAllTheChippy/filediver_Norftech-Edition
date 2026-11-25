@@ -2451,6 +2451,94 @@ func (pv *UnitPreviewState) getDrawNodeRecursiveFunc(drawCallback func(stingray.
 	return
 }
 
+// renderScene draws the loaded scene into the currently bound framebuffer.
+// Shared by the interactive preview and the model grid thumbnails.
+func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
+	gl.ClearColor(0.2, 0.2, 0.2, 1)
+	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+
+	modelPos, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, true)
+	translation := mgl32.Translate3D(modelPos.Vec3().Elem())
+	sceneModel := pv.model.Mul4(translation)
+
+	drawNode := pv.getDrawNodeRecursiveFunc(pv.drawObject, sceneModel)
+	drawNodeBoundingBox := pv.getDrawNodeRecursiveFunc(pv.drawBoundingBox, mgl32.Mat4{})
+	drawNodeSkeletons := pv.getDrawNodeRecursiveFunc(pv.drawSkeleton, mgl32.Mat4{})
+	drawNode(pv.root, pv.rootHash)
+	pv.drawLists(size, sceneModel, view, projection, viewPosition)
+	if pv.visualizeNormals {
+		pv.drawListsNormalVis(size, sceneModel, view, projection)
+	}
+	pv.objectDrawList = nil
+	if pv.showAABB {
+		drawNodeBoundingBox(pv.root, pv.rootHash)
+		pv.drawListsBoundingBoxes(size, sceneModel, view, projection)
+		pv.objectDrawList = nil
+	}
+	if pv.showSkeleton {
+		drawNodeSkeletons(pv.root, pv.rootHash)
+		pv.drawListsSkeletons(size, sceneModel, view, projection)
+		pv.objectDrawList = nil
+	}
+
+	gl.BindVertexArray(0)
+	gl.UseProgram(0)
+
+	if pv.doAutoZoomNextFrame {
+		pv.viewDistance = pv.maxViewDistance
+
+		_, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, false)
+
+		fitVertexCamDistDelta := func(vertex mgl32.Vec3) float32 {
+			v := vertex.Vec4(1.0)
+			v = pv.model.Mul4x1(v)
+
+			// NOTE(xypwn): I think the projections are still off, but
+			// this whole code seems to at least do what I wanted it
+			// to now.
+			projV := projection.Mul4x1(view.Mul4x1(v))
+			projV = projV.Mul(1 / projV.W())
+
+			// Component with maximum distance from screen center
+			maxDist := max(mgl32.Abs(projV.X()), mgl32.Abs(projV.Y()))
+
+			// Calculate orthogonal distance from camera to selected vertex
+			var od float32
+			{
+				viewDir := mgl32.Vec3{}.Sub(viewPosition).Normalize()
+				vert := v
+				vert = vert.Mul(1 / vert.W())
+				camToVert := vert.Vec3().Sub(viewPosition)
+				od = viewDir.Dot(camToVert)
+			}
+
+			// Fit model to screen
+			return od * (maxDist - 1)
+		}
+
+		maxCamDistDelta := float32(-math.MaxFloat32)
+		for nodeName, node := range pv.nodes {
+			hash, contains := pv.getNodeUnitFileID(nodeName)
+			if !contains {
+				continue
+			}
+			for name := range pv.objects[hash] {
+				positions := pv.getAABBVertices(hash, name)
+				for _, vert := range positions {
+					maxCamDistDelta = max(maxCamDistDelta,
+						fitVertexCamDistDelta(node.matrix.Mul4(pv.aabbMat[hash][name]).Mul4x1(vert.Vec4(1.0)).Vec3()))
+				}
+			}
+		}
+		pv.viewDistance += maxCamDistDelta
+		pv.viewDistance *= 1.02
+
+		pv.doAutoZoomNextFrame = false
+
+		pv.animTime = 0
+	}
+}
+
 func (pv *UnitPreviewState) Draw(previewId string) {
 	if len(pv.objects) == 0 {
 		return
@@ -2510,89 +2598,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 			)
 		},
 		func(pos, size imgui.Vec2) {
-			gl.ClearColor(0.2, 0.2, 0.2, 1)
-			gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-
-			modelPos, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, true)
-			translation := mgl32.Translate3D(modelPos.Vec3().Elem())
-			sceneModel := pv.model.Mul4(translation)
-
-			drawNode := pv.getDrawNodeRecursiveFunc(pv.drawObject, sceneModel)
-			drawNodeBoundingBox := pv.getDrawNodeRecursiveFunc(pv.drawBoundingBox, mgl32.Mat4{})
-			drawNodeSkeletons := pv.getDrawNodeRecursiveFunc(pv.drawSkeleton, mgl32.Mat4{})
-			drawNode(pv.root, pv.rootHash)
-			pv.drawLists(size, sceneModel, view, projection, viewPosition)
-			if pv.visualizeNormals {
-				pv.drawListsNormalVis(size, sceneModel, view, projection)
-			}
-			pv.objectDrawList = nil
-			if pv.showAABB {
-				drawNodeBoundingBox(pv.root, pv.rootHash)
-				pv.drawListsBoundingBoxes(size, sceneModel, view, projection)
-				pv.objectDrawList = nil
-			}
-			if pv.showSkeleton {
-				drawNodeSkeletons(pv.root, pv.rootHash)
-				pv.drawListsSkeletons(size, sceneModel, view, projection)
-				pv.objectDrawList = nil
-			}
-
-			gl.BindVertexArray(0)
-			gl.UseProgram(0)
-
-			if pv.doAutoZoomNextFrame {
-				pv.viewDistance = pv.maxViewDistance
-
-				_, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, false)
-
-				fitVertexCamDistDelta := func(vertex mgl32.Vec3) float32 {
-					v := vertex.Vec4(1.0)
-					v = pv.model.Mul4x1(v)
-
-					// NOTE(xypwn): I think the projections are still off, but
-					// this whole code seems to at least do what I wanted it
-					// to now.
-					projV := projection.Mul4x1(view.Mul4x1(v))
-					projV = projV.Mul(1 / projV.W())
-
-					// Component with maximum distance from screen center
-					maxDist := max(mgl32.Abs(projV.X()), mgl32.Abs(projV.Y()))
-
-					// Calculate orthogonal distance from camera to selected vertex
-					var od float32
-					{
-						viewDir := mgl32.Vec3{}.Sub(viewPosition).Normalize()
-						vert := v
-						vert = vert.Mul(1 / vert.W())
-						camToVert := vert.Vec3().Sub(viewPosition)
-						od = viewDir.Dot(camToVert)
-					}
-
-					// Fit model to screen
-					return od * (maxDist - 1)
-				}
-
-				maxCamDistDelta := float32(-math.MaxFloat32)
-				for nodeName, node := range pv.nodes {
-					hash, contains := pv.getNodeUnitFileID(nodeName)
-					if !contains {
-						continue
-					}
-					for name := range pv.objects[hash] {
-						positions := pv.getAABBVertices(hash, name)
-						for _, vert := range positions {
-							maxCamDistDelta = max(maxCamDistDelta,
-								fitVertexCamDistDelta(node.matrix.Mul4(pv.aabbMat[hash][name]).Mul4x1(vert.Vec4(1.0)).Vec3()))
-						}
-					}
-				}
-				pv.viewDistance += maxCamDistDelta
-				pv.viewDistance *= 1.02
-
-				pv.doAutoZoomNextFrame = false
-
-				pv.animTime = 0
-			}
+			pv.renderScene(size)
 		},
 		func(pos, size imgui.Vec2) {
 			dl := imgui.WindowDrawList()

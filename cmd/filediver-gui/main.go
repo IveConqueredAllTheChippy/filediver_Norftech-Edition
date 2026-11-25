@@ -137,6 +137,11 @@ type guiApp struct {
 
 	preview *previews.AutoPreview
 
+	modelGrid       *previews.UnitThumbnails
+	modelGridErr    error
+	isModelGridOpen bool
+	modelGridIDs    []stingray.Hash
+
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
 	allSelectedForExport    bool
@@ -237,12 +242,16 @@ func newGUIApp(showErrorPopup func(error)) *guiApp {
 		allUnits:                   nil,
 		unitTestIdx:                0,
 		unitTestErrors:             make(map[stingray.Hash]error),
+		isModelGridOpen:            true,
 	}
 }
 
 func (a *guiApp) Delete() {
 	if a.icon != nil {
 		a.icon.Delete()
+	}
+	if a.modelGrid != nil {
+		a.modelGrid.Delete()
 	}
 	if a.preview != nil {
 		a.preview.Delete()
@@ -434,6 +443,27 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 		if err != nil {
 			return fmt.Errorf("creating preview: %w", err)
 		}
+		// Model grid gets its own renderer so it never disturbs the main preview.
+		a.modelGrid, a.modelGridErr = previews.NewUnitThumbnails(
+			func(id stingray.FileID, typ stingray.DataType) (data []byte, exists bool, err error) {
+				id = getOverride(id)
+				data, err = a.gameData.DataDir.Read(id, typ)
+				if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
+					return nil, false, nil
+				}
+				if err != nil {
+					return nil, false, err
+				}
+				return data, true, nil
+			},
+			getOverride,
+			previews.ExtractorArmorParameters{
+				ArmorSets:        a.gameData.ArmorSets,
+				SelectedArchives: func() []stingray.Hash { return slices.SortedFunc(maps.Keys(a.selectedArchives), stingray.Hash.Cmp) },
+			},
+			a.gameData.LookupHash,
+			a.gameData.LookupThinHash,
+		)
 	}
 	return nil
 }
@@ -467,6 +497,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 			imgui.InternalDockBuilderDockWindow(fnt.I.Preview+" Preview", topRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.Tag+" Metadata", topRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.DisplaySettings+" Material Settings", bottomRightID)
+			imgui.InternalDockBuilderDockWindow(modelGridWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.FolderEye+" Visibility Mask Selection", sideBarID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.Settings+" Tree View", sideBarID)
 			imgui.InternalDockBuilderFinish(id)
@@ -493,11 +524,15 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawExtractorConfigWindow()
 	a.drawLogWindow()
 	a.drawPreviewWindow(state)
+	a.drawModelGridWindow()
 	a.drawMetadataWindow()
 	a.drawSettingsWindow()
 
 	if a.shouldSetupWindowFocus {
 		imgui.SetWindowFocusStr(fnt.I.Preview + " Preview")
+		if a.isModelGridOpen {
+			imgui.SetWindowFocusStr(modelGridWindowName)
+		}
 		a.shouldSetupWindowFocus = false
 	}
 
@@ -650,6 +685,7 @@ func (a *guiApp) drawMenuBar() {
 		}
 		if imgui.BeginMenu("Tools") {
 			imgui.MenuItemBoolPtrV(fnt.I.TableConvert+" Hash Converter", "", &a.isToolsHashConverterOpen, true)
+			imgui.MenuItemBoolPtrV(fnt.I.Preview+" Model Grid", "", &a.isModelGridOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {
