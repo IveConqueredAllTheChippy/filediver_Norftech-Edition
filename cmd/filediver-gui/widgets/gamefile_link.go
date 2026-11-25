@@ -46,3 +46,9 @@ func GamefileLinkTextF(file stingray.FileID, format string, args ...any) {
 		gamefileLinkFile = file
 	}
 }
+
+// JumpToGamefile selects file in the browser on the next frame, the same way
+// clicking a game file link does.
+func JumpToGamefile(file stingray.FileID) {
+	gamefileLinkFile = file
+}
