@@ -115,6 +115,7 @@ type App struct {
 	Hashes             map[stingray.Hash]string
 	ThinHashes         map[stingray.ThinHash]string
 	ArmorSets          map[stingray.Hash]datalib.ArmorSet
+	ArmorSetsSource    string // where ArmorSets came from (this build's tables, or embedded live copy)
 	SkinOverrideGroups []datalib.UnitSkinOverrideGroup
 	WeaponPaintSchemes []datalib.WeaponCustomizableItem
 	AttachmentSlots    map[stingray.Hash]enum.WeaponCustomizationSlot
@@ -519,12 +520,54 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		return strconv.FormatUint(uint64(stringId), 10)
 	}
 
-	passives, err := datalib.LoadPassiveBonusDefinitions(lookupHash, lookupThinHash, lookupString)
-
-	armorSets, err := datalib.LoadArmorSetDefinitions(mapping, passives)
-	if err != nil {
-		return nil, fmt.Errorf("error loading armor set definitions: %v", err)
+	// Armor sets: the opened build's own tables when they can be read (plain in release
+	// builds, sealed later: see game_tables.go), else filediver's embedded live copies.
+	var passives map[uint32]datalib.HelldiverCustomizationPassiveBonusSettings
+	var armorSets map[stingray.Hash]datalib.ArmorSet
+	armorSetsSource := "embedded (live)"
+	{
+		keys, kerr := loadGameKeys()
+		if kerr != nil {
+			fmt.Fprintf(os.Stderr, "[WARNING] key file: %v\n", kerr)
+		}
+		pData, perr := readGameTable(gameDir, "generated_customization_passive_bonuses.dl_bin", keys)
+		aData, aerr := readGameTable(gameDir, "generated_customization_armor_sets.dl_bin", keys)
+		pieceSize, passiveSize := datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
+		if tl, terr := readGameTable(gameDir, "dl_library.dl_typelib", keys); terr == nil {
+			if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
+				pieceSize = n
+			}
+			if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPassiveBonusSettings"))); ok {
+				passiveSize = n
+			}
+		}
+		if perr == nil && aerr == nil {
+			p, err1 := datalib.LoadPassiveBonusDefinitionsFromData(pData, lookupHash, lookupThinHash, lookupString, passiveSize)
+			if err1 == nil {
+				a, err2 := datalib.LoadArmorSetDefinitionsFromData(aData, mapping, p, pieceSize)
+				if err2 == nil {
+					passives, armorSets, armorSetsSource = p, a, "this game build's tables"
+				} else {
+					fmt.Fprintf(os.Stderr, "[WARNING] this build's armor table: %v\n", err2)
+				}
+			} else {
+				fmt.Fprintf(os.Stderr, "[WARNING] this build's passive table: %v\n", err1)
+			}
+		} else if !errors.Is(perr, errSealedNoKey) && !errors.Is(aerr, errSealedNoKey) {
+			fmt.Fprintf(os.Stderr, "[WARNING] this build's customization tables: %v / %v\n", perr, aerr)
+		}
 	}
+	if armorSets == nil {
+		passives, err = datalib.LoadPassiveBonusDefinitions(lookupHash, lookupThinHash, lookupString)
+		if err != nil {
+			return nil, fmt.Errorf("error loading passive bonus definitions: %v", err)
+		}
+		armorSets, err = datalib.LoadArmorSetDefinitions(mapping, passives)
+		if err != nil {
+			return nil, fmt.Errorf("error loading armor set definitions: %v", err)
+		}
+	}
+	fmt.Fprintf(os.Stderr, "[INFO] armor sets: %v kits from %v\n", len(armorSets), armorSetsSource)
 
 	skinOverrideGroups, err := LoadSkinOverrides(dataDir, mapping)
 	if err != nil {
@@ -591,6 +634,7 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		Hashes:             hashesMap,
 		ThinHashes:         thinHashesMap,
 		ArmorSets:          armorSets,
+		ArmorSetsSource:    armorSetsSource,
 		SkinOverrideGroups: skinOverrideGroups,
 		WeaponPaintSchemes: weaponPaintSchemes,
 		AttachmentSlots:    attachmentSlots,

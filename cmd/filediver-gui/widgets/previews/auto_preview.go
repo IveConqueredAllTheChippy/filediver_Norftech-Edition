@@ -392,6 +392,24 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 	pv.loadMs = uint32(time.Since(loadStart).Milliseconds())
 }
 
+// Unit gives the unit preview state.
+func (pv *AutoPreview) Unit() *UnitPreviewState { return pv.previews.unit }
+
+// ArmorSetTypeHash marks a preview that shows an assembled armor set (Armor Set window):
+// ActiveID() is then {Name: kit package archive, Type: ArmorSetTypeHash}.
+var ArmorSetTypeHash = stingray.Sum("armor_set")
+
+// ShowArmorSet assembles the armor set of the kit in the unit preview.
+func (pv *AutoPreview) ShowArmorSet(kitID uint32, kitArchive stingray.Hash) bool {
+	if !pv.previews.unit.LoadArmorSetByKit(kitID) {
+		return false
+	}
+	pv.err = nil
+	pv.activeType = AutoPreviewUnit
+	pv.activeID = stingray.NewFileID(kitArchive, ArmorSetTypeHash)
+	return true
+}
+
 func (pv *AutoPreview) UpdateAssetOverrides(entityInfo *entity.Entity) {
 	if pv.activeType != AutoPreviewUnit {
 		return

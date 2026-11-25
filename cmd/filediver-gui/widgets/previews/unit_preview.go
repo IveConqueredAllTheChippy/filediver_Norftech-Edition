@@ -205,6 +205,9 @@ type UnitPreviewState struct {
 	selectedSet              int64
 	getSelectedArchives      func() []stingray.Hash
 	previousSelectedArchives []stingray.Hash
+	// Archives of armor kits chosen in the Armor Set window: their LUTs apply to the shown
+	// pieces as if the archives were selected in the Archive Filter.
+	armorContextArchives []stingray.Hash
 	archivesModified         bool
 	lookupThinHash           func(stingray.ThinHash) string
 	lookupHash               func(stingray.Hash) string
@@ -540,8 +543,9 @@ func loadMaterialInfo(getResource GetResourceFunc, materialID stingray.FileID) (
 }
 
 func (pv *UnitPreviewState) getArmorInfo(name stingray.Hash) (armorInfo *datalib.UnitData) {
+	selected := pv.getSelectedArchives()
 	for _, set := range pv.armorSets {
-		if !slices.Contains(pv.getSelectedArchives(), set.Archive) {
+		if !slices.Contains(selected, set.Archive) && !slices.Contains(pv.armorContextArchives, set.Archive) {
 			continue
 		}
 		value, contains := set.UnitMetadata[name]
@@ -1979,6 +1983,44 @@ func (pv *UnitPreviewState) loadSpeedtree(speedtreeID stingray.FileID, mainData,
 	return nil
 }
 
+// SetArmorContext makes the LUTs of these kit archives apply to the pieces shown (Armor Set window).
+func (pv *UnitPreviewState) SetArmorContext(archives []stingray.Hash) {
+	if slices.Equal(pv.armorContextArchives, archives) {
+		return
+	}
+	pv.armorContextArchives = archives
+	pv.reapplyArmorMaterials()
+}
+
+// LoadArmorSetByKit assembles the whole set (armor + helmet) the kit with this id belongs to,
+// whatever the Archive Filter selection is. Returns false if the kit is unknown.
+func (pv *UnitPreviewState) LoadArmorSetByKit(kitID uint32) bool {
+	var found *datalib.ArmorSet
+	for _, set := range pv.armorSets {
+		if set.Id.Value == kitID {
+			s := set
+			found = &s
+			break
+		}
+	}
+	if found == nil {
+		return false
+	}
+	sets := make([]datalib.ArmorSet, 0)
+	ctx := make([]stingray.Hash, 0)
+	for _, set := range pv.armorSets {
+		if set.SetId == found.SetId && (found.SetId != 0 || set.Id == found.Id) {
+			sets = append(sets, set)
+			ctx = append(ctx, set.Archive)
+		}
+	}
+	slices.SortFunc(ctx, stingray.Hash.Cmp)
+	pv.armorContextArchives = ctx
+	pv.selectedSet = int64(kitID)
+	pv.loadArmorSet(sets)
+	return true
+}
+
 // Loads the specified armor set and any others in the armor set list that share the armor set id
 // Therefore this can load the armor and helmet at the same time
 func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
@@ -2972,22 +3014,27 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 	}
 
 	if len(pv.previousSelectedArchives) != len(currentArchives) {
-		for hash := range pv.objects {
-			for name := range pv.objects[hash] {
-				armorInfo := pv.getArmorInfo(pv.objects[hash][name].name)
-				for group := range pv.objects[hash][name].materials {
-					material := pv.objects[hash][name].materials[group]
-					mat, _ := loadMaterialInfo(pv.getResource, material.ID())
-					overrideLUTMaterial(mat, armorInfo, pv.selectedCamo)
-					material = pv.ml.LoadMaterial(material.ID(), material.Name(), material.Shown(), mat, material, hash)
-					pv.objects[hash][name].materials[group] = material
-				}
-			}
-		}
-		pv.finalizeObjectMaterials()
-
+		pv.reapplyArmorMaterials()
 		pv.previousSelectedArchives = currentArchives
 	}
+}
+
+// reapplyArmorMaterials reloads every shown material with the LUT override that the current
+// archive selection / armor context gives.
+func (pv *UnitPreviewState) reapplyArmorMaterials() {
+	for hash := range pv.objects {
+		for name := range pv.objects[hash] {
+			armorInfo := pv.getArmorInfo(pv.objects[hash][name].name)
+			for group := range pv.objects[hash][name].materials {
+				material := pv.objects[hash][name].materials[group]
+				mat, _ := loadMaterialInfo(pv.getResource, material.ID())
+				overrideLUTMaterial(mat, armorInfo, pv.selectedCamo)
+				material = pv.ml.LoadMaterial(material.ID(), material.Name(), material.Shown(), mat, material, hash)
+				pv.objects[hash][name].materials[group] = material
+			}
+		}
+	}
+	pv.finalizeObjectMaterials()
 }
 
 func (pv *UnitPreviewState) DrawSettings() {
