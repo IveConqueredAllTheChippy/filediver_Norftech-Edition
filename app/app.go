@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/text/cases"
 	language_lib "golang.org/x/text/language"
@@ -466,6 +467,14 @@ func LoadEntityVariableMappings(dataDir *stingray.DataDir) (entityVarMapping sha
 	return
 }
 
+var loadT0 = time.Now()
+
+func loadTick(n string) {
+	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+		fmt.Fprintf(os.Stderr, "[load] %6.1f s  %v\n", time.Since(loadT0).Seconds(), n)
+	}
+}
+
 // Open game dir and read metadata.
 func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thinhashes []string, language stingray.ThinHash, onProgress func(curr, total int)) (*App, error) {
 	dataDir, err := stingray.OpenDataDir(ctx, filepath.Join(gameDir, "data"), onProgress)
@@ -473,8 +482,11 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		return nil, err
 	}
 
+	loadTick("OpenDataDir done")
 	hashesMap := make(map[stingray.Hash]string)
-	if wwiseHashes, err := getWwiseHashes(dataDir); err == nil {
+	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+		// batch kit rendering: sound names are not needed, and reading every sound bank is the slowest load step
+	} else if wwiseHashes, err := getWwiseHashes(dataDir); err == nil {
 		for h, n := range wwiseHashes {
 			hashesMap[h] = n
 		}
@@ -484,18 +496,21 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 	for _, h := range hashStrings {
 		hashesMap[stingray.Sum(h)] = h
 	}
+	loadTick("wwise hashes + hash list")
 	thinHashesMap := make(map[stingray.ThinHash]string)
 	for _, h := range thinhashes {
 		thinHashesMap[stingray.Sum(h).Thin()] = h
 	}
 
 	mapping := stingray_strings.LoadLanguageMap(dataDir, language)
+	loadTick("language map")
 
 	buildInfo, err := ah_bin.LoadFromDataDir(dataDir)
 	if err != nil && err != ah_bin.NotFound {
 		return nil, fmt.Errorf("error loading game build info: %v", err)
 	}
 
+	loadTick("build info")
 	lookupHash := func(hash stingray.Hash) string {
 		if name, ok := hashesMap[hash]; ok {
 			return name
@@ -568,6 +583,13 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		}
 	}
 	fmt.Fprintf(os.Stderr, "[INFO] armor sets: %v kits from %v\n", len(armorSets), armorSetsSource)
+	stepT := time.Now()
+	step := func(n string) {
+		if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+			fmt.Fprintf(os.Stderr, "[load] %v: %.1f s\n", n, time.Since(stepT).Seconds())
+			stepT = time.Now()
+		}
+	}
 
 	skinOverrideGroups, err := LoadSkinOverrides(dataDir, mapping)
 	if err != nil {
@@ -576,19 +598,24 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		skinOverrideGroups = nil
 	}
 
+	step("skin overrides")
 	weaponPaintSchemes, err := LoadPaintSchemes(dataDir, mapping)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[WARNING] skipping weapon paint schemes: %v\n", err)
 		weaponPaintSchemes = nil
 	}
+	step("paint schemes")
 	attachmentSlots, err := LoadAttachmentSlots(dataDir, mapping, lookupHash)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[WARNING] skipping weapon attachment slots: %v\n", err)
 		attachmentSlots = make(map[stingray.Hash]enum.WeaponCustomizationSlot)
 	}
 
+	step("attachment slots")
 	entityVarMapping := LoadEntityVariableMappings(dataDir)
+	step("entity variable mappings")
 
+	loadTick("before planet data")
 	planetData, err := datalib.LoadPlanetData(lookupHash, lookupThinHash, lookupString)
 	if err != nil {
 		return nil, fmt.Errorf("error loading planet data: %v", err)
@@ -630,6 +657,12 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 
 	var assetOverrides map[stingray.FileID]stingray.FileID
 
+	// batch kit rendering: per-file metadata (only used by the browser's filters) takes minutes to read
+	fileMetadata := map[stingray.FileID]FileMetadata(nil)
+	if os.Getenv("FILEDIVER_RENDER_KITS") == "" {
+		fileMetadata = getFileMetadata(dataDir)
+	}
+	loadTick("OpenGameDir done")
 	return &App{
 		Hashes:             hashesMap,
 		ThinHashes:         thinHashesMap,
@@ -647,7 +680,7 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		DataDir:            dataDir,
 		Language:           language,
 		LanguageMap:        mapping,
-		Metadata:           getFileMetadata(dataDir),
+		Metadata:           fileMetadata,
 		GameBuildInfo:      buildInfo,
 	}, nil
 }

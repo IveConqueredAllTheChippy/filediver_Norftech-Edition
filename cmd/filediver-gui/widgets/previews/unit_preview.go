@@ -121,8 +121,10 @@ var armorCamos = []enum.CamouflageType{
 }
 
 type UnitPreviewState struct {
-	fb *widgets.GLViewState
-	ml *preview_mats.MaterialManager
+	kitInfoOverride *datalib.UnitData // set only by the batch kit renderer
+	kitMaxEdge      float32           // batch kit renderer: drop triangles with an edge longer than this (metres), 0 = keep all
+	fb              *widgets.GLViewState
+	ml              *preview_mats.MaterialManager
 
 	getResource GetResourceFunc
 
@@ -208,9 +210,9 @@ type UnitPreviewState struct {
 	// Archives of armor kits chosen in the Armor Set window: their LUTs apply to the shown
 	// pieces as if the archives were selected in the Archive Filter.
 	armorContextArchives []stingray.Hash
-	archivesModified         bool
-	lookupThinHash           func(stingray.ThinHash) string
-	lookupHash               func(stingray.Hash) string
+	archivesModified     bool
+	lookupThinHash       func(stingray.ThinHash) string
+	lookupHash           func(stingray.Hash) string
 }
 
 func NewUnitPreview(
@@ -543,6 +545,10 @@ func loadMaterialInfo(getResource GetResourceFunc, materialID stingray.FileID) (
 }
 
 func (pv *UnitPreviewState) getArmorInfo(name stingray.Hash) (armorInfo *datalib.UnitData) {
+	if pv.kitInfoOverride != nil {
+		// batch kit renderer: one kit at a time, its data applies to whatever unit is loaded (capes)
+		return pv.kitInfoOverride
+	}
 	selected := pv.getSelectedArchives()
 	for _, set := range pv.armorSets {
 		if !slices.Contains(selected, set.Archive) && !slices.Contains(pv.armorContextArchives, set.Archive) {
@@ -1333,7 +1339,15 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			object.numIndices = make([]int32, len(mesh.Indices))
 			object.indexType = make([]uint32, len(mesh.Indices))
 			for group, indices := range mesh.Indices {
+				if pv.kitMaxEdge > 0 {
+					indices = dropStretchedTriangles(indices, mesh.Positions, object.matrix, pv.kitMaxEdge)
+				}
 				gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, object.ibos[group])
+				if len(indices) == 0 {
+					object.numIndices[group] = 0
+					object.indexType[group] = gl.UNSIGNED_INT
+					continue
+				}
 				gl.BufferData(gl.ELEMENT_ARRAY_BUFFER, len(indices)*4, gl.Ptr(indices), gl.STATIC_DRAW)
 				object.numIndices[group] = int32(len(indices))
 				object.indexType[group] = gl.UNSIGNED_INT
@@ -3239,4 +3253,28 @@ Drag to toggle multiple items (right-click to cancel)`)
 		pv.hoveredUDimListItem = nextHoveredUDimListItem
 	}
 	imgui.End()
+}
+
+// dropStretchedTriangles removes triangles with an edge longer than maxEdge (in world units). Cloth
+// parts (coats, tabards) are stored unposed and draw as huge shards across the picture otherwise.
+func dropStretchedTriangles(indices []uint32, positions [][3]float32, matrix mgl32.Mat4, maxEdge float32) []uint32 {
+	scale := max(matrix.Col(0).Vec3().Len(), matrix.Col(1).Vec3().Len(), matrix.Col(2).Vec3().Len())
+	if scale == 0 || len(indices) < 3 {
+		return indices
+	}
+	limit := (maxEdge / scale) * (maxEdge / scale)
+	out := make([]uint32, 0, len(indices))
+	n := uint32(len(positions))
+	for i := 0; i+2 < len(indices); i += 3 {
+		a, b, c := indices[i], indices[i+1], indices[i+2]
+		if a >= n || b >= n || c >= n {
+			continue
+		}
+		pa, pb, pc := mgl32.Vec3(positions[a]), mgl32.Vec3(positions[b]), mgl32.Vec3(positions[c])
+		if pa.Sub(pb).LenSqr() > limit || pb.Sub(pc).LenSqr() > limit || pc.Sub(pa).LenSqr() > limit {
+			continue
+		}
+		out = append(out, a, b, c)
+	}
+	return out
 }

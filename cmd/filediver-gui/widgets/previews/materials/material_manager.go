@@ -3,11 +3,14 @@ package materials
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
+	"image/png"
 	"io"
 	"maps"
 	"math/rand/v2"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -372,6 +375,38 @@ func (ml *MaterialManager) uploadMaterialDetailer(data textureData) {
 	}
 	// We can discard the texture data after uploading, so the garbage collector will reclaim the ~110MB of memory
 	ml.detailerTextureData = textureData{}
+}
+
+// DumpTexturePNG writes the first image of a texture as PNG (debug aid for the batch kit renderer).
+func (ml *MaterialManager) DumpTexturePNG(name stingray.Hash, path string) error {
+	d, err := ml.loadDDS(name)
+	if err != nil {
+		return err
+	}
+	if len(d.Images) == 0 {
+		return errors.New("no images")
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return png.Encode(f, d.Images[0].Image)
+}
+
+// WaitMaterialDetailer blocks until the shared detail texture array (loaded in the background when
+// the manager is created) is decoded, then uploads it. Without this, a material created right after
+// start-up gets an empty array and the first draw fails. Used by the batch kit renderer.
+func (ml *MaterialManager) WaitMaterialDetailer() {
+	if ml.detailerLoadState == DetailerNotLoaded {
+		ml.loadMaterialDetailer()
+	}
+	for ml.detailerLoadState == DetailerLoading {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if ml.detailerLoadState == DetailerLoaded {
+		ml.uploadMaterialDetailer(ml.detailerTextureData)
+	}
 }
 
 func (ml *MaterialManager) releaseMaterialDetailer() {

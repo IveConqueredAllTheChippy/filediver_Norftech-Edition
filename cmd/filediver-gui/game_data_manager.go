@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/qmuntal/gltf"
 	"github.com/xypwn/filediver/app"
@@ -50,6 +52,10 @@ func NewGameData(a *app.App) *GameData {
 	gd := &GameData{App: a}
 	gd.KnownFileNames = make(map[stingray.FileID]string)
 	gd.HashFileNames = make(map[stingray.FileID]string)
+	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+		// batch kit rendering: no browser list, so skip naming and sorting every file
+		return gd
+	}
 	for id := range gd.DataDir.Files {
 		gd.KnownFileNames[id] = strings.ToLower(gd.LookupHash(id.Name) + "." + gd.LookupHash(id.Type))
 		gd.HashFileNames[id] = id.Name.String() + "." + id.Type.String()
@@ -280,6 +286,9 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
 	}
 
 	res := NewGameData(a)
+	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+		fmt.Fprintf(os.Stderr, "[load] NewGameData done, %.0f s after program start\n", time.Since(kitBatchProcessStart).Seconds())
+	}
 	gd.Lock()
 	gd.Result = res
 	gd.Done = true
