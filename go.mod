@@ -91,5 +91,3 @@ tool (
 	github.com/tc-hib/go-winres
 	golang.org/x/tools/cmd/stringer
 )
-
-replace golang.org/x/crypto => github.com/golang/crypto v0.46.0
