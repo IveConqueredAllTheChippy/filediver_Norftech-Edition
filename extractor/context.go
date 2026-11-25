@@ -159,6 +159,13 @@ func copyContext(c *Context) *Context {
 	}
 }
 
+// Returns a copy of the context with a different config
+func (c *Context) WithConfig(cfg appconfig.Config) *Context {
+	newCtx := copyContext(c)
+	newCtx.config = cfg
+	return newCtx
+}
+
 // Returns a copy of the context with the fileID changed
 func (c *Context) WithFileID(newFileID stingray.FileID) *Context {
 	newCtx := copyContext(c)
