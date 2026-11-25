@@ -840,7 +840,7 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 		return nil, ctxErr
 	}
 
-	name, typ := a.LookupHash(id.Name), a.LookupHash(id.Type)
+	typ := a.LookupHash(id.Type)
 
 	typeFormats := appconfig.GetTypeFormats(extrCfg)
 	extrFormat := typeFormats[typ]
@@ -934,6 +934,16 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			extr = getSourceExtractFunc(extrCfg, typ)
 		}
 	}
+	return a.ExtractFileCustom(ctx, id, outDir, extrCfg, runner, archiveIDs, printer, statusf, extr)
+}
+
+// ExtractFileCustom runs a given extractor on id with the same context setup as ExtractFile
+// (output path, planet overrides, entity material overrides, cleanup on error).
+func (a *App) ExtractFileCustom(ctx context.Context, id stingray.FileID, outDir string, extrCfg appconfig.Config, runner *exec.Runner, archiveIDs []stingray.Hash, printer Printer, statusf func(format string, args ...any), extr extractor.ExtractFunc) ([]string, error) {
+	if ctxErr := ctx.Err(); errors.Is(ctxErr, context.Canceled) {
+		return nil, ctxErr
+	}
+	name, typ := a.LookupHash(id.Name), a.LookupHash(id.Type)
 
 	outPath := filepath.Join(outDir, name)
 	if err := os.MkdirAll(filepath.Dir(outPath), os.ModePerm); err != nil {

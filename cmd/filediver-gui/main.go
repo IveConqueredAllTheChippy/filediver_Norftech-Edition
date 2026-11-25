@@ -142,6 +142,9 @@ type guiApp struct {
 	isModelGridOpen bool
 	modelGridIDs    []stingray.Hash
 
+	vehicleAnims       vehicleAnims
+	isVehicleAnimsOpen bool
+
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
 	allSelectedForExport    bool
@@ -243,6 +246,7 @@ func newGUIApp(showErrorPopup func(error)) *guiApp {
 		unitTestIdx:                0,
 		unitTestErrors:             make(map[stingray.Hash]error),
 		isModelGridOpen:            true,
+		isVehicleAnimsOpen:         true,
 	}
 }
 
@@ -498,6 +502,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 			imgui.InternalDockBuilderDockWindow(fnt.I.Tag+" Metadata", topRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.DisplaySettings+" Material Settings", bottomRightID)
 			imgui.InternalDockBuilderDockWindow(modelGridWindowName, bottomRightID)
+			imgui.InternalDockBuilderDockWindow(vehicleAnimsWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.FolderEye+" Visibility Mask Selection", sideBarID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.Settings+" Tree View", sideBarID)
 			imgui.InternalDockBuilderFinish(id)
@@ -525,6 +530,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawLogWindow()
 	a.drawPreviewWindow(state)
 	a.drawModelGridWindow()
+	a.drawVehicleAnimsWindow()
 	a.drawMetadataWindow()
 	a.drawSettingsWindow()
 
@@ -686,6 +692,7 @@ func (a *guiApp) drawMenuBar() {
 		if imgui.BeginMenu("Tools") {
 			imgui.MenuItemBoolPtrV(fnt.I.TableConvert+" Hash Converter", "", &a.isToolsHashConverterOpen, true)
 			imgui.MenuItemBoolPtrV(fnt.I.Preview+" Model Grid", "", &a.isModelGridOpen, true)
+			imgui.MenuItemBoolPtrV(fnt.I.Animation+" Vehicle Animations", "", &a.isVehicleAnimsOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {

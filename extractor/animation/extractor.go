@@ -61,8 +61,11 @@ func ExtractAnimationJson(ctx *extractor.Context) error {
 	return err
 }
 
-func getTargetNode(doc *gltf.Document, boneInfo *bones.Info, boneIdx uint32) (uint32, error) {
+func getTargetNode(doc *gltf.Document, boneInfo *bones.Info, boneIdx uint32, scope map[uint32]bool) (uint32, error) {
 	for nodeIdx := range doc.Nodes {
+		if scope != nil && !scope[uint32(nodeIdx)] {
+			continue
+		}
 		if doc.Nodes[nodeIdx].Name == boneInfo.NameMap[boneInfo.Hashes[boneIdx]] {
 			return uint32(nodeIdx), nil
 		}
@@ -90,6 +93,13 @@ func NameAnimation(ctx *extractor.Context, path stingray.Hash) string {
 }
 
 func AddAnimation(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, path stingray.Hash) (uint32, error) {
+	return AddAnimationScoped(ctx, doc, boneInfo, path, nil, "")
+}
+
+// AddAnimationScoped is AddAnimation restricted to the nodes in scope (nil: whole document),
+// so several skeletons with the same bone names can live in one document. name overrides
+// the animation's name when not empty.
+func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, path stingray.Hash, scope map[uint32]bool, name string) (uint32, error) {
 	cfg := ctx.Config()
 
 	mainR, err := ctx.Open(stingray.NewFileID(path, stingray.Sum("animation")), stingray.DataMain)
@@ -216,7 +226,7 @@ func AddAnimation(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.In
 	channels := make([]*gltf.Channel, 0)
 	gltfConvertQuat := mgl32.QuatRotate(mgl32.DegToRad(-90), mgl32.Vec3([3]float32{1, 0, 0}))
 	for boneIdx := uint32(0); boneIdx < animInfo.Header.BoneCount; boneIdx += 1 {
-		targetNode, err := getTargetNode(doc, boneInfo, boneIdx)
+		targetNode, err := getTargetNode(doc, boneInfo, boneIdx, scope)
 		if err != nil {
 			ctx.Warnf("writing gltf animation %v: %v", path.String(), err)
 			continue
@@ -343,6 +353,9 @@ func AddAnimation(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.In
 	}
 
 	animationName := NameAnimation(ctx, path)
+	if name != "" {
+		animationName = name
+	}
 	animationIdx := uint32(len(doc.Animations))
 	doc.Animations = append(doc.Animations, &gltf.Animation{
 		Name: animationName,
