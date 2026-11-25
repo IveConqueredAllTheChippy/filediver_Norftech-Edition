@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/adrg/xdg"
@@ -145,6 +146,7 @@ type guiApp struct {
 	vehicleAnims       vehicleAnims
 	isVehicleAnimsOpen bool
 	armorSet           armorSetWindow
+	kitBatch           kitBatch
 	isArmorSetOpen     bool
 
 	gameFileSearchQuery     string
@@ -396,7 +398,13 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		a.goCheckForUpdates(true)
 	}
 
+	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+		fmt.Printf("[kit render] window ready, starting game data load at %.0f s\n", time.Since(kitBatchProcessStart).Seconds())
+	}
 	// Load game files
+	if dir := os.Getenv("FILEDIVER_GAMEDIR"); dir != "" {
+		a.extractorConfig.Gamedir = dir
+	}
 	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir)
 	//a.gameData = &GameData{App: &app.App{DataDir: &stingray.DataDir{}}}
 
@@ -472,6 +480,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 			a.gameData.LookupThinHash,
 		)
 	}
+	a.kitBatchStep()
 	return nil
 }
 
