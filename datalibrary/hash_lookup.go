@@ -92,6 +92,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 				return nil, err
 			}
 		}
+		if err := fitsRemaining(r, uint64(count), 8); err != nil {
+			return nil, err
+		}
 		items := make([]stingray.Hash, count)
 		if err := binary.Read(r, binary.LittleEndian, &items); err != nil {
 			return nil, err
@@ -105,6 +108,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashCount1); err != nil {
 		return nil, fmt.Errorf("read hash_count_01 %v", err)
 	}
+	if err := fitsRemaining(r, uint64(hashLookup.HashCount1), 8); err != nil {
+		return nil, err
+	}
 	hashLookup.Hashes1 = make([]stingray.Hash, hashLookup.HashCount1)
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.Hashes1); err != nil {
 		return nil, fmt.Errorf("read hashes_01 %v", err)
@@ -113,6 +119,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap1EntryCount); err != nil {
 		return nil, fmt.Errorf("read hash_map_01_entry_count %v", err)
 	}
+	if err := fitsRemaining(r, uint64(hashLookup.HashMap1EntryCount), 16); err != nil {
+		return nil, err
+	}
 	hashLookup.HashMap1 = make([]hashLookupMapEntry, hashLookup.HashMap1EntryCount)
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap1); err != nil {
 		return nil, fmt.Errorf("read hash_map_01 %v", err)
@@ -120,6 +129,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashCount2); err != nil {
 		return nil, fmt.Errorf("read hash_count_02 %v", err)
+	}
+	if err := fitsRemaining(r, uint64(hashLookup.HashCount2), 8); err != nil {
+		return nil, err
 	}
 	hashLookup.Hashes2 = make([]stingray.Hash, hashLookup.HashCount2)
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.Hashes2); err != nil {
@@ -164,6 +176,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap2EntryCount); err != nil {
 		return nil, fmt.Errorf("read hash_map_02_entry_count %v", err)
 	}
+	if err := fitsRemaining(r, uint64(hashLookup.HashMap2EntryCount), 16); err != nil {
+		return nil, err
+	}
 	hashLookup.HashMap2 = make([]hashLookupMapEntry, hashLookup.HashMap2EntryCount)
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap2); err != nil {
 		return nil, fmt.Errorf("read hash_map_02 %v", err)
@@ -184,6 +199,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 		if err := binary.Read(r, binary.LittleEndian, &tree.EntryCount); err != nil {
 			return nil, fmt.Errorf("read lookup_trees_01 entry_count %v", err)
 		}
+		if err := fitsRemaining(r, uint64(tree.EntryCount), 16); err != nil {
+			return nil, err
+		}
 		tree.Entries = make([]hashLookupMapEntry, tree.EntryCount)
 		if err := binary.Read(r, binary.LittleEndian, &tree.Entries); err != nil {
 			return nil, fmt.Errorf("read lookup_trees_01 entries %v", err)
@@ -193,6 +211,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap3EntryCount); err != nil {
 		return nil, fmt.Errorf("read hash_map_03_entry_count %v", err)
+	}
+	if err := fitsRemaining(r, uint64(hashLookup.HashMap3EntryCount), 16); err != nil {
+		return nil, err
 	}
 	hashLookup.HashMap3 = make([]hashLookupMapEntry, hashLookup.HashMap3EntryCount)
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap3); err != nil {
@@ -214,6 +235,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 		if err := binary.Read(r, binary.LittleEndian, &tree.EntryCount); err != nil {
 			return nil, fmt.Errorf("read lookup_trees_02 entry_count %v", err)
 		}
+		if err := fitsRemaining(r, uint64(tree.EntryCount), 16); err != nil {
+			return nil, err
+		}
 		tree.Entries = make([]hashLookupMapEntry, tree.EntryCount)
 		if err := binary.Read(r, binary.LittleEndian, &tree.Entries); err != nil {
 			return nil, fmt.Errorf("read lookup_trees_02 entries %v", err)
@@ -223,6 +247,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap4EntryCount); err != nil {
 		return nil, fmt.Errorf("read hash_map_04_entry_count %v", err)
+	}
+	if err := fitsRemaining(r, uint64(hashLookup.HashMap4EntryCount), 16); err != nil {
+		return nil, err
 	}
 	hashLookup.HashMap4 = make([]hashLookupMapEntry, hashLookup.HashMap4EntryCount)
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap4); err != nil {
@@ -244,6 +271,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 		if err := binary.Read(r, binary.LittleEndian, &tree.EntryCount); err != nil {
 			return nil, fmt.Errorf("read lookup_trees_03 entry_count %v", err)
 		}
+		if err := fitsRemaining(r, uint64(tree.EntryCount), 16); err != nil {
+			return nil, err
+		}
 		tree.Entries = make([]hashLookupMapEntry, tree.EntryCount)
 		if err := binary.Read(r, binary.LittleEndian, &tree.Entries); err != nil {
 			return nil, fmt.Errorf("read lookup_trees_03 entries %v", err)
@@ -253,6 +283,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap5EntryCount); err != nil {
 		return nil, fmt.Errorf("read hash_map_05_entry_count %v", err)
+	}
+	if err := fitsRemaining(r, uint64(hashLookup.HashMap5EntryCount), 16); err != nil {
+		return nil, err
 	}
 	hashLookup.HashMap5 = make([]hashLookupMapEntry, hashLookup.HashMap5EntryCount)
 	if err := binary.Read(r, binary.LittleEndian, &hashLookup.HashMap5); err != nil {
@@ -273,6 +306,9 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 		}
 		if err := binary.Read(r, binary.LittleEndian, &tree.EntryCount); err != nil {
 			return nil, fmt.Errorf("read lookup_trees_04 entry_count %v", err)
+		}
+		if err := fitsRemaining(r, uint64(tree.EntryCount), 16); err != nil {
+			return nil, err
 		}
 		tree.Entries = make([]hashLookupMapEntry, tree.EntryCount)
 		if err := binary.Read(r, binary.LittleEndian, &tree.Entries); err != nil {
@@ -297,4 +333,19 @@ func parseHashLookup(r io.Reader) (map[uint64]stingray.Hash, error) {
 		toReturn[entry.Key] = stingray.Hash{Value: entry.Value}
 	}
 	return toReturn, nil
+}
+
+// fitsRemaining rejects element counts that cannot fit in the remaining input.
+// Older game builds use different hash_lookup layouts; without this check a
+// misread count causes a multi-GB allocation and an out-of-memory crash.
+func fitsRemaining(r io.Reader, count uint64, elemSize uint64) error {
+	type lenReader interface{ Len() int }
+	lr, ok := r.(lenReader)
+	if !ok {
+		return nil
+	}
+	if count > uint64(lr.Len())/elemSize {
+		return fmt.Errorf("hash_lookup: count %d does not fit in remaining %d bytes (unsupported game build layout?)", count, lr.Len())
+	}
+	return nil
 }
