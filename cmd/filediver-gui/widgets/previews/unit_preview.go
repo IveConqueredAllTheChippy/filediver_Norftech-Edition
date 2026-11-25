@@ -94,6 +94,7 @@ func (obj *unitPreviewObject) genObjects(textures bool, numIbos int32) {
 func (obj unitPreviewObject) deleteObjects(ml *preview_mats.MaterialManager) {
 	gl.DeleteVertexArrays(1, &obj.vao)
 	gl.DeleteBuffers(1, &obj.vbo)
+	gl.DeleteBuffers(1, &obj.imbo)
 	if len(obj.ibos) > 0 {
 		gl.DeleteBuffers(int32(len(obj.ibos)), &obj.ibos[0])
 	}
@@ -363,13 +364,31 @@ func (pv *UnitPreviewState) UpdateAssetOverrides(entityInfo *entity.Entity) {
 	}
 }
 
-var objectRegex = regexp.MustCompile("^(g_)?(\\w*?)_?(cull|shadow|rubble|rubble_shadow|debris|shadowmesh|c)?_?\\d*?_?(LOD\\d)?$")
+var objectRegex = regexp.MustCompile("^(g_)?(\\w*?)_?(cull|shadow|rubble|rubble_shadow|debris|shadowmesh|c)?_?(\\d*)?_?(LOD\\d)?$")
+
+// These hashes aren't actually known, so I'm shimming them so previews work
+var vistaMeshes = map[stingray.ThinHash]string{
+	stingray.ThinHash{Value: 0xe199ef6a}: "g_slice_nne",
+	stingray.ThinHash{Value: 0xc3a99d14}: "g_slice_ne",
+	stingray.ThinHash{Value: 0x2673e969}: "g_slice_e",
+	stingray.ThinHash{Value: 0x3eb222e4}: "g_slice_se",
+	stingray.ThinHash{Value: 0x20996a53}: "g_slice_sse",
+	stingray.ThinHash{Value: 0x19885480}: "g_slice_ssw",
+	stingray.ThinHash{Value: 0x386d808c}: "g_slice_sw",
+	stingray.ThinHash{Value: 0xec717099}: "g_slice_w",
+	stingray.ThinHash{Value: 0x0157da28}: "g_slice_nw",
+	stingray.ThinHash{Value: 0x4101fd70}: "g_slice_nnw",
+}
 
 func (pv *UnitPreviewState) loadMeshes(meshInfos []unit.MeshInfo, meshLayouts []unit.MeshLayout, gpuData []byte) (map[string]unit.Mesh, map[string]bool, error) {
 	minLods := make(map[string]int)
 	objects := make(map[string]map[string]int)
 	for idx, info := range meshInfos {
 		meshName := pv.lookupThinHash(info.Header.MeshName)
+		vistaName, contains := vistaMeshes[info.Header.MeshName]
+		if contains {
+			meshName = vistaName
+		}
 		if strings.HasPrefix(meshName, "0x") {
 			continue
 		}
@@ -377,17 +396,20 @@ func (pv *UnitPreviewState) loadMeshes(meshInfos []unit.MeshInfo, meshLayouts []
 		if object == nil || object[2] == "" {
 			continue
 		}
-		fmt.Printf("Found object:\n    name: %v\n    shadow/rubble: %v\n    LOD: %v\n", object[2], object[3], object[4])
+		fmt.Printf("Found object:\n    name: %v\n    shadow/rubble: %v\n    index: %v\n    LOD: %v\n", object[2], object[3], object[4], object[5])
 		// rubble/shadow/rubble_shadow
 		objectName := object[2]
 		if object[3] != "" {
 			objectName += "_" + object[3]
 		}
+		if object[4] != "" {
+			objectName += "_" + object[4]
+		}
 		foundObject, ok := objects[objectName]
 		if !ok {
 			foundObject = make(map[string]int)
 		}
-		foundObject[object[4]] = idx
+		foundObject[object[5]] = idx
 		objects[objectName] = foundObject
 	}
 
@@ -673,10 +695,11 @@ func (pv *UnitPreviewState) getNodeUnitFileID(nodeId stingray.Hash) (stingray.Fi
 	return hash, contains
 }
 
-func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte) error {
+func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, entityInfo *entity.Entity) error {
 	if pv.nodes == nil {
 		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
 	}
+	pv.ml.SetEntity(entityInfo)
 
 	pv.maxViewDistance = 0.001
 
@@ -897,10 +920,11 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte) err
 	return pv.finalizeObjectMaterials()
 }
 
-func (pv *UnitPreviewState) LoadPrefab(fileID stingray.Hash, mainData []byte) error {
+func (pv *UnitPreviewState) LoadPrefab(fileID stingray.Hash, mainData []byte, entityInfo *entity.Entity) error {
 	if pv.nodes == nil {
 		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
 	}
+	pv.ml.SetEntity(entityInfo)
 
 	pv.maxViewDistance = 0.001
 
@@ -1007,10 +1031,11 @@ func (pv *UnitPreviewState) loadPrefabInfo(fileID stingray.FileID, info *prefab.
 	return contents, nil
 }
 
-func (pv *UnitPreviewState) LoadUnit(fileID stingray.Hash, mainData, gpuData []byte) error {
+func (pv *UnitPreviewState) LoadUnit(fileID stingray.Hash, mainData, gpuData []byte, entityInfo *entity.Entity) error {
 	if pv.nodes == nil {
 		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
 	}
+	pv.ml.SetEntity(entityInfo)
 
 	unitID := stingray.NewFileID(fileID, UNIT)
 	pv.root = unitPreviewNode{
@@ -2739,6 +2764,55 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 
 			modelPos, _, view, projection := pv.computeMVP(size.X/size.Y, false)
 			translation := mgl32.Translate3D(modelPos.Vec3().Elem())
+			// Show axes
+			{
+				// Mirror across the x axis
+				mirror := mgl32.Mat4FromRows(
+					mgl32.Vec4{1.0, 0.0, 0.0, 0.0},
+					mgl32.Vec4{0.0, -1.0, 0.0, 0.0},
+					mgl32.Vec4{0.0, 0.0, 1.0, 0.0},
+					mgl32.Vec4{0.0, 0.0, 0.0, 1.0},
+				)
+				xPoint := mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{1.0, 0.0, 0.0, 1.0}))
+				yPoint := mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{0.0, 1.0, 0.0, 1.0}))
+				zPoint := mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{0.0, 0.0, 1.0, 1.0}))
+				crossHatching := make([][4]mgl32.Vec4, 11)
+				for i := range crossHatching {
+					x := float32(2*i+1)/float32(len(crossHatching)) - 1.0
+					y := float32(math.Sqrt(1.0 - float64(x*x)))
+					crossHatching[i][0] = mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{-y, 0.0, x, 1.0}))
+					crossHatching[i][1] = mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{y, 0.0, x, 1.0}))
+					crossHatching[i][2] = mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{x, 0.0, -y, 1.0}))
+					crossHatching[i][3] = mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{x, 0.0, y, 1.0}))
+				}
+
+				origin := pos.Add(size.Sub(imutils.SVec2(2.0, 1.5).Mul(50.0)))
+				x := imutils.SVec2(xPoint.Vec2().Elem()).Mul(50.0).Add(origin)
+				y := imutils.SVec2(yPoint.Vec2().Elem()).Mul(50.0).Add(origin)
+				z := imutils.SVec2(zPoint.Vec2().Elem()).Mul(50.0).Add(origin)
+				minorRadius := math.Sqrt(1.0 - float64(yPoint.Vec2().LenSqr()))
+				radius := imutils.SVec2(1.0, minorRadius).Mul(50.0)
+				red := imgui.NewVec4(1.0, 0.0, 0.0, 1.0)
+				green := imgui.NewVec4(0.0, 1.0, 0.0, 1.0)
+				blue := imgui.NewVec4(0.0, 0.0, 1.0, 1.0)
+				dl.AddCircleFilled(
+					origin,
+					imutils.S(50.0)+imgui.CurrentStyle().ItemInnerSpacing().X,
+					imgui.ColorConvertFloat4ToU32(imgui.NewVec4(0, 0, 0, 0.5)),
+				)
+				for i := range crossHatching {
+					a := imutils.SVec2(crossHatching[i][0].Vec2().Elem()).Mul(50.0).Add(origin)
+					b := imutils.SVec2(crossHatching[i][1].Vec2().Elem()).Mul(50.0).Add(origin)
+					c := imutils.SVec2(crossHatching[i][2].Vec2().Elem()).Mul(50.0).Add(origin)
+					d := imutils.SVec2(crossHatching[i][3].Vec2().Elem()).Mul(50.0).Add(origin)
+					dl.AddLineArgs(a, b, imgui.ColorConvertFloat4ToU32(imgui.NewVec4(0.5, 0.5, 0.5, 0.5)), 1.0)
+					dl.AddLineArgs(c, d, imgui.ColorConvertFloat4ToU32(imgui.NewVec4(0.5, 0.5, 0.5, 0.5)), 1.0)
+				}
+				dl.AddEllipse(origin, radius, imgui.ColorConvertFloat4ToU32(imgui.NewVec4(0.5, 0.5, 0.5, 0.5)))
+				dl.AddLineArgs(origin, x, imgui.ColorConvertFloat4ToU32(red), 1.5)
+				dl.AddLineArgs(origin, z, imgui.ColorConvertFloat4ToU32(blue), 1.5)
+				dl.AddLineArgs(origin, y, imgui.ColorConvertFloat4ToU32(green), 1.5)
+			}
 
 			// Show hovered vertex info
 			if pv.visualizeNormals {

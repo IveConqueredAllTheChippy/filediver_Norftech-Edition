@@ -837,7 +837,7 @@ func (a *guiApp) drawBrowserWindow() {
 				a.scrollToSelectedFile = true
 			}
 			searchInputTextData := imgui.CurrentContext().LastItemData()
-			imgui.SetItemTooltip("Filter by file name (Ctrl+F)")
+			imgui.SetItemTooltip("Filter by file name (Ctrl+F)\nFilters for anything matching all words in your query\n-word to exclude\nIgnores upper-/lowercase and diacritics")
 			imgui.SameLine()
 			var hashBulkImporterOpened bool
 			imgui.SetNextItemShortcut(imgui.KeyChord(imgui.ModCtrl | imgui.KeyI))
@@ -899,6 +899,10 @@ func (a *guiApp) drawBrowserWindow() {
 			if jumpToFile, ok := widgets.PopGamefileLinkFile(); ok {
 				newActiveFileID = jumpToFile
 				a.scrollToSelectedFile = true
+			}
+			if jumpToArchive, ok := widgets.PopGamefileLinkArchive(); ok {
+				a.selectedArchives[jumpToArchive.Name] = struct{}{}
+				a.gameData.UpdateSearchQuery(a.gameFileSearchQuery, a.selectedGameFileTypes, a.selectedArchives)
 			}
 
 			noPushToHistory := false // item selected through a history button
@@ -1136,7 +1140,11 @@ func (a *guiApp) drawArchiveFilterWindow() {
 		func(x stingray.Hash, checked *bool) {
 			var label string
 			if armorSet, ok := a.gameData.ArmorSets[x]; ok {
-				label = x.String() + " (" + armorSet.Name + " - " + armorSet.Type.String() + ")"
+				hashName, ok := a.gameData.Hashes[x]
+				if !ok {
+					hashName = x.String()
+				}
+				label = hashName + " (" + armorSet.Name + " - " + armorSet.Type.String() + ")"
 			} else {
 				label, ok = a.gameData.Hashes[x]
 				if !ok {

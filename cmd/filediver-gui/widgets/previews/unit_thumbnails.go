@@ -147,7 +147,7 @@ func (t *UnitThumbnails) render(id stingray.Hash) (th *unitThumb) {
 	pv.modelPos = mgl32.Vec4{0, 0, 0, 1}
 	pv.viewRotation = mgl32.Vec2{math.Pi + t.Yaw, t.Pitch}
 	pv.animTime = -1
-	if err := pv.LoadUnit(id, mainData, gpuData); err != nil {
+	if err := pv.LoadUnit(id, mainData, gpuData, nil); err != nil {
 		th.err = err
 		return
 	}
