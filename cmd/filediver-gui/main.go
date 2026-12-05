@@ -135,6 +135,7 @@ type guiApp struct {
 	gameDataLoad   GameDataLoad
 	gameDataExport *GameDataExport
 	gameData       *GameData
+	versions       archiveVersions
 
 	preview *previews.AutoPreview
 
@@ -405,7 +406,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 	if dir := os.Getenv("FILEDIVER_GAMEDIR"); dir != "" {
 		a.extractorConfig.Gamedir = dir
 	}
-	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir)
+	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir, a.extractorConfig.Build)
 	//a.gameData = &GameData{App: &app.App{DataDir: &stingray.DataDir{}}}
 
 	return nil
@@ -413,6 +414,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 
 func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 	imutils.GlobalScale = state.GUIScale
+	a.applyPendingBuildSwitch()
 	if a.gameData != nil && a.preview == nil {
 		getOverride := func(fileId stingray.FileID) stingray.FileID {
 			if a.gameData != nil && a.gameData.AssetOverrides != nil && *a.gameData.AssetOverrides != nil {
@@ -433,7 +435,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 					if allowOverride {
 						id = override
 					}
-					data, err = a.gameData.DataDir.Read(id, typ)
+					data, err = a.previewDataDir().Read(id, typ)
 					if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
 						return nil, false, nil
 					}
@@ -755,6 +757,8 @@ func (a *guiApp) drawBrowserWindow() {
 				if a.gameDataLoad.Err == nil {
 					if a.gameData == nil {
 						a.gameData = a.gameDataLoad.Result
+						a.versions.gameDataLoaded(a.gameData, func(err error) { a.logger.Errorf("%v", err) })
+						a.reloadPreview()
 						types := make(map[stingray.Hash]struct{})
 						for id := range a.gameData.DataDir.Files {
 							types[id.Type] = struct{}{}
@@ -803,6 +807,15 @@ func (a *guiApp) drawBrowserWindow() {
 							},
 						}
 						a.gameData.UpdateAssetOverrides(a.extractorConfig.Planet.Name, a.extractorConfig.Planet.City)
+						for id := range a.selectedArchives {
+							if _, ok := a.gameData.DataDir.Archives[id]; !ok {
+								delete(a.selectedArchives, id)
+							}
+						}
+						if a.gameFileSearchQuery != "" || len(a.selectedGameFileTypes) != 0 || len(a.selectedArchives) != 0 {
+							// Reloaded (e.g. another archived build): keep the browser's filters.
+							a.gameData.UpdateSearchQuery(a.gameFileSearchQuery, a.selectedGameFileTypes, a.selectedArchives)
+						}
 					}
 				} else {
 					imutils.TextError(a.gameDataLoad.Err)
@@ -819,6 +832,7 @@ func (a *guiApp) drawBrowserWindow() {
 			}
 			a.gameDataLoad.Unlock()
 		} else {
+			a.drawBuildPicker()
 			searchBarWidth := imgui.ContentRegionAvail().X
 			{
 				style := imgui.CurrentStyle()
@@ -1297,9 +1311,10 @@ func (a *guiApp) drawExtractorConfigWindow() {
 	if imgui.Begin(fnt.I.SettingsApplications + " Extractor config") {
 		prevExtrCfg := a.extractorConfig
 		if widgets.ConfigEditor(&a.extractorConfig, &a.extractorConfigShowAdvanced, &a.extractorConfigSearchQuery) {
-			if a.extractorConfig.Gamedir != prevExtrCfg.Gamedir {
+			if a.extractorConfig.Gamedir != prevExtrCfg.Gamedir ||
+				(a.extractorConfig.Build != prevExtrCfg.Build && a.versions.store != nil) {
 				a.gameData = nil
-				a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir)
+				a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir, a.extractorConfig.Build)
 			}
 			if a.extractorConfig.Planet.Name != prevExtrCfg.Planet.Name || a.extractorConfig.Planet.City != prevExtrCfg.Planet.City {
 				a.gameData.UpdateAssetOverrides(a.extractorConfig.Planet.Name, a.extractorConfig.Planet.City)
@@ -1377,6 +1392,7 @@ func (a *guiApp) drawPreviewWindow(state *imgui_wrapper.State) {
 			if a.runUnitPreviewLoadingTest {
 				a.unitTestCooldown = a.unitTestCooldown + 1
 			}
+			a.drawVersionsBar()
 			if !a.preview.Draw("Preview") {
 				active := a.preview.ActiveID()
 				imgui.PushTextWrapPos()

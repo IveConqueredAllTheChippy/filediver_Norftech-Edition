@@ -67,9 +67,9 @@ func (h *VersionHistory) clone() *VersionHistory {
 	return c
 }
 
-// matches reports whether h's builds are the first builds of store,
-// unchanged.
-func (h *VersionHistory) matches(store *buildarchive.Store) bool {
+// Matches reports whether h's builds are the first builds of store,
+// unchanged, so that a scan can continue from h.
+func (h *VersionHistory) Matches(store *buildarchive.Store) bool {
 	if len(h.Builds) > len(store.Builds) {
 		return false
 	}
@@ -246,7 +246,7 @@ feed:
 // it; later scans only read new builds.
 func ScanVersionHistory(ctx context.Context, store *buildarchive.Store, prev *VersionHistory, maxBuilds, workers int, onProgress func(done, total int)) (*VersionHistory, error) {
 	h := &VersionHistory{Files: map[stingray.FileID][]VersionRun{}}
-	if prev != nil && prev.matches(store) {
+	if prev != nil && prev.Matches(store) {
 		h = prev.clone()
 	}
 	todo := store.Builds[len(h.Builds):]

@@ -101,7 +101,7 @@ func TestVersionHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !prev.matches(store) {
+	if !prev.Matches(store) {
 		t.Fatal("history of the first two builds does not match the full store")
 	}
 	prevCopy := prev.clone()

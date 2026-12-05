@@ -191,6 +191,9 @@ func (s *Store) Find(want string) (*Build, error) {
 	return hits[0], nil
 }
 
+// Store returns the store b belongs to.
+func (b *Build) Store() *Store { return b.store }
+
 // Index returns b's position in [Store.Builds].
 func (b *Build) Index() int {
 	return slices.Index(b.store.Builds, b)

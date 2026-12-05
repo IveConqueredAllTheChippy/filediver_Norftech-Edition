@@ -14,6 +14,7 @@ import (
 	"github.com/qmuntal/gltf"
 	"github.com/xypwn/filediver/app"
 	"github.com/xypwn/filediver/app/appconfig"
+	"github.com/xypwn/filediver/buildarchive"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/textutils"
 	datalib "github.com/xypwn/filediver/datalibrary"
@@ -37,6 +38,8 @@ type GameDataExport struct {
 
 type GameData struct {
 	*app.App
+	// Build shown when the game directory is a game version archive (else nil).
+	ArchivedBuild             *buildarchive.Build
 	KnownFileNames            map[stingray.FileID]string
 	HashFileNames             map[stingray.FileID]string
 	SortedSearchResultFileIDs []stingray.FileID
@@ -261,7 +264,7 @@ type GameDataLoad struct {
 	Done     bool
 }
 
-func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
+func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build string) {
 	if gameDir == "" {
 		var err error
 		gameDir, err = app.DetectGameDir()
@@ -274,7 +277,7 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
 		}
 	}
 
-	a, err := app.OpenGameDir(ctx, gameDir, hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(curr, total int) {
+	a, archivedBuild, err := app.OpenGameSource(ctx, gameDir, build, hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(curr, total int) {
 		gd.Lock()
 		gd.Progress = float32(curr+1) / float32(total)
 		gd.Unlock()
@@ -288,6 +291,7 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
 	}
 
 	res := NewGameData(a)
+	res.ArchivedBuild = archivedBuild
 	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
 		fmt.Fprintf(os.Stderr, "[load] NewGameData done, %.0f s after program start\n", time.Since(kitBatchProcessStart).Seconds())
 	}
@@ -299,7 +303,8 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
 
 // GoLoadGameData asynchronously loads the game data.
 // Pass string "<auto-detect>" or empty string to gameDir to auto-detect.
-func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir string) {
+// build selects the build when gameDir is a game version archive.
+func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir, build string) {
 	gd.Progress = 0
 	gd.Result = nil
 	gd.Err = nil
@@ -307,5 +312,5 @@ func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir string) {
 	if gameDir == "<auto-detect>" {
 		gameDir = ""
 	}
-	go gd.loadGameData(ctx, gameDir)
+	go gd.loadGameData(ctx, gameDir, build)
 }
