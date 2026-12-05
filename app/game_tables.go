@@ -15,8 +15,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"regexp"
 
 	"golang.org/x/crypto/nacl/box"
@@ -89,9 +89,10 @@ func looksPlainTable(b []byte) bool {
 	return i >= 0 && i < 64
 }
 
-// readGameTable returns the plaintext of data/game/<name> of the opened build.
-func readGameTable(gameDir string, name string, keys *gameKeys) ([]byte, error) {
-	b, err := os.ReadFile(filepath.Join(gameDir, "data", "game", name))
+// readGameTable returns the plaintext of data/game/<name> of the opened build;
+// dataFS is the build's "data" directory.
+func readGameTable(dataFS fs.FS, name string, keys *gameKeys) ([]byte, error) {
+	b, err := fs.ReadFile(dataFS, "game/"+name)
 	if err != nil {
 		return nil, err
 	}

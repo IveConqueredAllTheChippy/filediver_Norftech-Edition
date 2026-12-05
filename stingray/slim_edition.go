@@ -13,9 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"io/fs"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -224,13 +223,13 @@ func LoadDSAA(r io.ReadSeeker) (*DSAA, error) {
 	}, nil
 }
 
-func loadBundleFromPath(path string) (_ *DSARStructure, err error) {
+func loadBundle(fsys fs.FS, name string) (_ *DSARStructure, err error) {
 	defer func() {
 		if err != nil {
-			err = fmt.Errorf("loading NXA bundle %s: %w", filepath.Base(path), err)
+			err = fmt.Errorf("loading NXA bundle %s: %w", path.Base(name), err)
 		}
 	}()
-	f, err := os.Open(path)
+	f, err := fsys.Open(name)
 	if err != nil {
 		return nil, err
 	}
@@ -238,13 +237,13 @@ func loadBundleFromPath(path string) (_ *DSARStructure, err error) {
 	return LoadDSARStructure(f)
 }
 
-func loadDSAAFromBundlesNXA(bundlesNXAPath string) (_ *DSAA, err error) {
+func loadDSAAFromBundlesNXA(fsys fs.FS, bundlesNXAName string) (_ *DSAA, err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("loading bundles.nxa: %w", err)
 		}
 	}()
-	f, err := os.Open(bundlesNXAPath)
+	f, err := openSeekable(fsys, bundlesNXAName)
 	if err != nil {
 		return nil, err
 	}
@@ -278,14 +277,14 @@ func findDSARChunkForDSAAEntry(dsar *DSARStructure, ent DSAAEntry) (chunkIndex i
 	return idx, nil
 }
 
-func loadSingleArchiveBundleFromPath(path string) (_ *DSARStructure, _ *Archive, err error) {
-	name := filepath.Base(path)
+func loadSingleArchiveBundle(fsys fs.FS, filename string) (_ *DSARStructure, _ *Archive, err error) {
+	name := path.Base(filename)
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("loading single-archive bundle %s: %w", name, err)
 		}
 	}()
-	f, err := os.Open(path)
+	f, err := openSeekable(fsys, filename)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -313,12 +312,12 @@ type NXABundleInfo struct {
 	Filename string
 }
 
-func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, total int)) (_ *DataDir, err error) {
-	dirEntries, err := os.ReadDir(dirPath)
+func openDataDirSlim(ctx context.Context, fsys fs.FS, dirPath string, onProgress func(curr, total int)) (_ *DataDir, err error) {
+	dirEntries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return nil, err
 	}
-	dsaa, err := loadDSAAFromBundlesNXA(filepath.Join(dirPath, "bundles.nxa"))
+	dsaa, err := loadDSAAFromBundlesNXA(fsys, "bundles.nxa")
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +329,7 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 	//
 	bundles := make([]NXABundleInfo, len(dsaa.NXAFilenames))
 	for i, filename := range dsaa.NXAFilenames {
-		dsar, err := loadBundleFromPath(filepath.Join(dirPath, filename))
+		dsar, err := loadBundle(fsys, filename)
 		if err != nil {
 			return nil, err
 		}
@@ -384,7 +383,7 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 			if err != nil {
 				return err
 			}
-			f, err := os.Open(filepath.Join(dirPath, bundle.Filename))
+			f, err := openSeekable(fsys, bundle.Filename)
 			if err != nil {
 				return fmt.Errorf("opening bundle %s: %w", bundle.Filename, err)
 			}
@@ -464,7 +463,7 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 		if path.Ext(dirEntry.Name()) != "" {
 			continue
 		}
-		dsar, archive, err := loadSingleArchiveBundleFromPath(filepath.Join(dirPath, dirEntry.Name()))
+		dsar, archive, err := loadSingleArchiveBundle(fsys, dirEntry.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -473,9 +472,9 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 		dsars[DataMain] = dsar
 		for _, typ := range []DataType{DataStream, DataGPU} {
 			name := dirEntry.Name() + typ.ArchiveFileExtension()
-			f, err := os.Open(filepath.Join(dirPath, name))
+			f, err := fsys.Open(name)
 			if err != nil {
-				if errors.Is(err, os.ErrNotExist) {
+				if errors.Is(err, fs.ErrNotExist) {
 					continue
 				}
 				return nil, fmt.Errorf("opening single-archive bundle %s: %w", name, err)
@@ -492,6 +491,7 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 
 	return &DataDir{
 		Path:                 dirPath,
+		FS:                   fsys,
 		Archives:             archiveToFiles,
 		Files:                fileToInfos,
 		IsSlimEdition:        true,
@@ -566,7 +566,7 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 		chunks = dsar.Chunks
 	}
 
-	f, err := os.Open(filepath.Join(d.Path, dsarFilename))
+	f, err := openSeekable(d.FS, dsarFilename)
 	if err != nil {
 		return nil, fmt.Errorf("opening bundle file %s: %w", dsarFilename, err)
 	}

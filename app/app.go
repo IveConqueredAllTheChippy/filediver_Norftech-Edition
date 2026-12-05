@@ -374,7 +374,13 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 	if err != nil {
 		return nil, err
 	}
+	return OpenGameData(dataDir, hashStrings, thinhashes, language)
+}
 
+// OpenGameData reads game metadata from an already opened data directory,
+// for example one opened with [stingray.OpenDataDirFS].
+func OpenGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []string, language stingray.ThinHash) (*App, error) {
+	var err error
 	loadTick("OpenDataDir done")
 	hashesMap := make(map[stingray.Hash]string)
 	for _, h := range hashStrings {
@@ -429,10 +435,10 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		if kerr != nil {
 			fmt.Fprintf(os.Stderr, "[WARNING] key file: %v\n", kerr)
 		}
-		pData, perr := readGameTable(gameDir, "generated_customization_passive_bonuses.dl_bin", keys)
-		aData, aerr := readGameTable(gameDir, "generated_customization_armor_sets.dl_bin", keys)
+		pData, perr := readGameTable(dataDir.FS, "generated_customization_passive_bonuses.dl_bin", keys)
+		aData, aerr := readGameTable(dataDir.FS, "generated_customization_armor_sets.dl_bin", keys)
 		pieceSize, passiveSize := datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-		if tl, terr := readGameTable(gameDir, "dl_library.dl_typelib", keys); terr == nil {
+		if tl, terr := readGameTable(dataDir.FS, "dl_library.dl_typelib", keys); terr == nil {
 			if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
 				pieceSize = n
 			}

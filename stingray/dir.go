@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
-	"path/filepath"
 )
 
 // Locus represents the location
@@ -36,8 +37,11 @@ func (f FileInfo) Exists(typ DataType) bool {
 
 // DataDir represents the collection of game files.
 type DataDir struct {
-	// Base directory path
+	// Base directory path (for display; may be any label
+	// when the data was opened with [OpenDataDirFS])
 	Path string
+	// File system holding the game data files
+	FS fs.FS
 	// Archive ID to files in that archive
 	Archives map[Hash][]FileID
 	// File ID to all file info (according to testing,
@@ -57,21 +61,48 @@ type DataDir struct {
 
 // Opens the "data" game directory, reading all file metadata. Ctx allows for rough cancellation (before each archive open).
 // onProgress is optional.
-func OpenDataDir(ctx context.Context, dirPath string, onProgress func(curr, total int)) (_ *DataDir, err error) {
+func OpenDataDir(ctx context.Context, dirPath string, onProgress func(curr, total int)) (*DataDir, error) {
+	return OpenDataDirFS(ctx, os.DirFS(dirPath), dirPath, onProgress)
+}
+
+// OpenDataDirFS is like [OpenDataDir], but reads the contents of the "data" game
+// directory from fsys instead of the local disk. Files opened from fsys must
+// implement [io.Seeker] (those of [os.DirFS] do). name is stored in [DataDir.Path].
+func OpenDataDirFS(ctx context.Context, fsys fs.FS, name string, onProgress func(curr, total int)) (_ *DataDir, err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("stingray: OpenDataDir: %w", err)
 		}
 	}()
-	if _, err := os.Stat(filepath.Join(dirPath, "9ba626afa44a3aa3")); err == nil {
+	if _, err := fs.Stat(fsys, "9ba626afa44a3aa3"); err == nil {
 		// package/boot archive exists -> fat edition
-		return openDataDirFat(ctx, dirPath, onProgress)
-	} else if errors.Is(err, os.ErrNotExist) {
+		return openDataDirFat(ctx, fsys, name, onProgress)
+	} else if errors.Is(err, fs.ErrNotExist) {
 		// doesn't exist -> is contained in NXA bundle -> slim edition
-		return openDataDirSlim(ctx, dirPath, onProgress)
+		return openDataDirSlim(ctx, fsys, name, onProgress)
 	} else {
 		return nil, err
 	}
+}
+
+// seekableFile is a file opened from [DataDir.FS].
+type seekableFile interface {
+	fs.File
+	io.Seeker
+}
+
+// openSeekable opens name in fsys for reading and seeking.
+func openSeekable(fsys fs.FS, name string) (seekableFile, error) {
+	f, err := fsys.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	sf, ok := f.(seekableFile)
+	if !ok {
+		f.Close()
+		return nil, fmt.Errorf("opening %v: file system does not support seeking", name)
+	}
+	return sf, nil
 }
 
 // Attempts to read at most nBytes from the given file, or all bytes

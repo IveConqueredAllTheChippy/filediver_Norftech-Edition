@@ -8,18 +8,19 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
+	"io/fs"
+	"path"
 )
 
-func openDataDirFat(ctx context.Context, dirPath string, onProgress func(curr, total int)) (_ *DataDir, err error) {
-	ents, err := os.ReadDir(dirPath)
+func openDataDirFat(ctx context.Context, fsys fs.FS, dirPath string, onProgress func(curr, total int)) (_ *DataDir, err error) {
+	ents, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return nil, err
 	}
 
 	dd := &DataDir{
 		Path:     dirPath,
+		FS:       fsys,
 		Archives: make(map[Hash][]FileID),
 		Files:    make(map[FileID][]FileInfo),
 	}
@@ -34,11 +35,10 @@ func openDataDirFat(ctx context.Context, dirPath string, onProgress func(curr, t
 		if !ent.Type().IsRegular() {
 			continue
 		}
-		if filepath.Ext(ent.Name()) != "" {
+		if path.Ext(ent.Name()) != "" {
 			continue
 		}
-		path := filepath.Join(dirPath, ent.Name())
-		f, err := os.Open(path)
+		f, err := fsys.Open(ent.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -65,7 +65,7 @@ func openDataDirFat(ctx context.Context, dirPath string, onProgress func(curr, t
 }
 
 func readNBytesFat(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte, error) {
-	af, err := os.Open(filepath.Join(d.Path, fmt.Sprintf("%016x%v", file.ArchiveID.Value, typ.ArchiveFileExtension())))
+	af, err := openSeekable(d.FS, fmt.Sprintf("%016x%v", file.ArchiveID.Value, typ.ArchiveFileExtension()))
 	if err != nil {
 		return nil, err
 	}
