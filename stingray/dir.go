@@ -136,3 +136,31 @@ func (d *DataDir) ReadAtMost(id FileID, typ DataType, nBytes int) ([]byte, error
 func (d *DataDir) Read(id FileID, typ DataType) ([]byte, error) {
 	return d.ReadAtMost(id, typ, -1)
 }
+
+// RawRange is a range of bytes in one file of the data directory.
+type RawRange struct {
+	File        string // name of the file in the data directory
+	Offset      int64
+	Size        int64
+	Compression DSARCompressionType // how the bytes are stored (always uncompressed outside prod_slim)
+}
+
+// RawRanges returns where the stored bytes of one part of a game file are:
+// the range in the archive file for editions with loose archive files, or
+// the compressed DSAR chunks for the prod_slim edition. Two game files whose
+// raw ranges hold the same bytes have the same contents, so the ranges can
+// be used to tell whether a file changed between game versions without
+// reading it. Returns nil if the file has no such part.
+func (d *DataDir) RawRanges(file FileInfo, typ DataType) ([]RawRange, error) {
+	if !file.Files[typ].Exists() {
+		return nil, nil
+	}
+	if d.IsSlimEdition {
+		return rawRangesSlim(d, file, typ)
+	}
+	return []RawRange{{
+		File:   fmt.Sprintf("%016x%v", file.ArchiveID.Value, typ.ArchiveFileExtension()),
+		Offset: int64(file.Files[typ].Offset),
+		Size:   int64(file.Files[typ].Size),
+	}}, nil
+}

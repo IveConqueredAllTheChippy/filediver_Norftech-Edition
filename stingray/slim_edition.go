@@ -502,19 +502,17 @@ func openDataDirSlim(ctx context.Context, fsys fs.FS, dirPath string, onProgress
 	}, nil
 }
 
-func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte, error) {
+// locateSlim finds the DSAR file and the index of the first DSAR chunk that
+// hold one part of a game file.
+func locateSlim(d *DataDir, file FileInfo, typ DataType) (dsarFilename string, chunks []DSARChunk, chkIdx int, err error) {
 	fileOffset := file.Files[typ].Offset // offset in archive
-
-	var chkIdx int
-	var dsarFilename string
-	var chunks []DSARChunk
 
 	if dsar := d.SingleArchiveBundles[file.ArchiveID][typ]; dsar == nil {
 		// NXA bundle archive case (most common)
 
 		archiveIndices, ok := d.ArchiveDSAAIndices[file.ArchiveID]
 		if !ok {
-			return nil, fmt.Errorf("archive does not exist in DSAA archive table")
+			return "", nil, 0, fmt.Errorf("archive does not exist in DSAA archive table")
 		}
 		archiveIndex := archiveIndices[typ]
 		arItem := d.DSAA.Archives[archiveIndex]
@@ -528,17 +526,16 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 
 			entIdx--
 			if entIdx < 0 || entIdx >= len(arItem.Entries) {
-				return nil, fmt.Errorf("unable to find matching DSAA entry for file")
+				return "", nil, 0, fmt.Errorf("unable to find matching DSAA entry for file")
 			}
 		}
 		ent := arItem.Entries[entIdx]
 
 		bundle := d.Bundles[ent.BundleIndex]
 		dsar := bundle.DSAR
-		var err error
 		chkIdx, err = findDSARChunkForDSAAEntry(dsar, ent)
 		if err != nil {
-			return nil, err
+			return "", nil, 0, err
 		}
 		nBytesUndershot := fileOffset - uint64(ent.ArchiveOffset)
 		for nBytesUndershot > 0 {
@@ -546,7 +543,7 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 			chkIdx++
 		}
 		if nBytesUndershot != 0 {
-			return nil, fmt.Errorf("expected the beginning of file to be aligned with beginning of a DSAR chunk")
+			return "", nil, 0, fmt.Errorf("expected the beginning of file to be aligned with beginning of a DSAR chunk")
 		}
 
 		dsarFilename = bundle.Filename
@@ -559,11 +556,19 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 			return cmp.Compare(chk.UncompressedOffset, uint64(uncompOffs))
 		})
 		if !ok {
-			return nil, fmt.Errorf("unable to find matching DSAR chunk for file")
+			return "", nil, 0, fmt.Errorf("unable to find matching DSAR chunk for file")
 		}
 
 		dsarFilename = fmt.Sprintf("%016x%v", file.ArchiveID.Value, typ.ArchiveFileExtension())
 		chunks = dsar.Chunks
+	}
+	return dsarFilename, chunks, chkIdx, nil
+}
+
+func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte, error) {
+	dsarFilename, chunks, chkIdx, err := locateSlim(d, file, typ)
+	if err != nil {
+		return nil, err
 	}
 
 	f, err := openSeekable(d.FS, dsarFilename)
@@ -583,4 +588,22 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 		currChkIdx++
 	}
 	return b.Bytes(), nil
+}
+
+// rawRangesSlim lists the compressed DSAR chunks holding one part of a game file.
+func rawRangesSlim(d *DataDir, file FileInfo, typ DataType) ([]RawRange, error) {
+	dsarFilename, chunks, chkIdx, err := locateSlim(d, file, typ)
+	if err != nil {
+		return nil, err
+	}
+	var out []RawRange
+	for covered := uint64(0); covered < uint64(file.Files[typ].Size); chkIdx++ {
+		if chkIdx >= len(chunks) {
+			return nil, fmt.Errorf("file runs past the last DSAR chunk of %s", dsarFilename)
+		}
+		chk := chunks[chkIdx]
+		out = append(out, RawRange{File: dsarFilename, Offset: int64(chk.CompressedOffset), Size: int64(chk.CompressedSize), Compression: chk.Compression})
+		covered += uint64(chk.UncompressedSize)
+	}
+	return out, nil
 }
