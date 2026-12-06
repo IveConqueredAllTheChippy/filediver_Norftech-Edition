@@ -136,6 +136,7 @@ type guiApp struct {
 	gameDataExport *GameDataExport
 	gameData       *GameData
 	versions       archiveVersions
+	cut            cutContent
 
 	preview *previews.AutoPreview
 
@@ -833,6 +834,12 @@ func (a *guiApp) drawBrowserWindow() {
 			a.gameDataLoad.Unlock()
 		} else {
 			a.drawBuildPicker()
+			if a.drawCutContentToggle() {
+				a.drawCutContentList()
+				imgui.End()
+				a.scrollToSelectedFile = false
+				return
+			}
 			searchBarWidth := imgui.ContentRegionAvail().X
 			{
 				style := imgui.CurrentStyle()
