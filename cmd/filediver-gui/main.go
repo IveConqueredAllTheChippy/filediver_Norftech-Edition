@@ -482,6 +482,17 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 			a.gameData.LookupHash,
 			a.gameData.LookupThinHash,
 		)
+		if a.modelGrid != nil {
+			a.modelGrid.Caption = func(id stingray.Hash) (string, string) {
+				if a.gameData == nil {
+					return "", ""
+				}
+				if l, ok := a.gameData.ArmorPartLabels[id]; ok {
+					return a.gameData.ArmorPartShort[id], "Armor piece: " + l
+				}
+				return "", ""
+			}
+		}
 	}
 	a.kitBatchStep()
 	return nil
@@ -1015,8 +1026,14 @@ func (a *guiApp) drawBrowserWindow() {
 						}
 
 						imgui.TableNextColumn()
+						rowLabel := a.gameData.LookupHash(id.Name)
+						armorLabel, isArmorPart := a.gameData.ArmorPartLabels[id.Name]
+						isArmorPart = isArmorPart && id.Type == stingray.Sum("unit")
+						if isArmorPart {
+							rowLabel += "  (" + armorLabel + ")"
+						}
 						selected := imgui.SelectableBoolV(
-							a.gameData.LookupHash(id.Name),
+							rowLabel,
 							id == newActiveFileID,
 							imgui.SelectableFlagsSpanAllColumns|imgui.SelectableFlags(imgui.SelectableFlagsSelectOnNav),
 							imgui.NewVec2(0, 0),
@@ -1048,6 +1065,9 @@ func (a *guiApp) drawBrowserWindow() {
 									fmt.Fprintf(&text, "Name: hash=%v\n", id.Name)
 								}
 								fmt.Fprintf(&text, "Type: %v, hash=%v\n", a.gameData.LookupHash(id.Type), id.Type)
+								if isArmorPart {
+									fmt.Fprintf(&text, "Armor piece: %v\n", armorLabel)
+								}
 								fmt.Fprintf(&text, "%v Left-click to preview\n", fnt.I.Preview)
 								fmt.Fprintf(&text, "%v Right-click or Ctrl+C to copy name hash to clipboard\n", fnt.I.ContentCopy)
 								fmt.Fprintf(&text, "%v Down/up arrow keys to select next/previous\n", fnt.I.UnfoldMore)

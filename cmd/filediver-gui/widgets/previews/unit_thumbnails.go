@@ -42,6 +42,10 @@ type UnitThumbnails struct {
 	PerFrame   int     // max thumbnails rendered per frame
 	ShowLabels bool
 	Yaw, Pitch float32 // camera angle in radians
+
+	// Caption, if set, gives a unit's label and an extra tooltip line
+	// ("" for both: the label is the last part of the unit's path).
+	Caption func(stingray.Hash) (label, tooltip string)
 }
 
 func NewUnitThumbnails(
@@ -323,6 +327,11 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 						clicked, doubleClicked, ok = id, true, true
 					}
 					tip := t.lookupHash(id) + "\nhash=" + id.String()
+					if t.Caption != nil {
+						if _, extra := t.Caption(id); extra != "" {
+							tip += "\n" + extra
+						}
+					}
 					if rendered && th.err != nil {
 						tip += "\nCould not render: " + th.err.Error()
 					}
@@ -331,6 +340,11 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 				}
 				if t.ShowLabels {
 					label := path.Base(t.lookupHash(id))
+					if t.Caption != nil {
+						if l, _ := t.Caption(id); l != "" {
+							label = l
+						}
+					}
 					maxW := tile + 2*style.FramePadding().X
 					if imgui.CalcTextSize(label).X > maxW {
 						r := []rune(label)

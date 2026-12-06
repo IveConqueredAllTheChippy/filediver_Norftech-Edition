@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,6 +42,9 @@ type cutRow struct {
 
 type cutContent struct {
 	active bool
+
+	// Kit and slot of armour piece units (GameData.ArmorPartLabels).
+	armorLabels map[stingray.Hash]string
 
 	path    string // the list in use ("" until one is loaded)
 	loadErr error
@@ -192,6 +196,10 @@ func (c *cutContent) filter() {
 	}
 rows:
 	for i, r := range c.rows {
+		text := r.searchText
+		if l := c.armorLabel(r); l != "" {
+			text += " " + strings.ToLower(l)
+		}
 		if c.typ != "" && r.typeName != c.typ {
 			continue
 		}
@@ -199,12 +207,12 @@ rows:
 			continue
 		}
 		for _, w := range include {
-			if !strings.Contains(r.searchText, w) {
+			if !strings.Contains(text, w) {
 				continue rows
 			}
 		}
 		for _, w := range exclude {
-			if strings.Contains(r.searchText, w) {
+			if strings.Contains(text, w) {
 				continue rows
 			}
 		}
@@ -220,6 +228,10 @@ func (a *guiApp) drawCutContentToggle() bool {
 	if a.versions.store == nil {
 		c.active = false
 		return false
+	}
+	if a.gameData != nil && !sameMap(c.armorLabels, a.gameData.ArmorPartLabels) {
+		c.armorLabels = a.gameData.ArmorPartLabels
+		c.dirty = true
 	}
 	label := fnt.I.ContentCut + " Cut content"
 	if c.active {
@@ -322,6 +334,10 @@ func (a *guiApp) drawCutContentList() {
 				if label == "" {
 					label = r.id.Name.String()
 				}
+				armor := c.armorLabel(*r)
+				if armor != "" {
+					label += "  (" + armor + ")"
+				}
 				if imgui.SelectableBoolV(label, ri == c.selected || ri == c.pending,
 					imgui.SelectableFlagsSpanAllColumns, imgui.NewVec2(0, 0)) {
 					c.pending = ri
@@ -336,6 +352,9 @@ func (a *guiApp) drawCutContentList() {
 						fmt.Fprintf(&t, "Name: %v\n", r.name)
 					}
 					fmt.Fprintf(&t, "Hash: %v\nType: %v\n", r.id.Name, r.typeName)
+					if armor != "" {
+						fmt.Fprintf(&t, "Armor piece: %v\n", armor)
+					}
 					fmt.Fprintf(&t, "In %v builds, %v to %v\n", r.builds, r.first, r.last)
 					if r.archive != "" {
 						fmt.Fprintf(&t, "Archive in first build: %v (%v bytes)\n", r.archive, r.size)
@@ -403,4 +422,16 @@ func (a *guiApp) cutLoadPending() {
 		v.previewDir.Store(dd)
 	}
 	a.preview.LoadFile(a.ctx, r.id, a.preferences.PreviewVideoVerticalResolution, a.gameData.ColorGrading, a.gameData.EntityVarMapping)
+}
+
+func (c *cutContent) armorLabel(r cutRow) string {
+	if r.typeName != "unit" {
+		return ""
+	}
+	return c.armorLabels[r.id.Name]
+}
+
+// sameMap reports whether x and y are the same map (not just equal).
+func sameMap[K comparable, V any](x, y map[K]V) bool {
+	return reflect.ValueOf(x).UnsafePointer() == reflect.ValueOf(y).UnsafePointer()
 }

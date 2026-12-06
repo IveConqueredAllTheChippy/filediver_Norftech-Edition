@@ -39,9 +39,13 @@ type GameDataExport struct {
 type GameData struct {
 	*app.App
 	// Build shown when the game directory is a game version archive (else nil).
-	ArchivedBuild             *buildarchive.Build
-	KnownFileNames            map[stingray.FileID]string
-	HashFileNames             map[stingray.FileID]string
+	ArchivedBuild  *buildarchive.Build
+	KnownFileNames map[stingray.FileID]string
+	HashFileNames  map[stingray.FileID]string
+	// Kit and slot of armour piece units, by name hash (see armorPartLabels).
+	ArmorPartLabels           map[stingray.Hash]string
+	ArmorPartShort            map[stingray.Hash]string   // short form, for thumbnails
+	armorLabelText            map[stingray.FileID]string // lower-case, for the search
 	SortedSearchResultFileIDs []stingray.FileID
 
 	FilterExpr    *app.FilterExprProgram
@@ -59,9 +63,27 @@ func NewGameData(a *app.App) *GameData {
 		// batch kit rendering: no browser list, so skip naming and sorting every file
 		return gd
 	}
+	labels, short, paths := armorPartLabels(gd.ArmorSets)
+	gd.ArmorPartLabels, gd.ArmorPartShort = labels, short
+	gd.armorLabelText = make(map[stingray.FileID]string)
+	unitType := stingray.Sum("unit")
+	for id := range gd.DataDir.Files {
+		if id.Type != unitType {
+			continue
+		}
+		if _, known := gd.Hashes[id.Name]; !known {
+			if p, ok := paths[id.Name]; ok {
+				gd.Hashes[id.Name] = p
+			}
+		}
+	}
 	for id := range gd.DataDir.Files {
 		gd.KnownFileNames[id] = strings.ToLower(gd.LookupHash(id.Name) + "." + gd.LookupHash(id.Type))
 		gd.HashFileNames[id] = id.Name.String() + "." + id.Type.String()
+		if l, ok := labels[id.Name]; ok && id.Type == unitType {
+			// Path and label together, so a query can mix both.
+			gd.armorLabelText[id] = gd.KnownFileNames[id] + " " + strings.ToLower(l)
+		}
 	}
 	gd.UpdateSearchQuery("", nil, nil)
 	return gd
@@ -89,7 +111,7 @@ func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Ha
 				return true
 			}
 		}
-		if !queryMatcher.MatchesAny(gd.KnownFileNames[fileID], gd.HashFileNames[fileID]) {
+		if !queryMatcher.MatchesAny(gd.KnownFileNames[fileID], gd.HashFileNames[fileID], gd.armorLabelText[fileID]) {
 			return true
 		}
 		if gd.FilterExpr != nil {
