@@ -12,6 +12,36 @@ This is a fork of [xypwn/filediver](https://github.com/xypwn/filediver), based o
 5. **kitbatch**: batch renderer for customization kits (see below) and kit thumbnails.
 6. **icons**: `cmd/tools/hd2icons`, a small CLI that exports icons.
 
+Then upstream master was merged in, and on top of that:
+
+7. **game version archives**: open any archived game build straight from a deduplicated chunk store
+   (`--build`, `--list-builds`, build picker in the GUI), a version slider that steps through the
+   versions of one file across builds, and `cmd/tools/archive-check`.
+8. **cut content browser**: lists assets that are gone from the newest build and previews them from
+   the first build that had them (testing only, preview only, no export).
+9. **armour piece labels**: armour units show their kit and slot, e.g.
+   "SA-25 Steel Trooper [Armor] / left shoulder slim accessory".
+10. **found names**: about 9,650 asset names recovered by name guessing (7,161 file paths and other
+    64-bit names, 2,493 thin names) added to `hashes/`, and `cmd/tools/addnames` to add more.
+
+## Adding newly found names
+`cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
+64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section
+of `hashes/thinhashes.txt`. Run it from the repository root:
+
+```
+go run ./cmd/tools/addnames -n path/to/found.txt      # dry run: what would be added
+go run ./cmd/tools/addnames path/to/found.txt path/to/found-names.txt
+```
+
+Tab separated files with a hash column (`found.txt`, the TSVs in the guesser's `results` folder) are
+checked: a name is only taken if its hash matches the one on its line. Plain lists (one name per line,
+like `found-names.txt`) cannot be checked, so only feed it lists of real hits; `-thin` reads such a list
+as thin names. `-require file` reads only the lines of a `found.txt` whose kind is `file` (the safe
+hits; check `other` hits by eye first). Running it twice adds nothing twice. Then commit `hashes/`.
+
+The names were found with the name guesser of IveConqueredAllTheChippy (GitHub).
+
 ## Environment variables
 | variable | meaning |
 |---|---|
