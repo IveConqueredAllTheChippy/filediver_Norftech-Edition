@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
 package app
 
 import (
@@ -19,17 +23,17 @@ func TestReadGameTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := readGameTable(dir, "generated_customization_passive_bonuses.dl_bin", keys)
+	p, err := readGameTable(os.DirFS(filepath.Join(dir, "data")), "generated_customization_passive_bonuses.dl_bin", keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := readGameTable(dir, "generated_customization_armor_sets.dl_bin", keys)
+	a, err := readGameTable(os.DirFS(filepath.Join(dir, "data")), "generated_customization_armor_sets.dl_bin", keys)
 	if err != nil {
 		t.Fatal(err)
 	}
 	noStr := func(uint32) string { return "" }
 	pieceSize, passiveSize := datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-	if tl, terr := readGameTable(dir, "dl_library.dl_typelib", keys); terr == nil {
+	if tl, terr := readGameTable(os.DirFS(filepath.Join(dir, "data")), "dl_library.dl_typelib", keys); terr == nil {
 		if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
 			pieceSize = n
 		}

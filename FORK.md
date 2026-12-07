@@ -1,8 +1,17 @@
 # About this fork
 
 This is a fork of [xypwn/filediver](https://github.com/xypwn/filediver), based on upstream v0.7.64
-(commit `21ae4cb`). All credit for Filediver itself goes to its authors and the people listed in
-[README.md](README.md). The BSD licence in [LICENSE](LICENSE) applies to this fork unchanged.
+(commit `21ae4cb`) with current upstream master merged in. All credit for Filediver itself goes to its
+authors and the people listed in [README.md](README.md).
+
+## Licence
+- Upstream Filediver code stays under its BSD-3-Clause licence: [LICENSE](LICENSE), notice unchanged.
+- Everything this fork adds (new files, which carry an `SPDX-License-Identifier: GPL-3.0-or-later`
+  header, the fork's changes to upstream files, and the names it adds to `hashes/`) is
+  Copyright (C) 2026 IveConqueredAllTheChippy and licensed under the
+  **GNU General Public License v3.0 or later**: [LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt).
+- So the fork as a whole (source and builds) is distributed under GPL-3.0-or-later, with the BSD notice
+  kept for upstream's code, as the BSD licence allows.
 
 ## What the fork adds (one commit each, in order)
 1. **release-build-compat**: small fixes so release builds of the game load.
@@ -11,6 +20,42 @@ This is a fork of [xypwn/filediver](https://github.com/xypwn/filediver), based o
 4. **armorset**: armor set browser with passive bonuses.
 5. **kitbatch**: batch renderer for customization kits (see below) and kit thumbnails.
 6. **icons**: `cmd/tools/hd2icons`, a small CLI that exports icons.
+
+Then upstream master was merged in, and on top of that:
+
+7. **game version archives**: open any archived game build straight from a deduplicated chunk store
+   (`--build`, `--list-builds`, build picker in the GUI), a version slider that steps through the
+   versions of one file across builds, and `cmd/tools/archive-check`.
+8. **cut content browser**: lists assets that are gone from the newest build and previews them from
+   the first build that had them (testing only, preview only, no export). The list (17,760 files,
+   builds up to 2026-11-11) is built in; a newer `cut-content.tsv` in the archive folder or next to
+   the exe is used instead. Unnamed rows get names from `hashes/` at load.
+9. **armour piece labels**: armour units show their kit and slot, e.g.
+   "SA-25 Steel Trooper [Armor] / left shoulder slim accessory".
+10. **found names**: about 9,650 asset names recovered by name guessing (7,161 file paths and other
+    64-bit names, 2,493 thin names) added to `hashes/`, and `cmd/tools/addnames` to add more.
+    After merging upstream master (December 2026), 4,923 of the 64-bit names and all thin names are
+    still in addition to upstream's lists.
+11. **upstream merge**: current upstream master merged in; its metadata cache is used for plain game
+    folders, not for archived builds.
+
+## Adding newly found names
+`cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
+64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section
+of `hashes/thinhashes.txt`. Run it from the repository root:
+
+```
+go run ./cmd/tools/addnames -n path/to/found.txt      # dry run: what would be added
+go run ./cmd/tools/addnames path/to/found.txt path/to/found-names.txt
+```
+
+Tab separated files with a hash column (`found.txt`, the TSVs in the guesser's `results` folder) are
+checked: a name is only taken if its hash matches the one on its line. Plain lists (one name per line,
+like `found-names.txt`) cannot be checked, so only feed it lists of real hits; `-thin` reads such a list
+as thin names. `-require file` reads only the lines of a `found.txt` whose kind is `file` (the safe
+hits; check `other` hits by eye first). Running it twice adds nothing twice. Then commit `hashes/`.
+
+The names were found with the name guesser of IveConqueredAllTheChippy (GitHub).
 
 ## Environment variables
 | variable | meaning |

@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
 package previews
 
 // Model grid: renders small thumbnails of unit files so many models can be
@@ -14,6 +18,8 @@ import (
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/xypwn/filediver/app/appconfig"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -25,7 +31,7 @@ type unitThumb struct {
 
 type UnitThumbnails struct {
 	pv          *UnitPreviewState
-	getResource GetResourceFunc
+	getResource common.GetResourceFunc
 	lookupHash  func(stingray.Hash) string
 
 	renderSize int32
@@ -42,16 +48,21 @@ type UnitThumbnails struct {
 	PerFrame   int     // max thumbnails rendered per frame
 	ShowLabels bool
 	Yaw, Pitch float32 // camera angle in radians
+
+	// Caption, if set, gives a unit's label and an extra tooltip line
+	// ("" for both: the label is the last part of the unit's path).
+	Caption func(stingray.Hash) (label, tooltip string)
 }
 
 func NewUnitThumbnails(
-	getResource GetResourceFunc,
+	getResource common.GetResourceFunc,
 	getOverride func(stingray.FileID) stingray.FileID,
-	armorParams ExtractorArmorParameters,
+	armorParams common.ExtractorArmorParameters,
 	lookupHash func(stingray.Hash) string,
 	lookupThinHash func(stingray.ThinHash) string,
+	cfg *appconfig.Config,
 ) (*UnitThumbnails, error) {
-	pv, err := NewUnitPreview(getResource, getOverride, armorParams, lookupHash, lookupThinHash)
+	pv, err := NewUnitPreview(getResource, getOverride, armorParams, lookupHash, lookupThinHash, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +158,7 @@ func (t *UnitThumbnails) render(id stingray.Hash) (th *unitThumb) {
 	pv.modelPos = mgl32.Vec4{0, 0, 0, 1}
 	pv.viewRotation = mgl32.Vec2{math.Pi + t.Yaw, t.Pitch}
 	pv.animTime = -1
-	if err := pv.LoadUnit(id, mainData, gpuData); err != nil {
+	if err := pv.LoadUnit(id, mainData, gpuData, nil); err != nil {
 		th.err = err
 		return
 	}
@@ -323,6 +334,11 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 						clicked, doubleClicked, ok = id, true, true
 					}
 					tip := t.lookupHash(id) + "\nhash=" + id.String()
+					if t.Caption != nil {
+						if _, extra := t.Caption(id); extra != "" {
+							tip += "\n" + extra
+						}
+					}
 					if rendered && th.err != nil {
 						tip += "\nCould not render: " + th.err.Error()
 					}
@@ -331,6 +347,11 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 				}
 				if t.ShowLabels {
 					label := path.Base(t.lookupHash(id))
+					if t.Caption != nil {
+						if l, _ := t.Caption(id); l != "" {
+							label = l
+						}
+					}
 					maxW := tile + 2*style.FramePadding().X
 					if imgui.CalcTextSize(label).X > maxW {
 						r := []rune(label)

@@ -13,9 +13,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
+	"io/fs"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,21 +63,27 @@ type DSARHeader struct {
 // as well as the files named after archive
 // files in the prod_slim edition.
 type DSARStructure struct {
+	// Valid added for GOB-serializability, because
+	// [NumDataType]*DSARStructure leads to error.
+	// See https://github.com/golang/go/issues/1501.
+	Valid bool
+
 	Header DSARHeader
 	Chunks []DSARChunk
 }
 
-func LoadDSARStructure(reader io.Reader) (*DSARStructure, error) {
+func LoadDSARStructure(reader io.Reader) (DSARStructure, error) {
 	r := bufio.NewReader(reader)
 	var header DSARHeader
 	if err := binary.Read(r, binary.LittleEndian, &header); err != nil {
-		return nil, err
+		return DSARStructure{}, err
 	}
 	chunks := make([]DSARChunk, header.ChunkCount)
 	if err := binary.Read(r, binary.LittleEndian, chunks); err != nil {
-		return nil, err
+		return DSARStructure{}, err
 	}
-	return &DSARStructure{
+	return DSARStructure{
+		Valid:  true,
 		Header: header,
 		Chunks: chunks,
 	}, nil
@@ -224,27 +229,27 @@ func LoadDSAA(r io.ReadSeeker) (*DSAA, error) {
 	}, nil
 }
 
-func loadBundleFromPath(path string) (_ *DSARStructure, err error) {
+func loadBundle(fsys fs.FS, name string) (_ DSARStructure, err error) {
 	defer func() {
 		if err != nil {
-			err = fmt.Errorf("loading NXA bundle %s: %w", filepath.Base(path), err)
+			err = fmt.Errorf("loading NXA bundle %s: %w", path.Base(name), err)
 		}
 	}()
-	f, err := os.Open(path)
+	f, err := fsys.Open(name)
 	if err != nil {
-		return nil, err
+		return DSARStructure{}, err
 	}
 	defer f.Close()
 	return LoadDSARStructure(f)
 }
 
-func loadDSAAFromBundlesNXA(bundlesNXAPath string) (_ *DSAA, err error) {
+func loadDSAAFromBundlesNXA(fsys fs.FS, bundlesNXAName string) (_ *DSAA, err error) {
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("loading bundles.nxa: %w", err)
 		}
 	}()
-	f, err := os.Open(bundlesNXAPath)
+	f, err := openSeekable(fsys, bundlesNXAName)
 	if err != nil {
 		return nil, err
 	}
@@ -268,8 +273,8 @@ func loadDSAAFromBundlesNXA(bundlesNXAPath string) (_ *DSAA, err error) {
 	return dsaa, err
 }
 
-func findDSARChunkForDSAAEntry(dsar *DSARStructure, ent DSAAEntry) (chunkIndex int, err error) {
-	idx, ok := slices.BinarySearchFunc(dsar.Chunks, ent.UncompressedBundleOffset, func(chk DSARChunk, uncompOffs uint32) int {
+func findDSARChunkForDSAAEntry(chunks []DSARChunk, ent DSAAEntry) (chunkIndex int, err error) {
+	idx, ok := slices.BinarySearchFunc(chunks, ent.UncompressedBundleOffset, func(chk DSARChunk, uncompOffs uint32) int {
 		return cmp.Compare(chk.UncompressedOffset, uint64(uncompOffs))
 	})
 	if !ok {
@@ -278,47 +283,47 @@ func findDSARChunkForDSAAEntry(dsar *DSARStructure, ent DSAAEntry) (chunkIndex i
 	return idx, nil
 }
 
-func loadSingleArchiveBundleFromPath(path string) (_ *DSARStructure, _ *Archive, err error) {
-	name := filepath.Base(path)
+func loadSingleArchiveBundle(fsys fs.FS, filename string) (_ DSARStructure, _ *Archive, err error) {
+	name := path.Base(filename)
 	defer func() {
 		if err != nil {
 			err = fmt.Errorf("loading single-archive bundle %s: %w", name, err)
 		}
 	}()
-	f, err := os.Open(path)
+	f, err := openSeekable(fsys, filename)
 	if err != nil {
-		return nil, nil, err
+		return DSARStructure{}, nil, err
 	}
 	defer f.Close()
 	dsar, err := LoadDSARStructure(f)
 	if err != nil {
-		return nil, nil, fmt.Errorf("loading DSAR: %w", err)
+		return DSARStructure{}, nil, fmt.Errorf("loading DSAR: %w", err)
 	}
 	if len(dsar.Chunks) == 0 {
-		return nil, nil, fmt.Errorf("expected DSAR bundle to have at least one chunk")
+		return DSARStructure{}, nil, fmt.Errorf("expected DSAR bundle to have at least one chunk")
 	}
 	data, err := ReadDSARChunkData(f, dsar.Chunks[0])
 	if err != nil {
-		return nil, nil, err
+		return DSARStructure{}, nil, err
 	}
 	archive, err := LoadArchive(name, bytes.NewReader(data))
 	if err != nil {
-		return nil, nil, err
+		return DSARStructure{}, nil, err
 	}
 	return dsar, archive, nil
 }
 
 type NXABundleInfo struct {
-	DSAR     *DSARStructure
+	DSAR     DSARStructure
 	Filename string
 }
 
-func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, total int)) (_ *DataDir, err error) {
-	dirEntries, err := os.ReadDir(dirPath)
+func openDataDirSlim(ctx context.Context, fsys fs.FS, dirPath string, onProgress func(curr, total int)) (_ *DataDir, err error) {
+	dirEntries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return nil, err
 	}
-	dsaa, err := loadDSAAFromBundlesNXA(filepath.Join(dirPath, "bundles.nxa"))
+	dsaa, err := loadDSAAFromBundlesNXA(fsys, "bundles.nxa")
 	if err != nil {
 		return nil, err
 	}
@@ -330,7 +335,7 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 	//
 	bundles := make([]NXABundleInfo, len(dsaa.NXAFilenames))
 	for i, filename := range dsaa.NXAFilenames {
-		dsar, err := loadBundleFromPath(filepath.Join(dirPath, filename))
+		dsar, err := loadBundle(fsys, filename)
 		if err != nil {
 			return nil, err
 		}
@@ -380,11 +385,11 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 			}
 			bundle := bundles[entry.BundleIndex]
 			dsar := bundle.DSAR
-			chkIdx, err := findDSARChunkForDSAAEntry(dsar, entry)
+			chkIdx, err := findDSARChunkForDSAAEntry(dsar.Chunks, entry)
 			if err != nil {
 				return err
 			}
-			f, err := os.Open(filepath.Join(dirPath, bundle.Filename))
+			f, err := openSeekable(fsys, bundle.Filename)
 			if err != nil {
 				return fmt.Errorf("opening bundle %s: %w", bundle.Filename, err)
 			}
@@ -449,7 +454,7 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 	//
 	// Single-archive DSAR bundles
 	//
-	singleArchiveBundles := make(map[Hash][NumDataType]*DSARStructure)
+	singleArchiveBundles := make(map[Hash][NumDataType]DSARStructure)
 	for _, dirEntry := range dirEntries {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -464,18 +469,18 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 		if path.Ext(dirEntry.Name()) != "" {
 			continue
 		}
-		dsar, archive, err := loadSingleArchiveBundleFromPath(filepath.Join(dirPath, dirEntry.Name()))
+		dsar, archive, err := loadSingleArchiveBundle(fsys, dirEntry.Name())
 		if err != nil {
 			return nil, err
 		}
 		addArchive(archive)
-		var dsars [NumDataType]*DSARStructure
+		var dsars [NumDataType]DSARStructure
 		dsars[DataMain] = dsar
 		for _, typ := range []DataType{DataStream, DataGPU} {
 			name := dirEntry.Name() + typ.ArchiveFileExtension()
-			f, err := os.Open(filepath.Join(dirPath, name))
+			f, err := fsys.Open(name)
 			if err != nil {
-				if errors.Is(err, os.ErrNotExist) {
+				if errors.Is(err, fs.ErrNotExist) {
 					continue
 				}
 				return nil, fmt.Errorf("opening single-archive bundle %s: %w", name, err)
@@ -492,6 +497,7 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 
 	return &DataDir{
 		Path:                 dirPath,
+		FS:                   fsys,
 		Archives:             archiveToFiles,
 		Files:                fileToInfos,
 		IsSlimEdition:        true,
@@ -502,19 +508,17 @@ func openDataDirSlim(ctx context.Context, dirPath string, onProgress func(curr, 
 	}, nil
 }
 
-func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte, error) {
+// locateSlim finds the DSAR file and the index of the first DSAR chunk that
+// hold one part of a game file.
+func locateSlim(d *DataDir, file FileInfo, typ DataType) (dsarFilename string, chunks []DSARChunk, chkIdx int, err error) {
 	fileOffset := file.Files[typ].Offset // offset in archive
 
-	var chkIdx int
-	var dsarFilename string
-	var chunks []DSARChunk
-
-	if dsar := d.SingleArchiveBundles[file.ArchiveID][typ]; dsar == nil {
+	if dsar := d.SingleArchiveBundles[file.ArchiveID][typ]; !dsar.Valid {
 		// NXA bundle archive case (most common)
 
 		archiveIndices, ok := d.ArchiveDSAAIndices[file.ArchiveID]
 		if !ok {
-			return nil, fmt.Errorf("archive does not exist in DSAA archive table")
+			return "", nil, 0, fmt.Errorf("archive does not exist in DSAA archive table")
 		}
 		archiveIndex := archiveIndices[typ]
 		arItem := d.DSAA.Archives[archiveIndex]
@@ -528,17 +532,16 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 
 			entIdx--
 			if entIdx < 0 || entIdx >= len(arItem.Entries) {
-				return nil, fmt.Errorf("unable to find matching DSAA entry for file")
+				return "", nil, 0, fmt.Errorf("unable to find matching DSAA entry for file")
 			}
 		}
 		ent := arItem.Entries[entIdx]
 
 		bundle := d.Bundles[ent.BundleIndex]
 		dsar := bundle.DSAR
-		var err error
-		chkIdx, err = findDSARChunkForDSAAEntry(dsar, ent)
+		chkIdx, err = findDSARChunkForDSAAEntry(dsar.Chunks, ent)
 		if err != nil {
-			return nil, err
+			return "", nil, 0, err
 		}
 		nBytesUndershot := fileOffset - uint64(ent.ArchiveOffset)
 		for nBytesUndershot > 0 {
@@ -546,7 +549,7 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 			chkIdx++
 		}
 		if nBytesUndershot != 0 {
-			return nil, fmt.Errorf("expected the beginning of file to be aligned with beginning of a DSAR chunk")
+			return "", nil, 0, fmt.Errorf("expected the beginning of file to be aligned with beginning of a DSAR chunk")
 		}
 
 		dsarFilename = bundle.Filename
@@ -559,14 +562,22 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 			return cmp.Compare(chk.UncompressedOffset, uint64(uncompOffs))
 		})
 		if !ok {
-			return nil, fmt.Errorf("unable to find matching DSAR chunk for file")
+			return "", nil, 0, fmt.Errorf("unable to find matching DSAR chunk for file")
 		}
 
 		dsarFilename = fmt.Sprintf("%016x%v", file.ArchiveID.Value, typ.ArchiveFileExtension())
 		chunks = dsar.Chunks
 	}
+	return dsarFilename, chunks, chkIdx, nil
+}
 
-	f, err := os.Open(filepath.Join(d.Path, dsarFilename))
+func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte, error) {
+	dsarFilename, chunks, chkIdx, err := locateSlim(d, file, typ)
+	if err != nil {
+		return nil, err
+	}
+
+	f, err := openSeekable(d.FS, dsarFilename)
 	if err != nil {
 		return nil, fmt.Errorf("opening bundle file %s: %w", dsarFilename, err)
 	}
@@ -583,4 +594,22 @@ func readNBytesSlim(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte
 		currChkIdx++
 	}
 	return b.Bytes(), nil
+}
+
+// rawRangesSlim lists the compressed DSAR chunks holding one part of a game file.
+func rawRangesSlim(d *DataDir, file FileInfo, typ DataType) ([]RawRange, error) {
+	dsarFilename, chunks, chkIdx, err := locateSlim(d, file, typ)
+	if err != nil {
+		return nil, err
+	}
+	var out []RawRange
+	for covered := uint64(0); covered < uint64(file.Files[typ].Size); chkIdx++ {
+		if chkIdx >= len(chunks) {
+			return nil, fmt.Errorf("file runs past the last DSAR chunk of %s", dsarFilename)
+		}
+		chk := chunks[chkIdx]
+		out = append(out, RawRange{File: dsarFilename, Offset: int64(chk.CompressedOffset), Size: int64(chk.CompressedSize), Compression: chk.Compression})
+		covered += uint64(chk.UncompressedSize)
+	}
+	return out, nil
 }

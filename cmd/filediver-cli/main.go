@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"reflect"
 	"runtime/pprof"
 	"slices"
@@ -21,6 +22,7 @@ import (
 
 	//"github.com/davecgh/go-spew/spew"
 
+	"github.com/adrg/xdg"
 	"github.com/hellflame/argparse"
 	"github.com/jwalton/go-supportscolor"
 	"github.com/mattn/go-shellwords"
@@ -40,6 +42,7 @@ import (
 	"github.com/xypwn/filediver/stingray/state_machine"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
 	"github.com/xypwn/filediver/stingray/unit"
+	"github.com/xypwn/filediver/util"
 )
 
 // Aliases available in -T option.
@@ -76,6 +79,7 @@ func main() {
 	var optKnownHashesPath *string
 	var optThinHashListMode *string
 	var optHelpMetadata *bool
+	var optListBuilds *bool
 	// Config common to CLI and GUI
 	cfg := appconfig.Config{}
 
@@ -141,6 +145,9 @@ func main() {
 		optHelpMetadata = argp.Flag("", "help-metadata", &argparse.Option{
 			Help: `show metadata filter syntax help`,
 		})
+		optListBuilds = argp.Flag("", "list-builds", &argparse.Option{
+			Help: "with a game version archive as game directory: list its builds, then exit",
+		})
 	}); err != nil {
 		log.Fatal(err)
 	} else if !dontExit {
@@ -173,7 +180,7 @@ Options:`)
 		}
 		tabw.Flush()
 		os.Exit(0)
-	} else if *optInclGlob == "" && *optInclArchives == "" && *optInclTriads == "" && *optMetadataFilter == "" {
+	} else if !*optListBuilds && *optInclGlob == "" && *optInclArchives == "" && *optInclTriads == "" && *optMetadataFilter == "" {
 		fmt.Println("\nExpected some specifier of which files to extract/list/search (--include, --archives or --filter-metadata).\nIf you wish to select all files, just pass -i \"*\".\nSee --help for help page")
 		os.Exit(1)
 	}
@@ -195,6 +202,17 @@ Options:`)
 			prt.Fatalf("%v", err)
 		}
 		defer pprof.StopCPUProfile()
+	}
+
+	prt.Infof("Filediver %s", PrettyVersion())
+
+	// TODO: Deduplicate this section with filediver-gui.
+	if version == "" || version == "v0.0.0" {
+		fmt.Println("== Development Version Detected ==")
+		if os.Getenv("FILEDIVER_BLENDER_IMPORTER_COMMAND") == "" {
+			fmt.Println(`To use blender importer:
+ - set FILEDIVER_BLENDER_IMPORTER_COMMAND to a custom command (e.g. uv run scripts/hd2_accurate_blender_importer.py)`)
+		}
 	}
 
 	runner := exec.NewRunner()
@@ -246,19 +264,32 @@ Options:`)
 		}
 	}
 
+	dataHome := filepath.Join(xdg.DataHome, "filediver-cli")
+	prt.Infof("Data home (cache etc.): %q", dataHome)
+
 	var gamedir string
 	if cfg.Gamedir == "<auto-detect>" {
 		var err error
 		gamedir, err = app.DetectGameDir()
 		if err == nil {
-			prt.Infof("Using game found at: \"%v\"", gamedir)
+			prt.Infof("Using game found at: %q", gamedir)
 		} else {
 			prt.Errorf("Helldivers 2 Steam installation path not found: %v", err)
 			prt.Fatalf("Unable to detect game install directory. Please specify the game directory manually using the '-g' option.")
 		}
 	} else {
 		gamedir = cfg.Gamedir
-		prt.Infof("Game directory: \"%v\"", gamedir)
+		prt.Infof("Game directory: %q", gamedir)
+	}
+	if *optListBuilds {
+		store, err := app.OpenArchiveStore(gamedir)
+		if err != nil {
+			prt.Fatalf("%v", err)
+		}
+		for _, b := range store.Builds {
+			fmt.Printf("%-24v %v\n", b.Label(), b.Title())
+		}
+		return
 	}
 
 	var knownHashes []string
@@ -287,9 +318,18 @@ Options:`)
 		cancel()
 	}()
 
-	a, err := app.OpenGameDir(ctx, gamedir, knownHashes, knownThinHashes, stingray_strings.LanguageFriendlyNameToHash[*optStringsLanguage], func(curr, total int) {
-		prt.Statusf("Reading metadata %.0f%%", float64(curr)/float64(total)*100)
-	})
+	a, archivedBuild, err := app.OpenGameSource(ctx, gamedir, cfg.Build, knownHashes, knownThinHashes, stingray_strings.LanguageFriendlyNameToHash[*optStringsLanguage], func(task string, curr, total int) {
+		suffix := "..."
+		if total != 0 {
+			suffix = fmt.Sprintf(" %.0f%%", float64(curr)/float64(total)*100)
+		}
+		prt.Statusf("Initializing: %s%s", util.PrettyTitleCase(task), suffix)
+	}, true, filepath.Join(dataHome, "cache"))
+	if err == nil && archivedBuild != nil {
+		prt.Infof("Archived build: %v %v", archivedBuild.Label(), archivedBuild.Title())
+	} else if err == nil && cfg.Build != app.NewestBuild {
+		prt.Warnf("--build is ignored: the game directory is not a game version archive")
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) {
 			prt.NoStatus()

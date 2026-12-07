@@ -52,3 +52,9 @@ This is the location of the output patch file, which defaults to the boot archiv
 --levels ./path/to/modified1.level.json ./path/to/modified2.level.json
 ```
 This is a list of level json files (which must have embedded entity files) that will have their embedded entity file updated in the patch. This is an advanced, optional feature.
+
+### Add Names
+Add checked names from name guesser result files to `hashes/` (64-bit names to `cracked.txt` and
+`hashes.txt`, thin names to `thinhashes.txt`). Names with a hash on their line are only added if the hash matches.
+
+- `go run ./cmd/tools/addnames -n <files>` for a dry run, without `-n` to write

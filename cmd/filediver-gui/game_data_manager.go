@@ -14,6 +14,7 @@ import (
 	"github.com/qmuntal/gltf"
 	"github.com/xypwn/filediver/app"
 	"github.com/xypwn/filediver/app/appconfig"
+	"github.com/xypwn/filediver/buildarchive"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/textutils"
 	datalib "github.com/xypwn/filediver/datalibrary"
@@ -37,8 +38,14 @@ type GameDataExport struct {
 
 type GameData struct {
 	*app.App
-	KnownFileNames            map[stingray.FileID]string
-	HashFileNames             map[stingray.FileID]string
+	// Build shown when the game directory is a game version archive (else nil).
+	ArchivedBuild  *buildarchive.Build
+	KnownFileNames map[stingray.FileID]string
+	HashFileNames  map[stingray.FileID]string
+	// Kit and slot of armour piece units, by name hash (see armorPartLabels).
+	ArmorPartLabels           map[stingray.Hash]string
+	ArmorPartShort            map[stingray.Hash]string   // short form, for thumbnails
+	armorLabelText            map[stingray.FileID]string // lower-case, for the search
 	SortedSearchResultFileIDs []stingray.FileID
 
 	FilterExpr    *app.FilterExprProgram
@@ -56,9 +63,27 @@ func NewGameData(a *app.App) *GameData {
 		// batch kit rendering: no browser list, so skip naming and sorting every file
 		return gd
 	}
+	labels, short, paths := armorPartLabels(gd.ArmorSets)
+	gd.ArmorPartLabels, gd.ArmorPartShort = labels, short
+	gd.armorLabelText = make(map[stingray.FileID]string)
+	unitType := stingray.Sum("unit")
+	for id := range gd.DataDir.Files {
+		if id.Type != unitType {
+			continue
+		}
+		if _, known := gd.Hashes[id.Name]; !known {
+			if p, ok := paths[id.Name]; ok {
+				gd.Hashes[id.Name] = p
+			}
+		}
+	}
 	for id := range gd.DataDir.Files {
 		gd.KnownFileNames[id] = strings.ToLower(gd.LookupHash(id.Name) + "." + gd.LookupHash(id.Type))
 		gd.HashFileNames[id] = id.Name.String() + "." + id.Type.String()
+		if l, ok := labels[id.Name]; ok && id.Type == unitType {
+			// Path and label together, so a query can mix both.
+			gd.armorLabelText[id] = gd.KnownFileNames[id] + " " + strings.ToLower(l)
+		}
 	}
 	gd.UpdateSearchQuery("", nil, nil)
 	return gd
@@ -75,6 +100,8 @@ func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Ha
 		}
 	}
 
+	queryMatcher := textutils.NewQuery(query)
+
 	gd.SortedSearchResultFileIDs = gd.SortedSearchResultFileIDs[:0]
 
 	// returns whether to continue
@@ -84,7 +111,7 @@ func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Ha
 				return true
 			}
 		}
-		if !textutils.QueryMatchesAny(query, gd.KnownFileNames[fileID], gd.HashFileNames[fileID]) {
+		if !queryMatcher.MatchesAny(gd.KnownFileNames[fileID], gd.HashFileNames[fileID], gd.armorLabelText[fileID]) {
 			return true
 		}
 		if gd.FilterExpr != nil {
@@ -253,13 +280,14 @@ func (gd *GameData) GoExport(extractCtx context.Context, files []stingray.FileID
 
 type GameDataLoad struct {
 	sync.Mutex
-	Progress float32
-	Result   *GameData
-	Err      error
-	Done     bool
+	ProgressTask string
+	Progress     float32
+	Result       *GameData
+	Err          error
+	Done         bool
 }
 
-func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
+func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheDir string) {
 	if gameDir == "" {
 		var err error
 		gameDir, err = app.DetectGameDir()
@@ -272,11 +300,16 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
 		}
 	}
 
-	a, err := app.OpenGameDir(ctx, gameDir, hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(curr, total int) {
+	a, archivedBuild, err := app.OpenGameSource(ctx, gameDir, build, hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(task string, curr, total int) {
 		gd.Lock()
-		gd.Progress = float32(curr+1) / float32(total)
+		gd.ProgressTask = task
+		if curr == 0 && total == 0 {
+			gd.Progress = -1
+		} else {
+			gd.Progress = float32(curr+1) / float32(total)
+		}
 		gd.Unlock()
-	})
+	}, true, cacheDir)
 	if err != nil {
 		gd.Lock()
 		gd.Err = err
@@ -286,6 +319,7 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
 	}
 
 	res := NewGameData(a)
+	res.ArchivedBuild = archivedBuild
 	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
 		fmt.Fprintf(os.Stderr, "[load] NewGameData done, %.0f s after program start\n", time.Since(kitBatchProcessStart).Seconds())
 	}
@@ -297,7 +331,8 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir string) {
 
 // GoLoadGameData asynchronously loads the game data.
 // Pass string "<auto-detect>" or empty string to gameDir to auto-detect.
-func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir string) {
+// build selects the build when gameDir is a game version archive.
+func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir, build, cacheDir string) {
 	gd.Progress = 0
 	gd.Result = nil
 	gd.Err = nil
@@ -305,5 +340,5 @@ func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir string) {
 	if gameDir == "<auto-detect>" {
 		gameDir = ""
 	}
-	go gd.loadGameData(ctx, gameDir)
+	go gd.loadGameData(ctx, gameDir, build, cacheDir)
 }

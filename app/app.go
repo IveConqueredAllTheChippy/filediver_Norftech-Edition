@@ -9,7 +9,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -54,44 +53,8 @@ import (
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
 	"github.com/xypwn/filediver/stingray/unit"
 	stingray_material "github.com/xypwn/filediver/stingray/unit/material"
-	stingray_wwise "github.com/xypwn/filediver/stingray/wwise"
 	"github.com/xypwn/filediver/util"
-	"github.com/xypwn/filediver/wwise"
 )
-
-func parseWwiseDep(dataDir *stingray.DataDir, fileID stingray.FileID) (string, error) {
-	var r *bytes.Reader
-	{
-		b, err := dataDir.Read(fileID, stingray.DataMain)
-		if err != nil {
-			return "", err
-		}
-		r = bytes.NewReader(b)
-	}
-	var magicNum [4]byte
-	if _, err := io.ReadFull(r, magicNum[:]); err != nil {
-		return "", err
-	}
-	validMagicNums := [][4]byte{
-		{0x74, '/', 'v', 'x'},   // launch build (2024-02-08)
-		{0xd8, '/', 'v', 'x'},   // < patch 1.003.200
-		{0x85, 0xf1, 0xa3, 'x'}, // >= patch 1.003.200
-		{0xb1, 0xf2, 0xa3, 'x'}, // >= patch 1.410.000
-		{0xa5, 0xf4, 0xa3, 'x'}, // >= patch 1.006.200
-	}
-	if !slices.Contains(validMagicNums, magicNum) {
-		return "", fmt.Errorf("invalid magic number, got: %s", strconv.Quote(string(magicNum[:])))
-	}
-	var textLen uint32
-	if err := binary.Read(r, binary.LittleEndian, &textLen); err != nil {
-		return "", err
-	}
-	text := make([]byte, textLen-1)
-	if _, err := io.ReadFull(r, text); err != nil {
-		return "", err
-	}
-	return string(text), nil
-}
 
 // Returns error if steam path couldn't be found.
 func DetectGameDir() (string, error) {
@@ -139,76 +102,6 @@ func getLowerCaser(language stingray.ThinHash) cases.Caser {
 		languageTag = language_lib.English
 	}
 	return cases.Lower(languageTag)
-}
-
-// Automatically gets most wwise-related hashes by reading the game files
-func getWwiseHashes(dataDir *stingray.DataDir) (map[stingray.Hash]string, error) {
-	hashes := make(map[stingray.Hash]string)
-	// Read wwise_dep files to figure out the names of all wwise_bank files
-	for id := range dataDir.Files {
-		if id.Type == stingray.Sum("wwise_dep") {
-			h, err := parseWwiseDep(dataDir, id)
-			if err != nil {
-				return nil, fmt.Errorf("wwise_dep: %w", err)
-			}
-			hashes[stingray.Sum(h)] = h
-		}
-	}
-	// Read wwise_bank files to figure out the names of most wwise_stream files
-	for id := range dataDir.Files {
-		if id.Type == stingray.Sum("wwise_bank") {
-			name, ok := hashes[id.Name]
-			if !ok {
-				// It seems the wwise banks no longer all have an according wwise_dep (https://github.com/xypwn/filediver/issues/35).
-				// Hopefully these banks missing won't become a problem.
-				//return nil, fmt.Errorf("expected all wwise banks to have a known name, but cannot find name for hash %v", id.Name)
-				continue
-			}
-			dir := path.Dir(name)
-			if err := func() error {
-				b, err := dataDir.Read(id, stingray.DataMain)
-				if err != nil {
-					return err
-				}
-				bnk, err := stingray_wwise.OpenBnk(bytes.NewReader(b))
-				if err != nil {
-					return err
-				}
-				for i := 0; i < bnk.NumFiles(); i++ {
-					id := bnk.FileID(i)
-					streamPath := path.Join(dir, fmt.Sprint(id))
-					hashes[stingray.Sum(streamPath)] = streamPath
-				}
-				for _, obj := range bnk.HircObjects {
-					if obj.Header.Type == wwise.BnkHircObjectSound {
-						streamPath := path.Join(dir, fmt.Sprint(obj.Sound.SourceID))
-						hashes[stingray.Sum(streamPath)] = streamPath
-					}
-				}
-				return nil
-			}(); err != nil {
-				return nil, err
-			}
-		}
-	}
-	// 6 hashes were still missing when tested
-	/*// Validate that all wwise_stream file names are known
-	{
-		numWithoutName := 0
-		for id := range dataDir.Files {
-			if id.Type == stingray.Sum("wwise_stream") {
-				if _, ok := hashes[id.Name]; !ok {
-					fmt.Println(id.Name)
-					numWithoutName++
-				}
-			}
-		}
-		if numWithoutName > 0 {
-			return nil, fmt.Errorf("expected all wwise streams to have a known name, but cannot find name for %v hashes", numWithoutName)
-		}
-	}*/
-
-	return hashes, nil
 }
 
 func getFileMetadata(dataDir *stingray.DataDir) map[stingray.FileID]FileMetadata {
@@ -292,13 +185,16 @@ func getFileMetadata(dataDir *stingray.DataDir) map[stingray.FileID]FileMetadata
 			if err != nil {
 				continue
 			}
+			meta.Bones = unitInfo.BonesHash
+			meta.StateMachine = unitInfo.StateMachine
+			meta.GeometryGroup = unitInfo.GeometryGroup
 			meta.MeshMaterials = make([]stingray.Hash, 0)
 			meta.MaterialSlots = make([]stingray.ThinHash, 0)
 			for key, value := range unitInfo.Materials {
 				meta.MaterialSlots = append(meta.MaterialSlots, key)
 				meta.MeshMaterials = append(meta.MeshMaterials, value)
 			}
-			meta.addAvailableFields("MeshMaterials", "MaterialSlots")
+			meta.addAvailableFields("MeshMaterials", "MaterialSlots", "Bones", "StateMachine", "GeometryGroup")
 		}
 		metadata[fileID] = meta
 	}
@@ -476,23 +372,82 @@ func loadTick(n string) {
 }
 
 // Open game dir and read metadata.
-func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thinhashes []string, language stingray.ThinHash, onProgress func(curr, total int)) (*App, error) {
-	dataDir, err := stingray.OpenDataDir(ctx, filepath.Join(gameDir, "data"), onProgress)
+func OpenGameDir(
+	ctx context.Context, gameDir string,
+	hashStrings []string, thinhashes []string,
+	language stingray.ThinHash, onProgress func(task string, curr, total int),
+	// If useCache, cacheDir is used as the directory for the
+	// cache key and cache data files.
+	// cacheFilediverVersion is must be the current filediver version.
+	useCache bool, cacheDir string,
+) (*App, error) {
+
+	var cacheKey CacheKey
+	var cacheData CacheData
+	if useCache {
+		onProgress("reading cache", 0, 0)
+		var err error
+		cacheKey, cacheData, err = readCache(gameDir, cacheDir)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	dataPath := filepath.Join(gameDir, "data")
+	var dataDir *stingray.DataDir
+	if cacheData.Valid && cacheData.DataDir != nil {
+		dataDir = cacheData.DataDir
+		// the file system is not part of the cache
+		dataDir.FS = os.DirFS(dataPath)
+		dataDir.Path = dataPath
+	} else {
+		cacheData.Valid = false
+		var err error
+		dataDir, err = stingray.OpenDataDir(ctx, dataPath, func(curr, total int) {
+			onProgress("reading data folder", curr, total)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	onProgress("processing data", 0, 0)
+
+	a, err := openGameData(dataDir, hashStrings, thinhashes, language, cacheData)
 	if err != nil {
 		return nil, err
 	}
 
+	// (batch kit rendering skips the file metadata, so its result is not cached)
+	if useCache && !cacheData.Valid && os.Getenv("FILEDIVER_RENDER_KITS") == "" {
+		onProgress("writing cache", 0, 0)
+		dd := *dataDir
+		dd.FS = nil // an interface; reopened from the game folder on load
+		if err := writeCache(cacheDir, cacheKey, CacheData{
+			Valid:              true,
+			Metadata:           a.Metadata,
+			DataDir:            &dd,
+			SkinOverrideGroups: a.SkinOverrideGroups,
+		}); err != nil {
+			return nil, err
+		}
+		onProgress("done", 0, 0)
+	}
+	return a, nil
+}
+
+// OpenGameData reads game metadata from an already opened data directory,
+// for example one opened with [stingray.OpenDataDirFS].
+func OpenGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []string, language stingray.ThinHash) (*App, error) {
+	return openGameData(dataDir, hashStrings, thinhashes, language, CacheData{})
+}
+
+// openGameData is [OpenGameData]; parts found in cache are taken from there
+// when cache.Valid.
+func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []string, language stingray.ThinHash, cache CacheData) (*App, error) {
+	var err error
 	loadTick("OpenDataDir done")
 	hashesMap := make(map[stingray.Hash]string)
-	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
-		// batch kit rendering: sound names are not needed, and reading every sound bank is the slowest load step
-	} else if wwiseHashes, err := getWwiseHashes(dataDir); err == nil {
-		for h, n := range wwiseHashes {
-			hashesMap[h] = n
-		}
-	} else {
-		return nil, err
-	}
 	for _, h := range hashStrings {
 		hashesMap[stingray.Sum(h)] = h
 	}
@@ -545,10 +500,10 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		if kerr != nil {
 			fmt.Fprintf(os.Stderr, "[WARNING] key file: %v\n", kerr)
 		}
-		pData, perr := readGameTable(gameDir, "generated_customization_passive_bonuses.dl_bin", keys)
-		aData, aerr := readGameTable(gameDir, "generated_customization_armor_sets.dl_bin", keys)
+		pData, perr := readGameTable(dataDir.FS, "generated_customization_passive_bonuses.dl_bin", keys)
+		aData, aerr := readGameTable(dataDir.FS, "generated_customization_armor_sets.dl_bin", keys)
 		pieceSize, passiveSize := datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-		if tl, terr := readGameTable(gameDir, "dl_library.dl_typelib", keys); terr == nil {
+		if tl, terr := readGameTable(dataDir.FS, "dl_library.dl_typelib", keys); terr == nil {
 			if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
 				pieceSize = n
 			}
@@ -591,11 +546,16 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 		}
 	}
 
-	skinOverrideGroups, err := LoadSkinOverrides(dataDir, mapping)
-	if err != nil {
-		// Optional cosmetic metadata; older game builds use other layouts.
-		fmt.Fprintf(os.Stderr, "[WARNING] skipping skin overrides: %v\n", err)
-		skinOverrideGroups = nil
+	var skinOverrideGroups []datalib.UnitSkinOverrideGroup
+	if cache.Valid {
+		skinOverrideGroups = cache.SkinOverrideGroups
+	} else {
+		skinOverrideGroups, err = LoadSkinOverrides(dataDir, mapping)
+		if err != nil {
+			// Optional cosmetic metadata; older game builds use other layouts.
+			fmt.Fprintf(os.Stderr, "[WARNING] skipping skin overrides: %v\n", err)
+			skinOverrideGroups = nil
+		}
 	}
 
 	step("skin overrides")
@@ -659,7 +619,9 @@ func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thin
 
 	// batch kit rendering: per-file metadata (only used by the browser's filters) takes minutes to read
 	fileMetadata := map[stingray.FileID]FileMetadata(nil)
-	if os.Getenv("FILEDIVER_RENDER_KITS") == "" {
+	if cache.Valid {
+		fileMetadata = cache.Metadata
+	} else if os.Getenv("FILEDIVER_RENDER_KITS") == "" {
 		fileMetadata = getFileMetadata(dataDir)
 	}
 	loadTick("OpenGameDir done")

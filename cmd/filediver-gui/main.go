@@ -38,10 +38,12 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/tasks"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
+	preview_common "github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	"github.com/xypwn/filediver/config"
 	"github.com/xypwn/filediver/exec"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/entity"
+	"github.com/xypwn/filediver/util"
 	"golang.design/x/clipboard"
 )
 
@@ -116,7 +118,9 @@ var selfUpdateTask tasks.TaskFunc = tasks.Pipeline(
 		if err := hideFile(oldPath); err != nil {
 			return nil, err
 		}
-		return nil, nil
+		return map[string]any{
+			"exe": exePath,
+		}, nil
 	},
 )
 
@@ -128,6 +132,7 @@ type guiApp struct {
 	preferencesPath    string
 	preferences        Preferences
 	defaultPreferences Preferences
+	cacheDir           string
 
 	otoCtx          *oto.Context
 	audioSampleRate int
@@ -135,6 +140,8 @@ type guiApp struct {
 	gameDataLoad   GameDataLoad
 	gameDataExport *GameDataExport
 	gameData       *GameData
+	versions       archiveVersions
+	cut            cutContent
 
 	preview *previews.AutoPreview
 
@@ -209,6 +216,7 @@ type guiApp struct {
 	unitTestErrorsCopied      bool
 
 	lastBrowserItemCopiedIndex int32
+	lastBrowserItemCopiedText  string
 	lastBrowserItemCopiedTime  float64
 
 	iconImage image.Image
@@ -228,6 +236,7 @@ func newGUIApp(showErrorPopup func(error)) *guiApp {
 		showErrorPopup:             showErrorPopup,
 		ctx:                        context.Background(),
 		preferencesPath:            filepath.Join(xdg.DataHome, "filediver", "preferences.json"),
+		cacheDir:                   filepath.Join(xdg.DataHome, "filediver", "cache"),
 		audioSampleRate:            48000,
 		filesSelectedForExport:     map[stingray.FileID]struct{}{},
 		selectedGameFileTypes:      map[stingray.Hash]struct{}{},
@@ -344,7 +353,16 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 	if err := func() error {
 		oldExePtrPath := filepath.Join(a.downloadsDir, "old_executable")
 		if oldExe, err := os.ReadFile(oldExePtrPath); err == nil {
-			if err := os.Remove(string(oldExe)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			var err error
+			for range 5 {
+				err = os.Remove(string(oldExe))
+				if err == nil || errors.Is(err, os.ErrNotExist) {
+					err = nil
+					break
+				}
+				time.Sleep(500 * time.Millisecond)
+			}
+			if err != nil {
 				return err
 			}
 			if err := os.Remove(oldExePtrPath); err != nil {
@@ -405,7 +423,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 	if dir := os.Getenv("FILEDIVER_GAMEDIR"); dir != "" {
 		a.extractorConfig.Gamedir = dir
 	}
-	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir)
+	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir, a.extractorConfig.Build, a.cacheDir)
 	//a.gameData = &GameData{App: &app.App{DataDir: &stingray.DataDir{}}}
 
 	return nil
@@ -413,6 +431,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 
 func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 	imutils.GlobalScale = state.GUIScale
+	a.applyPendingBuildSwitch()
 	if a.gameData != nil && a.preview == nil {
 		getOverride := func(fileId stingray.FileID) stingray.FileID {
 			if a.gameData != nil && a.gameData.AssetOverrides != nil && *a.gameData.AssetOverrides != nil {
@@ -424,7 +443,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 		}
 		var err error
 		a.preview, err = previews.NewAutoPreview(
-			a.otoCtx, a.audioSampleRate,
+			a.otoCtx, &a.extractorConfig, a.audioSampleRate,
 			a.gameData.Hashes,
 			a.gameData.ThinHashes,
 			func(allowOverride bool) func(id stingray.FileID, typ stingray.DataType) (data []byte, exists bool, err error) {
@@ -433,7 +452,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 					if allowOverride {
 						id = override
 					}
-					data, err = a.gameData.DataDir.Read(id, typ)
+					data, err = a.previewDataDir().Read(id, typ)
 					if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
 						return nil, false, nil
 					}
@@ -450,7 +469,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 				UseCity:              &a.extractorConfig.Planet.City,
 				UpdateAssetOverrides: a.gameData.UpdateAssetOverrides,
 			},
-			previews.ExtractorArmorParameters{
+			preview_common.ExtractorArmorParameters{
 				ArmorSets:        a.gameData.ArmorSets,
 				SelectedArchives: func() []stingray.Hash { return slices.SortedFunc(maps.Keys(a.selectedArchives), stingray.Hash.Cmp) },
 			},
@@ -472,13 +491,25 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 				return data, true, nil
 			},
 			getOverride,
-			previews.ExtractorArmorParameters{
+			preview_common.ExtractorArmorParameters{
 				ArmorSets:        a.gameData.ArmorSets,
 				SelectedArchives: func() []stingray.Hash { return slices.SortedFunc(maps.Keys(a.selectedArchives), stingray.Hash.Cmp) },
 			},
 			a.gameData.LookupHash,
 			a.gameData.LookupThinHash,
+			&a.extractorConfig,
 		)
+		if a.modelGrid != nil {
+			a.modelGrid.Caption = func(id stingray.Hash) (string, string) {
+				if a.gameData == nil {
+					return "", ""
+				}
+				if l, ok := a.gameData.ArmorPartLabels[id]; ok {
+					return a.gameData.ArmorPartShort[id], "Armor piece: " + l
+				}
+				return "", ""
+			}
+		}
 	}
 	a.kitBatchStep()
 	return nil
@@ -518,6 +549,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 			imgui.InternalDockBuilderDockWindow(armorSetWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.FolderEye+" Visibility Mask Selection", sideBarID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.Settings+" Tree View", sideBarID)
+			imgui.InternalDockBuilderDockWindow(fnt.I.DirectionsRun+" Select Animation", sideBarID)
 			imgui.InternalDockBuilderFinish(id)
 			a.resetDockLayout = false
 		}
@@ -755,6 +787,8 @@ func (a *guiApp) drawBrowserWindow() {
 				if a.gameDataLoad.Err == nil {
 					if a.gameData == nil {
 						a.gameData = a.gameDataLoad.Result
+						a.versions.gameDataLoaded(a.gameData, func(err error) { a.logger.Errorf("%v", err) })
+						a.reloadPreview()
 						types := make(map[stingray.Hash]struct{})
 						for id := range a.gameData.DataDir.Files {
 							types[id.Type] = struct{}{}
@@ -772,6 +806,9 @@ func (a *guiApp) drawBrowserWindow() {
 								stingray.Sum("bk2"),
 								stingray.Sum("texture"),
 								stingray.Sum("material"),
+								stingray.Sum("package"),
+								stingray.Sum("state_machine"),
+								stingray.Sum("animation"),
 								stingray.Sum("wwise_bank"),
 								stingray.Sum("wwise_stream"),
 								stingray.Sum("unit"),
@@ -803,22 +840,37 @@ func (a *guiApp) drawBrowserWindow() {
 							},
 						}
 						a.gameData.UpdateAssetOverrides(a.extractorConfig.Planet.Name, a.extractorConfig.Planet.City)
+						for id := range a.selectedArchives {
+							if _, ok := a.gameData.DataDir.Archives[id]; !ok {
+								delete(a.selectedArchives, id)
+							}
+						}
+						if a.gameFileSearchQuery != "" || len(a.selectedGameFileTypes) != 0 || len(a.selectedArchives) != 0 {
+							// Reloaded (e.g. another archived build): keep the browser's filters.
+							a.gameData.UpdateSearchQuery(a.gameFileSearchQuery, a.selectedGameFileTypes, a.selectedArchives)
+						}
 					}
 				} else {
 					imutils.TextError(a.gameDataLoad.Err)
 				}
 			} else {
 				progress := a.gameDataLoad.Progress
-				if progress != 1 {
-					imutils.Textf(fnt.I.HourglassTop + " Loading game data...")
-				} else {
-					imutils.Textf(fnt.I.HourglassTop + " Processing game data...")
+				task := util.PrettyTitleCase(a.gameDataLoad.ProgressTask)
+				imutils.Textf(fnt.I.HourglassTop+" Initializing: %s...", task)
+				if progress == -1 {
 					progress = -float32(imgui.Time())
 				}
 				imgui.ProgressBar(progress)
 			}
 			a.gameDataLoad.Unlock()
 		} else {
+			a.drawBuildPicker()
+			if a.drawCutContentToggle() {
+				a.drawCutContentList()
+				imgui.End()
+				a.scrollToSelectedFile = false
+				return
+			}
 			searchBarWidth := imgui.ContentRegionAvail().X
 			{
 				style := imgui.CurrentStyle()
@@ -837,7 +889,7 @@ func (a *guiApp) drawBrowserWindow() {
 				a.scrollToSelectedFile = true
 			}
 			searchInputTextData := imgui.CurrentContext().LastItemData()
-			imgui.SetItemTooltip("Filter by file name (Ctrl+F)")
+			imgui.SetItemTooltip("Filter by file name (Ctrl+F)\nFilters for anything matching all words in your query\n-word to exclude\nIgnores upper-/lowercase and diacritics")
 			imgui.SameLine()
 			var hashBulkImporterOpened bool
 			imgui.SetNextItemShortcut(imgui.KeyChord(imgui.ModCtrl | imgui.KeyI))
@@ -899,6 +951,10 @@ func (a *guiApp) drawBrowserWindow() {
 			if jumpToFile, ok := widgets.PopGamefileLinkFile(); ok {
 				newActiveFileID = jumpToFile
 				a.scrollToSelectedFile = true
+			}
+			if jumpToArchive, ok := widgets.PopGamefileLinkArchive(); ok {
+				a.selectedArchives[jumpToArchive.Name] = struct{}{}
+				a.gameData.UpdateSearchQuery(a.gameFileSearchQuery, a.selectedGameFileTypes, a.selectedArchives)
 			}
 
 			noPushToHistory := false // item selected through a history button
@@ -990,41 +1046,70 @@ func (a *guiApp) drawBrowserWindow() {
 						}
 
 						imgui.TableNextColumn()
+						rowLabel := a.gameData.LookupHash(id.Name)
+						armorLabel, isArmorPart := a.gameData.ArmorPartLabels[id.Name]
+						isArmorPart = isArmorPart && id.Type == stingray.Sum("unit")
+						if isArmorPart {
+							rowLabel += "  (" + armorLabel + ")"
+						}
 						selected := imgui.SelectableBoolV(
-							a.gameData.LookupHash(id.Name),
+							rowLabel,
 							id == newActiveFileID,
 							imgui.SelectableFlagsSpanAllColumns|imgui.SelectableFlags(imgui.SelectableFlagsSelectOnNav),
 							imgui.NewVec2(0, 0),
 						) || (a.scrollToSelectedFile && id == newActiveFileID)
-						copied := false
-						if id == newActiveFileID && imgui.Shortcut(imgui.KeyChord(imgui.ModCtrl|imgui.KeyC)) {
-							copied = true
-						}
-						if id == newActiveFileID && imgui.Shortcut(imgui.KeyChord(imgui.KeySpace)) {
-							toggleExport(id)
+						copiedHash := false
+						copiedPath := false
+						if id == newActiveFileID {
+							if imgui.Shortcut(imgui.KeyChord(imgui.ModCtrl | imgui.KeyC)) {
+								copiedHash = true
+							}
+							if imgui.Shortcut(imgui.KeyChord(imgui.ModCtrl | imgui.ModShift | imgui.KeyC)) {
+								copiedPath = true
+							}
+							if imgui.Shortcut(imgui.KeyChord(imgui.KeySpace)) {
+								toggleExport(id)
+							}
 						}
 						if imgui.IsItemClickedV(imgui.MouseButtonRight) {
-							copied = true
+							io := imgui.CurrentIO()
+							if io.KeyShift() {
+								copiedPath = true
+							} else {
+								copiedHash = true
+							}
 						}
-						if copied {
+						if copiedHash || copiedPath {
+							var text string
+							if copiedPath {
+								text = a.gameData.LookupHash(id.Name)
+							} else {
+								text = id.Name.String()
+							}
 							a.lastBrowserItemCopiedIndex = row
+							a.lastBrowserItemCopiedText = text
 							a.lastBrowserItemCopiedTime = imgui.Time()
-							imgui.SetClipboardText(id.Name.String())
+							imgui.SetClipboardText(text)
 						}
 						if !ttExport && imgui.IsItemHovered() {
 							var text strings.Builder
 							if a.lastBrowserItemCopiedIndex == row &&
 								imgui.Time()-a.lastBrowserItemCopiedTime < 1 {
-								fmt.Fprintf(&text, "%v Copied '%v'\n", fnt.I.Check, id.Name.String())
+								fmt.Fprintf(&text, "%v Copied '%v'\n", fnt.I.Check, a.lastBrowserItemCopiedText)
 							} else {
+								copyShiftStr := ""
 								if name, ok := a.gameData.Hashes[id.Name]; ok {
 									fmt.Fprintf(&text, "Name: %v, hash=%v\n", name, id.Name)
+									copyShiftStr = " (+Shift to copy path instead of hash)"
 								} else {
 									fmt.Fprintf(&text, "Name: hash=%v\n", id.Name)
 								}
 								fmt.Fprintf(&text, "Type: %v, hash=%v\n", a.gameData.LookupHash(id.Type), id.Type)
-								fmt.Fprintf(&text, "%v Left-click to preview\n", fnt.I.Preview)
-								fmt.Fprintf(&text, "%v Right-click or Ctrl+C to copy name hash to clipboard\n", fnt.I.ContentCopy)
+								if isArmorPart {
+									fmt.Fprintf(&text, "Armor piece: %v\n", armorLabel)
+								}
+								fmt.Fprintf(&text, "%v Select to preview\n", fnt.I.Preview)
+								fmt.Fprintf(&text, "%v Right-click or Ctrl+C to copy name hash to clipboard%s\n", fnt.I.ContentCopy, copyShiftStr)
 								fmt.Fprintf(&text, "%v Down/up arrow keys to select next/previous\n", fnt.I.UnfoldMore)
 								fmt.Fprintf(&text, "%v Use the checkbox or space key to select/deselect for export\n", fnt.I.FileExport)
 							}
@@ -1136,7 +1221,11 @@ func (a *guiApp) drawArchiveFilterWindow() {
 		func(x stingray.Hash, checked *bool) {
 			var label string
 			if armorSet, ok := a.gameData.ArmorSets[x]; ok {
-				label = x.String() + " (" + armorSet.Name + " - " + armorSet.Type.String() + ")"
+				hashName, ok := a.gameData.Hashes[x]
+				if !ok {
+					hashName = x.String()
+				}
+				label = hashName + " (" + armorSet.Name + " - " + armorSet.Type.String() + ")"
 			} else {
 				label, ok = a.gameData.Hashes[x]
 				if !ok {
@@ -1289,9 +1378,10 @@ func (a *guiApp) drawExtractorConfigWindow() {
 	if imgui.Begin(fnt.I.SettingsApplications + " Extractor config") {
 		prevExtrCfg := a.extractorConfig
 		if widgets.ConfigEditor(&a.extractorConfig, &a.extractorConfigShowAdvanced, &a.extractorConfigSearchQuery) {
-			if a.extractorConfig.Gamedir != prevExtrCfg.Gamedir {
+			if a.extractorConfig.Gamedir != prevExtrCfg.Gamedir ||
+				(a.extractorConfig.Build != prevExtrCfg.Build && a.versions.store != nil) {
 				a.gameData = nil
-				a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir)
+				a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir, a.extractorConfig.Build, a.cacheDir)
 			}
 			if a.extractorConfig.Planet.Name != prevExtrCfg.Planet.Name || a.extractorConfig.Planet.City != prevExtrCfg.Planet.City {
 				a.gameData.UpdateAssetOverrides(a.extractorConfig.Planet.Name, a.extractorConfig.Planet.City)
@@ -1369,6 +1459,7 @@ func (a *guiApp) drawPreviewWindow(state *imgui_wrapper.State) {
 			if a.runUnitPreviewLoadingTest {
 				a.unitTestCooldown = a.unitTestCooldown + 1
 			}
+			a.drawVersionsBar()
 			if !a.preview.Draw("Preview") {
 				active := a.preview.ActiveID()
 				imgui.PushTextWrapPos()
@@ -1392,7 +1483,7 @@ func (a *guiApp) drawPreviewWindow(state *imgui_wrapper.State) {
 func (a *guiApp) drawMetadataWindow() {
 	if imgui.Begin(fnt.I.Tag + " Metadata") {
 		if a.gameData != nil && a.preview != nil && a.preview.ActiveID() != (stingray.FileID{}) {
-			widgets.FileMetadata(a.gameData.Metadata[a.preview.ActiveID()])
+			widgets.FileMetadata(a.gameData.Metadata[a.preview.ActiveID()], a.gameData.LookupHash, a.gameData.LookupThinHash)
 		} else {
 			imgui.PushTextWrapPos()
 			imgui.TextUnformatted("No file selected")
@@ -1424,11 +1515,19 @@ func (a *guiApp) drawCheckForUpdatesPopup(state *imgui_wrapper.State) {
 		imgui.PushTextWrapPos()
 		imgui.TextUnformatted("Update completed.")
 		imgui.TextUnformatted("Restart Filediver for the changes to take effect.")
-		if imgui.ButtonV("Close Filediver", imutils.SVec2(200, 0)) {
-			state.WindowShouldClose = true
+		if imgui.ButtonV("Self-Restart Now", imutils.SVec2(150, 0)) {
+			autoUpdateSt := a.autoUpdateEx.Poll()
+			if autoUpdateSt.Done {
+				newExePath := autoUpdateSt.Res["exe"].(string)
+				if err := execDetached(newExePath); err == nil {
+					state.WindowShouldClose = true
+				} else {
+					a.showErrorPopup(err)
+				}
+			}
 		}
 		imgui.SameLine()
-		if imgui.ButtonV("Dismiss", imutils.SVec2(200, 0)) {
+		if imgui.ButtonV("Restart Later", imutils.SVec2(150, 0)) {
 			close()
 		}
 		imgui.PopTextWrapPos()
@@ -1441,7 +1540,7 @@ func (a *guiApp) drawCheckForUpdatesPopup(state *imgui_wrapper.State) {
 			if a.checkingForUpdates {
 				imgui.ProgressBarV(-1*float32(imgui.Time()), imutils.SVec2(250, 0), "Checking for updates")
 			} else if a.checkUpdatesNewVersion == version {
-				imutils.Textcf(imgui.NewVec4(0, 0.7, 0, 1), fnt.I.Check+"Up-to-date (version %v)", version)
+				imutils.Textcf(imgui.NewVec4(0, 0.7, 0, 1), fnt.I.Check+"Up-to-date (%v)", PrettyVersion())
 			} else {
 				imutils.Textcf(imgui.NewVec4(0.8, 0.8, 0, 1), fnt.I.Exclamation+"New version available: %v", a.checkUpdatesNewVersion)
 				imgui.TextLinkOpenURLV(fnt.I.OpenInBrowser+" Download from Browser", a.checkUpdatesDownloadURL)
@@ -1455,7 +1554,6 @@ func (a *guiApp) drawCheckForUpdatesPopup(state *imgui_wrapper.State) {
 							a.popupManager.Open["Restart for update to take effect"] = true
 							a.popupManager.Open["Check for updates"] = false
 						}
-						a.autoUpdateEx.Cancel()
 					}
 					if imgui.ButtonV(fnt.I.Download+" Self-Update", imutils.SVec2(250, 0)) {
 						a.autoUpdateEx = selfUpdateTask.Go(a.ctx, map[string]any{
@@ -1720,11 +1818,7 @@ func (a *guiApp) drawAboutPopup() {
 			imgui.Image(a.icon.TextureRef, imutils.SVec2(64, 64))
 		}
 		imutils.PopFontScale()
-		if version != "" {
-			imutils.Textf("version: %v", version)
-		} else {
-			imgui.TextUnformatted("development version")
-		}
+		imgui.TextUnformatted(util.PrettyTitleCase(PrettyVersion()))
 		drawLicense := func(heading, body string) {
 			if imgui.CollapsingHeaderBoolPtr(heading, nil) {
 				imgui.PushTextWrapPos()
@@ -1799,11 +1893,18 @@ func detectAndMaybeDeleteLegacyExtensions(downloadsDir string) error {
 	return nil
 }
 
+// Update checks look at this fork's own releases, so a fork build is never
+// offered upstream's build (which lacks the fork's tools) as an update.
+const (
+	updateRepoUser = "IveConqueredAllTheChippy"
+	updateRepoName = "filediver_Norftech-Edition"
+)
+
 func getNewestVersion() (newVersion, downloadURL string, err error) {
 	asset := github.ReleaseAsset{
 		Repository: github.Repository{
-			User: "xypwn",
-			Repo: "filediver",
+			User: updateRepoUser,
+			Repo: updateRepoName,
 		},
 	}
 	if runtime.GOOS == "windows" {
@@ -1825,11 +1926,14 @@ func randomHexString(nBytes int) string {
 }
 
 func main() {
-	if (version == "" || version == "v0.0.0") && !(os.Getenv("FILEDIVER_BLENDER_IMPORTER_COMMAND") != "") {
-		fmt.Println(`Development version detected.
-To use blender importer, EITHER:
+	// TODO: Deduplicate this section with filediver-cli.
+	if version == "" || version == "v0.0.0" {
+		fmt.Println("== Development Version Detected ==")
+		if os.Getenv("FILEDIVER_BLENDER_IMPORTER_COMMAND") == "" {
+			fmt.Println(`To use blender importer, EITHER:
  - use 'go run -ldflags "-X main.version=v0.0.0" ./cmd/filediver-gui' (replace v0.0.0 with a real version)
  - set FILEDIVER_BLENDER_IMPORTER_COMMAND to a custom command (e.g. uv run scripts/hd2_accurate_blender_importer.py)`)
+		}
 	}
 
 	clipboardOk := clipboard.Init() == nil

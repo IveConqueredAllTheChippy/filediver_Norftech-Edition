@@ -139,7 +139,7 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 		boneScales[i].Keyframes = make([]VectorKeyframe, 0)
 		boneScales[i].Keyframes = append(boneScales[i].Keyframes, VectorKeyframe{
 			Time:   0.0,
-			Vector: initialTransform.Scale(),
+			Vector: initialTransform.Scale(false),
 		})
 
 		additive[i] = initialTransform.IsAdditive()

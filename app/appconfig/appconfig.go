@@ -56,7 +56,8 @@ func init() {
 // identify which game file types the category
 // is targeting.
 type Config struct {
-	Gamedir string `cfg:"short=g tags=directory default=<auto-detect> help='Helldivers 2 game directory'"`
+	Gamedir string `cfg:"short=g tags=directory default=<auto-detect> help='Helldivers 2 game directory, or a game version archive (chunk store with index and chunks folders)'"`
+	Build   string `cfg:"default=<newest> help='only with a game version archive as game directory: the build to open, e.g. 2024-02-28 (any unique start of its date)'"`
 	Audio   struct {
 		Format string `cfg:"options=ogg,wav,aac,mp3,wwise,raw help='common media formats: ogg,wav,aac,mp3; wwise to extract as wem/bnk'"`
 	} `cfg:"tags=t:wwise_stream,t:wwise_bank help='audio collections/streams'"`
@@ -94,7 +95,11 @@ type Config struct {
 		NoBones                   bool   `cfg:"tags=advanced help='don\\'t include bones'"`
 	} `cfg:"tags=t:unit,t:geometry_group help='see unit options'"`
 	Animation struct {
-		Format string `cfg:"options=json,raw"`
+		Format       string `cfg:"options=json,raw"`
+		Glob         string `cfg:"tags=advanced help='Glob format - select all animation files matching the given glob' default=*"`
+		InternalGlob string `cfg:"hidden default=*"` // used to select animation for extraction in the animation selector mode of the state machine preview
+		State        string `cfg:"tags=advanced help='Glob format - select all states matching the given glob' default=*"`
+		GroupMask    uint32 `cfg:"tags=advanced help='Select all states that have group ids with all bits in this mask set' default=0"`
 	} `cfg:"tags=t:animation,t:state_machine help='see unit options'"`
 	Level struct {
 		Format string `cfg:"options=model,json,raw"`

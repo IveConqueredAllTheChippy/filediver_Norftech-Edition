@@ -7,6 +7,7 @@ from .cape_material_loader import CapeMaterialLoader
 from .concrete_alt_material_loader import ConcreteAltMaterialLoader
 from .concrete_material_loader import ConcreteMaterialLoader
 from .fence_material_loader import FenceMaterialLoader
+from .ice_rock_material_loader import IceRockMaterialLoader
 from .illuminate_building_material_loader import IlluminateBuildingMaterialLoader
 from .illuminate_building_monoplanar_material_loader import IlluminateBuildingMonoplanarMaterialLoader
 from .illuminate_ruins_material_loader import IlluminateRuinsMaterialLoader
@@ -16,11 +17,13 @@ from .portal_material_loader import PortalMaterialLoader
 from .rock_material_loader import RockMaterialLoader
 from .rift_plant_material_loader import RiftPlantMaterialLoader
 from .skin_material_loader import SkinMaterialLoader
+from .smoke_material_loader import SmokeMaterialLoader
 from .snow_rock_material_loader import SnowRockMaterialLoader
 from .speedtree_material_loader import SpeedtreeMaterialLoader
 from .tank_glass_material_loader import TankGlassMaterialLoader
 from .terrain_projector_material_loader import TerrainProjectorMaterialLoader
 from .terrain_material_loader import TerrainMaterialLoader
+from .vista_material_loader import VistaMaterialLoader
 from .water_material_loader import WaterMaterialLoader
 from .waterfall_material_loader import WaterfallMaterialLoader
 
@@ -35,6 +38,7 @@ __all__ = [
     "ConcreteAltMaterialLoader",
     "ConcreteMaterialLoader",
     "FenceMaterialLoader",
+    "IceRockMaterialLoader",
     "IlluminateBuildingMaterialLoader",
     "IlluminateBuildingMonoplanarMaterialLoader",
     "IlluminateRuinsMaterialLoader",
@@ -44,11 +48,13 @@ __all__ = [
     "RockMaterialLoader",
     "RiftPlantMaterialLoader",
     "SkinMaterialLoader",
+    "SmokeMaterialLoader",
     "SnowRockMaterialLoader",
     "SpeedtreeMaterialLoader",
     "TankGlassMaterialLoader",
     "TerrainProjectorMaterialLoader",
     "TerrainMaterialLoader",
+    "VistaMaterialLoader",
     "WaterMaterialLoader",
     "WaterfallMaterialLoader",
     "get_textures",

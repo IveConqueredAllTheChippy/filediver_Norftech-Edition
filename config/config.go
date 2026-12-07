@@ -25,6 +25,8 @@ type Tag struct {
 	Options []string
 	// Truncate options after 5 values
 	Truncate bool
+	// Hidden config (for internal use)
+	Hidden bool
 	// Default values in order of priority (highest first)
 	// (type-checked), or nil
 	Default []any
@@ -119,7 +121,12 @@ func parseValue(s string, typ reflect.Type) (any, error) {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		i, err := strconv.ParseInt(s, 10, typ.Bits())
 		if err != nil {
-			return nil, err
+			if s, ok := strings.CutPrefix(s, "0x"); ok {
+				i, err = strconv.ParseInt(s, 16, typ.Bits())
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 		switch typ.Kind() {
 		case reflect.Int:
@@ -136,7 +143,12 @@ func parseValue(s string, typ reflect.Type) (any, error) {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		i, err := strconv.ParseUint(s, 10, typ.Bits())
 		if err != nil {
-			return nil, err
+			if s, ok := strings.CutPrefix(s, "0x"); ok {
+				i, err = strconv.ParseUint(s, 16, typ.Bits())
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 		switch typ.Kind() {
 		case reflect.Uint:
@@ -245,6 +257,11 @@ func parseTag(
 				return nil, fmt.Errorf("duplicate %v field", strconv.Quote(key))
 			}
 			res.Truncate = true
+		case "hidden":
+			if res.Hidden != false {
+				return nil, fmt.Errorf("duplicate %v field", strconv.Quote(key))
+			}
+			res.Hidden = true
 		case "default":
 			if res.Default != nil {
 				return nil, fmt.Errorf("duplicate %v field", strconv.Quote(key))
@@ -459,7 +476,8 @@ func (err *MarshalErr) Error() string {
 	var s strings.Builder
 	s.WriteString("marshal: ")
 	if err.Field != "" {
-		s.WriteString(err.Field + ": ")
+		s.WriteString(err.Field)
+		s.WriteString(": ")
 	}
 	s.WriteString(err.Err.Error())
 	return s.String()

@@ -104,7 +104,7 @@ vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float s
     // adjust saturation
     base_color.rgb = rgb2hsv(base_color.rgb);
     base_color.g *= saturation;
-    base_color.rgb = hsv2rgb(base_color.rgb); 
+    base_color.rgb = hsv2rgb(base_color.rgb);
     // adjust contrast
     base_color.rgb = (base_color.rgb - 0.5) * contrast + 0.5;
 
