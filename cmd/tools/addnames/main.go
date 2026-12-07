@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
 // Command addnames adds newly found asset names to Filediver's name lists.
 //
 // It reads result files of a name guesser (plain lists, or tab separated

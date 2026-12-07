@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
 // Command archive-check checks that builds in a game version archive (a
 // deduplicating chunk store, see package buildarchive) read back correctly.
 //

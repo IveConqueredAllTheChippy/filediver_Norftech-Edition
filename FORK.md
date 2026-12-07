@@ -1,8 +1,17 @@
 # About this fork
 
 This is a fork of [xypwn/filediver](https://github.com/xypwn/filediver), based on upstream v0.7.64
-(commit `21ae4cb`). All credit for Filediver itself goes to its authors and the people listed in
-[README.md](README.md). The BSD licence in [LICENSE](LICENSE) applies to this fork unchanged.
+(commit `21ae4cb`) with current upstream master merged in. All credit for Filediver itself goes to its
+authors and the people listed in [README.md](README.md).
+
+## Licence
+- Upstream Filediver code stays under its BSD-3-Clause licence: [LICENSE](LICENSE), notice unchanged.
+- Everything this fork adds (new files, which carry an `SPDX-License-Identifier: GPL-3.0-or-later`
+  header, the fork's changes to upstream files, and the names it adds to `hashes/`) is
+  Copyright (C) 2026 IveConqueredAllTheChippy and licensed under the
+  **GNU General Public License v3.0 or later**: [LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt).
+- So the fork as a whole (source and builds) is distributed under GPL-3.0-or-later, with the BSD notice
+  kept for upstream's code, as the BSD licence allows.
 
 ## What the fork adds (one commit each, in order)
 1. **release-build-compat**: small fixes so release builds of the game load.
