@@ -14,7 +14,9 @@ package main
 
 import (
 	"bufio"
+	_ "embed"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -29,6 +31,15 @@ import (
 )
 
 const cutContentFileName = "cut-content.tsv"
+
+// builtinCutContent is the path label of the cut-content list built into
+// filediver (made from the archived builds up to 2026-11-11). A
+// cut-content.tsv found in one of [guiApp.cutContentCandidates] is used
+// instead, so a newer list can be dropped in after a game patch.
+const builtinCutContent = "built-in list (builds up to 2026-11-11)"
+
+//go:embed data/cut-content.tsv
+var embeddedCutContent string
 
 // cutRow is one line of cut-content.tsv.
 type cutRow struct {
@@ -66,13 +77,22 @@ type cutContent struct {
 	status   string
 }
 
-// loadCutContent reads a cut-content.tsv file.
+// loadCutContent reads a cut-content.tsv file, or the built-in list when
+// path is [builtinCutContent].
 func loadCutContent(path string) ([]cutRow, error) {
+	if path == builtinCutContent {
+		return parseCutContent(strings.NewReader(embeddedCutContent), path)
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	return parseCutContent(f, path)
+}
+
+// parseCutContent reads a cut-content list; path is only used in errors.
+func parseCutContent(f io.Reader, path string) ([]cutRow, error) {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 1<<20), 1<<20)
 	var rows []cutRow
@@ -244,12 +264,15 @@ func (a *guiApp) drawCutContentToggle() bool {
 	if imgui.Button(label) {
 		c.active = !c.active
 		if c.active && c.rows == nil && c.loadErr == nil {
+			path := builtinCutContent
 			for _, p := range a.cutContentCandidates() {
 				if _, err := os.Stat(p); err == nil {
-					c.load(p)
+					path = p
 					break
 				}
 			}
+			c.load(path)
+			a.cutFillNames()
 		}
 		if !c.active {
 			c.pending = -1
@@ -271,8 +294,8 @@ func (a *guiApp) drawCutContentList() {
 
 	if c.rows == nil {
 		imutils.Textf("No cut-content list loaded.")
-		imgui.TextWrapped("Put " + cutContentFileName + " into the archive folder or next to filediver-gui.exe " +
-			"(or into a cut-content folder in either), or pick the file:")
+		imgui.TextWrapped("A " + cutContentFileName + " in the archive folder or next to filediver-gui.exe " +
+			"(or in a cut-content folder in either) is used instead of the built-in list. Or pick the file:")
 		for _, p := range a.cutContentCandidates() {
 			imutils.Textf("  %v", p)
 		}
@@ -282,6 +305,7 @@ func (a *guiApp) drawCutContentList() {
 		path := c.path
 		if imutils.FilePicker("Cut-content list", &path, false) {
 			c.load(path)
+			a.cutFillNames()
 		}
 		return
 	}
@@ -384,6 +408,26 @@ func (a *guiApp) drawCutContentList() {
 		imgui.EndTable()
 	}
 	imutils.Textf("Showing %v/%v cut files from %v", len(c.shown), len(c.rows), filepath.Base(c.path))
+}
+
+// cutFillNames names unnamed rows from filediver's name lists, so names
+// found after the list was made show up too.
+func (a *guiApp) cutFillNames() {
+	c := &a.cut
+	if a.gameData == nil {
+		return
+	}
+	for i := range c.rows {
+		r := &c.rows[i]
+		if r.name != "" {
+			continue
+		}
+		if n, ok := a.gameData.Hashes[r.id.Name]; ok {
+			r.name = n
+			r.searchText = strings.ToLower(n) + " " + r.searchText
+		}
+	}
+	c.dirty = true
 }
 
 // cutLoadPending previews the clicked row once its first build is open.

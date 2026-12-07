@@ -27,7 +27,9 @@ Then upstream master was merged in, and on top of that:
    (`--build`, `--list-builds`, build picker in the GUI), a version slider that steps through the
    versions of one file across builds, and `cmd/tools/archive-check`.
 8. **cut content browser**: lists assets that are gone from the newest build and previews them from
-   the first build that had them (testing only, preview only, no export).
+   the first build that had them (testing only, preview only, no export). The list (17,760 files,
+   builds up to 2026-11-11) is built in; a newer `cut-content.tsv` in the archive folder or next to
+   the exe is used instead. Unnamed rows get names from `hashes/` at load.
 9. **armour piece labels**: armour units show their kit and slot, e.g.
    "SA-25 Steel Trooper [Armor] / left shoulder slim accessory".
 10. **found names**: about 9,650 asset names recovered by name guessing (7,161 file paths and other
