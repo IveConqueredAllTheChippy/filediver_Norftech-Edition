@@ -23,6 +23,10 @@ Then upstream master was merged in, and on top of that:
    "SA-25 Steel Trooper [Armor] / left shoulder slim accessory".
 10. **found names**: about 9,650 asset names recovered by name guessing (7,161 file paths and other
     64-bit names, 2,493 thin names) added to `hashes/`, and `cmd/tools/addnames` to add more.
+    After merging upstream master (December 2026), 4,923 of the 64-bit names and all thin names are
+    still in addition to upstream's lists.
+11. **upstream merge**: current upstream master merged in; its metadata cache is used for plain game
+    folders, not for archived builds.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
