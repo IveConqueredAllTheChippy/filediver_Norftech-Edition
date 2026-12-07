@@ -312,7 +312,7 @@ func (a *guiApp) applyPendingBuildSwitch() {
 		a.showErrorPopup(err)
 	}
 	a.gameData = nil
-	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir, a.extractorConfig.Build)
+	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir, a.extractorConfig.Build, a.cacheDir)
 }
 
 // drawVersionsBar draws the versions slider above the preview.

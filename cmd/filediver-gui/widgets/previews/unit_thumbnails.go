@@ -14,6 +14,8 @@ import (
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/xypwn/filediver/app/appconfig"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -25,7 +27,7 @@ type unitThumb struct {
 
 type UnitThumbnails struct {
 	pv          *UnitPreviewState
-	getResource GetResourceFunc
+	getResource common.GetResourceFunc
 	lookupHash  func(stingray.Hash) string
 
 	renderSize int32
@@ -49,13 +51,14 @@ type UnitThumbnails struct {
 }
 
 func NewUnitThumbnails(
-	getResource GetResourceFunc,
+	getResource common.GetResourceFunc,
 	getOverride func(stingray.FileID) stingray.FileID,
-	armorParams ExtractorArmorParameters,
+	armorParams common.ExtractorArmorParameters,
 	lookupHash func(stingray.Hash) string,
 	lookupThinHash func(stingray.ThinHash) string,
+	cfg *appconfig.Config,
 ) (*UnitThumbnails, error) {
-	pv, err := NewUnitPreview(getResource, getOverride, armorParams, lookupHash, lookupThinHash)
+	pv, err := NewUnitPreview(getResource, getOverride, armorParams, lookupHash, lookupThinHash, cfg)
 	if err != nil {
 		return nil, err
 	}

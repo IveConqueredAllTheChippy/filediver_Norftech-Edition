@@ -185,13 +185,16 @@ func getFileMetadata(dataDir *stingray.DataDir) map[stingray.FileID]FileMetadata
 			if err != nil {
 				continue
 			}
+			meta.Bones = unitInfo.BonesHash
+			meta.StateMachine = unitInfo.StateMachine
+			meta.GeometryGroup = unitInfo.GeometryGroup
 			meta.MeshMaterials = make([]stingray.Hash, 0)
 			meta.MaterialSlots = make([]stingray.ThinHash, 0)
 			for key, value := range unitInfo.Materials {
 				meta.MaterialSlots = append(meta.MaterialSlots, key)
 				meta.MeshMaterials = append(meta.MeshMaterials, value)
 			}
-			meta.addAvailableFields("MeshMaterials", "MaterialSlots")
+			meta.addAvailableFields("MeshMaterials", "MaterialSlots", "Bones", "StateMachine", "GeometryGroup")
 		}
 		metadata[fileID] = meta
 	}
@@ -369,17 +372,79 @@ func loadTick(n string) {
 }
 
 // Open game dir and read metadata.
-func OpenGameDir(ctx context.Context, gameDir string, hashStrings []string, thinhashes []string, language stingray.ThinHash, onProgress func(curr, total int)) (*App, error) {
-	dataDir, err := stingray.OpenDataDir(ctx, filepath.Join(gameDir, "data"), onProgress)
+func OpenGameDir(
+	ctx context.Context, gameDir string,
+	hashStrings []string, thinhashes []string,
+	language stingray.ThinHash, onProgress func(task string, curr, total int),
+	// If useCache, cacheDir is used as the directory for the
+	// cache key and cache data files.
+	// cacheFilediverVersion is must be the current filediver version.
+	useCache bool, cacheDir string,
+) (*App, error) {
+
+	var cacheKey CacheKey
+	var cacheData CacheData
+	if useCache {
+		onProgress("reading cache", 0, 0)
+		var err error
+		cacheKey, cacheData, err = readCache(gameDir, cacheDir)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	dataPath := filepath.Join(gameDir, "data")
+	var dataDir *stingray.DataDir
+	if cacheData.Valid && cacheData.DataDir != nil {
+		dataDir = cacheData.DataDir
+		// the file system is not part of the cache
+		dataDir.FS = os.DirFS(dataPath)
+		dataDir.Path = dataPath
+	} else {
+		cacheData.Valid = false
+		var err error
+		dataDir, err = stingray.OpenDataDir(ctx, dataPath, func(curr, total int) {
+			onProgress("reading data folder", curr, total)
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	onProgress("processing data", 0, 0)
+
+	a, err := openGameData(dataDir, hashStrings, thinhashes, language, cacheData)
 	if err != nil {
 		return nil, err
 	}
-	return OpenGameData(dataDir, hashStrings, thinhashes, language)
+
+	// (batch kit rendering skips the file metadata, so its result is not cached)
+	if useCache && !cacheData.Valid && os.Getenv("FILEDIVER_RENDER_KITS") == "" {
+		onProgress("writing cache", 0, 0)
+		dd := *dataDir
+		dd.FS = nil // an interface; reopened from the game folder on load
+		if err := writeCache(cacheDir, cacheKey, CacheData{
+			Valid:              true,
+			Metadata:           a.Metadata,
+			DataDir:            &dd,
+			SkinOverrideGroups: a.SkinOverrideGroups,
+		}); err != nil {
+			return nil, err
+		}
+		onProgress("done", 0, 0)
+	}
+	return a, nil
 }
 
 // OpenGameData reads game metadata from an already opened data directory,
 // for example one opened with [stingray.OpenDataDirFS].
 func OpenGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []string, language stingray.ThinHash) (*App, error) {
+	return openGameData(dataDir, hashStrings, thinhashes, language, CacheData{})
+}
+
+// openGameData is [OpenGameData]; parts found in cache are taken from there
+// when cache.Valid.
+func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []string, language stingray.ThinHash, cache CacheData) (*App, error) {
 	var err error
 	loadTick("OpenDataDir done")
 	hashesMap := make(map[stingray.Hash]string)
@@ -481,11 +546,16 @@ func OpenGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 		}
 	}
 
-	skinOverrideGroups, err := LoadSkinOverrides(dataDir, mapping)
-	if err != nil {
-		// Optional cosmetic metadata; older game builds use other layouts.
-		fmt.Fprintf(os.Stderr, "[WARNING] skipping skin overrides: %v\n", err)
-		skinOverrideGroups = nil
+	var skinOverrideGroups []datalib.UnitSkinOverrideGroup
+	if cache.Valid {
+		skinOverrideGroups = cache.SkinOverrideGroups
+	} else {
+		skinOverrideGroups, err = LoadSkinOverrides(dataDir, mapping)
+		if err != nil {
+			// Optional cosmetic metadata; older game builds use other layouts.
+			fmt.Fprintf(os.Stderr, "[WARNING] skipping skin overrides: %v\n", err)
+			skinOverrideGroups = nil
+		}
 	}
 
 	step("skin overrides")
@@ -549,7 +619,9 @@ func OpenGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 
 	// batch kit rendering: per-file metadata (only used by the browser's filters) takes minutes to read
 	fileMetadata := map[stingray.FileID]FileMetadata(nil)
-	if os.Getenv("FILEDIVER_RENDER_KITS") == "" {
+	if cache.Valid {
+		fileMetadata = cache.Metadata
+	} else if os.Getenv("FILEDIVER_RENDER_KITS") == "" {
 		fileMetadata = getFileMetadata(dataDir)
 	}
 	loadTick("OpenGameDir done")

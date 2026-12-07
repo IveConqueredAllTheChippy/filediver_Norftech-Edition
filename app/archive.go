@@ -63,15 +63,19 @@ func OpenArchivedDataDir(ctx context.Context, storeDir, build string, onProgress
 // OpenGameSource is like [OpenGameDir], but gameDir may also be a game version
 // archive; then build selects which archived build is opened ("" or
 // [NewestBuild] for the newest), and the opened build is returned.
-func OpenGameSource(ctx context.Context, gameDir, build string, hashStrings []string, thinhashes []string, language stingray.ThinHash, onProgress func(curr, total int)) (*App, *buildarchive.Build, error) {
+// The cache (useCache, cacheDir) is only used for plain game folders.
+func OpenGameSource(ctx context.Context, gameDir, build string, hashStrings []string, thinhashes []string, language stingray.ThinHash, onProgress func(task string, curr, total int), useCache bool, cacheDir string) (*App, *buildarchive.Build, error) {
 	if !buildarchive.IsStore(gameDir) {
-		a, err := OpenGameDir(ctx, gameDir, hashStrings, thinhashes, language, onProgress)
+		a, err := OpenGameDir(ctx, gameDir, hashStrings, thinhashes, language, onProgress, useCache, cacheDir)
 		return a, nil, err
 	}
-	dd, b, err := OpenArchivedDataDir(ctx, gameDir, build, onProgress)
+	dd, b, err := OpenArchivedDataDir(ctx, gameDir, build, func(curr, total int) {
+		onProgress("reading archived build", curr, total)
+	})
 	if err != nil {
 		return nil, nil, err
 	}
+	onProgress("processing data", 0, 0)
 	a, err := OpenGameData(dd, hashStrings, thinhashes, language)
 	if err != nil {
 		return nil, nil, err

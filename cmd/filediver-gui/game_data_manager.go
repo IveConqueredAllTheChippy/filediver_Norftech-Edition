@@ -280,13 +280,14 @@ func (gd *GameData) GoExport(extractCtx context.Context, files []stingray.FileID
 
 type GameDataLoad struct {
 	sync.Mutex
-	Progress float32
-	Result   *GameData
-	Err      error
-	Done     bool
+	ProgressTask string
+	Progress     float32
+	Result       *GameData
+	Err          error
+	Done         bool
 }
 
-func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build string) {
+func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheDir string) {
 	if gameDir == "" {
 		var err error
 		gameDir, err = app.DetectGameDir()
@@ -299,11 +300,16 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build string)
 		}
 	}
 
-	a, archivedBuild, err := app.OpenGameSource(ctx, gameDir, build, hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(curr, total int) {
+	a, archivedBuild, err := app.OpenGameSource(ctx, gameDir, build, hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(task string, curr, total int) {
 		gd.Lock()
-		gd.Progress = float32(curr+1) / float32(total)
+		gd.ProgressTask = task
+		if curr == 0 && total == 0 {
+			gd.Progress = -1
+		} else {
+			gd.Progress = float32(curr+1) / float32(total)
+		}
 		gd.Unlock()
-	})
+	}, true, cacheDir)
 	if err != nil {
 		gd.Lock()
 		gd.Err = err
@@ -326,7 +332,7 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build string)
 // GoLoadGameData asynchronously loads the game data.
 // Pass string "<auto-detect>" or empty string to gameDir to auto-detect.
 // build selects the build when gameDir is a game version archive.
-func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir, build string) {
+func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir, build, cacheDir string) {
 	gd.Progress = 0
 	gd.Result = nil
 	gd.Err = nil
@@ -334,5 +340,5 @@ func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir, build strin
 	if gameDir == "<auto-detect>" {
 		gameDir = ""
 	}
-	go gd.loadGameData(ctx, gameDir, build)
+	go gd.loadGameData(ctx, gameDir, build, cacheDir)
 }

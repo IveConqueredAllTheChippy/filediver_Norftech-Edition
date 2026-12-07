@@ -38,7 +38,7 @@ type shader struct {
 	stage  string
 }
 
-var lineNumRegex = regexp.MustCompile("0:(\\d+)")
+var lineNumRegex = regexp.MustCompile(`0:(\d+)`)
 
 func (s shader) validate() error {
 	stdout := bytes.Buffer{}
@@ -123,6 +123,71 @@ func TestBugs(t *testing.T) {
 		err := shader.validate()
 		if err != nil {
 			t.Errorf("Failed to validate bugs %v shader: %v", shader.stage, err)
+		}
+	}
+}
+
+func TestSquidFlesh(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, squidFleshShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create squid flesh sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate squid flesh %v shader: %v", shader.stage, err)
+		}
+	}
+}
+
+func TestSquidMaster(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, squidMasterShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create squid master sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate squid master %v shader: %v", shader.stage, err)
+		}
+	}
+}
+
+func TestSquidObjective(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, squidObjectiveShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create squid objective sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate squid objective %v shader: %v", shader.stage, err)
+		}
+	}
+}
+
+func TestSquidRuin(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, squidRuinShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create squid ruin sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate squid ruin %v shader: %v", shader.stage, err)
+		}
+	}
+}
+
+func TestSquidRuinTriplanar(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, squidRuinTriplanarShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create triplanar squid ruin sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate triplanar squid ruin %v shader: %v", shader.stage, err)
 		}
 	}
 }
