@@ -1893,11 +1893,18 @@ func detectAndMaybeDeleteLegacyExtensions(downloadsDir string) error {
 	return nil
 }
 
+// Update checks look at this fork's own releases, so a fork build is never
+// offered upstream's build (which lacks the fork's tools) as an update.
+const (
+	updateRepoUser = "IveConqueredAllTheChippy"
+	updateRepoName = "filediver_Norftech-Edition"
+)
+
 func getNewestVersion() (newVersion, downloadURL string, err error) {
 	asset := github.ReleaseAsset{
 		Repository: github.Repository{
-			User: "xypwn",
-			Repo: "filediver",
+			User: updateRepoUser,
+			Repo: updateRepoName,
 		},
 	}
 	if runtime.GOOS == "windows" {
