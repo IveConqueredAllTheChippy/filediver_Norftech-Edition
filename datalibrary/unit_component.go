@@ -152,6 +152,9 @@ func getUnitComponentDataForHash(hash stingray.Hash) ([]byte, error) {
 }
 
 func ParseUnitComponents() (map[stingray.Hash]UnitComponent, error) {
+	if d := activeEntityData(); d != nil {
+		return d.Units, nil
+	}
 	unitHash := Sum("UnitComponentData")
 	typelib, err := ParseTypeLib(nil)
 	if err != nil {

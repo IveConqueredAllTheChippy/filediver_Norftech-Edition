@@ -189,6 +189,9 @@ func getVisibilityMaskComponentDataForHash(hash stingray.Hash) ([]byte, error) {
 }
 
 func ParseVisibilityMasks() (map[stingray.Hash]VisibilityMaskComponent, error) {
+	if d := activeEntityData(); d != nil {
+		return d.Masks, nil
+	}
 	visibilityMaskHash := Sum("VisibilityMaskComponentData")
 	visibilityMaskHashData := make([]byte, 4)
 	if _, err := binary.Encode(visibilityMaskHashData, binary.LittleEndian, visibilityMaskHash); err != nil {

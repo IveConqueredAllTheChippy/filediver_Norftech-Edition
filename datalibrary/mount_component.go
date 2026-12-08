@@ -147,6 +147,9 @@ func getMountComponentDataForHash(hash stingray.Hash) ([]byte, error) {
 }
 
 func ParseMountComponents() (map[stingray.Hash]MountComponent, error) {
+	if d := activeEntityData(); d != nil {
+		return d.Mounts, nil
+	}
 	unitHash := Sum("MountComponentData")
 	typelib, err := ParseTypeLib(nil)
 	if err != nil {

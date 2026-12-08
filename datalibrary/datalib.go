@@ -594,7 +594,18 @@ func ParseTypeLib(data []byte) (*DLTypeLib, error) {
 	}
 
 	memberDescs := make([]rawDLMemberDesc, header.MemberCount)
-	if err := binary.Read(r, binary.LittleEndian, &memberDescs); err != nil {
+	if oldTypelibMemberLayout(data, header) {
+		// 2024-02 release builds: 52-byte member descriptors (no unknown offset, no padding)
+		old := make([]rawDLMemberDescV4Old, header.MemberCount)
+		if err := binary.Read(r, binary.LittleEndian, &old); err != nil {
+			return nil, err
+		}
+		for i, m := range old {
+			memberDescs[i] = rawDLMemberDesc{NameOffset: m.NameOffset, CommentOffset: m.CommentOffset, UnknownOffset: math.MaxUint32,
+				Type: m.Type, TypeID: m.TypeID, Size: m.Size, Alignment: m.Alignment, Offset: m.Offset,
+				DefaultValueOffset: m.DefaultValueOffset, DefaultValueSize: m.DefaultValueSize, Flags: m.Flags}
+		}
+	} else if err := binary.Read(r, binary.LittleEndian, &memberDescs); err != nil {
 		return nil, err
 	}
 
