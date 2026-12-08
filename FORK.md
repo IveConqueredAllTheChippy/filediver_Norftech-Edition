@@ -64,6 +64,19 @@ Then upstream master was merged in, and on top of that:
     copying any of it.
 17. **more GPU found names**: 347 more asset names (346 from the focused run on the 2026-12-08 build,
     1 from GPU run 1), all exact 64-bit file hash matches.
+18. **name guesser add-on** (Tools > Name Guesser): a separate download (`filediver-nameguess`, under
+    Settings > Extensions, or put next to Filediver) that guesses the names of unnamed files on an NVIDIA
+    GPU (about 25 billion names a second on an RTX 4080; CPU fallback) with the multi-step strategies of
+    the name guesser: known names with words swapped, misspellings, free word combinations per folder.
+    Filediver writes a job folder and starts the add-on in its own window; it keeps running when
+    Filediver is closed (optionally Filediver closes itself), can be stopped and continued, and also runs
+    on its own (`filediver-nameguess -game <folder>`, or with no arguments to continue the last job).
+    Choose every unnamed file, only the unnamed files new in the build (from "Diff from last build"), or
+    only **target groups**: hand-picked files with hint words, e.g. a group "crew heads" with the words
+    `human head crew`, so the guesser builds names around those words in likely folders first. Found names
+    are loaded by Filediver at start (and by "Load found names into Filediver"). A table key file of your
+    own, if you have one, lets the add-on read the sealed settings tables for extra words; only its path
+    is stored. Source: `cmd/filediver-nameguess`, shared job format in package `nameguess`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

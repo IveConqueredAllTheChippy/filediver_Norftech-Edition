@@ -159,6 +159,9 @@ type guiApp struct {
 	armorSet           armorSetWindow
 	kitBatch           kitBatch
 	isArmorSetOpen     bool
+	nameGuesser        nameGuesserWindow
+	isNameGuesserOpen  bool
+	closeRequested     bool // close Filediver at the next frame
 
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
@@ -281,6 +284,7 @@ func (a *guiApp) Delete() {
 }
 
 func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
+	nameGuessJobsDir = a.nameGuessJobsDir()
 	state.DarkWindowDecorations = true
 
 	// Init audio
@@ -598,6 +602,10 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawModelGridWindow()
 	a.drawVehicleAnimsWindow()
 	a.drawArmorSetWindow()
+	a.drawNameGuesserWindow()
+	if a.closeRequested {
+		state.WindowShouldClose = true
+	}
 	a.drawMetadataWindow()
 	a.drawSettingsWindow()
 
@@ -761,6 +769,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(fnt.I.Preview+" Model Grid", "", &a.isModelGridOpen, true)
 			imgui.MenuItemBoolPtrV(fnt.I.Animation+" Vehicle Animations", "", &a.isVehicleAnimsOpen, true)
 			imgui.MenuItemBoolPtrV(fnt.I.Checkroom+" Armor Set", "", &a.isArmorSetOpen, true)
+			imgui.MenuItemBoolPtrV(fnt.I.Psychology+" Name Guesser", "", &a.isNameGuesserOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {
@@ -1701,6 +1710,11 @@ func (a *guiApp) drawExtensionsPopup() {
 		a.ffmpegExtensionWidget.DrawAndUpdate("FFmpeg", ffmpegFeatures)
 		imgui.Separator()
 		a.scriptsDistExtensionWidget.DrawAndUpdate("ScriptsDist", scriptsDistFeatures)
+		imgui.Separator()
+		if !a.nameGuesser.extInit {
+			a.nameGuesser.initExtension(a)
+		}
+		a.nameGuesser.drawExtension("Name guesser (optional)")
 		imgui.Separator()
 		if imgui.ButtonV(fnt.I.FolderOpen+" Open extensions folder", imgui.NewVec2(imgui.ContentRegionAvail().X, 0)) {
 			_ = os.MkdirAll(a.downloadsDir, os.ModePerm)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/xypwn/filediver/nameguess"
 	"os"
 	"runtime"
 	"slices"
@@ -300,7 +301,7 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheD
 		}
 	}
 
-	a, archivedBuild, err := app.OpenGameSource(ctx, gameDir, build, hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(task string, curr, total int) {
+	a, archivedBuild, err := app.OpenGameSource(ctx, gameDir, build, append(hashes.ParseHashes(hashes.Hashes), foundNames()...), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(task string, curr, total int) {
 		gd.Lock()
 		gd.ProgressTask = task
 		if curr == 0 && total == 0 {
@@ -341,4 +342,15 @@ func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir, build, cach
 		gameDir = ""
 	}
 	go gd.loadGameData(ctx, gameDir, build, cacheDir)
+}
+
+// nameGuessJobsDir is where the name guesser add-on keeps its jobs (set at start).
+var nameGuessJobsDir string
+
+// foundNames are the names the name guesser add-on found (see name_guesser.go).
+func foundNames() []string {
+	if nameGuessJobsDir == "" {
+		return nil
+	}
+	return nameguess.FoundNames(nameGuessJobsDir)
 }
