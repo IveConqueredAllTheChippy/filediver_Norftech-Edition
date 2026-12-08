@@ -16,7 +16,8 @@ authors and the people listed in [README.md](README.md).
 ## What the fork adds (one commit each, in order)
 1. **release-build-compat**: small fixes so release builds of the game load.
 2. **hd2launch**: launch helpers, model grid and unit preview changes.
-3. **vehanims**: vehicle animation viewer; exports a vehicle with a diver dummy per seat to glTF.
+3. **vehanims**: vehicle animation viewer; exports a vehicle with a diver dummy per seat to glTF
+   (now part of the Animations window, item 18).
 4. **armorset**: armor set browser with passive bonuses.
 5. **kitbatch**: batch renderer for customization kits (see below) and kit thumbnails.
 6. **icons**: `cmd/tools/hd2icons`, a small CLI that exports icons.
@@ -64,6 +65,21 @@ Then upstream master was merged in, and on top of that:
     copying any of it.
 17. **more GPU found names**: 347 more asset names (346 from the focused run on the 2026-12-08 build,
     1 from GPU run 1), all exact 64-bit file hash matches.
+18. **one Animations window** (replaces the Vehicle Animations window of item 3) for any unit open in
+    Preview: its state machine clips with the state that plays each, its blend states (clips mixed
+    by weight sliders, played in step), clips in its animations folder that the state machine does
+    not link, and the diver clips named after it with their seats. Click a clip to play it on the
+    model with upstream's animation player (play/pause, time, speed, loop, root motion). One export
+    writes the unit with the ticked clips plus diver dummies on seats. With an animation file open,
+    it lists the units that play it ("Find every unit that plays it" scans the build's state
+    machines) and plays it on one of them. Also fixes upstream's player for vehicles: nodes outside
+    the .bones list kept identity instead of their bind pose, so FRV bodies rendered sheared.
+    Playing blend states, unlinked folder clips, and playing a browsed clip on its unit are ideas
+    from mrbluehi's fork, evil-ai-filediver; the code here is our own, written without copying any of it.
+19. **divers seated in Preview**: a diver clip's play button seats a diver on its seat of the unit
+    and plays it together with the unit's matching clip (frv_enter_front_left with enter_driver:
+    the door opens while the diver climbs in); each diver has its own skeleton and follows its
+    seat node; the timeline scrubs both.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
