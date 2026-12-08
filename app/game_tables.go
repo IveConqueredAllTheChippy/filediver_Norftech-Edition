@@ -10,20 +10,17 @@ package app
 // Release builds (2024-02) ship the tables as plain DataLibrary files. Later builds seal
 // them in a NaCl sealed box (X25519 + XSalsa20-Poly1305). Opening those needs the game's
 // key pair, which filediver does not ship: set the environment variable
-// FILEDIVER_HD2_KEYFILE to a file that holds the keys as hex (SHODAN's gamedata.lua
-// works as is). The key is read at run time only and never written anywhere.
+// FILEDIVER_HD2_KEYFILE to a key file (see package tablekey: an .hd2key text file, or
+// SHODAN's gamedata.lua as is). The key is read at run time only and never written anywhere.
 
 import (
 	"bytes"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"regexp"
 
-	"golang.org/x/crypto/nacl/box"
+	"github.com/xypwn/filediver/tablekey"
 )
 
 // typeSizeFromTypelib returns the 64-bit size of a type in a raw dl_typelib (no caching, no
@@ -50,39 +47,15 @@ func typeSizeFromTypelib(tl []byte, typeHash uint32) (int, bool) {
 
 var errSealedNoKey = errors.New("table is sealed and no key file is set (FILEDIVER_HD2_KEYFILE)")
 
-type gameKeys struct {
-	pk, sk [32]byte
-}
+type gameKeys = tablekey.Keys
 
+// loadGameKeys returns nil, nil when no key file is set.
 func loadGameKeys() (*gameKeys, error) {
-	path := os.Getenv("FILEDIVER_HD2_KEYFILE")
-	if path == "" {
+	k, err := tablekey.FromEnv()
+	if errors.Is(err, tablekey.ErrNoKeyFile) {
 		return nil, nil
 	}
-	src, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	find := func(name string) ([]byte, error) {
-		// e.g.  local PK = unhex('<64 hex>')  - same line, first 64-hex run after the name
-		m := regexp.MustCompile(`(?m)\b` + name + `\b[^\n]*?\b([0-9a-fA-F]{64})\b`).FindSubmatch(src)
-		if m == nil {
-			return nil, fmt.Errorf("no %v in key file", name)
-		}
-		return hex.DecodeString(string(m[1]))
-	}
-	pk, err := find("PK")
-	if err != nil {
-		return nil, err
-	}
-	sk, err := find("SK")
-	if err != nil {
-		return nil, err
-	}
-	var k gameKeys
-	copy(k.pk[:], pk)
-	copy(k.sk[:], sk)
-	return &k, nil
+	return k, err
 }
 
 func looksPlainTable(b []byte) bool {
@@ -106,7 +79,7 @@ func readGameTable(dataFS fs.FS, name string, keys *gameKeys) ([]byte, error) {
 	if keys == nil {
 		return nil, errSealedNoKey
 	}
-	plain, ok := box.OpenAnonymous(nil, b, &keys.pk, &keys.sk)
+	plain, ok := keys.Open(b)
 	if !ok {
 		return nil, fmt.Errorf("%v: sealed box did not open with the given key", name)
 	}
