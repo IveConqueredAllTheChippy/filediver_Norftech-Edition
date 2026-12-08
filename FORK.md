@@ -64,6 +64,12 @@ Then upstream master was merged in, and on top of that:
     copying any of it.
 17. **more GPU found names**: 347 more asset names (346 from the focused run on the 2026-12-08 build,
     1 from GPU run 1), all exact 64-bit file hash matches.
+18. **armour kits of sealed builds without a key**: builds from 2024-03 on seal their armour and
+    passive tables. Filediver carries the kit data of 91 known sealed builds (2024-03-06 .. 2026-12-08)
+    as plain JSON in `app/kitdata/` (ids and values only: no table bytes, no key), recognised by the
+    SHA-256 of the sealed table. `cmd/tools/kitdata-export` makes those files from builds you have,
+    using your own key file. Kits missing from the table in use are put together from their
+    `armor_kits` packages ("(new: from package)").
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -500,31 +501,21 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 		if kerr != nil {
 			fmt.Fprintf(os.Stderr, "[WARNING] key file: %v\n", kerr)
 		}
-		pData, perr := readGameTable(dataDir.FS, "generated_customization_passive_bonuses.dl_bin", keys)
-		aData, aerr := readGameTable(dataDir.FS, "generated_customization_armor_sets.dl_bin", keys)
-		pieceSize, passiveSize := datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-		if tl, terr := readGameTable(dataDir.FS, "dl_library.dl_typelib", keys); terr == nil {
-			if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
-				pieceSize = n
-			}
-			if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPassiveBonusSettings"))); ok {
-				passiveSize = n
+		d, derr := ExtractBuildKitData(dataDir.FS, keys)
+		source := "this game build's tables"
+		if errors.Is(derr, errSealedNoKey) {
+			// Sealed and no key: use the plain kit data filediver carries for known builds.
+			d, derr = embeddedKitData(dataDir.FS)
+			if d != nil {
+				source = "built-in data for build " + d.Build
 			}
 		}
-		if perr == nil && aerr == nil {
-			p, err1 := datalib.LoadPassiveBonusDefinitionsFromData(pData, lookupHash, lookupThinHash, lookupString, passiveSize)
-			if err1 == nil {
-				a, err2 := datalib.LoadArmorSetDefinitionsFromData(aData, mapping, p, pieceSize)
-				if err2 == nil {
-					passives, armorSets, armorSetsSource = p, a, "this game build's tables"
-				} else {
-					fmt.Fprintf(os.Stderr, "[WARNING] this build's armor table: %v\n", err2)
-				}
-			} else {
-				fmt.Fprintf(os.Stderr, "[WARNING] this build's passive table: %v\n", err1)
-			}
-		} else if !errors.Is(perr, errSealedNoKey) && !errors.Is(aerr, errSealedNoKey) {
-			fmt.Fprintf(os.Stderr, "[WARNING] this build's customization tables: %v / %v\n", perr, aerr)
+		if derr != nil && !errors.Is(derr, fs.ErrNotExist) {
+			fmt.Fprintf(os.Stderr, "[WARNING] this build's customization tables: %v\n", derr)
+		}
+		if d != nil && derr == nil {
+			passives, armorSets = d.Resolve(mapping, lookupHash, lookupThinHash, lookupString)
+			armorSetsSource = source
 		}
 	}
 	if armorSets == nil {
