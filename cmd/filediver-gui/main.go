@@ -142,6 +142,7 @@ type guiApp struct {
 	gameData       *GameData
 	versions       archiveVersions
 	cut            cutContent
+	diff           buildDiff
 
 	preview *previews.AutoPreview
 
@@ -865,8 +866,14 @@ func (a *guiApp) drawBrowserWindow() {
 			a.gameDataLoad.Unlock()
 		} else {
 			a.drawBuildPicker()
-			if a.drawCutContentToggle() {
+			if !a.diff.active && a.drawCutContentToggle() {
 				a.drawCutContentList()
+				imgui.End()
+				a.scrollToSelectedFile = false
+				return
+			}
+			if a.drawBuildDiffToggle() {
+				a.drawBuildDiffList()
 				imgui.End()
 				a.scrollToSelectedFile = false
 				return

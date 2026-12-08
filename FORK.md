@@ -38,6 +38,14 @@ Then upstream master was merged in, and on top of that:
     still in addition to upstream's lists.
 11. **upstream merge**: current upstream master merged in; its metadata cache is used for plain game
     folders, not for archived builds.
+12. **diff from last build**: a button ("Diff from last build") next to "Cut content" lists only the files that differ
+    between the browsed build and the build before it (or any other build picked in the list):
+    added in green, removed in red, changed in yellow, each kind with its own checkbox, plus the same
+    filters as the cut browser and "Copy list" (tab separated). Changed means other contents
+    according to the version history once "Find versions in all builds" has run; before that, a
+    changed part size. Clicking a row previews it (removed files from the older build).
+13. **GPU found names**: 292 more asset names (308 exact 64-bit hits of the GPU name guesser, 16 of
+    them already known) added to `hashes/`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
