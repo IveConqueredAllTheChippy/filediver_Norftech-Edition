@@ -36998,6 +36998,9 @@ content/fac_helldivers/vehicles/armaments/vehicle_turret_autocannon/materials/tu
 content/fac_helldivers/vehicles/armaments/vehicle_turret_autocannon/textures/turret_autocannon__array
 content/fac_helldivers/vehicles/armaments/vehicle_turret_autocannon/textures/turret_autocannon_nac
 content/fac_helldivers/vehicles/armaments/vehicle_turret_autocannon/turret_autocannon
+content/fac_helldivers/vehicles/bomber/se_bomber
+content/fac_helldivers/vehicles/bomber/weapons/se_bomber_turret_left
+content/fac_helldivers/vehicles/bomber/weapons/se_bomber_turret_right
 content/fac_helldivers/vehicles/combat_walker/animations/enter
 content/fac_helldivers/vehicles/combat_walker/animations/exit
 content/fac_helldivers/vehicles/combat_walker/animations/fall

@@ -215254,3 +215254,6 @@ content/fac_helldivers/armor/warbond_sting_2/torso_kit_male
 content/fac_helldivers/armor/warbond_sting_2/torso_male
 content/fac_helldivers/armor/warbond_sting_2/torso_undergarment_female
 content/fac_helldivers/armor/warbond_sting_2/torso_undergarment_male
+content/fac_helldivers/vehicles/bomber/se_bomber
+content/fac_helldivers/vehicles/bomber/weapons/se_bomber_turret_left
+content/fac_helldivers/vehicles/bomber/weapons/se_bomber_turret_right
