@@ -307,7 +307,9 @@ type AnimationPreview struct {
 	showAllDirty bool
 	showTooltip  bool
 
-	blend *animBlend // fork: clips of a blend state mixed by weight (animation_control.go)
+	blend     *animBlend   // fork: clips of a blend state mixed by weight (animation_control.go)
+	globals   []mgl32.Mat4 // fork: each node's transform in unit space at the last Sample (seats)
+	globalsOK bool
 }
 
 func (a *AnimationPreview) resetMatrices() {
@@ -451,6 +453,9 @@ func (a *AnimationPreview) Sample(hash stingray.Hash, offset mgl32.Mat4) []mgl32
 		}
 		curr := a.skeleton[idx]
 		globalTransform := parentTransform.Mul4(curr.LocalTransform)
+		if idx < len(a.globals) {
+			a.globals[idx] = offset.Mul4(globalTransform)
+		}
 		boneMatrix := globalTransform.Mul4(curr.Matrix.Inv().Mul4(offset))
 		if curr.TargetIndex != -1 {
 			a.boneMatrices[curr.TargetIndex] = boneMatrix
@@ -461,7 +466,11 @@ func (a *AnimationPreview) Sample(hash stingray.Hash, offset mgl32.Mat4) []mgl32
 			recurse(int(child), globalTransform)
 		}
 	}
+	if len(a.globals) != len(a.skeleton) {
+		a.globals = make([]mgl32.Mat4, len(a.skeleton))
+	}
 	recurse(0, offset.Inv())
+	a.globalsOK = true
 
 	return a.boneMatrices
 }

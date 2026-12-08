@@ -393,7 +393,9 @@ func hasSide(n, side string) bool {
 	return strings.HasPrefix(n, s+"_") || strings.HasSuffix(n, "_"+s) || strings.Contains(n, "_"+side) || strings.HasPrefix(n, side+"_")
 }
 
-// guessSeats picks the seats an event suffix ("enter_driver", "exit_back_left", "idle") points at.
+// GuessSeats picks the seats a clip or event suffix ("enter_driver", "exit_back_left", "idle") points at.
+func GuessSeats(suffix string, seats []Seat) []int { return guessSeats(suffix, seats) }
+
 func guessSeats(suffix string, seats []Seat) []int {
 	tok := map[string]bool{}
 	for _, t := range strings.Split(suffix, "_") {

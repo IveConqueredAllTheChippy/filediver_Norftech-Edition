@@ -63,6 +63,7 @@ type animationsWin struct {
 	generic   bool
 	weights   map[int][]float32 // blend index -> weights
 	playing   int               // blend index playing, -1 none
+	noSeating bool              // diver clips play on a diver alone instead of seated
 
 	pending *pendingPlay
 	playErr error
@@ -238,7 +239,9 @@ func (a *guiApp) drawAnimationsWindow() {
 			a.drawClipTable(w, "loose", info.LooseClips, false)
 		}
 	}
-	a.drawDiverClips(w, info)
+	if w.unit != vs.Avatar {
+		a.drawDiverClips(w, info)
+	}
 }
 
 func (a *guiApp) drawTransport(w *animationsWin) {
@@ -294,6 +297,13 @@ func (a *guiApp) drawTransport(w *animationsWin) {
 		}
 	}
 	imgui.TextUnformatted("Playing: " + name)
+	if w.info != nil {
+		for _, st := range w.info.Seats {
+			if h := upv.RiderClip(st.Node); h.Value != 0 {
+				imgui.TextUnformatted(fmt.Sprintf("Diver on %v: %v", shortSeat(st.Name), a.gameData.LookupHash(h)))
+			}
+		}
+	}
 	if w.playErr != nil {
 		imutils.TextError(w.playErr)
 	}
@@ -459,6 +469,21 @@ func (a *guiApp) drawDiverClips(w *animationsWin, info *vs.Info) {
 	if len(info.Seats) > 0 {
 		imgui.SameLine()
 		imgui.Checkbox("Show generic vehicle_* clips", &w.generic)
+		imgui.SameLine()
+		seated := !w.noSeating
+		if imgui.Checkbox("Seat divers in Preview", &seated) {
+			w.noSeating = !seated
+			if upv := a.preview.Unit(); upv != nil && w.noSeating {
+				upv.RemoveRiders()
+			}
+		}
+		imgui.SetItemTooltip("On: " + fnt.I.PlayArrow + " puts a diver on the clip's seat in the unit and plays both clips together.\nOff: " + fnt.I.PlayArrow + " opens the diver alone.")
+		if upv := a.preview.Unit(); upv != nil && len(upv.Riders()) > 0 {
+			imgui.SameLine()
+			if imgui.SmallButton("Remove divers") {
+				upv.RemoveRiders()
+			}
+		}
 	}
 	imgui.SameLine()
 	if imgui.SmallButton("Clear##div") {
@@ -490,9 +515,13 @@ func (a *guiApp) drawDiverClips(w *animationsWin, info *vs.Info) {
 			imgui.TableNextRow()
 			imgui.TableNextColumn()
 			if imgui.SmallButton(fnt.I.PlayArrow + fmt.Sprintf("##dp%d", ci)) {
-				a.playOn(w, vs.Avatar, []stingray.Hash{c.Anim}, nil)
+				a.playDiverClip(w, info, ci)
 			}
-			imgui.SetItemTooltip("Play on a diver (opens the diver in Preview)")
+			if w.noSeating || len(info.Seats) == 0 {
+				imgui.SetItemTooltip("Play on a diver (opens the diver in Preview)")
+			} else {
+				imgui.SetItemTooltip("Seat a diver and play this clip, together with the unit's clip of the same name if it has one")
+			}
 			imgui.TableNextColumn()
 			imgui.TextUnformatted(c.Label)
 			if imgui.IsItemHovered() {
@@ -582,6 +611,70 @@ func (a *guiApp) drawAnimExport(w *animationsWin, info *vs.Info) {
 			open.Start(a.exportDir)
 		}
 	}
+}
+
+// playDiverClip plays diver clip ci: seated on its seat in the unit (with the unit's clip of
+// the same name, e.g. enter_back_left for frv_enter_back_left), or on a diver alone.
+func (a *guiApp) playDiverClip(w *animationsWin, info *vs.Info, ci int) {
+	c := info.DiverClips[ci]
+	upv := a.preview.Unit()
+	seat := -1
+	for si := range info.Seats {
+		if w.diverSel[[2]int{ci, si}] {
+			seat = si
+			break
+		}
+	}
+	if seat < 0 && len(c.Seats) > 0 {
+		seat = c.Seats[0]
+	}
+	if w.noSeating || seat < 0 || upv == nil || !upv.AnimationReady() {
+		a.playOn(w, vs.Avatar, []stingray.Hash{c.Anim}, nil)
+		return
+	}
+	s := info.Seats[seat]
+	w.playErr = nil
+	// the unit's own clip of the same name plays along
+	if vc, ok := matchingUnitClip(info, c, seat); ok {
+		w.playErr = upv.PlayAnimation(vc.Anim)
+		w.playing = -1
+	}
+	if err := upv.AddRider(vs.Avatar, s.Node, s.Name); err != nil {
+		w.playErr = err
+		return
+	}
+	if err := upv.PlayRider(s.Node, c.Anim, true); err != nil {
+		w.playErr = err
+	}
+}
+
+// matchingUnitClip finds the unit's clip that goes with diver clip c on seat: the same name
+// (frv_enter_boot -> enter_boot), else the same action for the same seat
+// (frv_enter_front_left on the driver's seat -> enter_driver).
+func matchingUnitClip(info *vs.Info, c vs.Clip, seat int) (vs.Clip, bool) {
+	suffix := strings.TrimPrefix(c.Event, info.Short+"_")
+	base := func(l string) string {
+		if i := strings.LastIndex(l, "/"); i >= 0 {
+			return l[i+1:]
+		}
+		return l
+	}
+	for _, vc := range info.VehicleClips {
+		if base(vc.Label) == suffix {
+			return vc, true
+		}
+	}
+	verb, _, _ := strings.Cut(suffix, "_")
+	for _, vc := range info.VehicleClips {
+		b := base(vc.Label)
+		if v, _, _ := strings.Cut(b, "_"); v != verb {
+			continue
+		}
+		if slices.Contains(vs.GuessSeats(strings.TrimPrefix(b, verb+"_"), info.Seats), seat) {
+			return vc, true
+		}
+	}
+	return vs.Clip{}, false
 }
 
 // drawClipUsers: an animation file is open in Preview; list the units that play it.
