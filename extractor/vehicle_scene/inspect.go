@@ -2,9 +2,10 @@
 // Copyright (C) 2026 IveConqueredAllTheChippy
 // Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
 
-// Package vehicle_scene finds the animations that belong to a vehicle (its own clips and the
-// diver clips the avatar's state machine plays for it) and exports the vehicle with diver
-// dummies placed on its seats, each carrying the chosen clips, as one glTF/glb.
+// Package vehicle_scene finds the animations that belong to a unit (its own state machine clips,
+// clips in its animations folder that the state machine does not link, and the diver clips the
+// avatar's state machine plays for it) and exports the unit with diver dummies placed on its
+// seats, each carrying the chosen clips, as one glTF/glb. Built for vehicles, works for any unit.
 package vehicle_scene
 
 import (
@@ -30,12 +31,23 @@ var (
 
 // Clip is one animation file.
 type Clip struct {
-	Anim   stingray.Hash
-	Label  string  // display name
-	Event  string  // diver clips: the state machine event that plays it
-	Group  string  // "vehicle", "<short>" (vehicle-specific diver clip) or "generic"
-	Length float32 // seconds, 0 if unreadable
-	Seats  []int   // diver clips: indices into Info.Seats it most likely belongs to
+	Anim     stingray.Hash
+	Label    string  // display name
+	Event    string  // diver clips: the state machine event that plays it
+	Group    string  // "vehicle" (the unit's own), "loose" (in its folder, not linked), "<short>" (diver clip named after the unit) or "generic"
+	Length   float32 // seconds, 0 if unreadable
+	Seats    []int   // diver clips: indices into Info.Seats it most likely belongs to
+	State    string  // own clips: the state machine state that first plays it ("layer/state")
+	Loop     bool    // own clips: that state loops
+	Additive bool    // own clips: that state is additive
+}
+
+// Blend is a blend state of the unit's state machine: several clips mixed by weights.
+type Blend struct {
+	State   string    // "layer/state"
+	Clips   []int     // indices into Info.VehicleClips
+	Weights []float32 // default weights (the state's own, or the first clip alone), one per clip
+	Formula []string  // the state's blend functions as text, if any
 }
 
 // Seat is a node of the vehicle a diver sits on.
@@ -51,6 +63,10 @@ type Info struct {
 	VehicleClips []Clip
 	DiverClips   []Clip
 	Seats        []Seat
+	Blends       []Blend
+	// LooseClips are animations in the unit's animation(s) folder that its state machine
+	// does not link; filled by [FindLooseClips].
+	LooseClips []Clip
 }
 
 // ReadFunc reads one part of a game file.
@@ -146,28 +162,67 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 	}
 	sort.Slice(info.Seats, func(i, j int) bool { return seatOrder(info.Seats[i].Name) < seatOrder(info.Seats[j].Name) })
 
-	// vehicle's own clips (from its state machine)
+	// the unit's own clips (from its state machine), with the state that plays each
 	if ui.StateMachine.Value != 0 {
 		if sm, err := loadSM(read, ui.StateMachine); err == nil {
-			have := map[stingray.Hash]bool{}
-			for _, l := range sm.Layers {
-				for _, s := range l.States {
+			idx := map[stingray.Hash]int{}
+			for li, l := range sm.Layers {
+				for si, s := range l.States {
+					state := stateLabel(li, si, s, lookupHash)
+					var members []int
 					for _, h := range s.AnimationHashes {
-						if have[h] {
-							continue
+						i, ok := idx[h]
+						if !ok {
+							i = len(info.VehicleClips)
+							idx[h] = i
+							info.VehicleClips = append(info.VehicleClips, Clip{Anim: h, Label: shortAnimName(lookupHash(h)), Group: "vehicle", Length: clipLength(read, h), State: state, Loop: s.Loop, Additive: s.Additive})
 						}
-						have[h] = true
-						info.VehicleClips = append(info.VehicleClips, Clip{Anim: h, Label: shortAnimName(lookupHash(h)), Group: "vehicle", Length: clipLength(read, h)})
+						members = append(members, i)
+					}
+					if s.Type == state_machine.StateType_Blend && len(members) > 1 {
+						b := Blend{State: state, Clips: members}
+						if len(s.AnimationWeights) == len(members) {
+							b.Weights = append([]float32(nil), s.AnimationWeights...)
+						}
+						for _, f := range s.CustomBlendFuncDefinition {
+							if t, err := f.MarshalText(); err == nil {
+								b.Formula = append(b.Formula, f.DriverType.String()+": "+string(t))
+							}
+						}
+						info.Blends = append(info.Blends, b)
 					}
 				}
 			}
-			sort.Slice(info.VehicleClips, func(i, j int) bool {
-				a, b := info.VehicleClips[i].Label, info.VehicleClips[j].Label
+			// named clips first, then by name; keep blend indices valid
+			order := make([]int, len(info.VehicleClips))
+			for i := range order {
+				order[i] = i
+			}
+			sort.SliceStable(order, func(i, j int) bool {
+				a, b := info.VehicleClips[order[i]].Label, info.VehicleClips[order[j]].Label
 				if ua, ub := strings.HasPrefix(a, "0x"), strings.HasPrefix(b, "0x"); ua != ub {
-					return ub // named clips first
+					return ub
 				}
 				return a < b
 			})
+			newIdx := make([]int, len(order))
+			sorted := make([]Clip, len(order))
+			for n, o := range order {
+				newIdx[o] = n
+				sorted[n] = info.VehicleClips[o]
+			}
+			info.VehicleClips = sorted
+			for bi := range info.Blends {
+				for k, c := range info.Blends[bi].Clips {
+					info.Blends[bi].Clips[k] = newIdx[c]
+				}
+				if len(info.Blends[bi].Weights) != len(info.Blends[bi].Clips) {
+					// no weights stored: start with the first clip alone (an even mix of a
+					// directional walk blend cancels out)
+					info.Blends[bi].Weights = make([]float32, len(info.Blends[bi].Clips))
+					info.Blends[bi].Weights[0] = 1
+				}
+			}
 		}
 	}
 
@@ -223,7 +278,10 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 		info.Short = prefix
 		groups = append(groups, struct{ prefix, group string }{prefix + "_", prefix})
 	}
-	groups = append(groups, struct{ prefix, group string }{"vehicle_", "generic"})
+	if len(info.Seats) > 0 {
+		// generic vehicle clips only mean something for units a diver sits in
+		groups = append(groups, struct{ prefix, group string }{"vehicle_", "generic"})
+	}
 	have := map[stingray.Hash]bool{}
 	for _, g := range groups {
 		var evs []string
@@ -258,12 +316,58 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 					n++
 					c := Clip{Anim: h, Label: label, Event: ev, Group: g.group, Length: clipLength(read, h)}
 					c.Seats = guessSeats(strings.TrimPrefix(ev, g.prefix), info.Seats)
+					if len(c.Seats) == 0 && len(info.Seats) == 1 && g.group != "generic" {
+						c.Seats = []int{0} // one seat (an exosuit): every clip named after the unit is its
+					}
 					info.DiverClips = append(info.DiverClips, c)
 				}
 			}
 		}
 	}
 	return info, nil
+}
+
+func stateLabel(layer, state int, s state_machine.State, lookupHash func(stingray.Hash) string) string {
+	n := s.ResolvedName
+	if n == "" && s.Name.Value != 0 {
+		n = lookupHash(s.Name)
+	}
+	if n == "" {
+		n = fmt.Sprintf("state %d", state+1)
+	}
+	return fmt.Sprintf("layer %d / %v", layer+1, n)
+}
+
+// FindLooseClips fills info.LooseClips with the animations in the unit's own "animation" or
+// "animations" folder (next to the unit file) that its state machine does not link.
+// anims lists every animation file of the build.
+func FindLooseClips(read ReadFunc, lookupHash func(stingray.Hash) string, info *Info, anims []stingray.Hash) {
+	info.LooseClips = nil
+	unitPath := strings.ReplaceAll(lookupHash(info.Vehicle), "\\", "/")
+	i := strings.LastIndex(unitPath, "/")
+	if i < 0 || strings.HasPrefix(unitPath, "0x") {
+		return
+	}
+	dir := strings.ToLower(unitPath[:i+1])
+	linked := map[stingray.Hash]bool{}
+	for _, c := range info.VehicleClips {
+		linked[c.Anim] = true
+	}
+	for _, h := range anims {
+		if linked[h] {
+			continue
+		}
+		n := strings.ToLower(strings.ReplaceAll(lookupHash(h), "\\", "/"))
+		rest, ok := strings.CutPrefix(n, dir)
+		if !ok {
+			continue
+		}
+		if !strings.HasPrefix(rest, "animation/") && !strings.HasPrefix(rest, "animations/") {
+			continue
+		}
+		info.LooseClips = append(info.LooseClips, Clip{Anim: h, Label: shortAnimName(lookupHash(h)), Group: "loose", Length: clipLength(read, h)})
+	}
+	sort.Slice(info.LooseClips, func(i, j int) bool { return info.LooseClips[i].Label < info.LooseClips[j].Label })
 }
 
 func shortAnimName(n string) string {

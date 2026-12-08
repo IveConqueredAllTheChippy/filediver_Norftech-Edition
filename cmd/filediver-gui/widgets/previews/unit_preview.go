@@ -176,6 +176,7 @@ type UnitPreviewState struct {
 
 	animation         *AnimationPreview
 	boneMap           map[stingray.ThinHash]uint8
+	forceAnimateRoot  bool // fork: a clip was played on the root unit from the Animations window
 	stateMachine      *StateMachinePreview
 	stateMachineShown bool
 	stateMachineDrawn bool
@@ -567,6 +568,7 @@ func (pv *UnitPreviewState) Clear() {
 	}
 	pv.ml.DeleteAssetGradingLut()
 	pv.boneMap = nil
+	pv.forceAnimateRoot = false
 	pv.stateMachine.Clear()
 	pv.animation.Clear()
 }
@@ -3425,7 +3427,7 @@ func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat
 	}
 	if pv.objectsStateMachines != nil {
 		stateMachine, contains := pv.objectsStateMachines[fileID]
-		if !contains || stateMachine.Name.Value == 0x0 {
+		if (!contains || stateMachine.Name.Value == 0x0) && !(pv.forceAnimateRoot && fileID == pv.rootHash) {
 			animate = 0
 		}
 	}
