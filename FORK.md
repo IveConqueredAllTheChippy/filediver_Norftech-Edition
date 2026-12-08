@@ -46,6 +46,10 @@ Then upstream master was merged in, and on top of that:
     changed part size. Clicking a row previews it (removed files from the older build).
 13. **GPU found names**: 292 more asset names (308 exact 64-bit hits of the GPU name guesser, 16 of
     them already known) added to `hashes/`.
+14. **model grid follows the build diff**: while the diff list is open, the Model Grid shows only the
+    units among the diff rows shown (so "added" alone shows only new units), labels coloured like the
+    list; removed units are rendered from the older build. Clicking a tile selects and previews its
+    row. While the cut-content list is open, the grid renders nothing.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

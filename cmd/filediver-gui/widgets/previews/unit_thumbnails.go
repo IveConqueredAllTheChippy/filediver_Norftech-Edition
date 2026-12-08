@@ -52,6 +52,13 @@ type UnitThumbnails struct {
 	// Caption, if set, gives a unit's label and an extra tooltip line
 	// ("" for both: the label is the last part of the unit's path).
 	Caption func(stingray.Hash) (label, tooltip string)
+
+	// BeforeRender, if set, is called just before a unit's thumbnail is
+	// rendered (e.g. to pick the build its files are read from).
+	BeforeRender func(stingray.Hash)
+
+	// LabelColor, if set, gives a unit's label colour (ok false: default).
+	LabelColor func(stingray.Hash) (col imgui.Vec4, ok bool)
 }
 
 func NewUnitThumbnails(
@@ -251,6 +258,9 @@ func (t *UnitThumbnails) Update() {
 		if _, done := t.cache[id]; done {
 			continue
 		}
+		if t.BeforeRender != nil {
+			t.BeforeRender(id)
+		}
 		th := t.render(id)
 		if th.err != nil {
 			fmt.Printf("[model grid] %v: %v\n", t.lookupHash(id), th.err)
@@ -360,7 +370,17 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 						}
 						label = string(r) + "…"
 					}
+					col, colored := imgui.Vec4{}, false
+					if t.LabelColor != nil {
+						col, colored = t.LabelColor(id)
+					}
+					if colored {
+						imgui.PushStyleColorVec4(imgui.ColText, col)
+					}
 					imgui.TextUnformatted(label)
+					if colored {
+						imgui.PopStyleColor()
+					}
 				}
 
 				imgui.PopID()

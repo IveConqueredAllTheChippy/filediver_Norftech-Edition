@@ -143,8 +143,12 @@ type buildDiff struct {
 	madeGameData     *GameData
 
 	rows   []diffRow
-	counts [3]int
-	types  []string
+	oldDir *stingray.DataDir // data of the older build (removed files are read from it)
+	// Status of each unit in the diff, for the model grid (removed ones
+	// are rendered from oldDir).
+	unitKind map[stingray.Hash]diffKind
+	counts   [3]int
+	types    []string
 
 	query                         string
 	typ                           string
@@ -270,6 +274,12 @@ func (a *guiApp) drawBuildDiffList() {
 		if haveHistory {
 			hist = h
 		}
+		if d.madeOld != "" && d.madeOld != old.Label() && a.modelGrid != nil {
+			// Removed units of the earlier comparison may share hashes
+			// with this one's, from another build: render them again.
+			a.modelGrid.ClearCache()
+		}
+		d.oldDir = dd
 		a.diffMakeRows(diffBuilds(dd.Files, a.gameData.DataDir.Files, hist, old.Index(), v.build.Index()))
 		d.madeNew, d.madeOld, d.madeHistory, d.madeGameData = v.build.Label(), old.Label(), haveHistory, a.gameData
 	}
@@ -419,6 +429,7 @@ func (a *guiApp) diffMakeRows(entries []diffEntry) {
 	unitType := stingray.Sum("unit")
 	d.rows = d.rows[:0]
 	d.counts = [3]int{}
+	d.unitKind = map[stingray.Hash]diffKind{}
 	types := map[string]bool{}
 	for _, e := range entries {
 		r := diffRow{diffEntry: e}
@@ -432,6 +443,9 @@ func (a *guiApp) diffMakeRows(entries []diffEntry) {
 		r.searchText = strings.ToLower(r.name + " " + e.id.Name.String() + " " + r.typeName + " " + r.armor + " " + e.kind.String())
 		types[r.typeName] = true
 		d.counts[e.kind]++
+		if e.id.Type == unitType {
+			d.unitKind[e.id.Name] = e.kind
+		}
 		d.rows = append(d.rows, r)
 	}
 	// By status, then named files first, then by type and name or hash.
@@ -601,4 +615,82 @@ func (a *guiApp) diffLoadPending() {
 		v.previewDir.Store(dd)
 	}
 	a.preview.LoadFile(a.ctx, r.id, a.preferences.PreviewVideoVerticalResolution, a.gameData.ColorGrading, a.gameData.EntityVarMapping)
+}
+
+// diffReady reports whether the diff list is open and made for the
+// browsed build (so the model grid can show its rows).
+func (a *guiApp) diffReady() bool {
+	d := &a.diff
+	v := &a.versions
+	return d.active && v.build != nil && a.gameData != nil && d.madeGameData == a.gameData &&
+		d.madeNew == v.build.Label() && d.oldDir != nil
+}
+
+// diffGridIDs are the units among the rows the diff list shows, in its order.
+func (a *guiApp) diffGridIDs(out []stingray.Hash) []stingray.Hash {
+	d := &a.diff
+	if d.dirty {
+		d.filter()
+	}
+	for _, i := range d.shown {
+		if r := &d.rows[i]; r.id.Type == unitTypeHash {
+			out = append(out, r.id.Name)
+		}
+	}
+	return out
+}
+
+// diffGridClicked selects (and previews) the diff row of a unit clicked in
+// the model grid.
+func (a *guiApp) diffGridClicked(id stingray.Hash) {
+	d := &a.diff
+	for _, i := range d.shown {
+		if r := &d.rows[i]; r.id.Type == unitTypeHash && r.id.Name == id {
+			d.pending = i
+			d.status = ""
+			return
+		}
+	}
+}
+
+// diffGridBeforeRender points the model grid at the older build while it
+// renders a unit that the browsed build no longer has.
+func (a *guiApp) diffGridBeforeRender(id stingray.Hash) {
+	a.gridReadOld = nil
+	if k, ok := a.diffUnitKind(id); ok && k == diffRemoved {
+		a.gridReadOld = a.diff.oldDir
+	}
+}
+
+// diffUnitKind is the diff status of a unit, while the grid shows the diff.
+func (a *guiApp) diffUnitKind(id stingray.Hash) (diffKind, bool) {
+	if !a.diffReady() {
+		return 0, false
+	}
+	k, ok := a.diff.unitKind[id]
+	return k, ok
+}
+
+// diffGridLabelColor colours model grid labels by diff status.
+func (a *guiApp) diffGridLabelColor(id stingray.Hash) (imgui.Vec4, bool) {
+	if k, ok := a.diffUnitKind(id); ok {
+		return k.color(), true
+	}
+	return imgui.Vec4{}, false
+}
+
+// diffGridTooltip is the model grid tooltip line for a unit's diff status.
+func (a *guiApp) diffGridTooltip(id stingray.Hash) string {
+	k, ok := a.diffUnitKind(id)
+	if !ok {
+		return ""
+	}
+	switch k {
+	case diffAdded:
+		return fmt.Sprintf("Added in %v (not in %v)", a.diff.madeNew, a.diff.madeOld)
+	case diffRemoved:
+		return fmt.Sprintf("Removed: in %v, gone from %v (shown from %v)", a.diff.madeOld, a.diff.madeNew, a.diff.madeOld)
+	default:
+		return fmt.Sprintf("Changed from %v to %v (shown as in %v)", a.diff.madeOld, a.diff.madeNew, a.diff.madeNew)
+	}
 }
