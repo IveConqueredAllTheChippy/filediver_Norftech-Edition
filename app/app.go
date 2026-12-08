@@ -81,6 +81,7 @@ type App struct {
 	ThinHashes         map[stingray.ThinHash]string
 	ArmorSets          map[stingray.Hash]datalib.ArmorSet
 	ArmorSetsSource    string // where ArmorSets came from (this build's tables, or embedded live copy)
+	EntitySource       string // where mounts, units and visibility masks come from (see entity_data.go)
 	SkinOverrideGroups []datalib.UnitSkinOverrideGroup
 	WeaponPaintSchemes []datalib.WeaponCustomizableItem
 	AttachmentSlots    map[stingray.Hash]enum.WeaponCustomizationSlot
@@ -496,11 +497,17 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 	var passives map[uint32]datalib.HelldiverCustomizationPassiveBonusSettings
 	var armorSets map[stingray.Hash]datalib.ArmorSet
 	armorSetsSource := "embedded (live)"
+	keys, kerr := loadGameKeys()
+	if kerr != nil {
+		fmt.Fprintf(os.Stderr, "[WARNING] key file: %v\n", kerr)
+	}
+	// Mounts, units and visibility masks: the opened build's own (see entity_data.go).
+	entitySource := useBuildEntityData(dataDir.FS, keys)
+	if entitySource == "" {
+		entitySource = "embedded (live)"
+	}
+	fmt.Fprintf(os.Stderr, "[INFO] mounts, units and damage masks from %v\n", entitySource)
 	{
-		keys, kerr := loadGameKeys()
-		if kerr != nil {
-			fmt.Fprintf(os.Stderr, "[WARNING] key file: %v\n", kerr)
-		}
 		d, derr := ExtractBuildKitData(dataDir.FS, keys)
 		source := "this game build's tables"
 		if errors.Is(derr, errSealedNoKey) {
@@ -624,6 +631,7 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 		ThinHashes:         thinHashesMap,
 		ArmorSets:          armorSets,
 		ArmorSetsSource:    armorSetsSource,
+		EntitySource:       entitySource,
 		SkinOverrideGroups: skinOverrideGroups,
 		WeaponPaintSchemes: weaponPaintSchemes,
 		AttachmentSlots:    attachmentSlots,
