@@ -50,6 +50,20 @@ Then upstream master was merged in, and on top of that:
     units among the diff rows shown (so "added" alone shows only new units), labels coloured like the
     list; removed units are rendered from the older build. Clicking a tile selects and previews its
     row. While the cut-content list is open, the grid renders nothing.
+15. **no more empty Model Grid tiles**: tiles of units with visibility masks (vehicles, Chargers,
+    the oil rig and many more) were empty because the grid never applied the default masks; a stale
+    OpenGL error could also make a mesh skip its material, and gib-only units started hidden. Tiles
+    whose materials still draw nothing are shown as a wireframe, and a tile that cannot be drawn says
+    why in its tooltip. `cmd/filediver-gui/gridharness` (build tag `gridharness`) renders every unit of
+    a build offline and lists drawn / empty / no preview, to check this.
+16. **Model Grid sorting**: "Sort by" Name, Folder, Triangles (what the tile shows), Triangles (all
+    LODs), Model size or File size, ascending or descending, with a second "then by" key and an
+    optional figure in each label; every tile's tooltip lists its figures. Triangles and size come
+    from the same mesh choice the preview uses (one shared function now). The idea of sorting the grid
+    this way comes from mrbluehi's fork, evil-ai-filediver; the code here is our own, written without
+    copying any of it.
+17. **more GPU found names**: 347 more asset names (346 from the focused run on the 2026-12-08 build,
+    1 from GPU run 1), all exact 64-bit file hash matches.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

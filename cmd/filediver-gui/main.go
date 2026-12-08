@@ -14,6 +14,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -150,6 +151,7 @@ type guiApp struct {
 	modelGridErr    error
 	isModelGridOpen bool
 	modelGridIDs    []stingray.Hash
+	gridSort        gridSort
 	gridReadOld     *stingray.DataDir // build the model grid reads the unit being rendered from (nil: the browsed build)
 
 	vehicleAnims       vehicleAnims
@@ -515,6 +517,15 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 				if l, ok := a.gameData.ArmorPartLabels[id]; ok {
 					label = a.gameData.ArmorPartShort[id]
 					tip = strings.TrimPrefix(tip+"\nArmor piece: "+l, "\n")
+				}
+				if f := a.gridFigures(id); f != "" {
+					tip = strings.TrimPrefix(tip+"\n"+f, "\n")
+				}
+				if f := a.gridLabelFigure(id); f != "" {
+					if label == "" {
+						label = path.Base(a.gameData.LookupHash(id))
+					}
+					label = f + " " + label
 				}
 				return label, tip
 			}

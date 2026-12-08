@@ -55,6 +55,8 @@ func (a *guiApp) drawModelGridWindow() {
 				}
 				imutils.Textf("%v models match the Browser filter (%v rendered)", len(a.modelGridIDs), g.NumCached())
 			}
+			a.sortGridIDs(a.modelGridIDs)
+			a.drawGridSortControls()
 			imgui.SetNextItemWidth(imutils.S(140))
 			imgui.SliderFloatV("Size", &g.TileSize, 64, 320, "%.0f px", 0)
 			imgui.SameLine()

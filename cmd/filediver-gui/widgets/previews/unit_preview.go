@@ -36,7 +36,6 @@ import (
 	"github.com/xypwn/filediver/stingray/speedtree"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	"github.com/xypwn/filediver/stingray/unit"
-	geometrygroup "github.com/xypwn/filediver/stingray/unit/geometry_group"
 	"github.com/xypwn/filediver/stingray/unit/material"
 	"github.com/xypwn/filediver/stingray/unit/texture"
 	"golang.org/x/text/cases"
@@ -402,84 +401,13 @@ var vistaMeshes = map[stingray.ThinHash]string{
 }
 
 func (pv *UnitPreviewState) loadMeshes(info *unit.Info, meshInfos []unit.MeshInfo, meshLayouts []unit.MeshLayout, gpuData []byte) (map[string]unit.Mesh, map[string]bool, error) {
-	minLods := make(map[string]int)
-	objects := make(map[string]map[string]int)
-	for idx, info := range meshInfos {
-		meshName := pv.lookupThinHash(info.Header.MeshName)
-		vistaName, contains := vistaMeshes[info.Header.MeshName]
-		if contains {
-			meshName = vistaName
-		}
-		if strings.HasPrefix(meshName, "0x") {
-			continue
-		}
-		object := objectRegex.FindStringSubmatch(meshName)
-		if object == nil || object[2] == "" {
-			continue
-		}
-		fmt.Printf("Found object:\n    name: %v\n    shadow/rubble: %v\n    index: %v\n    LOD: %v\n", object[2], object[3], object[4], object[5])
-		// rubble/shadow/rubble_shadow
-		objectName := object[2]
-		if object[3] != "" {
-			objectName += "_" + object[3]
-		}
-		if object[4] != "" {
-			objectName += "_" + object[4]
-		}
-		foundObject, ok := objects[objectName]
-		if !ok {
-			foundObject = make(map[string]int)
-		}
-		foundObject[object[5]] = idx
-		objects[objectName] = foundObject
+	minLods, shownDefault, err := pickUnitMeshes(meshInfos, pv.lookupThinHash)
+	if err != nil {
+		return nil, nil, err
 	}
-
-	for object, lods := range objects {
-		sortedLods := slices.Sorted(maps.Keys(lods))
-		chosenLod := sortedLods[0]
-		if chosenLod == "" {
-			chosenLod = "<base-mesh>"
-		}
-		fmt.Printf("choosing %v as min lod for object %v\n", chosenLod, object)
-		minLods[object] = lods[sortedLods[0]]
-	}
-
-	meshesToLoad := make([]uint32, 0)
-	shownDefault := make(map[string]bool)
-	// if we don't have any idea what the lods are, just fall back to original behavior
-	if len(minLods) == 0 {
-		highestDetailIdx := -1
-		highestDetailCount := -1
-		for i, info := range meshInfos {
-			for _, group := range info.Groups {
-				if int(group.NumIndices) > highestDetailCount && info.Header.MeshType != unit.MeshTypeUnknown00 {
-					highestDetailIdx = i
-					highestDetailCount = int(group.NumIndices)
-				}
-			}
-		}
-		if highestDetailIdx == -1 {
-			return nil, nil, fmt.Errorf("unable to find mesh to load")
-		}
-		meshesToLoad = append(meshesToLoad, uint32(highestDetailIdx))
-	} else {
-		for object, idx := range minLods {
-			if !strings.HasPrefix(object, "0x") &&
-				(strings.Contains(object, "shadow") ||
-					strings.HasPrefix(object, "c_") ||
-					strings.HasSuffix(object, "_c") ||
-					strings.Contains(object, "cull") ||
-					strings.Contains(object, "coll") ||
-					(strings.HasSuffix(object, "rubble") && !strings.Contains(object, "rock")) ||
-					(strings.HasPrefix(object, "rubble") && !strings.Contains(object, "rock")) ||
-					strings.HasSuffix(object, "debris") ||
-					object == "ai_blocker" ||
-					object == "v" ||
-					object == "navigation") {
-				shownDefault[object] = false
-			}
-			meshesToLoad = append(meshesToLoad, uint32(idx))
-		}
+	meshesToLoad := make([]uint32, 0, len(minLods))
+	for _, idx := range minLods {
+		meshesToLoad = append(meshesToLoad, uint32(idx))
 	}
 
 	meshes := make(map[string]unit.Mesh)
@@ -489,16 +417,8 @@ func (pv *UnitPreviewState) loadMeshes(info *unit.Info, meshInfos []unit.MeshInf
 		if err != nil {
 			return nil, nil, err
 		}
-		if len(minLods) == 0 {
-			meshes["highest-detail"] = meshMap[meshesToLoad[0]]
-			shownDefault["highest-detail"] = true
-		} else {
-			for object, idx := range minLods {
-				if _, contains := shownDefault[object]; !contains {
-					shownDefault[object] = true
-				}
-				meshes[object] = meshMap[uint32(idx)]
-			}
+		for object, idx := range minLods {
+			meshes[object] = meshMap[uint32(idx)]
 		}
 	}
 	return meshes, shownDefault, nil
@@ -1189,55 +1109,12 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		meshes["terrain"] = mesh
 		info.Materials[stingray.Sum("terrain").Thin()] = fileID.Name
 		defaultShown = map[string]bool{"terrain": true}
-	} else if info.GeometryGroup.Value != 0x0 && info.GeometryGroup.Value != 0xfce38c71ca9c2166 {
-		// 0xfce38c71ca9c2166 seems to be a "dev assets" geometry group that isn't included in the
-		// prod release of the game, so in our POV its the same as a null geometry group
-		geoID := stingray.NewFileID(info.GeometryGroup, stingray.Sum("geometry_group"))
-		geoMain, exists, err := pv.getResource(geoID, stingray.DataMain)
-		if !exists {
-			return fmt.Errorf("%v.geometry_group does not exist", info.GeometryGroup.String())
-		} else if err != nil {
-			return fmt.Errorf("failed to load %v.geometry_group: %v", info.GeometryGroup.String(), err)
-		}
-		geoGroup, err := geometrygroup.LoadGeometryGroup(bytes.NewReader(geoMain))
+	} else if info.GeometryGroup.Value != 0x0 && info.GeometryGroup.Value != devGeometryGroup {
+		meshInfos, layouts, geoGPU, err := geometryGroupMeshInfos(pv.getResource, info, fileID, true)
 		if err != nil {
-			return fmt.Errorf("failed to parse %v.geometry_group: %v", info.GeometryGroup.String(), err)
+			return err
 		}
-		geoInfo, ok := geoGroup.MeshInfos[fileID.Name]
-		if !ok {
-			return fmt.Errorf("%v.geometry_group does not contain %v.unit", info.GeometryGroup.String(), fileID)
-		}
-		meshInfos := make([]unit.MeshInfo, 0)
-		for idx, header := range geoInfo.MeshHeaders {
-			meshName := geoInfo.MeshNames[idx]
-			var aabb unit.AABB
-			var transformIdx uint32
-			for _, meshInfo := range info.MeshInfos {
-				if meshInfo.Header.MeshName == meshName {
-					aabb = meshInfo.Header.AABB
-					transformIdx = meshInfo.Header.AABBTransformIndex
-					break
-				}
-			}
-			meshInfos = append(meshInfos, unit.MeshInfo{
-				Groups: header.Groups,
-				Header: unit.MeshHeader{
-					MeshName:           meshName,
-					AABB:               aabb,
-					AABBTransformIndex: transformIdx,
-					MeshType:           unit.MeshTypeUnknown01,
-					LayoutIdx:          int32(header.MeshLayoutIndex),
-				},
-				Materials: header.Materials,
-			})
-		}
-		geoGPU, exists, err := pv.getResource(geoID, stingray.DataGPU)
-		if !exists {
-			return fmt.Errorf("%v.geometry_group missing gpu data", info.GeometryGroup.String())
-		} else if err != nil {
-			return fmt.Errorf("failed to load %v.geometry_group gpu data: %v", info.GeometryGroup.String(), err)
-		}
-		meshes, defaultShown, err = pv.loadMeshes(info, meshInfos, geoGroup.MeshLayouts, geoGPU)
+		meshes, defaultShown, err = pv.loadMeshes(info, meshInfos, layouts, geoGPU)
 		if err != nil {
 			return err
 		}

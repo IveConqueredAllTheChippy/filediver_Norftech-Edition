@@ -117,7 +117,8 @@ func main() {
 					fmt.Print(th.HarnessDescribe(id))
 				}
 				counts[kind]++
-				fmt.Printf("RESULT\t%v\t%v\t%v\t%v\n", id, kind, a.LookupHash(id), detail)
+				st := previews.MeasureUnit(id, getResource, a.LookupThinHash)
+				fmt.Printf("RESULT\t%v\t%v\t%v\t%v\t%v\t%v\t%.2f\t%v\n", id, kind, a.LookupHash(id), detail, st.Triangles, st.AllTriangles, st.Extent, st.Err)
 			}
 			if next >= len(units) {
 				fmt.Printf("SUMMARY\t%v units\t%v\n", len(units), counts)
