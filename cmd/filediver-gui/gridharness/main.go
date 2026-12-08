@@ -39,15 +39,34 @@ func main() {
 	build := flag.String("build", "", "archived build label")
 	out := flag.String("out", "", "folder for the tile pictures (optional)")
 	only := flag.String("only", "", "comma-separated unit hashes (default: all units)")
+	light := flag.Bool("light", false, "archive only: open just the data folder and hash names (no armour kits)")
 	flag.Parse()
 
-	a, _, err := app.OpenGameSource(context.Background(), *dir, *build,
-		hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes),
-		stingray_strings.LanguageFriendlyNameToHash["English (US)"],
-		func(string, int, int) {}, false, "")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	var a *app.App
+	var err error
+	if *light {
+		// Only the data folder and the hash names: fast enough for short-lived shells.
+		dd, _, err := app.OpenArchivedDataDir(context.Background(), *dir, *build, func(int, int) {})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		a = &app.App{DataDir: dd, Hashes: map[stingray.Hash]string{}, ThinHashes: map[stingray.ThinHash]string{}}
+		for _, h := range hashes.ParseHashes(hashes.Hashes) {
+			a.Hashes[stingray.Sum(h)] = h
+		}
+		for _, h := range hashes.ParseHashes(hashes.ThinHashes) {
+			a.ThinHashes[stingray.Sum(h).Thin()] = h
+		}
+	} else {
+		a, _, err = app.OpenGameSource(context.Background(), *dir, *build,
+			hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes),
+			stingray_strings.LanguageFriendlyNameToHash["English (US)"],
+			func(string, int, int) {}, false, "")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 	var units []stingray.Hash
 	if *only != "" {
@@ -105,13 +124,16 @@ func main() {
 					if n == 0 {
 						kind = "EMPTY"
 					}
-					detail = fmt.Sprintf("%d px", n)
+					detail = fmt.Sprintf("%d px white %d%%", n, whitePct(pix))
 					if *out != "" {
 						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
 						f, _ := os.Create(filepath.Join(*out, id.String()+".png"))
 						png.Encode(f, img)
 						f.Close()
 					}
+				}
+				if os.Getenv("HARNESS_MATS") != "" {
+					fmt.Print(th.HarnessMaterials(id))
 				}
 				if kind != "drawn" && os.Getenv("HARNESS_DESCRIBE") != "" {
 					fmt.Print(th.HarnessDescribe(id))
@@ -150,4 +172,24 @@ func d(v byte) int {
 		return int(v) - 51
 	}
 	return 51 - int(v)
+}
+
+// whitePct: share of drawn pixels that are bright and colourless (an unpainted look).
+func whitePct(pix []byte) int {
+	n, w := 0, 0
+	for i := 0; i+3 < len(pix); i += 4 {
+		r, g, b := int(pix[i]), int(pix[i+1]), int(pix[i+2])
+		if d(pix[i]) <= 3 && d(pix[i+1]) <= 3 && d(pix[i+2]) <= 3 {
+			continue
+		}
+		n++
+		mx, mn := max(r, g, b), min(r, g, b)
+		if mn > 170 && mx-mn < 20 {
+			w++
+		}
+	}
+	if n == 0 {
+		return 0
+	}
+	return w * 100 / n
 }
