@@ -339,6 +339,7 @@ type Material interface {
 	GetOverride() stingray.FileID
 	Name() string
 	Shown() bool
+	SetShown(bool)
 	InitSettings(map[stingray.ThinHash][]float32, func(stingray.ThinHash) string)
 	Use() bool
 	Program() uint32

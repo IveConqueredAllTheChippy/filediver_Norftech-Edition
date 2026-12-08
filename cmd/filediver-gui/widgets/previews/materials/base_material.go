@@ -285,6 +285,10 @@ func (mat *BaseMaterial) Shown() bool {
 	return mat.shown
 }
 
+func (mat *BaseMaterial) SetShown(shown bool) {
+	mat.shown = shown
+}
+
 func NewBaseMaterial(id stingray.FileID, name string, shown bool) Material {
 	return &BaseMaterial{
 		id:       id.Name,

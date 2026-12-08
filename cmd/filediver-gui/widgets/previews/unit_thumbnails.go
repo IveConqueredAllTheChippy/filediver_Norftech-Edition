@@ -24,9 +24,10 @@ import (
 )
 
 type unitThumb struct {
-	tex uint32
-	ref imgui.TextureRef
-	err error
+	tex       uint32
+	ref       imgui.TextureRef
+	err       error
+	wireframe bool // materials drew nothing; the tile is a wireframe
 }
 
 type UnitThumbnails struct {
@@ -36,6 +37,7 @@ type UnitThumbnails struct {
 
 	renderSize int32
 	fbo, rbo   uint32
+	readBuf    []byte // pixels read back to spot an empty picture
 
 	cache map[stingray.Hash]*unitThumb
 	order []stingray.Hash // render order, oldest first; used for eviction
@@ -173,6 +175,7 @@ func (t *UnitThumbnails) render(id stingray.Hash) (th *unitThumb) {
 		th.err = errors.New("no visible meshes")
 		return
 	}
+	showHiddenMaterialsIfNothingElse(pv)
 
 	gl.GenTextures(1, &th.tex)
 	gl.BindTexture(gl.TEXTURE_2D, th.tex)
@@ -201,7 +204,38 @@ func (t *UnitThumbnails) render(id stingray.Hash) (th *unitThumb) {
 		return
 	}
 	pv.animTime = -1
+	// The interactive preview copies the visibility-mask selection into
+	// udimsShown while drawing its settings panel, which the grid never
+	// draws. Without this every unit with visibility masks (vehicles,
+	// Chargers, the oil rig...) had all its triangles hidden: an empty tile.
+	pv.applyDefaultVisibilityMasks()
+	// Loading can leave a GL error flag set (e.g. a texture format the
+	// driver refuses). Material.Use checks glGetError after binding each
+	// texture, so a stale flag made the first material "fail" and its mesh
+	// was skipped. The interactive preview hides this by drawing again the
+	// next frame; a tile is drawn once, so it stayed empty.
+	drainGLErrors()
 	pv.renderScene(size)
+	if !t.drewSomething() {
+		// Some meshes still draw nothing with their material (e.g. the
+		// shader discards every pixel). Fall back to a wireframe picture
+		// rather than an empty tile.
+		gl.BindFramebuffer(gl.FRAMEBUFFER, t.fbo)
+		gl.Viewport(0, 0, t.renderSize, t.renderSize)
+		wire := pv.showWireframe
+		pv.showWireframe = true
+		drainGLErrors()
+		pv.renderScene(size)
+		pv.showWireframe = wire
+		th.wireframe = true
+		if !t.drewSomething() {
+			gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+			gl.DeleteTextures(1, &th.tex)
+			th.tex = 0
+			th.err = errors.New("nothing was drawn (meshes load, but neither their materials nor a wireframe draw any pixel)")
+			return
+		}
+	}
 
 	th.ref = *imgui.NewTextureRefTextureID(imgui.TextureID(th.tex))
 	return
@@ -352,6 +386,9 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 					if rendered && th.err != nil {
 						tip += "\nCould not render: " + th.err.Error()
 					}
+					if rendered && th.wireframe {
+						tip += "\nIts materials drew nothing, so this tile is a wireframe"
+					}
 					tip += "\nClick to select, double-click to open in Preview"
 					imgui.SetTooltip(tip)
 				}
@@ -389,4 +426,73 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 		}
 	}
 	return
+}
+
+// applyDefaultVisibilityMasks shows the mask regions (UDIMs) a unit shows by
+// default, as the interactive preview does before its first draw.
+func (pv *UnitPreviewState) applyDefaultVisibilityMasks() {
+	for i := range pv.udimsShown {
+		if pv.udimsSelected[i] {
+			pv.udimsShown[i] = 1
+		} else {
+			pv.udimsShown[i] = 0
+		}
+	}
+}
+
+// drainGLErrors clears every pending OpenGL error flag.
+func drainGLErrors() {
+	for i := 0; i < 32 && gl.GetError() != gl.NO_ERROR; i++ {
+	}
+}
+
+// showHiddenMaterialsIfNothingElse: materials in "gibs" or "transparent"
+// slots start hidden. A unit made only of those (a gib, a decal) then draws
+// nothing at all, so for a tile they are shown when nothing else would be.
+func showHiddenMaterialsIfNothingElse(pv *UnitPreviewState) {
+	for fid, objs := range pv.objects {
+		for name, obj := range objs {
+			if shown, ok := pv.objectsShown[fid][name]; ok && !shown {
+				continue
+			}
+			for _, m := range obj.materials {
+				if m != nil && m.Shown() {
+					return
+				}
+			}
+		}
+	}
+	for fid, objs := range pv.objects {
+		for name, obj := range objs {
+			if shown, ok := pv.objectsShown[fid][name]; ok && !shown {
+				continue
+			}
+			for _, m := range obj.materials {
+				if m != nil {
+					m.SetShown(true)
+				}
+			}
+		}
+	}
+}
+
+// drewSomething reports whether the thumbnail framebuffer holds any pixel
+// other than the clear colour (0.2 grey).
+func (t *UnitThumbnails) drewSomething() bool {
+	n := int(t.renderSize)
+	if len(t.readBuf) != n*n*4 {
+		t.readBuf = make([]byte, n*n*4)
+	}
+	gl.BindFramebuffer(gl.FRAMEBUFFER, t.fbo)
+	gl.PixelStorei(gl.PACK_ALIGNMENT, 1)
+	gl.ReadPixels(0, 0, t.renderSize, t.renderSize, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(t.readBuf))
+	const bg = 51
+	for i := 0; i+3 < len(t.readBuf); i += 4 {
+		for _, v := range t.readBuf[i : i+3] {
+			if d := int(v) - bg; d > 3 || d < -3 {
+				return true
+			}
+		}
+	}
+	return false
 }
