@@ -13,6 +13,7 @@ in mat3 dbg_fragITBN;
 uniform sampler2D texAlbedo;
 uniform sampler2D texNormal;
 uniform bool shouldReconstructNormalZ;
+uniform bool ignoreAlbedoAlpha; // alpha holds metalness/roughness, not opacity
 
 // Reconstructs the Z value if Z was truncated from XYZ.
 float reconstructNormalZ(vec2 xy) {
@@ -32,7 +33,7 @@ void main() {
 
     vec4 albedo = texture(texAlbedo, fragUV0);
     vec3 ambient = vec3(1.0);
-    if (albedo.w < 0.5) {
+    if (!ignoreAlbedoAlpha && albedo.w < 0.5) {
         discard;
     }
 

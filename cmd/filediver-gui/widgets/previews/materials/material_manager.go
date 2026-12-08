@@ -394,6 +394,9 @@ func (ml *MaterialManager) loadMaterialDetailer() {
 }
 
 func (ml *MaterialManager) uploadMaterialDetailer(data textureData) {
+	if len(data.Targets) == 0 {
+		return
+	}
 	detailerId := stingray.NewFileID(data.Name, stingray.Sum("texture"))
 	textureId, created := ml.textureCache.Acquire(detailerId, data.Targets[0])
 	texture := Texture{
@@ -405,9 +408,10 @@ func (ml *MaterialManager) uploadMaterialDetailer(data textureData) {
 		filter:   gl.LINEAR,
 	}
 
-	if !created {
-		return
-	}
+	// Upload even when the cache already held a texture for it: a material finalized while the
+	// detailer was still decoding has put the 1x1 placeholder there, and skipping the upload kept
+	// that placeholder for the rest of the session (Model Grid tiles came out flat or white).
+	_ = created
 	setupTexture(texture.id, texture.target, int32(texture.filter))
 	err := uploadStingrayTexture(texture.id, texture.target, data)
 	if err != nil {
@@ -463,15 +467,22 @@ func (ml *MaterialManager) getTextureLoaderFunc(nameHash stingray.Hash) func() {
 		ml.textureDataMutex.Lock()
 		data := ml.textureData[nameHash]
 		ml.textureDataMutex.Unlock()
+		// Placeholder until (or if never) the real texture loads: a valid 1x1 texel, so the
+		// upload never hands GL the GL_NONE format (that left the texture incomplete and an
+		// error pending, and the next Material.Use then skipped a whole mesh).
 		data.Bounds = image.Rect(0, 0, 1, 1)
-		data.Data = make([]uint8, 4)
+		data.Data = []uint8{128, 128, 128, 255}
 		data.Depth = 1
+		data.Format = gl.RGBA
+		data.InternalFormat = gl.RGBA8
+		data.Type = gl.UNSIGNED_BYTE
 		ml.textureDataMutex.Lock()
 		ml.textureData[nameHash] = data
 		ml.textureDataMutex.Unlock()
 
 		ddsImage, err := ml.loadDDS(nameHash)
 		if err != nil {
+			fmt.Printf("[warning] texture %v (slot %v) not loaded, using a grey placeholder: %v\n", ml.lookupHash(nameHash), data.Slot, err)
 			return
 		}
 		data.Bounds = ddsImage.Bounds()
@@ -504,6 +515,24 @@ func (ml *MaterialManager) getTextureLoaderFunc(nameHash stingray.Hash) func() {
 						data.Data = make([]uint8, 0, ddsImage.Bounds().Dx()*ddsImage.Bounds().Dy()*int(data.Depth)*4)
 					}
 					data.Data = append(data.Data, img.Pix...)
+				case *image.NRGBA64:
+					// Go stores 16-bit samples big-endian; GL wants them in host (little-endian) order.
+					data.Format = gl.RGBA
+					data.InternalFormat = gl.RGBA16
+					data.Type = gl.UNSIGNED_SHORT
+					if idx == 0 {
+						data.Data = make([]uint8, 0, len(img.Pix)*int(data.Depth))
+					}
+					data.Data = appendSwapped16(data.Data, img.Pix)
+				case *image.Gray16:
+					data.Format = gl.RED
+					data.InternalFormat = gl.R16
+					data.Type = gl.UNSIGNED_SHORT
+					data.Swizzles = []uint32{gl.RED, gl.RED, gl.RED, gl.ONE}
+					if idx == 0 {
+						data.Data = make([]uint8, 0, len(img.Pix)*int(data.Depth))
+					}
+					data.Data = appendSwapped16(data.Data, img.Pix)
 				case *image.Gray:
 					data.Format = gl.RED
 					data.InternalFormat = gl.RED
@@ -514,7 +543,7 @@ func (ml *MaterialManager) getTextureLoaderFunc(nameHash stingray.Hash) func() {
 					}
 					data.Data = append(data.Data, img.Pix...)
 				default:
-					fmt.Printf("[error] Failed to convert image %v of %v\n", idx, data.Slot)
+					fmt.Printf("[error] Failed to convert image %v of %v (%T), using a grey placeholder\n", idx, data.Slot, img)
 					return
 				}
 			}
@@ -945,4 +974,12 @@ func NewMaterialManager(getResource common.GetResourceFunc, getOverride func(sti
 	ml.loadMaterialDetailer()
 
 	return ml
+}
+
+// appendSwapped16 appends big-endian 16-bit samples as little-endian ones.
+func appendSwapped16(dst, src []uint8) []uint8 {
+	for i := 0; i+1 < len(src); i += 2 {
+		dst = append(dst, src[i+1], src[i])
+	}
+	return dst
 }

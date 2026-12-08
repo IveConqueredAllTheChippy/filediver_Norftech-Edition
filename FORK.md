@@ -70,6 +70,15 @@ Then upstream master was merged in, and on top of that:
     SHA-256 of the sealed table. `cmd/tools/kitdata-export` makes those files from builds you have,
     using your own key file. Kits missing from the table in use are put together from their
     `armor_kits` packages ("(new: from package)").
+19. **unpainted (white) models**: many props, boxes, weapons and trim-sheet meshes drew white in the
+    Model Grid and the preview. Their material uses a shader Filediver does not model, and the plain
+    fallback only knew a few names for the colour map; it now also takes `base_color_metal_map`,
+    `base_color`, `color_map`, `diffuse_map` and similar names (and more normal-map names), and no
+    longer reads the metalness/roughness in a colour map's alpha as cut-out. A texture that fails to
+    load or convert now becomes a grey placeholder instead of an invalid texture (that left an OpenGL
+    error behind and the next mesh skipped its material), 16-bit textures convert, and LUT ("paint")
+    materials wait for the shared detail texture array: the Model Grid used to start before it was
+    decoded and kept a broken copy for the whole session. Not related to the sealed tables.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

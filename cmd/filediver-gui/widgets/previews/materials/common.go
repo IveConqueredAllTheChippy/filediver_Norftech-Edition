@@ -345,3 +345,8 @@ type Material interface {
 	Program() uint32
 	Textures() []Texture
 }
+
+// Info returns the texture's slot, name hash, GL id and target (read-only view for debug tools).
+func (texture Texture) Info() (slot string, name stingray.Hash, id, target uint32) {
+	return texture.slot, texture.name, texture.id, texture.target
+}
