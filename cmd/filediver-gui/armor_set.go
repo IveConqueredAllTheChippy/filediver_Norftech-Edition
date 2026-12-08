@@ -237,7 +237,7 @@ func (a *guiApp) drawArmorSetWindow() {
 	// ---- input: the piece in Preview, or a search
 	imutils.Textf("%v kits, from %v", len(gd.ArmorSets), gd.ArmorSetsSource)
 	if imgui.IsItemHovered() {
-		imgui.SetTooltip("Release builds ship their tables in plain form and are read directly.\nLater builds seal them: set FILEDIVER_HD2_KEYFILE to a key file (e.g. SHODAN's gamedata.lua)\nbefore starting filediver to read those; otherwise the live table embedded in filediver is used.")
+		imgui.SetTooltip("Release builds ship their tables in plain form and are read directly.\nLater builds seal them: set FILEDIVER_HD2_KEYFILE to a key file (.hd2key, or SHODAN's gamedata.lua)\nbefore starting filediver to read those; otherwise the live table embedded in filediver is used.")
 	}
 	imgui.Checkbox("Follow Preview", &w.followPreview)
 	imgui.SetItemTooltip("Look up whatever unit is open in Preview (click a piece in the Browser or the Model Grid)")

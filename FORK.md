@@ -87,7 +87,7 @@ The names were found with the name guesser of IveConqueredAllTheChippy (GitHub).
 | variable | meaning |
 |---|---|
 | FILEDIVER_GAMEDIR | game folder override |
-| FILEDIVER_HD2_KEYFILE | path of a key file for builds that seal their tables (for example SHODAN's `gamedata.lua`); read at run time, never stored |
+| FILEDIVER_HD2_KEYFILE | path of a key file for builds that seal their tables: a small `.hd2key` text file (format in package `tablekey`) or SHODAN's `gamedata.lua`; read at run time, never stored. Filediver ships no key |
 | FILEDIVER_RENDER_KITS | output folder; starts the GUI in batch mode, renders every kit to `<kit id>.png` plus `manifest.json`, then exits (resumable) |
 | FILEDIVER_RENDER_ONLY | comma list of kit ids (default: all) |
 | FILEDIVER_RENDER_SIZE | width in px, default 384 |
