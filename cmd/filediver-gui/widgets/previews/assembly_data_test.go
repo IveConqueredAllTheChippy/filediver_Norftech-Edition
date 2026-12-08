@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
+package previews
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/xypwn/filediver/hashes"
+	"github.com/xypwn/filediver/stingray"
+)
+
+func TestMountAssemblies(t *testing.T) {
+	names := map[stingray.Hash]string{}
+	thin := map[stingray.ThinHash]string{}
+	for _, s := range append(hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes)...) {
+		names[stingray.Sum(s)] = s
+		thin[stingray.Sum(s).Thin()] = s
+	}
+	list, err := MountAssemblies(func(h stingray.Hash) string {
+		if s, ok := names[h]; ok {
+			return s
+		}
+		return h.String()
+	}, func(h stingray.ThinHash) string {
+		if s, ok := thin[h]; ok {
+			return s
+		}
+		return h.String()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{ // assembly -> a mounted unit it must have
+		"content/fac_helldivers/vehicles/frv/frv":         "frv_mg",
+		"content/fac_helldivers/vehicles/oilrig/oil_rig": "turret_autocannon",
+	}
+	walkers := 0
+	for _, asm := range list {
+		if strings.Contains(asm.Name, "combat_walker") && len(asm.Parts) >= 3 {
+			walkers++
+		}
+		for i, p := range asm.Parts {
+			if (i == 0) != (p.Parent < 0) || p.Parent >= i {
+				t.Fatalf("%v part %d has parent %d", asm.Name, i, p.Parent)
+			}
+		}
+		if sub, ok := want[asm.Name]; ok {
+			for _, p := range asm.Parts[1:] {
+				if strings.HasSuffix(names[p.Unit], sub) {
+					delete(want, asm.Name)
+				}
+			}
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("missing: %v", want)
+	}
+	if walkers == 0 {
+		t.Error("no combat walker with two arms")
+	}
+	t.Logf("%d assemblies, %d combat walkers with both arms", len(list), walkers)
+}

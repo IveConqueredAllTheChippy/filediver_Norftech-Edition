@@ -132,8 +132,26 @@ func (t *UnitThumbnails) evict() {
 // render renders one unit into a new texture. GL state that the GUI relies on
 // (framebuffer binding, viewport) is restored even if loading panics.
 func (t *UnitThumbnails) render(id stingray.Hash) (th *unitThumb) {
-	th = &unitThumb{}
 	unitID := stingray.NewFileID(id, UNIT)
+	return t.renderWith(id, func(pv *UnitPreviewState) error {
+		mainData, ok, err := t.getResource(unitID, stingray.DataMain)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("unit has no main data")
+		}
+		gpuData, _, err := t.getResource(unitID, stingray.DataGPU)
+		if err != nil {
+			return err
+		}
+		return pv.LoadUnit(id, mainData, gpuData, nil)
+	})
+}
+
+// renderWith renders whatever load puts in the scene (a unit, or an assembly of units).
+func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewState) error) (th *unitThumb) {
+	th = &unitThumb{}
 
 	var oldViewport [4]int32
 	gl.GetIntegerv(gl.VIEWPORT, &oldViewport[0])
@@ -147,27 +165,12 @@ func (t *UnitThumbnails) render(id stingray.Hash) (th *unitThumb) {
 		t.pv.Clear()
 	}()
 
-	mainData, ok, err := t.getResource(unitID, stingray.DataMain)
-	if err != nil {
-		th.err = err
-		return
-	}
-	if !ok {
-		th.err = errors.New("unit has no main data")
-		return
-	}
-	gpuData, _, err := t.getResource(unitID, stingray.DataGPU)
-	if err != nil {
-		th.err = err
-		return
-	}
-
 	pv := t.pv
 	pv.Clear()
 	pv.modelPos = mgl32.Vec4{0, 0, 0, 1}
 	pv.viewRotation = mgl32.Vec2{math.Pi + t.Yaw, t.Pitch}
 	pv.animTime = -1
-	if err := pv.LoadUnit(id, mainData, gpuData, nil); err != nil {
+	if err := load(pv); err != nil {
 		th.err = err
 		return
 	}

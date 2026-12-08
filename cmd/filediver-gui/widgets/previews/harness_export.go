@@ -15,7 +15,20 @@ import (
 // HarnessRender renders one Model Grid tile and returns its RGBA pixels
 // (top row first). Only built with the gridharness tag (offline checks).
 func (t *UnitThumbnails) HarnessRender(id stingray.Hash) (pix []byte, size int, err error) {
-	th := t.render(id)
+	return t.harnessPixels(t.render(id))
+}
+
+// HarnessRenderAssembly renders an assembly (Kit Assembler) like a Model Grid tile.
+func (t *UnitThumbnails) HarnessRenderAssembly(id stingray.Hash, parts []AssemblyPart) (pix []byte, size int, res AssemblyResult, err error) {
+	th := t.renderWith(id, func(pv *UnitPreviewState) error {
+		res = pv.LoadAssembly(id, "assembly", parts)
+		return nil
+	})
+	pix, size, err = t.harnessPixels(th)
+	return
+}
+
+func (t *UnitThumbnails) harnessPixels(th *unitThumb) (pix []byte, size int, err error) {
 	if th.err != nil {
 		return nil, 0, th.err
 	}

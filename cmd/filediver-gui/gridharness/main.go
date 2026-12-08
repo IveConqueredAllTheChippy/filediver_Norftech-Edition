@@ -39,6 +39,7 @@ func main() {
 	build := flag.String("build", "", "archived build label")
 	out := flag.String("out", "", "folder for the tile pictures (optional)")
 	only := flag.String("only", "", "comma-separated unit hashes (default: all units)")
+	assemblies := flag.String("assemblies", "", "comma-separated entity paths: render their Kit Assembler assemblies instead")
 	flag.Parse()
 
 	a, _, err := app.OpenGameSource(context.Background(), *dir, *build,
@@ -92,6 +93,29 @@ func main() {
 				if err != nil {
 					return err
 				}
+			}
+			if *assemblies != "" {
+				all, err := previews.MountAssemblies(a.LookupHash, a.LookupThinHash)
+				if err != nil {
+					return err
+				}
+				for _, name := range strings.Split(*assemblies, ",") {
+					i := slices.IndexFunc(all, func(m previews.MountAssembly) bool { return m.Name == name })
+					if i < 0 {
+						fmt.Printf("ASSEMBLY\t%v\tnot found\n", name)
+						continue
+					}
+					asm := all[i]
+					pix, size, res, err := th.HarnessRenderAssembly(asm.Entity, asm.Parts)
+					fmt.Printf("ASSEMBLY\t%v\t%d parts\tloaded %v\tnode found %v\terr %v\trender err %v\t%d px\n", name, len(asm.Parts), res.Loaded, res.NodeFound, res.FirstError, err, nonBackground(pix))
+					if err == nil && *out != "" {
+						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
+						f, _ := os.Create(filepath.Join(*out, strings.ReplaceAll(name, "/", "_")+".png"))
+						png.Encode(f, img)
+						f.Close()
+					}
+				}
+				os.Exit(0)
 			}
 			for k := 0; k < 4 && next < len(units); k++ {
 				id := units[next]
