@@ -338,7 +338,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		var scriptsDistInfo github.ReleaseAssetInfo
 		if version != "" {
 			var err error
-			scriptsDistInfo, err = scriptsDistAsset.FetchInfo(version)
+			scriptsDistInfo, err = scriptsDistAsset.FetchInfo(upstreamVersion(version))
 			if err != nil {
 				a.showErrorPopup(err)
 			}
