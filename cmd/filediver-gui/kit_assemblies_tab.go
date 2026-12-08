@@ -8,13 +8,68 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"path"
+	"slices"
+	"strconv"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
 )
+
+// asmEdit holds what the user changed on the selected assembly.
+type asmEdit struct {
+	forAsm  int         // index into mounted.list the choices belong to (-1: none)
+	choice  map[int]int // part index -> option index (Options)
+	related map[int]bool
+	offset  map[int][2][3]float32 // related index -> offset, rotation
+	skin    int                   // index into the matching skins; -1 = none
+}
+
+func (e *asmEdit) reset(asmIdx int) {
+	*e = asmEdit{forAsm: asmIdx, choice: map[int]int{}, related: map[int]bool{}, offset: map[int][2][3]float32{}}
+}
+
+// skinsFor lists the vehicle skins made for the assembly's entity.
+func skinsFor(gd *GameData, asm previews.MountAssembly) []datalib.UnitSkinOverride {
+	for _, g := range gd.SkinOverrideGroups {
+		if u, err := g.CollectionType.Unit(); err == nil && u == asm.Entity {
+			return g.Skins
+		}
+	}
+	return nil
+}
+
+// effectiveParts applies the user's choices: swapped mounts and ticked related parts.
+// relIndex maps a related index to its part index.
+func (e *asmEdit) effectiveParts(asm previews.MountAssembly) (parts []previews.AssemblyPart, relIndex map[int]int) {
+	parts = slices.Clone(asm.Parts)
+	for i, c := range e.choice {
+		if opts := asm.Options[i]; c >= 0 && c < len(opts) {
+			p := opts[c].Part
+			p.Parent = parts[i].Parent
+			parts[i] = p
+		}
+	}
+	relIndex = map[int]int{}
+	for k, r := range asm.Related {
+		if !e.related[k] {
+			continue
+		}
+		p := r.Part
+		if o, ok := e.offset[k]; ok {
+			p.Offset, p.RotationOffset = o[0], o[1]
+		}
+		relIndex[k] = len(parts)
+		parts = append(parts, p)
+	}
+	return
+}
 
 func (a *guiApp) drawMountedTab(gd *GameData, w *armorSetWindow, active stingray.FileID) {
 	m := &w.mounted
@@ -53,18 +108,108 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *armorSetWindow, active stingray
 		}
 	}
 	imgui.EndChild()
-	asm := m.list[w.asmMatches[w.asmSelected]]
+	asmIdx := w.asmMatches[w.asmSelected]
+	asm := m.list[asmIdx]
+	ed := &w.asmEdit
+	if ed.forAsm != asmIdx || ed.choice == nil {
+		ed.reset(asmIdx)
+	}
+	skins := skinsFor(gd, asm)
+	if ed.skin >= len(skins) {
+		ed.skin = -1
+	}
 
 	// ---- actions
 	imgui.Separator()
 	imutils.CopyableTextfV(imutils.CopyableTextOptions{
 		TooltipCopied: fnt.I.Check + " Copied", TooltipHovered: fnt.I.ContentCopy + " Click to copy the entity path",
 		ClipboardText: asm.Name}, "%v", asm.Name)
-	if imgui.Button(fnt.I.Preview + " Assemble in Preview##asm") {
-		res := a.preview.ShowAssembly(asm.Entity, asm.Name, asm.Parts)
+	// ---- choices: skin, mounts, related parts
+	reassemble := false
+	if len(skins) > 0 {
+		names := []string{"(no skin: unit materials)"}
+		for _, sk := range skins {
+			names = append(names, sk.Name)
+		}
+		cur := ed.skin + 1
+		imgui.SetNextItemWidth(imutils.S(220))
+		if imgui.BeginCombo("Skin##asmskin", names[cur]) {
+			for i, n := range names {
+				if imgui.SelectableBoolV(n, i == cur, 0, imgui.NewVec2(0, 0)) {
+					ed.skin = i - 1
+					reassemble = true
+				}
+			}
+			imgui.EndCombo()
+		}
+		imgui.SetItemTooltip("The game's vehicle customization (paint) for this vehicle; it paints mounted weapons too")
+	}
+	for _, i := range slices.Sorted(maps.Keys(asm.Options)) {
+		opts := asm.Options[i]
+		cur, picked := ed.choice[i]
+		if !picked {
+			cur = slices.IndexFunc(opts, func(o previews.PartOption) bool { return o.Part.Unit == asm.Parts[i].Unit })
+		}
+		label := func(o previews.PartOption) string {
+			return path.Base(gd.LookupHash(o.Part.Unit)) + "  (" + path.Base(o.From) + ")"
+		}
+		preview := "?"
+		if cur >= 0 {
+			preview = label(opts[cur])
+		}
+		imgui.SetNextItemWidth(imutils.S(320))
+		if imgui.BeginCombo(asm.MountName[i]+"##opt"+strconv.Itoa(i), preview) {
+			for k, o := range opts {
+				if imgui.SelectableBoolV(label(o), k == cur, 0, imgui.NewVec2(0, 0)) {
+					ed.choice[i] = k
+					reassemble = true
+				}
+			}
+			imgui.EndCombo()
+		}
+		imgui.SetItemTooltip("Parts the game mounts here on this base in other assemblies")
+	}
+	if len(asm.Related) > 0 {
+		imgui.TextDisabled("Related parts (same folder, attached by the game at run time, not by data):")
+		for k, r := range asm.Related {
+			on := ed.related[k]
+			if imgui.Checkbox(path.Base(gd.LookupHash(r.Entity))+"##rel"+strconv.Itoa(k), &on) {
+				ed.related[k] = on
+				reassemble = true
+			}
+			if on {
+				o, ok := ed.offset[k]
+				if !ok {
+					o = [2][3]float32{r.Part.Offset, r.Part.RotationOffset}
+				}
+				imgui.SameLine()
+				imgui.SetNextItemWidth(imutils.S(200))
+				moved := imgui.DragFloat3V("offset m##relo"+strconv.Itoa(k), &o[0], 0.01, 0, 0, "%.2f", 0)
+				imgui.SameLine()
+				imgui.SetNextItemWidth(imutils.S(200))
+				moved = imgui.DragFloat3V("rotation°##relr"+strconv.Itoa(k), &o[1], 0.5, 0, 0, "%.1f", 0) || moved
+				if moved {
+					ed.offset[k] = o
+					if a.preview.ActiveID() == stingray.NewFileID(asm.Entity, previews.AssemblyTypeHash) {
+						_, rel := ed.effectiveParts(asm)
+						a.preview.SetAssemblyPartOffset(rel[k], o[0], o[1])
+					}
+				}
+			}
+		}
+	}
+
+	parts, _ := ed.effectiveParts(asm)
+	var skin *datalib.UnitSkinOverride
+	if ed.skin >= 0 {
+		skin = &skins[ed.skin]
+	}
+	shown := a.preview.ActiveID() == stingray.NewFileID(asm.Entity, previews.AssemblyTypeHash)
+	if imgui.Button(fnt.I.Preview+" Assemble in Preview##asm") || (reassemble && shown) {
+		res := a.preview.ShowAssembly(asm.Entity, asm.Name, parts, skin)
 		w.lastActive = a.preview.ActiveID()
 		loaded, unplaced := 0, 0
-		for i := range asm.Parts {
+		for i := range parts {
 			if res.Loaded[i] {
 				loaded++
 			}
@@ -72,7 +217,7 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *armorSetWindow, active stingray
 				unplaced++
 			}
 		}
-		w.asmStatus = fmt.Sprintf("Assembled %v of %v parts (Tree View lists them)", loaded, len(asm.Parts))
+		w.asmStatus = fmt.Sprintf("Assembled %v of %v parts (Tree View lists them)", loaded, len(parts))
 		if unplaced > 0 {
 			w.asmStatus += fmt.Sprintf("; %v attach nodes not found, those parts sit at their parent's origin", unplaced)
 		}
@@ -87,7 +232,7 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *armorSetWindow, active stingray
 			clear(a.filesSelectedForExport)
 		}
 		n, missing := 0, 0
-		for _, p := range asm.Parts {
+		for _, p := range parts {
 			id := stingray.NewFileID(p.Unit, unitTypeHash)
 			if _, ok := gd.DataDir.Files[id]; !ok {
 				missing++
@@ -123,20 +268,23 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *armorSetWindow, active stingray
 		imgui.TableSetupColumn("Unit")
 		imgui.TableSetupColumn("Used by")
 		imgui.TableHeadersRow()
-		for i, p := range asm.Parts {
+		for i, p := range parts {
 			imgui.PushIDInt(int32(i))
 			imgui.TableNextRow()
 			imgui.TableNextColumn()
-			if p.Parent < 0 {
+			switch {
+			case p.Parent < 0:
 				imgui.TextUnformatted("base")
-			} else {
+			case i < len(asm.MountName):
 				imgui.TextUnformatted(asm.MountName[i])
-			}
-			if imgui.IsItemHovered() {
-				imgui.SetTooltip("entity " + gd.LookupHash(asm.PartEntity[i]))
+				if imgui.IsItemHovered() {
+					imgui.SetTooltip("entity " + gd.LookupHash(asm.PartEntity[i]))
+				}
+			default:
+				imgui.TextUnformatted("related")
 			}
 			imgui.TableNextColumn()
-			imgui.TextUnformatted(asm.AttachName[i])
+			imgui.TextUnformatted(gd.LookupThinHash(p.AttachNode))
 			imgui.TableNextColumn()
 			if p.Parent >= 0 {
 				imutils.Textf("%v", p.Parent)

@@ -62,7 +62,8 @@ type armorSetWindow struct {
 	asmMatches  []int // indices into mounted.list
 	asmSelected int
 	asmStatus   string
-	selectTab   int // 1: armour, 2: mounted parts (select once)
+	asmEdit     asmEdit // choices for the selected assembly
+	selectTab   int     // 1: armour, 2: mounted parts (select once)
 }
 
 func (w *armorSetWindow) setAsmMatches(idx []int) {
