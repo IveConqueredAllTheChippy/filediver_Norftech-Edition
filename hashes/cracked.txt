@@ -4778,7 +4778,9 @@ content/art_shared/base_shaders/m_shadow
 content/art_shared/base_shaders/m_trample
 content/art_shared/base_shaders/m_vehicle_base
 content/art_shared/base_shaders/m_vehicle_placeholder
+content/art_shared/base_shaders/m_vista_billboards
 content/art_shared/base_shaders/m_water_mesh_simple
+content/art_shared/base_shaders/nature/terrain_base_bomb_nar_glint
 content/art_shared/base_shaders/nature/terrain_bomb_default
 content/art_shared/base_shaders/nature/terrain_bomb_default_snow
 content/art_shared/base_shaders/nature/terrain_default
@@ -4819,6 +4821,7 @@ content/art_shared/base_shaders/ruin_debris
 content/art_shared/base_shaders/ruin_default
 content/art_shared/base_shaders/scope_lens_base
 content/art_shared/base_shaders/scope_targeting_lens_base
+content/art_shared/base_shaders/shadow_general
 content/art_shared/base_shaders/sight_animated_unlit
 content/art_shared/base_shaders/sight_base_unlit
 content/art_shared/base_shaders/skin_human
@@ -4833,6 +4836,8 @@ content/art_shared/base_shaders/trim_sheet_basic_ui3d
 content/art_shared/base_shaders/trim_sheet_decal
 content/art_shared/base_shaders/trim_sheet_masked_doublesided
 content/art_shared/base_shaders/trim_sheet_masked_doublesided_cloth
+content/art_shared/base_shaders/ui_3d_element
+content/art_shared/base_shaders/ui_textured_additive
 content/art_shared/base_shaders/ui_video
 content/art_shared/base_shaders/unique/casing
 content/art_shared/base_shaders/unique/m_base_screen
@@ -4843,6 +4848,7 @@ content/art_shared/base_shaders/unique/m_sample_pouch_emissive
 content/art_shared/base_shaders/unique/prop_emissive_scrolling
 content/art_shared/base_shaders/unique/weapon_screen_base
 content/art_shared/base_shaders/video
+content/art_shared/materials/blackhole_base
 content/art_shared/materials/colonies_interior_dark
 content/art_shared/materials/emissive_mask_skinned
 content/art_shared/materials/emissive_masked
@@ -4896,6 +4902,7 @@ content/art_shared/meshes/water_remove_circular_plane
 content/art_shared/meshes/water_remove_cube
 content/art_shared/meshes/water_remove_plane
 content/art_shared/shading_environments/asset_grading
+content/art_shared/shading_environments/aurora_borealis
 content/art_shared/shading_environments/color_tint_indices
 content/art_shared/shading_environments/fire_storm
 content/art_shared/shading_environments/gloom
@@ -4925,6 +4932,7 @@ content/art_shared/skydome/materials/planets/mission_planet_ring_05
 content/art_shared/skydome/materials/planets/mission_planet_ring_07
 content/art_shared/skydome/materials/planets/mission_planet_ring_arctic_glacier
 content/art_shared/skydome/materials/planets/mission_planet_ring_base
+content/art_shared/skydome/materials/planets/mission_planet_ring_crimson_red
 content/art_shared/skydome/materials/planets/mission_planet_ring_forest_moor_red
 content/art_shared/skydome/materials/planets/mission_planet_ring_primordial_blue
 content/art_shared/skydome/materials/planets/mission_planet_ring_tien_kwan
@@ -5238,6 +5246,7 @@ content/audio/obj_il_sam_site
 content/audio/obj_il_shoot_down_mothership
 content/audio/obj_il_water_temples
 content/audio/obj_il_weathertower
+content/audio/obj_illuminate_blackbox
 content/audio/obj_retrieve_remains
 content/audio/obj_samples
 content/audio/obj_tcs_dark_fluid
@@ -5434,6 +5443,9 @@ content/cutscenes/camera_unit/animation/cryo_enter_camera
 content/cutscenes/camera_unit/animation/cryo_exit_camera
 content/cutscenes/camera_unit/animation/cryo_exit_idle
 content/cutscenes/camera_unit/animation/cutscene_destroyer_departure_alt1
+content/cutscenes/camera_unit/animation/cutscene_destroyers_arrival_alt1
+content/cutscenes/camera_unit/animation/cutscene_destroyers_departure_alt0
+content/cutscenes/camera_unit/animation/cutscene_destroyers_departure_alt2
 content/cutscenes/camera_unit/animation/cutscene_drop
 content/cutscenes/camera_unit/animation/cutscene_drop_alt0
 content/cutscenes/camera_unit/animation/cutscene_drop_alt0_loop
@@ -5479,6 +5491,18 @@ content/cutscenes/cutscene_destroyer/animation/cutscene_destroyer_departure_alt1
 content/cutscenes/cutscene_destroyer/animation/cutscene_destroyer_departure_alt1_02
 content/cutscenes/cutscene_destroyer/animation/cutscene_destroyer_departure_alt1_03
 content/cutscenes/cutscene_destroyer/animation/cutscene_destroyer_departure_alt1_04
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_arrival_alt1_01
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_arrival_alt1_02
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_arrival_alt1_03
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_arrival_alt1_04
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_departure_alt0_01
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_departure_alt0_02
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_departure_alt0_03
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_departure_alt0_04
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_departure_alt2_01
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_departure_alt2_02
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_departure_alt2_03
+content/cutscenes/cutscene_destroyer/animation/cutscene_destroyers_departure_alt2_04
 content/cutscenes/cutscene_destroyer/animation/cutscene_drop_alt4_01
 content/cutscenes/cutscene_destroyer/animation/cutscene_drop_alt4_01_loop
 content/cutscenes/cutscene_destroyer/animation/cutscene_drop_alt4_02
@@ -5751,6 +5775,7 @@ content/effects/base_shaders/translucent_lit_flipbook_looping_normal
 content/effects/base_shaders/translucent_lit_normal
 content/effects/base_shaders/translucent_lit_packed_data
 content/effects/base_shaders/translucent_lit_packed_data_screen
+content/effects/base_shaders/translucent_lit_quarter_res
 content/effects/base_shaders/uber_shield_base
 content/effects/base_shaders/uber_shield_base_skinning
 content/effects/base_shaders/unique/acid_puke_base
@@ -5771,6 +5796,7 @@ content/effects/base_shaders/unique/illuminate_mesh_additive_fresnel
 content/effects/base_shaders/unique/illuminate_mesh_additive_fresnel_doublesided
 content/effects/base_shaders/unique/illuminate_obelisk_orb
 content/effects/base_shaders/unique/illuminate_sigil_base
+content/effects/base_shaders/unique/illuminate_spawner_sphere_base
 content/effects/base_shaders/unique/ion_storm_ripple
 content/effects/base_shaders/unique/laser_beam
 content/effects/base_shaders/unique/lightning_base
@@ -5813,6 +5839,7 @@ content/effects/base_shaders/weapon_trails
 content/effects/camera_shake/combat_walker_step_directional
 content/effects/camera_shake/combat_walker_step_l
 content/effects/camera_shake/combat_walker_step_r
+content/effects/camera_shake/env_ship/eagle_passby_01
 content/effects/camera_shake/env_ship/ship_hit_01_init
 content/effects/camera_shake/env_ship/ship_hit_01_linger
 content/effects/camera_shake/env_ship/teleport_warmup
@@ -6094,6 +6121,7 @@ content/effects/env_shared/destruction/wood_tree_leaves_maple_large_01_fallback
 content/effects/env_shared/explosion/explosion_barrel_medium
 content/effects/env_shared/explosion/explosion_barrel_medium_fallback
 content/effects/env_shared/explosion/explosion_crash_impact_large
+content/effects/env_shared/explosion/explosion_nuke_facility_01
 content/effects/env_shared/explosion/explosion_oil_field
 content/effects/env_shared/explosion/explosion_vehicle_air
 content/effects/env_shared/explosion/explosion_vehicle_large
@@ -6111,6 +6139,7 @@ content/effects/env_shared/fire/fire_ground_small_smokey
 content/effects/env_shared/fire/fire_wreckage_huge
 content/effects/env_shared/fire/fire_wreckage_large_plume
 content/effects/env_shared/fire/fire_wreckage_small
+content/effects/env_shared/fire/random_fire_smoke
 content/effects/env_shared/fire/units/fire_ground_medium_plume
 content/effects/env_shared/particle_empty
 content/effects/env_shared/smoke/smoke_cold_medium_01
@@ -6550,6 +6579,7 @@ content/effects/fac_helldivers/hellpod/entry_sequence_air_flaps
 content/effects/fac_helldivers/hellpod/entry_sequence_burn
 content/effects/fac_helldivers/hellpod/entry_sequence_burn_reinforce
 content/effects/fac_helldivers/hellpod/entry_sequence_burn_reinforce_intense
+content/effects/fac_helldivers/hellpod/entry_sequence_stearing_thruster
 content/effects/fac_helldivers/hellpod/entry_sequence_thruster
 content/effects/fac_helldivers/hellpod/entry_sequence_trail
 content/effects/fac_helldivers/hellpod/flak_air_explosion
@@ -6601,6 +6631,8 @@ content/effects/fac_helldivers/stratagems/muzzleflash_mortar_turret_01
 content/effects/fac_helldivers/stratagems/muzzleflash_mortar_turret_01_shockwave
 content/effects/fac_helldivers/stratagems/orbital/orbital_illumination_flare
 content/effects/fac_helldivers/stratagems/orbital/orbital_illumination_flare_explosion
+content/effects/fac_helldivers/stratagems/orbital/orbital_laser_pointer
+content/effects/fac_helldivers/stratagems/prospector_scanner_beam
 content/effects/fac_helldivers/stratagems/rocket_turret_rocket
 content/effects/fac_helldivers/stratagems/rocket_turret_rocket_thruster
 content/effects/fac_helldivers/stratagems/silo_missile_trail
@@ -6864,6 +6896,7 @@ content/effects/fac_helldivers/weapon/support_weapons/backblast_medium_fallback
 content/effects/fac_helldivers/weapon/support_weapons/backblast_small
 content/effects/fac_helldivers/weapon/support_weapons/c4_glow
 content/effects/fac_helldivers/weapon/support_weapons/chem_gun
+content/effects/fac_helldivers/weapon/support_weapons/commando_missil_trail
 content/effects/fac_helldivers/weapon/support_weapons/dominator_muzzleflash
 content/effects/fac_helldivers/weapon/support_weapons/energy_weapon_shark
 content/effects/fac_helldivers/weapon/support_weapons/energy_weapon_shark_muzzle
@@ -6951,6 +6984,7 @@ content/effects/fac_helldivers/weapon/throwables/zipper_grenade_thruster
 content/effects/fac_helldivers/weapon/trails/missile_trail_medium_01
 content/effects/fac_helldivers/weapon/trails/missile_trail_small_01
 content/effects/fac_helldivers/weapon/trails/missile_trail_small_01_commando
+content/effects/fac_illuminate/abilities/adept/adept_casting_hand
 content/effects/fac_illuminate/abilities/adept/adept_deathball_small
 content/effects/fac_illuminate/abilities/adept/adept_deathball_small_warmup
 content/effects/fac_illuminate/abilities/adept/adept_dodge_01
@@ -6972,6 +7006,7 @@ content/effects/fac_illuminate/abilities/il_teleport_out
 content/effects/fac_illuminate/abilities/illuminate_grenade_flash
 content/effects/fac_illuminate/abilities/illusionist/illusionist_death_explosion
 content/effects/fac_illuminate/abilities/illusionist/illusionist_death_windup
+content/effects/fac_illuminate/abilities/illusionist/illusionist_force_push
 content/effects/fac_illuminate/abilities/illusionist/illusionist_idle
 content/effects/fac_illuminate/abilities/illusionist/illusionist_lift_activate
 content/effects/fac_illuminate/abilities/illusionist/illusionist_lift_powers_looping
@@ -7006,6 +7041,7 @@ content/effects/fac_illuminate/abilities/tripod/tripod_eye_chargeup_lightning
 content/effects/fac_illuminate/abilities/tripod/tripod_eye_glow_fx
 content/effects/fac_illuminate/abilities/tripod/tripod_shield_active
 content/effects/fac_illuminate/abilities/tripod/tripod_teleport_in
+content/effects/fac_illuminate/abilities/turret/illuminate_turret_idle
 content/effects/fac_illuminate/dropship_beam_down_effect
 content/effects/fac_illuminate/gore/crushed_illuminate_large
 content/effects/fac_illuminate/gore/crushed_illuminate_medium
@@ -7018,6 +7054,7 @@ content/effects/fac_illuminate/gore/dismemberment_il_tripod_body_01
 content/effects/fac_illuminate/gore/dismemberment_il_tripod_dead
 content/effects/fac_illuminate/gore/dismemberment_il_tripod_eye_broken
 content/effects/fac_illuminate/gore/dismemberment_il_tripod_shield_component_01
+content/effects/fac_illuminate/gore/dismemberment_il_unit_armour_small_01
 content/effects/fac_illuminate/gore/dismemberment_illuminate_body_01
 content/effects/fac_illuminate/gore/dismemberment_illuminate_gib_01
 content/effects/fac_illuminate/gore/dismemberment_illuminate_limb_01
@@ -7055,6 +7092,7 @@ content/effects/fac_illuminate/vehicles/il_attack_ship_death_oneoff
 content/effects/fac_illuminate/vehicles/il_attack_ship_dive_exit
 content/effects/fac_illuminate/vehicles/il_attack_ship_divebomb
 content/effects/fac_illuminate/vehicles/il_attack_ship_engines
+content/effects/fac_illuminate/vehicles/il_attack_ship_flood_lights
 content/effects/fac_illuminate/vehicles/il_attack_ship_flyby_trail
 content/effects/fac_illuminate/vehicles/il_attack_ship_ground_explosion
 content/effects/fac_illuminate/vehicles/il_attack_ship_impact_shockwave
@@ -7202,9 +7240,11 @@ content/effects/materials/abstract/flare_wide_half_cryo_rocket
 content/effects/materials/abstract/flare_wide_half_lum
 content/effects/materials/abstract/half_flare_pivot_base
 content/effects/materials/abstract/half_flare_pivot_base_low_lum
+content/effects/materials/abstract/half_flare_pivot_summoner_shard
 content/effects/materials/abstract/half_flare_teleport_pivot
 content/effects/materials/abstract/halo_01_additive_quarter
 content/effects/materials/abstract/halo_01_additive_quarter_pivot_offset
+content/effects/materials/abstract/il_growth_halo_01
 content/effects/materials/abstract/il_summoner_alpha_01
 content/effects/materials/abstract/il_summoner_alpha_02
 content/effects/materials/abstract/il_summoner_alpha_03
@@ -7225,9 +7265,11 @@ content/effects/materials/abstract/shockwave_distortion_swirl_01
 content/effects/materials/abstract/shockwave_ring_02
 content/effects/materials/abstract/shockwave_ring_02_lum
 content/effects/materials/abstract/shockwave_with_sparks_red_01
+content/effects/materials/abstract/steam_scrolling_atlas
 content/effects/materials/abstract/stunray
 content/effects/materials/abstract/thruster_glow_striped
 content/effects/materials/abstract/translucent_ring_01
+content/effects/materials/abstract/vertex_offset_emissive
 content/effects/materials/beams/beacon_beam
 content/effects/materials/beams/beacon_beam_small
 content/effects/materials/beams/beam_blowtorch
@@ -7351,15 +7393,19 @@ content/effects/materials/electricity/illuminate_round_energy
 content/effects/materials/electricity/illuminate_round_energy_stretched
 content/effects/materials/electricity/illuminate_round_energy_stretched_bright
 content/effects/materials/electricity/illuminate_round_energy_stretched_purple
+content/effects/materials/electricity/mi_energy_sweep
 content/effects/materials/electricity/plasma_energy_round
 content/effects/materials/electricity/plasma_energy_round_radial
 content/effects/materials/electricity/stun_energy_large
 content/effects/materials/electricity/stun_energy_large_illuminate
 content/effects/materials/electricity/stun_energy_medium
 content/effects/materials/electricity/stun_energy_quick
+content/effects/materials/environment/bushes_gibs_m
 content/effects/materials/environment/falling_foliage_01_mat
 content/effects/materials/environment/falling_grass_01_mat
 content/effects/materials/environment/fx_shrieker_albedo
+content/effects/materials/environment/hell_rainbow
+content/effects/materials/environment/leaf_mesh_mat
 content/effects/materials/environment/m_tornado_01
 content/effects/materials/environment/m_tornado_02_ritual_storm
 content/effects/materials/environment/m_tornado_small
@@ -7403,6 +7449,7 @@ content/effects/materials/glow/glow_square
 content/effects/materials/glow/glow_square_depth_fade
 content/effects/materials/glow/glow_square_low_lum
 content/effects/materials/glow/glow_tracer_tip_space
+content/effects/materials/lens_flares/flare_horizontal_rounded_add_01
 content/effects/materials/lens_flares/flare_penta_add_01
 content/effects/materials/lens_flares/lens_flare_round_blob_01
 content/effects/materials/lens_flares/ring_chroma_01
@@ -7482,6 +7529,7 @@ content/effects/materials/smoke/m_lava_fireball_trail_01
 content/effects/materials/smoke/m_smoke_plume_particle_medium_01
 content/effects/materials/smoke/primordial_fog_atlas_02
 content/effects/materials/smoke/primordial_fog_atlas_02_teal
+content/effects/materials/smoke/rocky_blood_rain
 content/effects/materials/smoke/savanna_fog_atlas_02
 content/effects/materials/smoke/savanna_fog_atlas_near
 content/effects/materials/smoke/scrolling_smoke
@@ -7642,6 +7690,8 @@ content/effects/planet_desert_magma/magma_lava_geyser_small_fallback
 content/effects/planet_desert_magma/magma_lava_splashes
 content/effects/planet_desert_magma/magma_lava_splashes_fallback
 content/effects/planet_desert_rocky/destruction/destruction_rocky_alien_plant_01
+content/effects/planet_desert_rocky/destruction/destruction_rocky_hang_seaweed_large
+content/effects/planet_desert_rocky/destruction/destruction_rocky_hang_seaweed_medium
 content/effects/planet_desert_rocky/destruction/destruction_rocky_pillar_large
 content/effects/planet_desert_rocky/destruction/destruction_rocky_pillar_medium
 content/effects/planet_desert_rocky/destruction/destruction_rocky_seaweed_pile_medium
@@ -7741,6 +7791,7 @@ content/effects/surface_effects/explosion_small/explosion_small_stone
 content/effects/surface_effects/explosion_small/explosion_small_water
 content/effects/surface_effects/explosion_small/explosion_small_wood
 content/effects/surface_effects/explosion_small/explosion_small_wood_rift
+content/effects/surface_effects/footstep_bot_tank/footstep_bog_tank_water
 content/effects/surface_effects/footstep_bot_tank/footstep_bot_tank_concrete
 content/effects/surface_effects/footstep_bot_tank/footstep_bot_tank_default
 content/effects/surface_effects/footstep_bot_tank/footstep_bot_tank_dirt
@@ -8086,9 +8137,11 @@ content/effects/textures/abstract/bird_wing_mask
 content/effects/textures/abstract/blob_02
 content/effects/textures/abstract/blob_03
 content/effects/textures/abstract/blob_gradient_01
+content/effects/textures/abstract/blob_grayscale_lowres
 content/effects/textures/abstract/blob_half_01
 content/effects/textures/abstract/blob_nrm
 content/effects/textures/abstract/blood_rain
+content/effects/textures/abstract/cloudy_mask_atlas
 content/effects/textures/abstract/crescent_glow
 content/effects/textures/abstract/distortion_blob_01
 content/effects/textures/abstract/distortion_blob_02
@@ -8102,6 +8155,7 @@ content/effects/textures/abstract/distortion_ring_03
 content/effects/textures/abstract/distortion_ring_04
 content/effects/textures/abstract/distortion_swirl_01
 content/effects/textures/abstract/dot_cloud_02
+content/effects/textures/abstract/factory_door_square
 content/effects/textures/abstract/fireworks_atlas_01
 content/effects/textures/abstract/flare_01
 content/effects/textures/abstract/flare_02
@@ -8109,20 +8163,29 @@ content/effects/textures/abstract/flare_03
 content/effects/textures/abstract/flare_cyborg
 content/effects/textures/abstract/flare_wide_01
 content/effects/textures/abstract/flare_wide_half
+content/effects/textures/abstract/flicker_ramp_01
+content/effects/textures/abstract/flicker_ramp_02
 content/effects/textures/abstract/half_moon_mask
+content/effects/textures/abstract/hell_rainbow
+content/effects/textures/abstract/il_sign_home
 content/effects/textures/abstract/il_summoner_alpha_01
 content/effects/textures/abstract/il_summoner_alpha_02
 content/effects/textures/abstract/il_summoner_alpha_03
 content/effects/textures/abstract/ion_ring
 content/effects/textures/abstract/laser_tip_glow
 content/effects/textures/abstract/lightning_arc_01
+content/effects/textures/abstract/plasma_background_glow
+content/effects/textures/abstract/plasma_background_glow_02
 content/effects/textures/abstract/projectile_blob_mask
 content/effects/textures/abstract/projectile_hit_01
+content/effects/textures/abstract/puddle_alpha
+content/effects/textures/abstract/puddle_packed
 content/effects/textures/abstract/search_light_lit
 content/effects/textures/abstract/searchlight_card
 content/effects/textures/abstract/shockwave_with_sparks
 content/effects/textures/abstract/teardrop_tip_glow
 content/effects/textures/abstract/thruster_glow_card_02
+content/effects/textures/abstract/tracer_flipbook_1x4
 content/effects/textures/abstract/tracer_glow_01
 content/effects/textures/abstract/tracer_glow_02
 content/effects/textures/beams/beam_pack_01
@@ -8157,6 +8220,8 @@ content/effects/textures/chunks/wind_debris_01
 content/effects/textures/chunks/wind_debris_01_nrm
 content/effects/textures/clouds/cloud_master_atlas_data_01
 content/effects/textures/clouds/cloud_master_atlas_sss_01
+content/effects/textures/clouds/clouds_prerendered_01
+content/effects/textures/clouds/clouds_prerendered_02
 content/effects/textures/clouds/scrolling_steam_data
 content/effects/textures/clouds/scrolling_steam_data_02
 content/effects/textures/decal/adept_circle_01
@@ -8210,6 +8275,8 @@ content/effects/textures/electricity/electricity_thick_pack
 content/effects/textures/electricity/energy_ring_burst_01
 content/effects/textures/environment/alien_dragonfly_albedo
 content/effects/textures/environment/alien_dragonfly_albedo_02
+content/effects/textures/environment/bushes_gibs_albedo
+content/effects/textures/environment/bushes_gibs_nrm
 content/effects/textures/environment/dragonfly_earth_basecolor
 content/effects/textures/environment/dragonfly_earth_nar
 content/effects/textures/environment/jellyfish_data_01
@@ -8226,6 +8293,7 @@ content/effects/textures/lens_flares/chroma_flares_1x8
 content/effects/textures/lens_flares/chroma_flares_blue_1x8
 content/effects/textures/lens_flares/chroma_flares_yellow_1x8
 content/effects/textures/lens_flares/flare_big_01
+content/effects/textures/lens_flares/flare_horizontal_rounded_add_01
 content/effects/textures/lens_flares/flare_penta_add_01
 content/effects/textures/lens_flares/lens_flare_sun_01
 content/effects/textures/lens_flares/ring_chroma_01
@@ -8244,6 +8312,7 @@ content/effects/textures/liquid/liquid_drip_line_nrm
 content/effects/textures/liquid/liquid_splat_01
 content/effects/textures/liquid/liquid_splat_03_data
 content/effects/textures/liquid/liquid_squirt_01
+content/effects/textures/liquid/rain_drops_1x4_data
 content/effects/textures/liquid/spray_round_01
 content/effects/textures/liquid/spray_round_lava_01_packed
 content/effects/textures/liquid/trail_liquid_01
@@ -8265,6 +8334,7 @@ content/effects/textures/noise/hex_tile_256
 content/effects/textures/noise/hex_tile_256_n
 content/effects/textures/noise/noise_laser_pack
 content/effects/textures/noise/noise_pack_01
+content/effects/textures/noise/noise_voronoi_weird
 content/effects/textures/noise/ripple_noise_02_nrm
 content/effects/textures/noise/ripple_noise_nrm
 content/effects/textures/noise/smokey_noise_blurpack
@@ -8272,6 +8342,7 @@ content/effects/textures/noise/smokey_noise_nrm
 content/effects/textures/noise/stars_tile
 content/effects/textures/noise/wispy_noise
 content/effects/textures/noise/wispy_smoke_r_nrm
+content/effects/textures/ramps/aurora_lut_01
 content/effects/textures/ramps/energy_impact_lut_01
 content/effects/textures/ramps/energy_impact_lut_01_blue
 content/effects/textures/ramps/energy_impact_lut_02
@@ -8312,6 +8383,8 @@ content/effects/textures/sparks/spark_group_atlas_01
 content/effects/textures/sparks/spark_long_01
 content/effects/textures/sparks/spark_long_02
 content/effects/textures/sparks/spark_long_atlas_02
+content/effects/textures/sparks/sparks_long_1x4_01
+content/effects/textures/sparks/sparks_long_1x4_02
 content/effects/textures/weapon/muzzleflash_front_01
 content/effects/textures/weapon/muzzleflash_front_02
 content/effects/textures/weapon/muzzleflash_side_01
@@ -8860,6 +8933,7 @@ content/env_bugs/assets/speedtrees/bug_foliage/materials/m_scatter_bug_goo_atlas
 content/env_bugs/assets/speedtrees/bug_foliage/materials/m_scatter_bug_grass_01
 content/env_bugs/assets/speedtrees/bug_foliage/materials/m_scatter_bug_grass_01_gloom
 content/env_bugs/assets/speedtrees/bug_foliage/materials/m_scatter_bug_grass_atlas
+content/env_bugs/assets/speedtrees/bug_foliage/materials/m_scatter_cw_reeds_01_gloom
 content/env_bugs/assets/speedtrees/bug_foliage/scatter_bug_cluster_01
 content/env_bugs/assets/speedtrees/bug_foliage/scatter_bug_cluster_02
 content/env_bugs/assets/speedtrees/bug_foliage/scatter_bug_cluster_03
@@ -10294,6 +10368,8 @@ content/env_illuminate/prefabs/il_decal_blood_pool_01
 content/env_illuminate/prefabs/il_decal_blood_pool_02
 content/env_illuminate/prefabs/il_decal_blood_pool_03
 content/env_illuminate/prefabs/il_harvester
+content/env_illuminate/prefabs/module_shield_medium
+content/env_illuminate/prefabs/module_shield_small
 content/env_illuminate/props/il_battery_machine_01
 content/env_illuminate/props/il_battery_machine_base
 content/env_illuminate/props/il_battery_machine_single_01
@@ -12165,6 +12241,7 @@ content/env_shared/assets/textures/barbwire_01_opacity
 content/env_shared/assets/textures/debris_rust_01_albedo
 content/env_shared/assets/textures/debris_rust_01_mra
 content/env_shared/assets/textures/debris_rust_01_normal
+content/env_shared/assets/textures/water_depth_lookup
 content/env_shared/assets/textures/water_normal_height
 content/env_shared/assets/tornado_cone
 content/env_shared/assets/tornado_mesh
@@ -13064,6 +13141,7 @@ content/env_shared/stamps/locations/objectives/bug_gym_02
 content/env_shared/stamps/locations/objectives/bug_hiveworld_prospecting_drill_01
 content/env_shared/stamps/locations/objectives/bug_hiveworld_siesmic_probe_03
 content/env_shared/stamps/locations/objectives/bug_nature_killhorde_01
+content/env_shared/stamps/locations/objectives/bug_objective_capture_hive_01
 content/env_shared/stamps/locations/objectives/bug_objective_carry_flag_01
 content/env_shared/stamps/locations/objectives/bug_objective_city_fog_generator_01
 content/env_shared/stamps/locations/objectives/bug_objective_city_fog_generator_02
@@ -13132,6 +13210,7 @@ content/env_shared/stamps/locations/objectives/bug_story_mission_dark_fluid_tcs_
 content/env_shared/stamps/locations/objectives/bug_story_mission_dark_fluid_tcs_02
 content/env_shared/stamps/locations/objectives/bug_story_mission_deactivate_tcs_02
 content/env_shared/stamps/locations/objectives/bug_story_mission_deactivate_tcs_03
+content/env_shared/stamps/locations/objectives/bug_story_mission_three_prototype_02
 content/env_shared/stamps/locations/objectives/bug_sub_activate_pipe_cave_hive_world_01
 content/env_shared/stamps/locations/objectives/bug_sub_clear_bug_nest_01
 content/env_shared/stamps/locations/objectives/bug_sub_clear_bug_nest_02
@@ -13241,6 +13320,7 @@ content/env_shared/stamps/locations/objectives/cy_prime_airbase_03
 content/env_shared/stamps/locations/objectives/cy_prime_airbase_03_killhorde
 content/env_shared/stamps/locations/objectives/cy_prime_blow_up_assembly_site_01
 content/env_shared/stamps/locations/objectives/cy_prime_blow_up_assembly_site_02
+content/env_shared/stamps/locations/objectives/cy_prime_chem_backpack_01
 content/env_shared/stamps/locations/objectives/cy_prime_destroy_command_bunker_01
 content/env_shared/stamps/locations/objectives/cy_prime_destroy_command_bunker_02
 content/env_shared/stamps/locations/objectives/cy_prime_destroy_command_bunker_03
@@ -13300,6 +13380,9 @@ content/env_shared/stamps/locations/objectives/cy_sub_fuel_pipeline_02
 content/env_shared/stamps/locations/objectives/cy_sub_fuel_pipeline_03
 content/env_shared/stamps/locations/objectives/cy_sub_hack_refinery_02
 content/env_shared/stamps/locations/objectives/cy_sub_hack_refinery_03
+content/env_shared/stamps/locations/objectives/cy_sub_keycards_01
+content/env_shared/stamps/locations/objectives/cy_sub_keycards_02
+content/env_shared/stamps/locations/objectives/cy_sub_keycards_03
 content/env_shared/stamps/locations/objectives/cy_sub_network_center_01
 content/env_shared/stamps/locations/objectives/cy_sub_pump_station_01
 content/env_shared/stamps/locations/objectives/cy_sub_pump_station_02
@@ -13502,6 +13585,7 @@ content/env_shared/stamps/locations/objectives/gen_objective_destroy_rogue_resea
 content/env_shared/stamps/locations/objectives/gen_objective_destroy_rogue_research_station_03
 content/env_shared/stamps/locations/objectives/gen_objective_destroy_rogue_research_station_04
 content/env_shared/stamps/locations/objectives/gen_objective_investigate_rogue_research_station_01
+content/env_shared/stamps/locations/objectives/gen_objective_liberate_colony_01
 content/env_shared/stamps/locations/objectives/gen_objective_locate_escape_pod_01
 content/env_shared/stamps/locations/objectives/gen_objective_locate_escape_pod_satellite_01
 content/env_shared/stamps/locations/objectives/gen_objective_stop_propaganda_broadcast_01
@@ -13618,6 +13702,9 @@ content/env_shared/stamps/locations/objectives/gen_sub_retrieve_codes_03
 content/env_shared/stamps/locations/objectives/gen_sub_retrieve_codes_04
 content/env_shared/stamps/locations/objectives/gen_sub_retrieve_codes_05
 content/env_shared/stamps/locations/objectives/gen_sub_retrieve_codes_06
+content/env_shared/stamps/locations/objectives/gen_sub_scan_ruins_01
+content/env_shared/stamps/locations/objectives/gen_sub_scan_ruins_02
+content/env_shared/stamps/locations/objectives/gen_sub_scan_ruins_03
 content/env_shared/stamps/locations/objectives/gen_sub_siesmic_probe_01
 content/env_shared/stamps/locations/objectives/gen_sub_siesmic_probe_02
 content/env_shared/stamps/locations/objectives/gen_sub_siesmic_probe_03
@@ -13736,6 +13823,9 @@ content/env_shared/stamps/locations/objectives/il_prime_black_box_dropoff_01
 content/env_shared/stamps/locations/objectives/il_prime_black_box_dropoff_02
 content/env_shared/stamps/locations/objectives/il_prime_black_box_dropoff_03
 content/env_shared/stamps/locations/objectives/il_prime_black_box_dropoff_04
+content/env_shared/stamps/locations/objectives/il_prime_destroy_harvesters_01
+content/env_shared/stamps/locations/objectives/il_prime_destroy_harvesters_02
+content/env_shared/stamps/locations/objectives/il_prime_destroy_harvesters_03
 content/env_shared/stamps/locations/objectives/il_prime_interrupt_ritual_01
 content/env_shared/stamps/locations/objectives/il_prime_interrupt_ritual_02
 content/env_shared/stamps/locations/objectives/il_prime_interrupt_ritual_03
@@ -13900,6 +13990,9 @@ content/env_shared/stamps/locations/objectives/terrain_units/bug_hiveworld_siesm
 content/env_shared/stamps/locations/objectives/terrain_units/bug_nature_killhorde_01
 content/env_shared/stamps/locations/objectives/terrain_units/bug_nature_killhorde_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/bug_nature_killhorde_01_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/bug_objective_capture_hive_01
+content/env_shared/stamps/locations/objectives/terrain_units/bug_objective_capture_hive_01_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/bug_objective_capture_hive_01_mat0
 content/env_shared/stamps/locations/objectives/terrain_units/bug_objective_carry_flag_01
 content/env_shared/stamps/locations/objectives/terrain_units/bug_objective_carry_flag_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/bug_objective_carry_flag_01_mat0
@@ -14102,6 +14195,9 @@ content/env_shared/stamps/locations/objectives/terrain_units/bug_story_mission_d
 content/env_shared/stamps/locations/objectives/terrain_units/bug_story_mission_deactivate_tcs_03
 content/env_shared/stamps/locations/objectives/terrain_units/bug_story_mission_deactivate_tcs_03_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/bug_story_mission_deactivate_tcs_03_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/bug_story_mission_three_prototype_02
+content/env_shared/stamps/locations/objectives/terrain_units/bug_story_mission_three_prototype_02_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/bug_story_mission_three_prototype_02_mat0
 content/env_shared/stamps/locations/objectives/terrain_units/bug_sub_activate_pipe_cave_hive_world_01
 content/env_shared/stamps/locations/objectives/terrain_units/bug_sub_activate_pipe_cave_hive_world_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/bug_sub_activate_pipe_cave_hive_world_01_mat0
@@ -14425,6 +14521,9 @@ content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_blow_up_as
 content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_blow_up_assembly_site_02
 content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_blow_up_assembly_site_02_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_blow_up_assembly_site_02_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_chem_backpack_01
+content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_chem_backpack_01_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_chem_backpack_01_mat0
 content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_destroy_command_bunker_01
 content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_destroy_command_bunker_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/cy_prime_destroy_command_bunker_01_mat0
@@ -14601,6 +14700,15 @@ content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_hack_refiner
 content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_hack_refinery_03
 content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_hack_refinery_03_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_hack_refinery_03_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_01
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_01_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_01_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_02
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_02_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_02_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_03
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_03_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_keycards_03_mat0
 content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_network_center_01
 content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_network_center_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/cy_sub_network_center_01_mat0
@@ -14865,6 +14973,7 @@ content/env_shared/stamps/locations/objectives/terrain_units/gen_objective_inves
 content/env_shared/stamps/locations/objectives/terrain_units/gen_objective_investigate_rogue_research_station_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/gen_objective_investigate_rogue_research_station_01_mat0
 content/env_shared/stamps/locations/objectives/terrain_units/gen_objective_investigate_rogue_research_station_01_scatter
+content/env_shared/stamps/locations/objectives/terrain_units/gen_objective_liberate_colony_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/gen_objective_locate_escape_pod_01
 content/env_shared/stamps/locations/objectives/terrain_units/gen_objective_locate_escape_pod_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/gen_objective_locate_escape_pod_01_mat0
@@ -15211,6 +15320,15 @@ content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_retrieve_co
 content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_retrieve_codes_06
 content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_retrieve_codes_06_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_retrieve_codes_06_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_01
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_01_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_01_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_02
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_02_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_02_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_03
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_03_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_scan_ruins_03_mat0
 content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_siesmic_probe_01
 content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_siesmic_probe_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/gen_sub_siesmic_probe_01_mat0
@@ -15492,6 +15610,15 @@ content/env_shared/stamps/locations/objectives/terrain_units/il_prime_black_box_
 content/env_shared/stamps/locations/objectives/terrain_units/il_prime_black_box_dropoff_04
 content/env_shared/stamps/locations/objectives/terrain_units/il_prime_black_box_dropoff_04_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/il_prime_black_box_dropoff_04_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_01
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_01_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_01_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_02
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_02_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_02_mat0
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_03
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_03_hmap
+content/env_shared/stamps/locations/objectives/terrain_units/il_prime_destroy_harvesters_03_mat0
 content/env_shared/stamps/locations/objectives/terrain_units/il_prime_interrupt_ritual_01
 content/env_shared/stamps/locations/objectives/terrain_units/il_prime_interrupt_ritual_01_hmap
 content/env_shared/stamps/locations/objectives/terrain_units/il_prime_interrupt_ritual_01_mat0
@@ -16085,6 +16212,9 @@ content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_neutral_easy_chec
 content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_neutral_easy_checkpoint_02
 content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_neutral_easy_checkpoint_03
 content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_neutral_easy_checkpoint_04
+content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_neutral_medium_pillbox_01
+content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_neutral_medium_pillbox_02
+content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_phalanx_medium_fob_02
 content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_stronghold_01
 content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_stronghold_02
 content/env_shared/stamps/locations/outposts/cyborg/cy_outpost_stronghold_03
@@ -16320,6 +16450,15 @@ content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neu
 content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_easy_checkpoint_04
 content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_easy_checkpoint_04_hmap
 content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_easy_checkpoint_04_mat0
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_medium_pillbox_01
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_medium_pillbox_01_hmap
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_medium_pillbox_01_mat0
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_medium_pillbox_02
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_medium_pillbox_02_hmap
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_neutral_medium_pillbox_02_mat0
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_phalanx_medium_fob_02
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_phalanx_medium_fob_02_hmap
+content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_phalanx_medium_fob_02_mat0
 content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_stronghold_01
 content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_stronghold_01_hmap
 content/env_shared/stamps/locations/outposts/cyborg/terrain_units/cy_outpost_stronghold_01_mat0
@@ -16414,6 +16553,7 @@ content/env_shared/stamps/locations/outposts/illuminate/il_outpost_ruins_easy_01
 content/env_shared/stamps/locations/outposts/illuminate/il_outpost_ruins_hard_01
 content/env_shared/stamps/locations/outposts/illuminate/il_outpost_ruins_medium_01
 content/env_shared/stamps/locations/outposts/illuminate/il_outpost_stronghold_city_01
+content/env_shared/stamps/locations/outposts/illuminate/ill_outpost_easy_base_01
 content/env_shared/stamps/locations/outposts/illuminate/terrain_units/il_city_outpost_easy_01
 content/env_shared/stamps/locations/outposts/illuminate/terrain_units/il_city_outpost_easy_01_hmap
 content/env_shared/stamps/locations/outposts/illuminate/terrain_units/il_city_outpost_easy_01_mat0
@@ -16658,6 +16798,9 @@ content/env_shared/stamps/locations/outposts/illuminate/terrain_units/il_outpost
 content/env_shared/stamps/locations/outposts/illuminate/terrain_units/il_outpost_stronghold_city_01
 content/env_shared/stamps/locations/outposts/illuminate/terrain_units/il_outpost_stronghold_city_01_hmap
 content/env_shared/stamps/locations/outposts/illuminate/terrain_units/il_outpost_stronghold_city_01_mat0
+content/env_shared/stamps/locations/outposts/illuminate/terrain_units/ill_outpost_easy_base_01
+content/env_shared/stamps/locations/outposts/illuminate/terrain_units/ill_outpost_easy_base_01_hmap
+content/env_shared/stamps/locations/outposts/illuminate/terrain_units/ill_outpost_easy_base_01_mat0
 content/env_shared/stamps/locations/satellites/bug_city_sat_cannon_01
 content/env_shared/stamps/locations/satellites/bug_city_sat_hive_drill_16m_01
 content/env_shared/stamps/locations/satellites/bug_city_sat_hive_drill_20m_01
@@ -16692,6 +16835,7 @@ content/env_shared/stamps/locations/satellites/se_sat_tower_8m_01
 content/env_shared/stamps/locations/satellites/se_satellite_colony_pit_stop_01
 content/env_shared/stamps/locations/satellites/se_satellite_colony_plantation_01
 content/env_shared/stamps/locations/satellites/se_satellite_colony_s_road_01
+content/env_shared/stamps/locations/satellites/se_satellite_colony_small_spaceport_01
 content/env_shared/stamps/locations/satellites/se_satellite_colony_solarfarm_01
 content/env_shared/stamps/locations/satellites/se_satellite_war_wreck_01
 content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite_colony_pit_stop_01
@@ -16700,6 +16844,8 @@ content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite
 content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite_colony_plantation_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite_colony_s_road_01
 content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite_colony_s_road_01_mat0
+content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite_colony_small_spaceport_01
+content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite_colony_small_spaceport_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite_colony_solarfarm_01
 content/env_shared/stamps/locations/satellites/terrain_units/arctic/se_satellite_colony_solarfarm_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/bug_city_sat_cannon_01
@@ -16723,6 +16869,8 @@ content/env_shared/stamps/locations/satellites/terrain_units/desert/se_satellite
 content/env_shared/stamps/locations/satellites/terrain_units/desert/se_satellite_colony_plantation_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/desert/se_satellite_colony_s_road_01
 content/env_shared/stamps/locations/satellites/terrain_units/desert/se_satellite_colony_s_road_01_mat0
+content/env_shared/stamps/locations/satellites/terrain_units/desert/se_satellite_colony_small_spaceport_01
+content/env_shared/stamps/locations/satellites/terrain_units/desert/se_satellite_colony_small_spaceport_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/desert/se_satellite_colony_solarfarm_01
 content/env_shared/stamps/locations/satellites/terrain_units/desert/se_satellite_colony_solarfarm_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite_colony_pit_stop_01
@@ -16731,6 +16879,8 @@ content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite
 content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite_colony_plantation_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite_colony_s_road_01
 content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite_colony_s_road_01_mat0
+content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite_colony_small_spaceport_01
+content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite_colony_small_spaceport_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite_colony_solarfarm_01
 content/env_shared/stamps/locations/satellites/terrain_units/forest/se_satellite_colony_solarfarm_01_mat0
 content/env_shared/stamps/locations/satellites/terrain_units/se_cables_parking_lot_20m_01_mat0_door
@@ -16815,6 +16965,7 @@ content/env_shared/stamps/locations/satellites/terrain_units/se_sat_tower_8m_01_
 content/env_shared/stamps/locations/satellites/terrain_units/se_satellite_colony_pit_stop_01_hmap
 content/env_shared/stamps/locations/satellites/terrain_units/se_satellite_colony_plantation_01_hmap
 content/env_shared/stamps/locations/satellites/terrain_units/se_satellite_colony_s_road_01_hmap
+content/env_shared/stamps/locations/satellites/terrain_units/se_satellite_colony_small_spaceport_01_hmap
 content/env_shared/stamps/locations/satellites/terrain_units/se_satellite_colony_solarfarm_01_hmap
 content/env_shared/stamps/locations/satellites/terrain_units/se_satellite_war_wreck_01
 content/env_shared/stamps/locations/satellites/terrain_units/se_satellite_war_wreck_01_hmap
@@ -18256,16 +18407,41 @@ content/env_shared_arctic/assets/vistas/arctic_vista_generic_01/textures/arctic_
 content/env_shared_arctic/assets/vistas/arctic_vista_generic_01/textures/arctic_vista_generic_01_normal
 content/env_shared_arctic/assets/vistas/arctic_vista_generic_01/textures/arctic_vista_peak_01_masks
 content/env_shared_arctic/assets/vistas/arctic_vista_generic_01/textures/arctic_vista_peak_01_normalao
+content/env_shared_arctic/assets/vistas/arctic_vista_glacier_01_6km
+content/env_shared_arctic/assets/vistas/arctic_vista_glacier_02_6km
+content/env_shared_arctic/assets/vistas/arctic_vista_island_01_6km
+content/env_shared_arctic/assets/vistas/arctic_vista_island_02_6km
+content/env_shared_arctic/assets/vistas/arctic_vista_mountain_01_6km
+content/env_shared_arctic/assets/vistas/arctic_vista_mountain_02_6km
 content/env_shared_arctic/assets/vistas/arctic_vista_necropolis_01
 content/env_shared_arctic/assets/vistas/arctic_vista_necropolis_02
+content/env_shared_arctic/assets/vistas/arctic_vista_prime_01_20km
+content/env_shared_arctic/assets/vistas/arctic_vista_prime_02_20km
+content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_glacier_01_6km
+content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_glacier_02_6km
+content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_island_01_6km
+content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_island_02_6km
+content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_mountain_01_6km
+content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_mountain_02_6km
 content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_necropolis_01
 content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_necropolis_02
 content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_parent
+content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_prime_01_20km
+content/env_shared_arctic/assets/vistas/materials/m_arctic_vista_prime_02_20km
 content/env_shared_arctic/assets/vistas/materials/m_vista_glacier_01
+content/env_shared_arctic/assets/vistas/materials/m_vista_icebergs
+content/env_shared_arctic/assets/vistas/textures/arctic_vista_glacier_01_6km_mask
+content/env_shared_arctic/assets/vistas/textures/arctic_vista_glacier_02_6km_mask
+content/env_shared_arctic/assets/vistas/textures/arctic_vista_island_01_6km_mask
+content/env_shared_arctic/assets/vistas/textures/arctic_vista_island_02_6km_mask
+content/env_shared_arctic/assets/vistas/textures/arctic_vista_mountain_01_6km_mask
+content/env_shared_arctic/assets/vistas/textures/arctic_vista_mountain_02_6km_mask
 content/env_shared_arctic/assets/vistas/textures/arctic_vista_necropolis_01_mask
 content/env_shared_arctic/assets/vistas/textures/arctic_vista_necropolis_01_normal
 content/env_shared_arctic/assets/vistas/textures/arctic_vista_necropolis_02_mask
 content/env_shared_arctic/assets/vistas/textures/arctic_vista_necropolis_02_normal
+content/env_shared_arctic/assets/vistas/textures/arctic_vista_prime_01_20km_mask
+content/env_shared_arctic/assets/vistas/textures/arctic_vista_prime_02_20km_mask
 content/env_shared_arctic/assets/vistas/vista_glacier_01
 content/env_shared_arctic/assets/vistas/vista_ice_wall_01
 content/env_shared_arctic/assets/vistas/vista_ice_wall_02
@@ -18397,6 +18573,7 @@ content/env_shared_desert/stamps/world/generic/bones_creature_32_02
 content/env_shared_desert/stamps/world/generic/bones_creature_64_01
 content/env_shared_desert/stamps/world/generic/bones_creature_64_03
 content/env_shared_desert/stamps/world/generic/bones_creature_64_04
+content/env_shared_desert/stamps/world/generic/route_small_empty
 content/env_shared_desert/stamps/world/generic/terrain_units/bones_creature_32_01_hmap
 content/env_shared_desert/stamps/world/generic/terrain_units/bones_creature_32_02_hmap
 content/env_shared_desert/stamps/world/generic/terrain_units/bones_creature_64_01_hmap
@@ -18412,6 +18589,7 @@ content/env_shared_desert/stamps/world/generic/terrain_units/desert/bones_creatu
 content/env_shared_desert/stamps/world/generic/terrain_units/desert/bones_creature_64_03_mat0
 content/env_shared_desert/stamps/world/generic/terrain_units/desert/bones_creature_64_04
 content/env_shared_desert/stamps/world/generic/terrain_units/desert/bones_creature_64_04_mat0
+content/env_shared_desert/stamps/world/generic/terrain_units/desert/route_small_empty
 content/env_shared_forest/assets/branches/branch_01
 content/env_shared_forest/assets/branches/branch_02
 content/env_shared_forest/assets/branches/branch_03
@@ -19565,6 +19743,7 @@ content/env_ship/hangar/ceiling_rail_10m
 content/env_ship/hangar/ceiling_rail_10m_b
 content/env_ship/hangar/ceiling_rail_1m
 content/env_ship/hangar/ceiling_rail_225m
+content/env_ship/hangar/ceiling_rail_5m_b_end
 content/env_ship/hangar/central_ceiling_light_01
 content/env_ship/hangar/crewdoor
 content/env_ship/hangar/cryo_chamber/animation/prepare_loop
@@ -19912,8 +20091,11 @@ content/env_ship/materials/interior_decals_pump
 content/env_ship/materials/interior_decals_warning
 content/env_ship/materials/m_ship_glass
 content/env_ship/materials/pipe_trim
+content/env_ship/materials/ship_placeholder_white
+content/env_ship/materials/ship_placeholder_yellow
 content/env_ship/prefabs/hangar_dynamic
 content/env_ship/prefabs/hangar_static
+content/env_ship/prefabs/prefab_hull_support
 content/env_ship/propaganda_screen
 content/env_ship/props/animation/flag_wave_01
 content/env_ship/props/animation/flag_wave_02
@@ -19984,6 +20166,7 @@ content/env_ship/textures/interior_decals_nar
 content/env_ship/textures/interior_decals_o
 content/env_ship/textures/pipe_trim_basecolormetal
 content/env_ship/textures/pipe_trim_nar
+content/env_ship/textures/ship_customization_lookup
 content/env_ship/upgrade_modules/box_hangar_01
 content/env_ship/upgrade_modules/box_supplies_01/textures/box_supplies__array
 content/env_ship/upgrade_modules/box_supplies_01/textures/box_supplies_nac
@@ -20173,6 +20356,7 @@ content/env_space/space_assets/space_ritual_storm_prefab
 content/env_space/space_assets/space_rock_01
 content/env_space/space_assets/textures/destroyed_planet_mre
 content/env_space/space_assets/textures/space_rock_01_albedo
+content/env_space/space_assets/textures/space_rock_01_metal_rough
 content/env_space/space_assets/textures/space_rock_01_normal
 content/env_space/stations/animation/clan_station_reveal
 content/env_space/stations/clan_station
@@ -20376,6 +20560,9 @@ content/env_super_earth/cities/prefabs/cities_hedge_4x1_01a
 content/env_super_earth/cities/prefabs/cities_hedge_4x1_01b
 content/env_super_earth/cities/prefabs/cities_hedge_4x1_02a
 content/env_super_earth/cities/prefabs/cities_hedge_4x1_02b
+content/env_super_earth/cities/prefabs/cities_park_cluster_01a
+content/env_super_earth/cities/prefabs/cities_park_cluster_02a
+content/env_super_earth/cities/prefabs/cities_park_cluster_03a
 content/env_super_earth/cities/prefabs/cities_planters_1x1_01a
 content/env_super_earth/cities/prefabs/cities_planters_1x1_01b
 content/env_super_earth/cities/prefabs/cities_planters_2x1_01a
@@ -21901,6 +22088,7 @@ content/env_super_earth/military_base/mechanical_bughole/animations/close_iris
 content/env_super_earth/military_base/mechanical_bughole/animations/close_lid
 content/env_super_earth/military_base/mechanical_bughole/animations/open_iris
 content/env_super_earth/military_base/mechanical_bughole/animations/open_lid
+content/env_super_earth/military_base/mechanical_bughole/m_mehcanical_bughole
 content/env_super_earth/military_base/mechanical_bughole/mechanical_bughole_scavenger
 content/env_super_earth/military_base/mechanical_bughole/textures/mechanical_bughole_basecolormetal
 content/env_super_earth/military_base/mechanical_bughole/textures/mechanical_bughole_emissive
@@ -22138,6 +22326,7 @@ content/env_super_earth/prefabs/decal/decal_trash_03
 content/env_super_earth/prefabs/habs_platform_1x3
 content/env_super_earth/prefabs/habs_platform_1x5
 content/env_super_earth/prefabs/habs_platform_2x3
+content/env_super_earth/prefabs/large/cw_large_storage_01
 content/env_super_earth/prefabs/large/landing_pad_01
 content/env_super_earth/prefabs/large/landing_pad_lights_01
 content/env_super_earth/prefabs/large/ruins_large_00
@@ -22243,6 +22432,7 @@ content/env_super_earth/prefabs/se_rest_area_01
 content/env_super_earth/prefabs/se_rest_spot_01
 content/env_super_earth/prefabs/se_rest_spot_02
 content/env_super_earth/prefabs/se_rest_spot_03
+content/env_super_earth/prefabs/se_wrecked_rover_01
 content/env_super_earth/prefabs/small/chair_group_01
 content/env_super_earth/prefabs/small/chair_group_02
 content/env_super_earth/prefabs/small/concrete_barriers_00
@@ -22971,6 +23161,8 @@ content/fac_bugs/cha_charger/animations/locomotion/turn_in_place_right_180
 content/fac_bugs/cha_charger/animations/locomotion/turn_in_place_right_180_hurt
 content/fac_bugs/cha_charger/animations/locomotion/turn_in_place_right_90
 content/fac_bugs/cha_charger/animations/locomotion/turn_in_place_right_90_hurt
+content/fac_bugs/cha_charger/animations/locomotion/walk_3mps_hostile
+content/fac_bugs/cha_charger/animations/locomotion/walk_5mps_hostile
 content/fac_bugs/cha_charger/animations/spawn/spawn_bughole_left_01
 content/fac_bugs/cha_charger/animations/spawn/spawn_bughole_mid_01
 content/fac_bugs/cha_charger/animations/spawn/spawn_bughole_right_01
@@ -25583,7 +25775,10 @@ content/fac_cyborgs/vehicles/cyborg_spawner/animations/death5
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/dropship_fall
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/dropship_hand
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/dropship_land
+content/fac_cyborgs/vehicles/cyborg_spawner/animations/engine_working
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/factory_idle
+content/fac_cyborgs/vehicles/cyborg_spawner/animations/harvester_drill_plant
+content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_destroyed_panic
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_look_down
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_look_down_left
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_look_down_right
@@ -25593,6 +25788,8 @@ content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_look_right
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_look_up
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_look_up_left
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_look_up_right
+content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_neck_extended
+content/fac_cyborgs/vehicles/cyborg_spawner/animations/head_neck_retracted
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/spawning_close_clamps
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/spawning_close_hatch
 content/fac_cyborgs/vehicles/cyborg_spawner/animations/spawning_idle
@@ -26163,6 +26360,7 @@ content/fac_helldivers/armor/battle_master_jungle_heavy/textures/battle_master_j
 content/fac_helldivers/armor/battle_master_jungle_heavy/textures/battle_master_jungle_heavy_armor_retool_shoulder__array
 content/fac_helldivers/armor/battle_master_jungle_heavy/textures/battle_master_jungle_heavy_armor_retool_shoulder_nac
 content/fac_helldivers/armor/battle_master_jungle_heavy/textures/battle_master_jungle_heavy_skin
+content/fac_helldivers/armor/battle_master_jungle_heavy/textures/patter_mask_legsarmor__array
 content/fac_helldivers/armor/battle_master_jungle_heavy/textures/pattern_mask_helmet__array
 content/fac_helldivers/armor/battle_master_jungle_heavy/textures/shirt__array
 content/fac_helldivers/armor/battle_master_jungle_heavy/textures/shirt_nac
@@ -28142,6 +28340,7 @@ content/fac_helldivers/armor/standard_light/textures/standard_light_torso_cfd
 content/fac_helldivers/armor/standard_light/torso_female
 content/fac_helldivers/armor/standard_light/torso_male
 content/fac_helldivers/armor/standard_medium/arm_l
+content/fac_helldivers/armor/standard_medium/arm_l_accessory_temp
 content/fac_helldivers/armor/standard_medium/arm_l_v3
 content/fac_helldivers/armor/standard_medium/arm_l_v4
 content/fac_helldivers/armor/standard_medium/arm_r
@@ -30812,6 +31011,7 @@ content/fac_helldivers/capes/cape_strips/cape_26
 content/fac_helldivers/capes/cape_strips/cape_28
 content/fac_helldivers/capes/cape_strips/cape_51
 content/fac_helldivers/capes/cape_strips/cape_bfse
+content/fac_helldivers/capes/cape_strips/cape_charlie_episode_03
 content/fac_helldivers/capes/cape_strips/cape_community_pressf_01
 content/fac_helldivers/capes/cape_strips/cape_hero_of_children_01
 content/fac_helldivers/capes/cape_strips/cape_lunar_new_year_1
@@ -31055,6 +31255,7 @@ content/fac_helldivers/capes/material_strips/cape_26
 content/fac_helldivers/capes/material_strips/cape_28
 content/fac_helldivers/capes/material_strips/cape_51
 content/fac_helldivers/capes/material_strips/cape_bfse
+content/fac_helldivers/capes/material_strips/cape_charlie_episode_03
 content/fac_helldivers/capes/material_strips/cape_community_pressf
 content/fac_helldivers/capes/material_strips/cape_hero_of_children_01
 content/fac_helldivers/capes/material_strips/cape_lunar_new_year_1
@@ -31380,6 +31581,7 @@ content/fac_helldivers/cha_avatar/animation/upperbody/aim_high/prone/right_railg
 content/fac_helldivers/cha_avatar/animation/upperbody/aim_high/prone/right_rifle
 content/fac_helldivers/cha_avatar/animation/upperbody/aim_high/prone/right_shouldermounted
 content/fac_helldivers/cha_avatar/animation/upperbody/aim_high/prone/right_sniperrifle
+content/fac_helldivers/cha_avatar/animation/upperbody/aim_high/recoil_accumulation
 content/fac_helldivers/cha_avatar/animation/upperbody/aim_high/standing_autocannon
 content/fac_helldivers/cha_avatar/animation/upperbody/aim_high/standing_bullpup
 content/fac_helldivers/cha_avatar/animation/upperbody/aim_high/standing_carry_1h
@@ -31835,6 +32037,8 @@ content/fac_helldivers/cha_avatar/animation/upperbody/throw/stratagem_ball_throw
 content/fac_helldivers/cha_avatar/animation/upperbody/throw/stratagem_ball_throw_short_prone_fwd
 content/fac_helldivers/cha_avatar/animation/upperbody/throw/stratagem_ball_throw_short_prone_lft
 content/fac_helldivers/cha_avatar/animation/upperbody/throw/stratagem_ball_throw_short_prone_rgt
+content/fac_helldivers/cha_avatar/animation/upperbody/throw/throw_far_add
+content/fac_helldivers/cha_avatar/animation/upperbody/throw/throw_short_add
 content/fac_helldivers/cha_avatar/animation/upperbody/throw/throwable_holster
 content/fac_helldivers/cha_avatar/animation/upperbody/throw/throwable_holster_prone
 content/fac_helldivers/cha_avatar/animation/upperbody/throw/throwing_knife_draw
@@ -33247,6 +33451,7 @@ content/fac_helldivers/equipment/attachment/muzzle/materials/m_muzzle_5mm_standa
 content/fac_helldivers/equipment/attachment/muzzle/materials/m_muzzle_5mm_supressor
 content/fac_helldivers/equipment/attachment/muzzle/materials/muzzle_12g/m_muzzle_12g_standard
 content/fac_helldivers/equipment/attachment/muzzle/materials/muzzle_5mm/m_muzzle_5mm_standard
+content/fac_helldivers/equipment/attachment/muzzle/materials/muzzle_devices
 content/fac_helldivers/equipment/attachment/muzzle/materials/muzzle_naked/muzzle_naked
 content/fac_helldivers/equipment/attachment/muzzle/materials/muzzle_pistol_12mm_standard
 content/fac_helldivers/equipment/attachment/muzzle/materials/plasma_rifle_muzzles/plasma_rifle_muzzles_01_standard
@@ -33291,6 +33496,7 @@ content/fac_helldivers/equipment/attachment/muzzle/muzzle_laser_smg_blaster
 content/fac_helldivers/equipment/attachment/muzzle/muzzle_laser_smg_blaster_focus
 content/fac_helldivers/equipment/attachment/muzzle/muzzle_marksman_rifle_drake_default
 content/fac_helldivers/equipment/attachment/muzzle/muzzle_marksman_rifle_vigilance_cs_default
+content/fac_helldivers/equipment/attachment/muzzle/muzzle_pistol_12mm_muzzle_break
 content/fac_helldivers/equipment/attachment/muzzle/muzzle_pistol_12mm_suppressor
 content/fac_helldivers/equipment/attachment/muzzle/muzzle_plasma_choke
 content/fac_helldivers/equipment/attachment/muzzle/muzzle_plasma_compensator
@@ -33316,6 +33522,9 @@ content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_5mm_naked_nor
 content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_5mm_supressor_albedo
 content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_5mm_supressor_mra
 content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_5mm_supressor_normal
+content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_devices_albedo
+content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_devices_mra
+content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_devices_normal
 content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_naked/muzzle_naked__array
 content/fac_helldivers/equipment/attachment/muzzle/textures/muzzle_naked/muzzle_naked_nac
 content/fac_helldivers/equipment/attachment/muzzle/textures/muzzles_12g/muzzle_12g__array
@@ -38057,6 +38266,8 @@ content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/charge_stab_w
 content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/charge_travel
 content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/combat_taunt_01
 content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/combat_taunt_02
+content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/ground_impale_execute
+content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/ground_impale_windup
 content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/horizontal_swipe
 content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/horizontal_swipe_windup
 content/fac_illuminate/cha_illuminate_guy_staff/animations/actions/melee_overhead_execute
@@ -38186,9 +38397,15 @@ content/fac_illuminate/cha_illuminate_guy_staff/textures/m_ill_staff_data
 content/fac_illuminate/cha_illuminate_guy_staff/textures/m_ill_staff_nar
 content/fac_illuminate/cha_illuminate_guydanjun0_staff/animations/locomotion/jog_combat_6mps_bck_helldivers_lft
 content/fac_illuminate/cha_illusionist/animation/death
+content/fac_illuminate/cha_illusionist/animation/idle_pose_combat
+content/fac_illuminate/cha_illusionist/animation/idle_pose_guarding
 content/fac_illuminate/cha_illusionist/animation/spawn
 content/fac_illuminate/cha_illusionist/animation/stun_03
 content/fac_illuminate/cha_illusionist/animation/timer
+content/fac_illuminate/cha_illusionist/animation/turn_l_combat
+content/fac_illuminate/cha_illusionist/animation/turn_l_guarding
+content/fac_illuminate/cha_illusionist/animation/turn_r_combat
+content/fac_illuminate/cha_illusionist/animation/turn_r_guarding
 content/fac_illuminate/cha_illusionist/materials/m_illusionist
 content/fac_illuminate/cha_illusionist/materials/m_throne
 content/fac_illuminate/cha_illusionist/textures/body_albedo
@@ -38250,6 +38467,7 @@ content/fac_illuminate/cha_magus_adept/animations/actions/deathball_exit
 content/fac_illuminate/cha_magus_adept/animations/actions/deathball_loop
 content/fac_illuminate/cha_magus_adept/animations/actions/shockwave_enter
 content/fac_illuminate/cha_magus_adept/animations/actions/shockwave_execute
+content/fac_illuminate/cha_magus_adept/animations/actions/shoot_fireball
 content/fac_illuminate/cha_magus_adept/animations/actions/target_aquired
 content/fac_illuminate/cha_magus_adept/animations/actions/taunt
 content/fac_illuminate/cha_magus_adept/animations/actions/teleport_arrive_01
@@ -38281,6 +38499,7 @@ content/fac_illuminate/cha_magus_adept/animations/timer
 content/fac_illuminate/cha_magus_adept/materials/m_magus_adept
 content/fac_illuminate/cha_magus_adept/materials/m_magus_adept_cloth
 content/fac_illuminate/cha_magus_adept/materials/m_magus_adept_cloth_tier_2
+content/fac_illuminate/cha_magus_summoner/animations/actions/raise_buildings_loop
 content/fac_illuminate/cha_magus_summoner/animations/actions/spawn_teleport
 content/fac_illuminate/cha_magus_summoner/animations/actions/target_aquired
 content/fac_illuminate/cha_magus_summoner/animations/actions/target_aquired_add
@@ -38310,6 +38529,7 @@ content/fac_illuminate/cha_magus_summoner/animations/timer
 content/fac_illuminate/cha_magus_summoner/cha_magus_summoner_assassinate
 content/fac_illuminate/cha_magus_summoner/materials/m_summoner_body
 content/fac_illuminate/cha_magus_summoner/materials/m_summoner_cloth
+content/fac_illuminate/cha_magus_summoner/materials/m_summoner_whip_fx
 content/fac_illuminate/cha_magus_summoner/textures/body_bci
 content/fac_illuminate/cha_magus_summoner/textures/body_ccras
 content/fac_illuminate/cha_magus_summoner/textures/body_normal
@@ -38424,6 +38644,8 @@ content/fac_illuminate/cha_meatglue/textures/m_meatglue_02_nar
 content/fac_illuminate/cha_observer/animation/add_action_ambience
 content/fac_illuminate/cha_observer/animation/add_drift_1
 content/fac_illuminate/cha_observer/animation/add_drift_2
+content/fac_illuminate/cha_observer/animation/add_tentacles_idle
+content/fac_illuminate/cha_observer/animation/add_tentacles_move
 content/fac_illuminate/cha_observer/animation/idle
 content/fac_illuminate/cha_observer/animation/move_fast
 content/fac_illuminate/cha_observer/animation/move_fast_pose
@@ -39907,6 +40129,7 @@ content/fac_super_earth/cha_seaf/animations/seaf/vehicles/tank/tank_enter_top_01
 content/fac_super_earth/cha_seaf/animations/seaf/vehicles/tank/tank_exit_back_01
 content/fac_super_earth/cha_seaf/animations/seaf/vehicles/tank/tank_exit_top_01
 content/fac_super_earth/cha_seaf/animations/seaf/vehicles/tank/tank_inside_top_idle_01
+content/fac_super_earth/cha_seaf/animations/seaf/vehicles/tank/tank_lean_out_top_01
 content/fac_super_earth/cha_seaf/animations/seaf/weapons/carbine_reload_01
 content/fac_super_earth/cha_seaf/animations/seaf/weapons/carbine_shoot_01
 content/fac_super_earth/cha_seaf/animations/seaf/weapons/eat_idle_01
@@ -40414,6 +40637,7 @@ content/markers/auto_night_light
 content/markers/bug_tcs_spawner_marker
 content/markers/camera_lookat
 content/markers/camera_marker
+content/markers/corpse_gizmo_marker
 content/markers/customization_marker
 content/markers/cylinder_marker
 content/markers/enemy_encounter_marker
@@ -40641,6 +40865,7 @@ content/objectives/obj_bugs/retrieve_larva/animation/idle_b
 content/objectives/obj_bugs/retrieve_larva/animation/idle_b_headbutt
 content/objectives/obj_bugs/retrieve_larva/animation/transition_a_to_b
 content/objectives/obj_bugs/retrieve_larva/animation/transition_b_to_a
+content/objectives/obj_bugs/retrieve_larva/animation/trigger_enccounter_loop
 content/objectives/obj_bugs/retrieve_larva/animation/trigger_encounter_enter
 content/objectives/obj_bugs/retrieve_larva/animation/trigger_encounter_exit
 content/objectives/obj_bugs/retrieve_larva/materials/m_backpackstraps
@@ -41059,6 +41284,7 @@ content/objectives/obj_common/materials/objectives_trim_01
 content/objectives/obj_common/materials/objectives_trim_01_animated
 content/objectives/obj_common/materials/objectives_vent_01
 content/objectives/obj_common/materials/objectives_vent_01_animated
+content/objectives/obj_common/materials/prospector_light
 content/objectives/obj_common/media_drone/drone_camera
 content/objectives/obj_common/media_drone/media_drone
 content/objectives/obj_common/media_drone/media_drone_camera
@@ -41301,6 +41527,7 @@ content/objectives/obj_common/textures/objectives_atlas_mask
 content/objectives/obj_common/textures/objectives_atlas_nar
 content/objectives/obj_common/textures/objectives_concrete_tile_02_basecolormetal
 content/objectives/obj_common/textures/objectives_concrete_tile_02_nar
+content/objectives/obj_common/textures/objectives_logo_cpd
 content/objectives/obj_common/textures/objectives_tile_01_albedo
 content/objectives/obj_common/textures/objectives_tile_01_mra
 content/objectives/obj_common/textures/objectives_tile_01_normal
@@ -41378,6 +41605,7 @@ content/objectives/obj_cyborgs/cyborg_chemicals_backpack/materials/m_chemical_ca
 content/objectives/obj_cyborgs/cyborg_chemicals_backpack/materials/m_conversion_drug_distillery_01
 content/objectives/obj_cyborgs/cyborg_chemicals_backpack/materials/m_cyborg_chemicals_backpack
 content/objectives/obj_cyborgs/cyborg_chemicals_backpack/materials/m_cyborg_chemicals_backpack_damaged
+content/objectives/obj_cyborgs/cyborg_chemicals_backpack/materials/m_glass_convertion_drug_distillery_01
 content/objectives/obj_cyborgs/cyborg_chemicals_backpack/textures/conversion_drug_distillery_01_basecolormetal
 content/objectives/obj_cyborgs/cyborg_chemicals_backpack/textures/conversion_drug_distillery_01_nar
 content/objectives/obj_cyborgs/cyborg_chemicals_backpack/textures/conversion_drug_distillery_01_opacity
@@ -41788,6 +42016,7 @@ content/objectives/obj_illuminate/entities/il_samsite/obj_marker_il_samsite
 content/objectives/obj_illuminate/entities/il_shoot_down_mothership/il_shoot_down_mothership
 content/objectives/obj_illuminate/entities/il_shoot_down_mothership/obj_marker_il_shoot_down_mothership
 content/objectives/obj_illuminate/entities/il_upload_data/obj_marker_il_upload_data
+content/objectives/obj_illuminate/il_artifact_01/materials/m_blue_glow
 content/objectives/obj_illuminate/il_artifact_01/materials/m_il_artifact_01
 content/objectives/obj_illuminate/il_corrupted_growth/il_obj_asset_corrupted_growth
 content/objectives/obj_illuminate/il_corrupted_growth/materials/m_rift_spores_destroyed
@@ -42471,6 +42700,8 @@ content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_berry_
 content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_berry_03
 content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_marigold_01
 content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_marigold_02
+content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_marshland_moss_01
+content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_marshland_moss_02
 content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_snow_set_01
 content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_snow_set_02
 content/planet_arctic_snowy_forest/assets/speedtrees/scatter_snowy_forest_snow_set_03
@@ -44015,6 +44246,8 @@ content/planet_desert_savanna/assets/speedtrees/bush_savanna_set_02
 content/planet_desert_savanna/assets/speedtrees/bush_savanna_set_03
 content/planet_desert_savanna/assets/speedtrees/bush_savanna_set_04
 content/planet_desert_savanna/assets/speedtrees/materials/m_bark_acacia_01
+content/planet_desert_savanna/assets/speedtrees/materials/m_branches_acacia_dry_01
+content/planet_desert_savanna/assets/speedtrees/materials/m_branches_acacia_leaves_01
 content/planet_desert_savanna/assets/speedtrees/materials/m_bush_savanna_set_01_billboard
 content/planet_desert_savanna/assets/speedtrees/materials/m_bush_savanna_set_02_billboard
 content/planet_desert_savanna/assets/speedtrees/materials/m_bush_savanna_set_03_billboard
@@ -44052,6 +44285,7 @@ content/planet_desert_savanna/assets/speedtrees/materials/m_tree_savanna_alien_s
 content/planet_desert_savanna/assets/speedtrees/scatter_savanna_acacia_02
 content/planet_desert_savanna/assets/speedtrees/scatter_savanna_acacia_03
 content/planet_desert_savanna/assets/speedtrees/scatter_savanna_acacia_04
+content/planet_desert_savanna/assets/speedtrees/scatter_savanna_dead_set_shrubs_01
 content/planet_desert_savanna/assets/speedtrees/scatter_savanna_grass_01
 content/planet_desert_savanna/assets/speedtrees/scatter_savanna_grass_01_green
 content/planet_desert_savanna/assets/speedtrees/scatter_savanna_grass_02
@@ -44075,6 +44309,12 @@ content/planet_desert_savanna/assets/speedtrees/scatter_savanna_short_grass_02_g
 content/planet_desert_savanna/assets/speedtrees/textures/bark_acacia_01_albedo_opacity
 content/planet_desert_savanna/assets/speedtrees/textures/bark_acacia_01_normal
 content/planet_desert_savanna/assets/speedtrees/textures/bark_acacia_01_srasm
+content/planet_desert_savanna/assets/speedtrees/textures/branches_acacia_dry_01_albedo_opacity
+content/planet_desert_savanna/assets/speedtrees/textures/branches_acacia_dry_01_normal
+content/planet_desert_savanna/assets/speedtrees/textures/branches_acacia_dry_01_srasm
+content/planet_desert_savanna/assets/speedtrees/textures/branches_acacia_leaves_01_albedo_opacity
+content/planet_desert_savanna/assets/speedtrees/textures/branches_acacia_leaves_01_normal
+content/planet_desert_savanna/assets/speedtrees/textures/branches_acacia_leaves_01_srasm
 content/planet_desert_savanna/assets/speedtrees/textures/bush_savanna_set_01_Billboard_albedo_opacity
 content/planet_desert_savanna/assets/speedtrees/textures/bush_savanna_set_01_Billboard_depth
 content/planet_desert_savanna/assets/speedtrees/textures/bush_savanna_set_01_Billboard_normal
@@ -44377,6 +44617,7 @@ content/planet_desert_savanna/stamps/world/savanna/forest_64m_02
 content/planet_desert_savanna/stamps/world/savanna/forest_8m_01
 content/planet_desert_savanna/stamps/world/savanna/forest_route_16m_01
 content/planet_desert_savanna/stamps/world/savanna/forest_route_48m_01
+content/planet_desert_savanna/stamps/world/savanna/river_blocker_route_16m_01
 content/planet_desert_savanna/stamps/world/savanna/route_field_32m_01
 content/planet_desert_savanna/stamps/world/savanna/terrain_units/desert/field_64m_01
 content/planet_desert_savanna/stamps/world/savanna/terrain_units/desert/field_64m_01_mat0
@@ -44417,6 +44658,7 @@ content/planet_desert_savanna/stamps/world/savanna/terrain_units/forest_64m_02_h
 content/planet_desert_savanna/stamps/world/savanna/terrain_units/forest_8m_01_hmap
 content/planet_desert_savanna/stamps/world/savanna/terrain_units/forest_route_16m_01_hmap
 content/planet_desert_savanna/stamps/world/savanna/terrain_units/forest_route_48m_01_hmap
+content/planet_desert_savanna/stamps/world/savanna/terrain_units/river_blocker_route_16m_01_hmap
 content/planet_desert_savanna/stamps/world/savanna/terrain_units/route_field_32m_01
 content/planet_desert_savanna/stamps/world/savanna/terrain_units/route_field_32m_01_hmap
 content/planet_desert_savanna/stamps/world/savanna/terrain_units/route_field_32m_01_mat0
@@ -44794,6 +45036,7 @@ content/planet_forest_moor/assets/speedtrees/scatter_grassland_flowers_02
 content/planet_forest_moor/assets/speedtrees/scatter_grassland_grass_02
 content/planet_forest_moor/assets/speedtrees/scatter_grassland_grass_03
 content/planet_forest_moor/assets/speedtrees/scatter_grassland_grass_04
+content/planet_forest_moor/assets/speedtrees/scatter_grassland_grass_05_lod
 content/planet_forest_moor/assets/speedtrees/scatter_moor_heather_01
 content/planet_forest_moor/assets/speedtrees/scatter_moor_heather_03_clustered
 content/planet_forest_moor/assets/speedtrees/textures/grassland_flowers_atlas_01_albedo_opacity
@@ -47331,6 +47574,7 @@ content/ui/hud/crosshair/deflected_indicator
 content/ui/hud/crosshair/icon_combat_walker_autocannon
 content/ui/hud/crosshair/icon_combat_walker_gatling
 content/ui/hud/crosshair/icon_combat_walker_rocket
+content/ui/hud/fade_dynamic_circle
 content/ui/hud/fade_icon_radar_friendly
 content/ui/hud/fade_icon_radar_vehicle
 content/ui/hud/fade_map_shuttle
@@ -47371,6 +47615,7 @@ content/ui/hud/icon_downed_01
 content/ui/hud/icon_dpad
 content/ui/hud/icon_dpad_four_dir
 content/ui/hud/icon_dpad_two_dir
+content/ui/hud/icon_magazine_unavailable
 content/ui/hud/icon_radar_friendly
 content/ui/hud/icon_radar_vehicle
 content/ui/hud/loading_spinner_inner
@@ -47405,6 +47650,7 @@ content/ui/hud/map_shuttle
 content/ui/hud/map_spawnpoint
 content/ui/hud/map_unknown
 content/ui/hud/map_waypoint
+content/ui/hud/mission/board_shuttle_icon
 content/ui/hud/mission/credits_icon
 content/ui/hud/mission/credits_icon_no_curve
 content/ui/hud/mission/fac_bots
@@ -47425,6 +47671,7 @@ content/ui/hud/network/connection
 content/ui/hud/pie_back
 content/ui/hud/pie_fill
 content/ui/hud/player_vision_cone
+content/ui/hud/radar_terminal_states
 content/ui/hud/radial_back
 content/ui/hud/radial_bar
 content/ui/hud/radial_fill
@@ -47456,6 +47703,7 @@ content/ui/hud/shared/decor_stripes_no_curve
 content/ui/hud/shared/decor_triangle
 content/ui/hud/shared/decor_triangle_no_curve
 content/ui/hud/shared/fill
+content/ui/hud/shared/icon_microphone
 content/ui/hud/shared/item_bracket
 content/ui/hud/shared/line
 content/ui/hud/shared/line_no_curve
@@ -47486,6 +47734,7 @@ content/ui/hud/stratagem_hud_manned_turret_fade
 content/ui/hud/stratagem_hud_medic_backpack
 content/ui/hud/stratagem_hud_mine_launcher
 content/ui/hud/stratagem_hud_mine_launcher_fade
+content/ui/hud/stratagem_hud_raisflag
 content/ui/hud/stratagem_hud_scanner
 content/ui/hud/stratagem_hud_scrambler
 content/ui/hud/stratagem_hud_seaf_squad
@@ -47507,6 +47756,7 @@ content/ui/hud/stratagems/stratagem_hud_jump_pack
 content/ui/hud/stratagems/stratagem_hud_lav_machinegun
 content/ui/hud/stratagems/stratagem_hud_machinegun
 content/ui/hud/stratagems/stratagem_hud_medic_backpack
+content/ui/hud/stratagems/stratagem_hud_raisflag
 content/ui/hud/stratagems/stratagem_hud_resupply
 content/ui/hud/stratagems/stratagem_hud_scanner
 content/ui/hud/stratagems/stratagem_hud_scrambler
@@ -47691,6 +47941,8 @@ content/ui/input/button_right
 content/ui/input/button_right_curved
 content/ui/input/button_square
 content/ui/input/button_square_curved
+content/ui/input/button_tablet_pressure
+content/ui/input/button_tablet_pressure_curved
 content/ui/input/button_touch
 content/ui/input/button_touch_curved
 content/ui/input/button_triangle
@@ -47717,6 +47969,7 @@ content/ui/input/button_xbox_x
 content/ui/input/button_xbox_x_curved
 content/ui/input/button_xbox_y
 content/ui/input/button_xbox_y_curved
+content/ui/input/keys_wasd
 content/ui/input/unknown
 content/ui/input/unknown_curved
 content/ui/materials/distressed_frame
@@ -47747,6 +48000,7 @@ content/ui/menu/equipment_frame_glow
 content/ui/menu/fill
 content/ui/menu/header_icon_container
 content/ui/menu/hologram/difficulty/difficulty_gradient
+content/ui/menu/hologram/difficulty/difficulty_wings_container
 content/ui/menu/hologram/difficulty/stripes
 content/ui/menu/hologram/difficulty/tier1
 content/ui/menu/hologram/difficulty/tier2
@@ -47755,8 +48009,11 @@ content/ui/menu/hologram/hologram_icon_placeholder
 content/ui/menu/hologram/mission_time_icon
 content/ui/menu/hologram/planet_icon
 content/ui/menu/hologram/squad_icon
+content/ui/menu/hologram_cursor_hover
 content/ui/menu/icon_sword
 content/ui/menu/light
+content/ui/menu/menu_button_wing_01
+content/ui/menu/menu_button_wing_02
 content/ui/menu/menu_decor_stripes
 content/ui/menu/menu_decor_stripes_compact
 content/ui/menu/menu_togglearrow
@@ -47764,6 +48021,7 @@ content/ui/menu/skull_icon
 content/ui/menu/tab_border
 content/ui/menu/weapon_backpack_energy_shield
 content/ui/menu/weapon_backpack_generic
+content/ui/menu/weapon_compare_corners
 content/ui/menu/weapon_frame_glow
 content/ui/menu/weapon_melee_electric_baton_icon_hud
 content/ui/menu/weapon_melee_stun_spear_icon_hud
@@ -47880,6 +48138,7 @@ content/ui/mission/hud/crosshair/icon_tank_shell
 content/ui/mission/hud/crosshair/recoil_circle
 content/ui/mission/hud/crosshair/segment/bar_01
 content/ui/mission/hud/crosshair/segment/bar_02
+content/ui/mission/hud/crosshair/segment/crosshair_half_circle
 content/ui/mission/hud/crosshair/segment/null
 content/ui/mission/hud/crosshair/segment/quarter_circle_01
 content/ui/mission/hud/crosshair/segment/triangle_01
@@ -48493,6 +48752,7 @@ content/ui/shared/misc/striped_background_tile_left_dir
 content/ui/shared/misc/striped_background_tile_right_dir
 content/ui/shared/misc/survey_qr_code
 content/ui/shared/misc/test_infill
+content/ui/shared/misc/ui_3d_element
 content/ui/shared/misc/ui_arc
 content/ui/shared/misc/ui_arc_terminal
 content/ui/shared/misc/ui_bar_circle
@@ -48503,6 +48763,7 @@ content/ui/shared/misc/white
 content/ui/shared/misc/yellow_logo
 content/ui/shared/network/connection
 content/ui/shared/objective/carry_flag_s
+content/ui/shared/objective/carry_warhead_pickup_s
 content/ui/shared/objective/gen_raise_flag
 content/ui/shared/objective/objective_anti_air_emplacement
 content/ui/shared/objective/objective_assassinate_bot_soldier
@@ -48571,6 +48832,7 @@ content/ui/shared/objective/objective_il_blow_up_orbital_cannon
 content/ui/shared/objective/objective_il_capture_territory
 content/ui/shared/objective/objective_il_clear_extraction_site
 content/ui/shared/objective/objective_il_condemn_experiments
+content/ui/shared/objective/objective_il_destroy_rift_blooms
 content/ui/shared/objective/objective_il_destroy_weather_device
 content/ui/shared/objective/objective_il_investigate_harvester
 content/ui/shared/objective/objective_il_retrieve_artifact
@@ -48771,6 +49033,7 @@ content/ui/shared/stratagem/icon_strat_hud_graphic_border
 content/ui/shared/stratagem/icon_strat_hud_graphic_borderdots
 content/ui/shared/stratagem/icon_strat_hud_graphic_borderthick
 content/ui/shared/stratagem/icon_strat_hud_graphic_borderthickdots
+content/ui/shared/stratagem/icon_strat_hud_joke_orbital_confetti
 content/ui/shared/stratagem/icon_strat_hud_laser_cannon_turret
 content/ui/shared/stratagem/icon_strat_hud_objective_hud_container
 content/ui/shared/stratagem/icon_strat_hud_objective_hud_darkfluidbackpack
@@ -48986,7 +49249,9 @@ content/ui/shared/xaml/component/generated/component_input_type_pc
 content/ui/shared/xaml/component/generated/component_input_type_ps
 content/ui/shared/xaml/component/generated/component_input_type_xbox
 content/ui/shared/xaml/component/generated/component_player_title_type
+content/ui/shared/xaml/component/generated/component_sample_group_type
 content/ui/shared/xaml/component/generated/component_stratagem_type
+content/ui/shared/xaml/component/generated/component_warbond_tier_type
 content/ui/shared/xaml/content/ui/component_button
 content/ui/shared/xaml/content/ui/component_button_CTA
 content/ui/shared/xaml/content/ui/component_button_cta
@@ -49006,6 +49271,7 @@ content/ui/shared/xaml/menu/menu_bindings
 content/ui/shared/xaml/menu/menu_credits
 content/ui/shared/xaml/menu/menu_debug_background
 content/ui/shared/xaml/menu/menu_debug_camera_tool
+content/ui/shared/xaml/menu/menu_debug_ingame_survey
 content/ui/shared/xaml/menu/menu_debug_level_generation
 content/ui/shared/xaml/menu/menu_debug_mission_selection
 content/ui/shared/xaml/menu/menu_debug_objectives_selection
@@ -49049,6 +49315,7 @@ content/ui/shared/xaml/menu/menu_tutorial_outro
 content/ui/shared/xaml/menu/menu_weapon_customization
 content/ui/shared/xaml/overlay_hud
 content/ui/shared/xaml/popup/popup_disconnect
+content/ui/shared/xaml/popup/popup_dss_donate
 content/ui/shared/xaml/popup/popup_eos_error
 content/ui/shared/xaml/popup/popup_exit
 content/ui/shared/xaml/popup/popup_generic
@@ -49056,6 +49323,7 @@ content/ui/shared/xaml/popup/popup_link_account
 content/ui/shared/xaml/popup/popup_motd
 content/ui/shared/xaml/popup/popup_network_error
 content/ui/shared/xaml/popup/popup_onboarding
+content/ui/shared/xaml/popup/popup_patch_notes
 content/ui/shared/xaml/popup/popup_purchase
 content/ui/shared/xaml/popup/popup_reward_difficulty
 content/ui/shared/xaml/popup/popup_reward_item
@@ -49075,6 +49343,7 @@ content/ui/shared_misc/icon_sample_research_point
 content/ui/shared_misc/major_order_icon
 content/ui/shared_misc/menu_togglearrow
 content/ui/shared_misc/personal_order
+content/ui/shared_misc/speaker_waves
 content/ui/shared_misc/tab_border
 content/ui/ship/hologram/misc/city_operation
 content/ui/ship/hologram/misc/commando_operation
@@ -49214,6 +49483,8 @@ content/ui/ship/menu/shared/card/banner_warbond_16_1
 content/ui/ship/menu/shared/card/banner_warbond_16_2
 content/ui/ship/menu/shared/card/banner_warbond_7_1
 content/ui/ship/menu/shared/card/banner_warbond_7_2
+content/ui/ship/menu/shared/card/banner_warbond_card_10_art_2
+content/ui/ship/menu/shared/card/banner_warbond_card_7_art_1
 content/ui/ship/menu/shared/card/banner_warbond_driver_1
 content/ui/ship/menu/shared/card/banner_warbond_driver_2
 content/ui/ship/menu/shared/card/banner_warbond_helghast_1
@@ -49308,9 +49579,11 @@ content/ui/ship/menu/shared/galactic_presence/presence_manufacturing_complex
 content/ui/ship/menu/shared/galactic_presence/presence_military_camp
 content/ui/ship/menu/shared/galactic_presence/presence_research_labs
 content/ui/ship/menu/shared/galactic_presence/presence_tcs_wall
+content/ui/ship/menu/shared/galactic_presence/seaf_warfront
 content/ui/ship/menu/shared/galactic_presence/tactical_action_defensive_lockdown
 content/ui/ship/menu/shared/galactic_presence/tactical_action_eagle_storm
 content/ui/ship/menu/shared/galactic_presence/tactical_action_planetary_bombardment
+content/ui/ship/menu/shared/misc/armor_preview_gradient
 content/ui/ship/menu/shared/misc/destroyer_ship
 content/ui/ship/menu/shared/misc/equipped_icon
 content/ui/ship/menu/shared/misc/friends_medium_icon
@@ -52938,6 +53211,7 @@ packages/content/cy_world_orbital_cannon
 packages/content/cyborg_gunship_spawner
 packages/content/cyborg_spawner_factory
 packages/content/cyborgs
+packages/content/deciduous_asset_level
 packages/content/deciduous_autumn_planet_specific_projector
 packages/content/deciduous_planet_generic_projector
 packages/content/deciduous_planet_specific_projector
@@ -53167,10 +53441,13 @@ packages/content/moor_planet_generic_projector
 packages/content/moor_planet_specific_projector
 packages/content/moor_red_planet_specific_projector
 packages/content/moor_tundra_planet_specific_projector
+packages/content/oasis_asset_level
 packages/content/oasis_planet_specific_projector
+packages/content/postponed_global_resources
 packages/content/primordial_dead_planet_specific_projector
 packages/content/primordial_planet_generic_projector
 packages/content/primordial_planet_specific_projector
+packages/content/rift_asset_level
 packages/content/sandy_mineral_planet_generic_projector
 packages/content/sandy_mineral_planet_specific_projector
 packages/content/sandy_moon_planet_specific_projector
@@ -53911,6 +54188,7 @@ packages/generated/deltas/combat_walker_truth_black
 packages/generated/deltas/combat_walker_urban_grey
 packages/generated/deltas/combat_walker_warbond_trench
 packages/generated/deltas/constitution
+packages/generated/deltas/cw_emancipator_warbond_trench
 packages/generated/deltas/defender_drum_magazine
 packages/generated/deltas/defender_drum_magazine_pepper
 packages/generated/deltas/defender_extended_magazine
@@ -54308,6 +54586,7 @@ packages/generated/enemies/cyborg_tank_heavycannon
 packages/generated/enemies/cyborg_tank_rocketlauncher
 packages/generated/enemies/cyborg_walker_scout
 packages/generated/enemies/cyborg_walker_scout_tier2
+packages/generated/enemies/il_area_shield
 packages/generated/enemies/illuminate_attack_ship
 packages/generated/enemies/spawnhole
 packages/generated/exploration_rewards
@@ -54389,6 +54668,7 @@ packages/generated/loadout/eagle_airstrike
 packages/generated/loadout/eagle_airstrike_smoke
 packages/generated/loadout/eagle_base
 packages/generated/loadout/eagle_bomb
+packages/generated/loadout/eagle_bombing_run
 packages/generated/loadout/eagle_clusterbombs
 packages/generated/loadout/eagle_empty
 packages/generated/loadout/eagle_gas
@@ -54408,6 +54688,7 @@ packages/generated/loadout/expendable_machinegun
 packages/generated/loadout/expendable_massive_missile_launcher
 packages/generated/loadout/expendable_massive_rocket_launcher
 packages/generated/loadout/expendable_napalm_launcher
+packages/generated/loadout/extreme_cold
 packages/generated/loadout/faf_missile_launcher_helghast_with_backpack
 packages/generated/loadout/faf_missile_launcher_with_backpack
 packages/generated/loadout/fire_tornado
@@ -54809,6 +55090,7 @@ packages/generated/location_groups/outpost_cyborg_stronghold/cyborg
 packages/generated/location_groups/outpost_illuminate_easy/illuminate
 packages/generated/location_groups/outpost_illuminate_hard/illuminate
 packages/generated/location_groups/outpost_illuminate_medium/illuminate
+packages/generated/location_groups/satellites_bug_burrowed_chargers
 packages/generated/location_groups/satellites_bug_objective_generic_01/bugs
 packages/generated/location_groups/satellites_bug_objective_tcs_03/bugs
 packages/generated/location_groups/satellites_bug_shriekernest
@@ -55124,6 +55406,8 @@ packages/generated/scatter_settings/snowy_forest/bugs
 packages/generated/scatter_settings/snowy_forest/default
 packages/generated/scatter_settings/super_earth/bugs
 packages/generated/scatter_settings/super_earth/cyborg
+packages/generated/scatter_settings/super_earth/oats_field
+packages/generated/scatter_settings/super_earth/wheat_field
 packages/generated/scatter_settings/superearth/bugs
 packages/generated/scatter_settings/superearth/default
 packages/generated/scatter_settings/superearth/se_city
@@ -55466,6 +55750,7 @@ packages/generated/stamps/bug_story_mission_dark_fluid_tcs_01
 packages/generated/stamps/bug_story_mission_dark_fluid_tcs_02
 packages/generated/stamps/bug_story_mission_deactivate_tcs_02
 packages/generated/stamps/bug_story_mission_deactivate_tcs_03
+packages/generated/stamps/bug_story_mission_three_prototype_02
 packages/generated/stamps/bug_sub_activate_pipe_cave_hive_world_01/bugs
 packages/generated/stamps/bug_sub_clear_bug_nest_01/bugs
 packages/generated/stamps/bug_sub_clear_bug_nest_02/bugs
@@ -55971,6 +56256,7 @@ packages/generated/stamps/gen_discovery_legendarium_sample_mine_01
 packages/generated/stamps/gen_discovery_legendarium_sample_mine_01/desert
 packages/generated/stamps/gen_discovery_legendarium_sample_ravine_01
 packages/generated/stamps/gen_discovery_legendarium_sample_sinkhole_01
+packages/generated/stamps/gen_discovery_tech_sample_crashsite_01
 packages/generated/stamps/gen_exploration_bunker_01
 packages/generated/stamps/gen_exploration_bunker_01/bugs
 packages/generated/stamps/gen_exploration_bunker_01/cyborg
@@ -56322,6 +56608,9 @@ packages/generated/stamps/gen_sub_retrieve_codes_04
 packages/generated/stamps/gen_sub_retrieve_codes_05
 packages/generated/stamps/gen_sub_retrieve_codes_05/forest
 packages/generated/stamps/gen_sub_retrieve_codes_06
+packages/generated/stamps/gen_sub_scan_ruins_01
+packages/generated/stamps/gen_sub_scan_ruins_02
+packages/generated/stamps/gen_sub_scan_ruins_03
 packages/generated/stamps/gen_sub_siesmic_probe_01
 packages/generated/stamps/gen_sub_siesmic_probe_01/illuminate
 packages/generated/stamps/gen_sub_siesmic_probe_02
@@ -56726,6 +57015,7 @@ packages/generated/stamps/se_satellite_colony_s_road_01
 packages/generated/stamps/se_satellite_colony_s_road_01/arctic
 packages/generated/stamps/se_satellite_colony_s_road_01/desert
 packages/generated/stamps/se_satellite_colony_s_road_01/forest
+packages/generated/stamps/se_satellite_colony_small_spaceport_01
 packages/generated/stamps/se_satellite_colony_solarfarm_01
 packages/generated/stamps/se_satellite_colony_solarfarm_01/arctic
 packages/generated/stamps/se_satellite_colony_solarfarm_01/desert
@@ -56754,6 +57044,7 @@ packages/generated/videos/video_ad_fl_thegiftofhelldivers_a
 packages/generated/videos/video_ad_szl_eaglesweat_sweat_a
 packages/generated/videos/video_ad_szl_faction_bots_heartless_a
 packages/generated/videos/video_ad_szl_faction_bots_work_a
+packages/generated/videos/video_ad_szl_faction_bugs_b_old
 packages/generated/videos/video_ad_szl_faction_bugs_economy_a
 packages/generated/videos/video_ad_szl_faction_bugs_family_a
 packages/generated/videos/video_ad_szl_selife01_a
@@ -56761,6 +57052,7 @@ packages/generated/videos/video_ad_szl_selife02_a
 packages/generated/videos/video_arrowhead_logo
 packages/generated/videos/video_company_logos
 packages/generated/videos/video_cs_game_intro
+packages/generated/videos/video_election_celebrate
 packages/generated/videos/video_misc_anthem_a
 packages/generated/videos/video_news_fl_arc2_beat2_gloom_appear_a
 packages/generated/videos/video_news_fl_arc2_beat5_illuminate_appear_a
