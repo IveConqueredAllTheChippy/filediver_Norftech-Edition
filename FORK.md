@@ -71,6 +71,12 @@ Then upstream master was merged in, and on top of that:
     using your own key file. Kits missing from the table in use are put together from their
     `armor_kits` packages ("(new: from package)").
 
+21. **Kit Assembler** (was the Armor Set window): click any part in Preview (or search) and it
+    lists every assembly the part belongs to. "Armour kits" is the old armour set view;
+    "Mounted parts" covers the 124 live entities whose unit carries other units on named nodes
+    (MountComponent: FRV guns, combat walker arms, the GATER turret, Automaton and Illuminate
+    weapons, ...). "Assemble in Preview" places each part on its parent's attach node.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

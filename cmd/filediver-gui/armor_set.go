@@ -4,10 +4,12 @@
 
 package main
 
-// Armor Set window: starting from any armor piece (the unit open in Preview, or a search),
-// shows the whole set it belongs to (armor + helmet, both body types, every piece), its
-// name, description, rarity and passive, assembles the set in Preview, and selects all of
-// its files for export.
+// Kit Assembler window (was "Armor Set"): starting from any part (the unit open in Preview,
+// or a search), lists the assemblies it belongs to and assembles them in Preview.
+//   - Armour kits: the whole set a piece belongs to (armor + helmet, both body types, every
+//     piece), its name, description, rarity and passive; selects its files for export.
+//   - Mounted parts: entities that carry other entities on named nodes (vehicles and their
+//     guns, combat walker arms, the GATER turret, ...), see kit_assemblies.go.
 
 import (
 	"fmt"
@@ -24,7 +26,7 @@ import (
 	"github.com/xypwn/filediver/stingray"
 )
 
-var armorSetWindowName = fnt.I.Checkroom + " Armor Set"
+var armorSetWindowName = fnt.I.Handyman + " Kit Assembler"
 
 type armorPiece struct {
 	unit stingray.Hash
@@ -54,6 +56,30 @@ type armorSetWindow struct {
 	replaceExport bool
 	status        string
 	lastActive    stingray.FileID
+
+	// mounted-part assemblies
+	mounted     mountAssemblies
+	asmMatches  []int // indices into mounted.list
+	asmSelected int
+	asmStatus   string
+	selectTab   int // 1: armour, 2: mounted parts (select once)
+}
+
+func (w *armorSetWindow) setAsmMatches(idx []int) {
+	slices.Sort(idx)
+	w.asmMatches = slices.Compact(idx)
+	w.asmSelected = 0
+	w.asmStatus = ""
+}
+
+// pickTab selects the tab that has results (armour first).
+func (w *armorSetWindow) pickTab() {
+	switch {
+	case len(w.matches) > 0:
+		w.selectTab = 1
+	case len(w.asmMatches) > 0:
+		w.selectTab = 2
+	}
 }
 
 func (w *armorSetWindow) build(gd *GameData) {
@@ -135,6 +161,7 @@ func (w *armorSetWindow) search(gd *GameData) {
 	if q == "" {
 		w.matches = w.matches[:0]
 		w.matchFrom = ""
+		w.setAsmMatches(nil)
 		return
 	}
 	var archives []stingray.Hash
@@ -159,6 +186,8 @@ func (w *armorSetWindow) search(gd *GameData) {
 		}
 	}
 	w.setMatches(gd, archives, "search")
+	w.setAsmMatches(w.mounted.search(gd, q))
+	w.pickTab()
 }
 
 func (w *armorSetWindow) pieces(g armorKitGroup) []armorPiece {
@@ -233,6 +262,9 @@ func (a *guiApp) drawArmorSetWindow() {
 	if !w.built {
 		w.build(gd)
 	}
+	if !w.mounted.built {
+		w.mounted.build(gd)
+	}
 
 	// ---- input: the piece in Preview, or a search
 	imutils.Textf("%v kits, from %v", len(gd.ArmorSets), gd.ArmorSetsSource)
@@ -240,10 +272,10 @@ func (a *guiApp) drawArmorSetWindow() {
 		imgui.SetTooltip("Release builds ship their tables in plain form and are read directly.\nLater builds seal them: filediver carries the kit data of the sealed builds it knows (2024-03 .. 2026-12-08).\nFor a newer build, set FILEDIVER_HD2_KEYFILE to a key file (.hd2key, or SHODAN's gamedata.lua) before starting filediver;\notherwise the live table embedded in filediver is used, plus kits put together from their packages.")
 	}
 	imgui.Checkbox("Follow Preview", &w.followPreview)
-	imgui.SetItemTooltip("Look up whatever unit is open in Preview (click a piece in the Browser or the Model Grid)")
+	imgui.SetItemTooltip("Look up whatever unit is open in Preview (click a part in the Browser or the Model Grid)")
 	imgui.SameLine()
 	imgui.SetNextItemWidth(-imgui.CalcTextSize("Search").X - 2*imgui.CurrentStyle().FramePadding().X)
-	if imgui.InputTextWithHint("##armorsearch", "name, kit/set id, piece or archive hash, unit path", &w.query, imgui.InputTextFlagsEnterReturnsTrue, nil) {
+	if imgui.InputTextWithHint("##armorsearch", "name, kit/set id, entity or unit path, piece/archive/unit hash", &w.query, imgui.InputTextFlagsEnterReturnsTrue, nil) {
 		w.followPreview = false
 		w.search(gd)
 	}
@@ -257,13 +289,41 @@ func (a *guiApp) drawArmorSetWindow() {
 		w.lastActive = active
 		if active.Type == unitTypeHash {
 			w.setMatches(gd, w.byPiece[active.Name], "piece "+gd.LookupHash(active.Name))
-		} else if active.Type == previews.ArmorSetTypeHash {
-			// our own assembled set: keep what is shown
+			w.setAsmMatches(slices.Clone(w.mounted.byUnit[active.Name]))
+			w.pickTab()
+		} else if active.Type == previews.ArmorSetTypeHash || active.Type == previews.AssemblyTypeHash {
+			// our own assembly: keep what is shown
 		} else {
 			w.matches = w.matches[:0]
 			w.matchFrom = ""
+			w.setAsmMatches(nil)
 		}
 	}
+
+	if !imgui.BeginTabBar("##kittabs") {
+		return
+	}
+	tabFlags := func(n int) imgui.TabItemFlags {
+		if w.selectTab == n {
+			return imgui.TabItemFlagsSetSelected
+		}
+		return 0
+	}
+	armourOpen := imgui.BeginTabItemV(fmt.Sprintf("Armour kits (%v)###armourtab", len(w.matches)), nil, tabFlags(1))
+	if armourOpen {
+		a.drawArmourKitsTab(gd, w, active)
+		imgui.EndTabItem()
+	}
+	mountedOpen := imgui.BeginTabItemV(fmt.Sprintf("Mounted parts (%v)###mountedtab", len(w.asmMatches)), nil, tabFlags(2))
+	if mountedOpen {
+		a.drawMountedTab(gd, w, active)
+		imgui.EndTabItem()
+	}
+	w.selectTab = 0
+	imgui.EndTabBar()
+}
+
+func (a *guiApp) drawArmourKitsTab(gd *GameData, w *armorSetWindow, active stingray.FileID) {
 
 	if len(w.matches) == 0 {
 		imgui.PushTextWrapPos()

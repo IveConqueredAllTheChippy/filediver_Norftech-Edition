@@ -760,7 +760,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(fnt.I.TableConvert+" Hash Converter", "", &a.isToolsHashConverterOpen, true)
 			imgui.MenuItemBoolPtrV(fnt.I.Preview+" Model Grid", "", &a.isModelGridOpen, true)
 			imgui.MenuItemBoolPtrV(fnt.I.Animation+" Vehicle Animations", "", &a.isVehicleAnimsOpen, true)
-			imgui.MenuItemBoolPtrV(fnt.I.Checkroom+" Armor Set", "", &a.isArmorSetOpen, true)
+			imgui.MenuItemBoolPtrV(armorSetWindowName, "", &a.isArmorSetOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {
