@@ -537,6 +537,9 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 			return nil, fmt.Errorf("error loading armor set definitions: %v", err)
 		}
 	}
+	if n := addPackageKits(dataDir, armorSets, lookupHash); n > 0 {
+		armorSetsSource += fmt.Sprintf(" + %v new kits from their packages", n)
+	}
 	fmt.Fprintf(os.Stderr, "[INFO] armor sets: %v kits from %v\n", len(armorSets), armorSetsSource)
 	stepT := time.Now()
 	step := func(n string) {
