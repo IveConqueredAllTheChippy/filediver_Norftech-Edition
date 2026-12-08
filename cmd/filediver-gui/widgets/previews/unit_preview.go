@@ -197,6 +197,17 @@ type UnitPreviewState struct {
 	udimsShown         [64]int32 // udims visually selected 1 (shown) or 0 (hidden)
 	udimNames          [64]string
 	udimsSettingsShown bool
+	// Per-unit visibility mask state, for scenes of several units (Kit Assembler):
+	// unitMasks is what loadUnit found for each unit, unitUdims the shown flags used
+	// for a unit that is not the one the mask selector controls.
+	unitMasks map[stingray.FileID]unitMaskState
+	unitUdims map[stingray.FileID]*[64]int32
+	// Kit Assembler: per-unit material swaps (slot -> material; slot 0 = every slot) and the
+	// vehicle skin applied to every unit of the scene.
+	materialSwaps      map[stingray.FileID]map[stingray.ThinHash]stingray.Hash
+	skin               *datalib.UnitSkinOverride
+	assemblyID         stingray.Hash
+	assemblyNodeBase   []mgl32.Mat4 // per part: its attach node matrix
 	udimsSettingsDrawn bool
 
 	// For dragging selection
@@ -562,6 +573,10 @@ func (pv *UnitPreviewState) removeRenderedObject(nodeId stingray.Hash) {
 }
 
 func (pv *UnitPreviewState) Clear() {
+	pv.unitMasks = nil
+	pv.unitUdims = nil
+	pv.materialSwaps = nil
+	pv.skin = nil
 	for hash := range pv.nodes {
 		pv.removeRenderedObject(hash)
 	}
@@ -1217,7 +1232,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 					//return fmt.Errorf("load material: id %v not found", matID.String())
 				}
 				name := pv.lookupThinHash(matID)
-				materialID := stingray.NewFileID(matFileName, MATERIAL)
+				materialID := stingray.NewFileID(pv.swappedMaterial(fileID, matID, matFileName), MATERIAL)
 
 				mat, err := loadMaterialInfo(pv.getResource, materialID)
 				if err != nil {
@@ -1226,6 +1241,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				// does not change any state if the material or armor info is nil
 				//     or the material doesn't contain the correct textures
 				overrideLUTMaterial(mat, armorInfo, pv.selectedCamo)
+				applySkin(mat, pv.skin, matID)
 
 				material := pv.ml.LoadMaterial(materialID, name, materialShown(name), mat, nil, fileID)
 				override := materialID
@@ -1458,6 +1474,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		}
 	}
 	pv.udimsSelected = pv.udimsShownDefault
+	pv.recordUnitMasks(fileID)
 
 	if setModelPos {
 		for name := range pv.objects[fileID] {
@@ -2294,7 +2311,7 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 				if err := object.wireframe.SetUniform("hasVisibilityMasks", 1, &object.hasVisibilityMasks); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 					panic(err)
 				}
-				if err := object.wireframe.SetUniform("udimShown[0]", 64, &pv.udimsShown[0]); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+				if err := object.wireframe.SetUniform("udimShown[0]", 64, pv.udimsFor(fileId)); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 					panic(err)
 				}
 			}
@@ -2318,7 +2335,7 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 					if err := object.materials[group].SetUniform("viewPosition", 1, viewPosition); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 						panic(err)
 					}
-					if err := object.materials[group].SetUniform("udimShown[0]", 64, &pv.udimsShown[0]); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+					if err := object.materials[group].SetUniform("udimShown[0]", 64, pv.udimsFor(fileId)); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 						panic(err)
 					}
 				}
@@ -2384,7 +2401,7 @@ func (pv *UnitPreviewState) drawListsNormalVis(_ imgui.Vec2, model, view, projec
 			if err := object.normalVis.SetUniform("hasVisibilityMasks", 1, &object.hasVisibilityMasks); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 				panic(err)
 			}
-			if err := object.normalVis.SetUniform("udimShown[0]", 64, &pv.udimsShown[0]); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+			if err := object.normalVis.SetUniform("udimShown[0]", 64, pv.udimsFor(fileId)); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 				panic(err)
 			}
 			for group, ibo := range object.ibos {

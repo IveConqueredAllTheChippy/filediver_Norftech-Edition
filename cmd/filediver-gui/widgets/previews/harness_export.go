@@ -21,7 +21,7 @@ func (t *UnitThumbnails) HarnessRender(id stingray.Hash) (pix []byte, size int, 
 // HarnessRenderAssembly renders an assembly (Kit Assembler) like a Model Grid tile.
 func (t *UnitThumbnails) HarnessRenderAssembly(id stingray.Hash, parts []AssemblyPart) (pix []byte, size int, res AssemblyResult, err error) {
 	th := t.renderWith(id, func(pv *UnitPreviewState) error {
-		res = pv.LoadAssembly(id, "assembly", parts)
+		res = pv.LoadAssembly(id, "assembly", parts, nil)
 		return nil
 	})
 	pix, size, err = t.harnessPixels(th)

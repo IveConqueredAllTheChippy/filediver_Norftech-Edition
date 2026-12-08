@@ -9,6 +9,7 @@ package previews
 // GATER and its turret. Read from the entity tables filediver embeds (live game).
 
 import (
+	"encoding/binary"
 	"path"
 	"slices"
 	"strings"
@@ -29,6 +30,25 @@ type MountAssembly struct {
 	MountName  []string
 	AttachName []string
 	NoUnit     int // mounted entities without a unit (left out)
+	// Related are attachable entities from the base's folder that no data links to the
+	// base (the game attaches them from scripts, e.g. the oil rig's tank). Optional.
+	Related []RelatedPart
+	// Options lists, per part index, the other parts seen on the same mount of the same
+	// base unit in other assemblies (e.g. every combat walker arm for left_gun).
+	Options map[int][]PartOption
+}
+
+// RelatedPart is an optional part (see MountAssembly.Related).
+type RelatedPart struct {
+	Entity stingray.Hash
+	Part   AssemblyPart // Parent 0, with the attachable entity's offsets
+}
+
+// PartOption is another part that fits a mount.
+type PartOption struct {
+	From   string // assembly it comes from
+	Entity stingray.Hash
+	Part   AssemblyPart
 }
 
 // MountAssemblies lists the entities that have at least one mounted unit, sorted by name.
@@ -47,6 +67,29 @@ func MountAssemblies(lookupHash func(stingray.Hash) string, lookupThinHash func(
 		}
 		return stingray.Hash{}
 	}
+	swaps := func(e stingray.Hash) map[stingray.ThinHash]stingray.Hash {
+		d, err := datalib.GetMaterialSwapComponentDataForHash(e)
+		if err != nil {
+			return nil
+		}
+		var ms datalib.MaterialSwapComponent
+		if _, err := binary.Decode(d, binary.LittleEndian, &ms); err != nil {
+			return nil
+		}
+		out := map[stingray.ThinHash]stingray.Hash{}
+		for _, slot := range ms.MaterialSlots {
+			for _, sw := range slot.SwapSettings {
+				if sw.Name.Value != 0 && sw.Material.Value != 0 && slices.Contains(ms.DefaultOverrides[:], sw.Name) {
+					out[slot.MaterialSlotName] = sw.Material
+				}
+			}
+		}
+		if len(out) == 0 {
+			return nil
+		}
+		return out
+	}
+	attachables, _ := datalib.ParseAttachableComponents()
 	var list []MountAssembly
 	for entity, mc := range mounts {
 		base := unitOf(entity)
@@ -54,7 +97,7 @@ func MountAssemblies(lookupHash func(stingray.Hash) string, lookupThinHash func(
 			continue
 		}
 		asm := MountAssembly{Entity: entity, Name: lookupHash(entity)}
-		asm.Parts = append(asm.Parts, AssemblyPart{Unit: base, Parent: -1, Label: "base: " + path.Base(lookupHash(base))})
+		asm.Parts = append(asm.Parts, AssemblyPart{Unit: base, Parent: -1, Label: "base: " + path.Base(lookupHash(base)), MaterialSwaps: swaps(entity)})
 		asm.PartEntity = append(asm.PartEntity, entity)
 		asm.MountName = append(asm.MountName, "")
 		asm.AttachName = append(asm.AttachName, "")
@@ -73,7 +116,7 @@ func MountAssemblies(lookupHash func(stingray.Hash) string, lookupThinHash func(
 				attach := lookupThinHash(mi.AttachNode)
 				idx := len(asm.Parts)
 				asm.Parts = append(asm.Parts, AssemblyPart{Unit: u, Parent: parent, AttachNode: mi.AttachNode,
-					Label: mountName + " @ " + attach + ": " + path.Base(lookupHash(u))})
+					Label: mountName + " @ " + attach + ": " + path.Base(lookupHash(u)), MaterialSwaps: swaps(mi.Path)})
 				asm.PartEntity = append(asm.PartEntity, mi.Path)
 				asm.MountName = append(asm.MountName, mountName)
 				asm.AttachName = append(asm.AttachName, attach)
@@ -91,5 +134,76 @@ func MountAssemblies(lookupHash func(stingray.Hash) string, lookupThinHash func(
 		list = append(list, asm)
 	}
 	slices.SortFunc(list, func(a, b MountAssembly) int { return strings.Compare(a.Name, b.Name) })
+
+	// related parts: attachable entities with a unit in the base entity's or base unit's folder
+	byDir := map[string][]stingray.Hash{}
+	for e, ac := range attachables {
+		_ = ac
+		u := unitOf(e)
+		name := lookupHash(e)
+		if u.Value == 0 || !strings.Contains(name, "/") {
+			continue
+		}
+		if _, isBase := mounts[e]; isBase {
+			continue
+		}
+		byDir[path.Dir(name)] = append(byDir[path.Dir(name)], e)
+	}
+	for i := range list {
+		asm := &list[i]
+		inAsm := map[stingray.Hash]bool{}
+		for _, e := range asm.PartEntity {
+			inAsm[e] = true
+		}
+		dirs := []string{path.Dir(asm.Name), path.Dir(lookupHash(asm.Parts[0].Unit))}
+		seen := map[stingray.Hash]bool{}
+		for _, d := range dirs {
+			for _, e := range byDir[d] {
+				if inAsm[e] || seen[e] {
+					continue
+				}
+				seen[e] = true
+				ac := attachables[e]
+				u := unitOf(e)
+				asm.Related = append(asm.Related, RelatedPart{Entity: e, Part: AssemblyPart{Unit: u, Parent: 0,
+					AttachNode: ac.OffsetNode, Offset: ac.Offset, RotationOffset: ac.RotationOffset,
+					Label: "related: " + path.Base(lookupHash(u)), MaterialSwaps: swaps(e)}})
+			}
+		}
+		slices.SortFunc(asm.Related, func(a, b RelatedPart) int { return strings.Compare(lookupHash(a.Entity), lookupHash(b.Entity)) })
+	}
+
+	// options: parts on the same mount name of the same base unit, across assemblies
+	type key struct {
+		base  stingray.Hash
+		mount string
+	}
+	opts := map[key][]PartOption{}
+	for _, asm := range list {
+		for i, p := range asm.Parts {
+			if p.Parent != 0 {
+				continue
+			}
+			k := key{asm.Parts[0].Unit, asm.MountName[i]}
+			if slices.ContainsFunc(opts[k], func(o PartOption) bool { return o.Part.Unit == p.Unit && o.Part.AttachNode == p.AttachNode }) {
+				continue
+			}
+			opts[k] = append(opts[k], PartOption{From: asm.Name, Entity: asm.PartEntity[i], Part: p})
+		}
+	}
+	for i := range list {
+		asm := &list[i]
+		for j, p := range asm.Parts {
+			if p.Parent != 0 {
+				continue
+			}
+			if o := opts[key{asm.Parts[0].Unit, asm.MountName[j]}]; len(o) > 1 {
+				if asm.Options == nil {
+					asm.Options = map[int][]PartOption{}
+				}
+				asm.Options[j] = o
+			}
+		}
+	}
 	return list, nil
 }

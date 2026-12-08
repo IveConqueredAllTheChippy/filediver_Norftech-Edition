@@ -13,8 +13,10 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
+	"github.com/xypwn/filediver/stingray/unit/material"
 )
 
 // AssemblyPart is one unit of an assembly.
@@ -23,6 +25,23 @@ type AssemblyPart struct {
 	Parent     int               // index of the part it is mounted on; -1 for the base
 	AttachNode stingray.ThinHash // node of the parent unit it sits on (0: the parent's origin)
 	Label      string            // shown in the Tree View
+	// MaterialSwaps replaces the unit's material in a slot (0: every slot), from the
+	// part entity's default material swaps (e.g. a walker variant's body paint).
+	MaterialSwaps map[stingray.ThinHash]stingray.Hash
+	// Offset (metres) and RotationOffset (degrees, XYZ) on top of the attach node, as an
+	// attachable entity's settings give them.
+	Offset, RotationOffset mgl32.Vec3
+}
+
+// partMatrix is the part's placement relative to its parent unit.
+func partMatrix(node mgl32.Mat4, p AssemblyPart) mgl32.Mat4 {
+	r := p.RotationOffset
+	rot := mgl32.HomogRotate3DZ(mgl32.DegToRad(r[2])).Mul4(mgl32.HomogRotate3DY(mgl32.DegToRad(r[1]))).Mul4(mgl32.HomogRotate3DX(mgl32.DegToRad(r[0])))
+	return node.Mul4(mgl32.Translate3D(p.Offset[0], p.Offset[1], p.Offset[2])).Mul4(rot)
+}
+
+func assemblyPartNode(id stingray.Hash, i int) stingray.Hash {
+	return stingray.Sum(fmt.Sprintf("kit_assembly/%v/part/%d", id.String(), i))
 }
 
 // AssemblyTypeHash marks a preview that shows an assembly: ActiveID() is then
@@ -37,10 +56,20 @@ type AssemblyResult struct {
 }
 
 // LoadAssembly loads the parts and places each on its parent's attach node.
-func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []AssemblyPart) AssemblyResult {
+// skin (may be nil) paints every part, like the game's vehicle customization.
+func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []AssemblyPart, skin *datalib.UnitSkinOverride) AssemblyResult {
 	pv.Clear()
 	if pv.nodes == nil {
 		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
+	}
+	pv.skin = skin
+	pv.assemblyID = id
+	pv.assemblyNodeBase = make([]mgl32.Mat4, len(parts))
+	pv.materialSwaps = map[stingray.FileID]map[stingray.ThinHash]stingray.Hash{}
+	for _, p := range parts {
+		if len(p.MaterialSwaps) > 0 {
+			pv.materialSwaps[stingray.NewFileID(p.Unit, UNIT)] = p.MaterialSwaps
+		}
 	}
 	pv.ml.SetEntity(nil)
 	pv.enableAnimation = false
@@ -48,7 +77,7 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 	bones := make([]map[stingray.ThinHash]mgl32.Mat4, len(parts))
 	nodeIDs := make([]stingray.FileID, len(parts))
 	for i, p := range parts {
-		nodeIDs[i] = stingray.NewFileID(stingray.Sum(fmt.Sprintf("kit_assembly/%v/part/%d", id.String(), i)), stingray.Hash{})
+		nodeIDs[i] = stingray.NewFileID(assemblyPartNode(id, i), stingray.Hash{})
 		fileID := stingray.NewFileID(p.Unit, UNIT)
 		mainData, exists, err := pv.getResource(fileID, stingray.DataMain)
 		if err == nil && !exists {
@@ -75,14 +104,16 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 		} else {
 			res.Loaded[i] = true
 		}
-		matrix := mgl32.Ident4()
+		node := mgl32.Ident4()
 		res.NodeFound[i] = p.Parent < 0 || p.AttachNode.Value == 0
 		if p.Parent >= 0 && p.Parent < i && p.AttachNode.Value != 0 {
 			if m, ok := bones[p.Parent][p.AttachNode]; ok {
-				matrix = m
+				node = m
 				res.NodeFound[i] = true
 			}
 		}
+		pv.assemblyNodeBase[i] = node
+		matrix := partMatrix(node, p)
 		children := []stingray.FileID{}
 		if res.Loaded[i] {
 			children = append(children, fileID)
@@ -117,6 +148,9 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 		n.parent = rootKey
 		pv.nodes[top.Name] = n
 	}
+	if len(parts) > 0 && res.Loaded[0] {
+		pv.useOwnMasks(stingray.NewFileID(parts[0].Unit, UNIT))
+	}
 	pv.finalizeObjectMaterials()
 	pv.maxViewDistance = pv.getMaxZoom(pv.root, pv.rootHash, false)
 	pv.modelPos = mgl32.Vec4{0.0, 0.0, 0.0, 1.0}
@@ -124,10 +158,114 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 }
 
 // ShowAssembly shows an assembly in the unit preview.
-func (pv *AutoPreview) ShowAssembly(id stingray.Hash, name string, parts []AssemblyPart) AssemblyResult {
-	res := pv.previews.unit.LoadAssembly(id, name, parts)
+func (pv *AutoPreview) ShowAssembly(id stingray.Hash, name string, parts []AssemblyPart, skin *datalib.UnitSkinOverride) AssemblyResult {
+	res := pv.previews.unit.LoadAssembly(id, name, parts, skin)
 	pv.err = nil
 	pv.activeType = AutoPreviewUnit
 	pv.activeID = stingray.NewFileID(id, AssemblyTypeHash)
 	return res
+}
+
+type unitMaskState struct {
+	numUdims     uint32
+	shownDefault [64]bool
+	names        [64]string
+}
+
+func (pv *UnitPreviewState) recordUnitMasks(fileID stingray.FileID) {
+	if pv.unitMasks == nil {
+		pv.unitMasks = map[stingray.FileID]unitMaskState{}
+	}
+	pv.unitMasks[fileID] = unitMaskState{numUdims: pv.numUdims, shownDefault: pv.udimsShownDefault, names: pv.udimNames}
+}
+
+// udimsFor returns the shown flags to draw a unit with: its own default ones in an
+// assembly (except for the unit the mask selector controls), else the selector's.
+func (pv *UnitPreviewState) udimsFor(fileID stingray.FileID) *int32 {
+	if u, ok := pv.unitUdims[fileID]; ok {
+		return &u[0]
+	}
+	return &pv.udimsShown[0]
+}
+
+// useOwnMasks makes every loaded unit but base draw with its own default visibility
+// masks, and points the mask selector at base.
+func (pv *UnitPreviewState) useOwnMasks(base stingray.FileID) {
+	pv.unitUdims = map[stingray.FileID]*[64]int32{}
+	for id, st := range pv.unitMasks {
+		if id == base {
+			continue
+		}
+		var shown [64]int32
+		for i, v := range st.shownDefault {
+			if v {
+				shown[i] = 1
+			}
+		}
+		pv.unitUdims[id] = &shown
+	}
+	if st, ok := pv.unitMasks[base]; ok {
+		pv.numUdims, pv.udimsShownDefault, pv.udimNames = st.numUdims, st.shownDefault, st.names
+		pv.udimsSelected = st.shownDefault
+		for i, v := range st.shownDefault {
+			pv.udimsShown[i] = 0
+			if v {
+				pv.udimsShown[i] = 1
+			}
+		}
+	}
+}
+
+// swappedMaterial returns the material to load for a unit's material slot.
+func (pv *UnitPreviewState) swappedMaterial(unitID stingray.FileID, slot stingray.ThinHash, material stingray.Hash) stingray.Hash {
+	sw := pv.materialSwaps[unitID]
+	if m, ok := sw[slot]; ok && m.Value != 0 {
+		return m
+	}
+	if m, ok := sw[stingray.ThinHash{}]; ok && m.Value != 0 {
+		return m
+	}
+	return material
+}
+
+// applySkin sets a vehicle skin's LUTs on the material of one slot (like the exporter's
+// skin variants).
+func applySkin(mat *material.Material, skin *datalib.UnitSkinOverride, slot stingray.ThinHash) {
+	if mat == nil || mat.Textures == nil || skin == nil {
+		return
+	}
+	for _, o := range skin.Overrides[slot] {
+		set := func(name string, h stingray.Hash) {
+			if h.Value == 0 {
+				return
+			}
+			if _, ok := mat.Textures[stingray.Sum(name).Thin()]; ok {
+				mat.Textures[stingray.Sum(name).Thin()] = h
+			}
+		}
+		set("material_lut", o.MaterialLut)
+		set("pattern_lut", o.PatternLut)
+		set("decal_sheet", o.DecalSheet)
+		set("pattern_masks_array", o.PatternMasksArray)
+	}
+}
+
+// SetAssemblyPartOffset moves a part of the assembly on screen (offset in metres,
+// rotation in degrees) without reloading it.
+func (pv *UnitPreviewState) SetAssemblyPartOffset(i int, offset, rotation mgl32.Vec3) {
+	if i < 0 || i >= len(pv.assemblyNodeBase) {
+		return
+	}
+	key := assemblyPartNode(pv.assemblyID, i)
+	n, ok := pv.nodes[key]
+	if !ok {
+		return
+	}
+	n.matrix = partMatrix(pv.assemblyNodeBase[i], AssemblyPart{Offset: offset, RotationOffset: rotation})
+	pv.nodes[key] = n
+}
+
+// SetAssemblyPartOffset moves a part of the assembly shown in Preview.
+func (pv *AutoPreview) SetAssemblyPartOffset(i int, offset, rotation mgl32.Vec3) {
+	pv.previews.unit.SetAssemblyPartOffset(i, offset, rotation)
 }

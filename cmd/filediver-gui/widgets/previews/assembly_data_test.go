@@ -34,11 +34,25 @@ func TestMountAssemblies(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{ // assembly -> a mounted unit it must have
-		"content/fac_helldivers/vehicles/frv/frv":         "frv_mg",
+		"content/fac_helldivers/vehicles/frv/frv":        "frv_mg",
 		"content/fac_helldivers/vehicles/oilrig/oil_rig": "turret_autocannon",
 	}
 	walkers := 0
+	related, armOptions, swapped := false, 0, 0
 	for _, asm := range list {
+		if asm.Name == "content/fac_helldivers/vehicles/oilrig/oil_rig" {
+			for _, r := range asm.Related {
+				related = related || strings.HasSuffix(names[r.Part.Unit], "oilrig_tank")
+			}
+		}
+		if asm.Name == "content/fac_helldivers/vehicles/combat_walker/combat_walker" {
+			for _, o := range asm.Options {
+				armOptions = max(armOptions, len(o))
+			}
+		}
+		if strings.Contains(asm.Name, "combat_walker_") && len(asm.Parts[0].MaterialSwaps) > 0 {
+			swapped++
+		}
 		if strings.Contains(asm.Name, "combat_walker") && len(asm.Parts) >= 3 {
 			walkers++
 		}
@@ -61,5 +75,15 @@ func TestMountAssemblies(t *testing.T) {
 	if walkers == 0 {
 		t.Error("no combat walker with two arms")
 	}
+	if !related {
+		t.Error("oil_rig has no related oilrig_tank")
+	}
+	if armOptions < 4 {
+		t.Errorf("combat walker arm options: %d", armOptions)
+	}
+	if swapped < 3 {
+		t.Errorf("walker variants with a body material swap: %d", swapped)
+	}
+	t.Logf("arm options %d, swapped walker bodies %d", armOptions, swapped)
 	t.Logf("%d assemblies, %d combat walkers with both arms", len(list), walkers)
 }
