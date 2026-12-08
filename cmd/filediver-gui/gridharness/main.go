@@ -1,0 +1,152 @@
+//go:build gridharness
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
+// Command gridharness renders every unit of a game folder or archived build
+// with the Model Grid's renderer and reports drawn / EMPTY (frame shows only
+// the background) / no preview per unit. Offline check, needs a display
+// (Xvfb works). Build with -tags gridharness.
+//
+//	gridharness -dir <game dir or archive> [-build label] [-out pngdir] [-only hash,hash]
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/AllenDang/cimgui-go/imgui"
+	"github.com/xypwn/filediver/app"
+	"github.com/xypwn/filediver/app/appconfig"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imgui_wrapper"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
+	"github.com/xypwn/filediver/hashes"
+	"github.com/xypwn/filediver/stingray"
+	stingray_strings "github.com/xypwn/filediver/stingray/strings"
+)
+
+func main() {
+	dir := flag.String("dir", "", "game directory or version archive")
+	build := flag.String("build", "", "archived build label")
+	out := flag.String("out", "", "folder for the tile pictures (optional)")
+	only := flag.String("only", "", "comma-separated unit hashes (default: all units)")
+	flag.Parse()
+
+	a, _, err := app.OpenGameSource(context.Background(), *dir, *build,
+		hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes),
+		stingray_strings.LanguageFriendlyNameToHash["English (US)"],
+		func(string, int, int) {}, false, "")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	var units []stingray.Hash
+	if *only != "" {
+		for _, s := range strings.Split(*only, ",") {
+			h, err := stingray.ParseHash(s)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+			units = append(units, h)
+		}
+	} else {
+		for id := range a.DataDir.Files {
+			if id.Type == stingray.Sum("unit") {
+				units = append(units, id.Name)
+			}
+		}
+		slices.SortFunc(units, stingray.Hash.Cmp)
+	}
+
+	getResource := func(id stingray.FileID, typ stingray.DataType) ([]byte, bool, error) {
+		data, err := a.DataDir.Read(id, typ)
+		if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		return data, true, nil
+	}
+	var th *previews.UnitThumbnails
+	next := 0
+	counts := map[string]int{}
+	err = imgui_wrapper.Main("grid harness", imgui_wrapper.Options{
+		WindowSize: imgui.NewVec2(320, 240),
+		OnPreDraw: func(state *imgui_wrapper.State) error {
+			if th == nil {
+				cfg := appconfig.Config{}
+				var err error
+				th, err = previews.NewUnitThumbnails(getResource, func(id stingray.FileID) stingray.FileID { return id },
+					common.ExtractorArmorParameters{ArmorSets: a.ArmorSets, SelectedArchives: func() []stingray.Hash { return nil }}, a.LookupHash, a.LookupThinHash, &cfg)
+				if err != nil {
+					return err
+				}
+			}
+			for k := 0; k < 4 && next < len(units); k++ {
+				id := units[next]
+				next++
+				pix, size, err := th.HarnessRender(id)
+				kind, detail := "drawn", ""
+				if err != nil {
+					kind, detail = "no preview", err.Error()
+				} else {
+					n := nonBackground(pix)
+					if n == 0 {
+						kind = "EMPTY"
+					}
+					detail = fmt.Sprintf("%d px", n)
+					if *out != "" {
+						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
+						f, _ := os.Create(filepath.Join(*out, id.String()+".png"))
+						png.Encode(f, img)
+						f.Close()
+					}
+				}
+				if kind != "drawn" && os.Getenv("HARNESS_DESCRIBE") != "" {
+					fmt.Print(th.HarnessDescribe(id))
+				}
+				counts[kind]++
+				fmt.Printf("RESULT\t%v\t%v\t%v\t%v\n", id, kind, a.LookupHash(id), detail)
+			}
+			if next >= len(units) {
+				fmt.Printf("SUMMARY\t%v units\t%v\n", len(units), counts)
+				os.Exit(0)
+			}
+			return nil
+		},
+		OnDraw: func(state *imgui_wrapper.State) {},
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// nonBackground counts pixels that differ from the clear colour (0.2 grey = 51).
+func nonBackground(pix []byte) int {
+	n := 0
+	for i := 0; i+3 < len(pix); i += 4 {
+		if d(pix[i]) > 3 || d(pix[i+1]) > 3 || d(pix[i+2]) > 3 {
+			n++
+		}
+	}
+	return n
+}
+
+func d(v byte) int {
+	if int(v) > 51 {
+		return int(v) - 51
+	}
+	return 51 - int(v)
+}
