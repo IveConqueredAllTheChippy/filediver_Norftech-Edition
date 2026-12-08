@@ -155,6 +155,27 @@ func main() {
 		if err := ns.Write(w); err != nil {
 			die(err)
 		}
+	case "layout":
+		// Print every type's members (offset, size, name; "" = unnamed) as the names apply to -build.
+		var s *buildarchive.Store
+		if *game == "" {
+			s = openStore(*storeDir)
+		}
+		f, label := dataFS(s, *game, *build)
+		b, err := dltables.OpenBuild(f, keys(), loadNames(*namesPath), typeNames, dltables.Resolver{})
+		if err != nil {
+			die(err)
+		}
+		w := bufio.NewWriter(os.Stdout)
+		defer w.Flush()
+		fmt.Fprintf(w, "# %s\n", label)
+		for _, t := range b.TL.Types {
+			fmt.Fprintf(w, "T\t%08x\t%s\t%d\n", t.Hash, t.Name, t.Size)
+			for i := range t.Members {
+				m := &t.Members[i]
+				fmt.Fprintf(w, "M\t%d\t%d\t%s\t%08x\n", m.Offset, m.Size, m.Name, m.TypeID)
+			}
+		}
 	case "dump":
 		var s *buildarchive.Store
 		if *game == "" {

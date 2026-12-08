@@ -15,6 +15,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -29,6 +32,13 @@ import (
 )
 
 var gameStatsWindowName = fnt.I.QueryStats + " Game Stats"
+
+// What the window lists, compared with the compare build.
+const (
+	changesOnly     = iota // changed items, only their changed stats (all stats of new items)
+	changesAndStats        // changed items, all their stats
+	changesStats           // every item and stat
+)
 
 const (
 	cmpPrevious = iota
@@ -57,7 +67,9 @@ type gameStatsWindow struct {
 	cmpMode     int32
 	cmpPick     int32
 	follow      bool
-	changedOnly bool
+	changes     int32 // changesStats, changesAndStats or changesOnly
+	expandOnce  bool  // open the item tree's nodes on the next frame (filter changed)
+	lastFilter  string
 	showUnnamed bool
 	query       string
 	selItem     string
@@ -75,6 +87,7 @@ type gameStatsWindow struct {
 func (w *gameStatsWindow) loadHistory() {
 	w.started = true
 	w.follow = true
+	w.changes = changesStats
 	w.sel = -1
 	go func() {
 		h, err := gamestats.EmbeddedHistory()
@@ -285,8 +298,17 @@ func (a *guiApp) drawGameStatsWindow() {
 		}
 		imgui.EndCombo()
 	}
+
+	imgui.TextUnformatted("Changes:")
 	imgui.SameLine()
-	imgui.Checkbox("Changed only", &w.changedOnly)
+	imgui.RadioButtonIntPtr("changes only", &w.changes, changesOnly)
+	imgui.SetItemTooltip("Only items that changed, and only their changed stats (new items show all of theirs).")
+	imgui.SameLine()
+	imgui.RadioButtonIntPtr("changes and stats", &w.changes, changesAndStats)
+	imgui.SetItemTooltip("Only items that changed, with all their stats; the changed ones are highlighted.")
+	imgui.SameLine()
+	imgui.RadioButtonIntPtr("stats only", &w.changes, changesStats)
+	imgui.SetItemTooltip("Every item and stat; changes are still highlighted.")
 	imgui.SameLine()
 	imgui.Checkbox("Unnamed fields", &w.showUnnamed)
 	imgui.SetItemTooltip("Also show fields whose names are unknown (shown as \"Field <offset>\").\nTheir keys follow the field's position, so they show up as changed\nwhenever a patch moves fields around.")
@@ -322,6 +344,10 @@ func (a *guiApp) drawGameStatsWindow() {
 	imgui.SetNextItemWidth(-1)
 	imgui.InputTextWithHint("##statsquery", fnt.I.Search+" Filter items or stats", &w.query, 0, nil)
 	q := strings.ToLower(strings.TrimSpace(w.query))
+	if f := fmt.Sprint(q, "\x00", w.changes); f != w.lastFilter {
+		w.lastFilter = f
+		w.expandOnce = q != "" || w.changes != changesStats
+	}
 
 	avail := imgui.ContentRegionAvail()
 	if imgui.BeginChildStrV("##statsitems", imgui.NewVec2(avail.X*0.3, 0), imgui.ChildFlagsBorders|imgui.ChildFlagsResizeX, 0) {
@@ -363,22 +389,43 @@ func itemMatches(it *gamestats.Item, q string) bool {
 	return false
 }
 
+// changeOf returns how an item compares with the compare build.
+func (w *gameStatsWindow) changeOf(it *gamestats.Item) gamestats.Change { return w.diff.Items[it.Key] }
+
 func (w *gameStatsWindow) drawItemList(cur *gamestats.Catalogue, q string) {
 	items := make([]*gamestats.Item, 0, len(cur.Items)+len(w.diff.Removed))
-	items = append(items, cur.Items...)
-	items = append(items, w.diff.Removed...)
+	for _, it := range append(slices.Clip(cur.Items), w.diff.Removed...) {
+		if w.changes != changesStats && w.changeOf(it) == gamestats.Same {
+			continue
+		}
+		if itemMatches(it, q) {
+			items = append(items, it)
+		}
+	}
 	gamestats.SortItems(items)
+	// Groups and sub-groups holding changes get the change colour, so a collapsed one still shows them.
+	changed := map[string]bool{}
+	for _, it := range items {
+		if w.changeOf(it) != gamestats.Same {
+			changed[it.Group] = true
+			changed[it.Group+"\x1f"+it.Sub] = true
+		}
+	}
+	expand := w.expandOnce
+	w.expandOnce = false
+	node := func(label, id string, flags imgui.TreeNodeFlags) bool {
+		if expand {
+			imgui.SetNextItemOpen(true)
+		}
+		if changed[id] {
+			imgui.PushStyleColorVec4(imgui.ColText, statChanged)
+			defer imgui.PopStyleColor()
+		}
+		return imgui.TreeNodeExStrV(label+"##"+id, flags)
+	}
 	group, sub := "\x00", "\x00"
 	groupOpen, subPushed, subShown := false, false, true
-	expand := q != "" || w.changedOnly
 	for _, it := range items {
-		ch := w.diff.Items[it.Key]
-		if w.changedOnly && ch == gamestats.Same {
-			continue
-		}
-		if !itemMatches(it, q) {
-			continue
-		}
 		if it.Group != group {
 			if subPushed {
 				imgui.TreePop()
@@ -388,10 +435,7 @@ func (w *gameStatsWindow) drawItemList(cur *gamestats.Catalogue, q string) {
 			}
 			group, sub = it.Group, "\x00"
 			subPushed, subShown = false, true
-			if expand {
-				imgui.SetNextItemOpen(true)
-			}
-			groupOpen = imgui.TreeNodeExStrV(it.Group, imgui.TreeNodeFlagsDefaultOpen)
+			groupOpen = node(it.Group, it.Group, imgui.TreeNodeFlagsDefaultOpen)
 		}
 		if !groupOpen {
 			continue
@@ -403,17 +447,14 @@ func (w *gameStatsWindow) drawItemList(cur *gamestats.Catalogue, q string) {
 			sub = it.Sub
 			subPushed, subShown = false, true
 			if sub != "" {
-				if expand {
-					imgui.SetNextItemOpen(true)
-				}
-				subPushed = imgui.TreeNodeExStrV(sub+"##"+group, 0)
+				subPushed = node(sub, group+"\x1f"+sub, 0)
 				subShown = subPushed
 			}
 		}
 		if !subShown {
 			continue
 		}
-		col, mark, colored := changeColor(ch)
+		col, mark, colored := changeColor(w.changeOf(it))
 		if colored {
 			imgui.PushStyleColorVec4(imgui.ColText, col)
 		}
@@ -485,7 +526,7 @@ func (w *gameStatsWindow) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 		if comparing {
 			old, changed, isNew = w.diff.Old(it.Key, p)
 		}
-		if w.changedOnly && comparing && !changed {
+		if w.changes == changesOnly && comparing && !changed && w.changeOf(it) != gamestats.Added {
 			continue
 		}
 		if q != "" && !strings.Contains(strings.ToLower(p.Label), q) && !strings.Contains(strings.ToLower(it.Name), q) {
@@ -495,7 +536,7 @@ func (w *gameStatsWindow) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 			endTable()
 			section = p.Section
 			flags := imgui.TreeNodeFlags(0)
-			if section == gamestats.KeyStats || section == "Default attachments" || q != "" || w.changedOnly {
+			if section == gamestats.KeyStats || section == "Default attachments" || q != "" || w.changes == changesOnly {
 				flags = imgui.TreeNodeFlagsDefaultOpen
 			}
 			open = imgui.CollapsingHeaderTreeNodeFlagsV(section+"##"+it.Key, flags)
@@ -550,14 +591,35 @@ func (w *gameStatsWindow) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 			imgui.EndTooltip()
 		}
 		imgui.TableNextColumn()
-		imgui.TextUnformatted(p.Value)
+		imgui.TextUnformatted(statText(p.Value))
+		if changed && !isNew {
+			if up, good, ok := trend(it.Group, p, old); ok {
+				icon, col := fnt.I.ArrowDownward, statRemoved
+				if up {
+					icon = fnt.I.ArrowUpward
+				}
+				if good {
+					col = statAdded
+				}
+				imgui.SameLine()
+				imgui.TextColored(col, icon)
+				if imgui.BeginItemTooltip() {
+					if good {
+						imgui.TextUnformatted("Better for the player than before")
+					} else {
+						imgui.TextUnformatted("Worse for the player than before")
+					}
+					imgui.EndTooltip()
+				}
+			}
+		}
 		if comparing {
 			imgui.TableNextColumn()
 			switch {
 			case isNew:
 				imgui.TextColored(statAdded, "(new)")
 			case changed:
-				imgui.TextUnformatted(old)
+				imgui.TextUnformatted(statText(old))
 			}
 		}
 	}
@@ -566,7 +628,7 @@ func (w *gameStatsWindow) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 		if gone := w.diff.RemovedProps[it.Key]; len(gone) > 0 {
 			if imgui.CollapsingHeaderTreeNodeFlagsV(fmt.Sprintf("Removed since the compared build (%d)##rm%s", len(gone), it.Key), 0) {
 				for _, p := range gone {
-					imutils.Textf("%s › %s: %s", p.Section, p.Label, p.Value)
+					imgui.TextUnformatted(p.Section + " › " + p.Label + ": " + statText(p.Value))
 				}
 			}
 		}
@@ -616,9 +678,44 @@ func (w *gameStatsWindow) drawHistoryPopup() {
 			if r.Absent {
 				imgui.TextColored(statGray, "(not present)")
 			} else {
-				imgui.TextUnformatted(r.Value)
+				imgui.TextUnformatted(statText(r.Value))
 			}
 		}
 		imgui.EndTable()
 	}
+}
+
+// statText shows a value with the arrows of stratagem codes drawn from the icon font (the
+// text font has no arrow glyphs).
+var codeArrows = strings.NewReplacer("↑", fnt.I.ArrowUpward, "↓", fnt.I.ArrowDownward,
+	"←", fnt.I.ArrowBack, "→", fnt.I.ArrowForward)
+
+func statText(v string) string { return codeArrows.Replace(v) }
+
+// Stats where less is better for whoever has them (times, costs, recoil...).
+var lowerIsBetter = regexp.MustCompile(`(?i)cooldown|call-in|spawn_time|reload|recoil|spread|sway|cost|delay|drain|wait|heat_per|overheat|cool_?down|windup|wind_up|charge_time|deploy_time|_time$|time \(s\)|duration_before|damage_multiplier_received|weight`)
+
+// trend tells whether a numeric stat went up, and whether that is good for the player:
+// for the player's own gear more is better unless it is a time, cost, recoil and the like;
+// for enemies it is the other way round (stronger enemies are worse for the player).
+func trend(group string, p *gamestats.Prop, old string) (up, good, ok bool) {
+	o, err := strconv.ParseFloat(strings.TrimLeft(old, "×+"), 64)
+	if err != nil {
+		return
+	}
+	n := p.Num
+	if !p.IsNum {
+		if n, err = strconv.ParseFloat(strings.TrimLeft(p.Value, "×+"), 64); err != nil {
+			return
+		}
+	}
+	if n == o {
+		return
+	}
+	up = n > o
+	good = up != lowerIsBetter.MatchString(p.Key+" "+p.Label)
+	if group == gamestats.GroupEnemies {
+		good = !good
+	}
+	return up, good, true
 }

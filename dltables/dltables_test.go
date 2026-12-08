@@ -38,3 +38,16 @@ func TestLooksPlain(t *testing.T) {
 		t.Error("LooksPlain")
 	}
 }
+
+func TestExtraNames(t *testing.T) {
+	ex := parseExtraNames(extraNames)
+	if len(ex) < 10 {
+		t.Fatalf("only %d extra names", len(ex))
+	}
+	tl := &Typelib{Types: map[uint32]*Type{ex[0].typ: {Hash: ex[0].typ, Size: ex[0].size,
+		Members: []Member{{Offset: ex[0].off, Size: ex[0].msize}}}}}
+	g := map[uint32]map[int]bool{}
+	if n := applyExtraNames(tl, g); n != 1 || tl.Types[ex[0].typ].Members[0].Name != ex[0].name || !g[ex[0].typ][0] {
+		t.Errorf("applied %d", n)
+	}
+}

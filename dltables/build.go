@@ -93,8 +93,9 @@ func OpenBuild(fsys fs.FS, keys Opener, names *Names, typeNames map[uint32]strin
 	b.Decoder = &Decoder{TL: tl, Res: res}
 	if names != nil && !tl.HasNames {
 		g, e, c, u := names.Apply(tl)
+		x := applyExtraNames(tl, g)
 		b.Decoder.SetGuessed(g)
-		b.Exact, b.Carried, b.Unnamed = e, c, u
+		b.Exact, b.Carried, b.Unnamed = e, c+x, u-x
 	}
 	return b, nil
 }

@@ -80,6 +80,10 @@ Then upstream master was merged in, and on top of that:
     A build slider (or "Follow version slider"), a compare build and "Changed only" show what a patch
     changed; clicking a stat lists its value in every build. Packages `dltables` (typelib and table
     decoder) and `gamestats` (catalogue, history, diff); `cmd/tools/gamestats` makes the history.
+    Also enemies (Terminids, Automatons, Illuminate: health, body zones, attacks), armour with its
+    passives, and the Helldiver. A changed number gets a green or red arrow by whether it is better
+    or worse for the player (reversed for enemies). About 20 field names the typelibs lack come from
+    what SHODAN's stat editor reads at those offsets (`dltables/data/extra-names.tsv`, names only).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
