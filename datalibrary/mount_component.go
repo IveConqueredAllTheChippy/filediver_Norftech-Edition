@@ -202,9 +202,22 @@ func ParseMountComponents() (map[stingray.Hash]MountComponent, error) {
 		return nil, err
 	}
 
-	data := make([]MountComponent, mountType.Members[1].Type.BitfieldInfoOrArrayLen.GetArrayLen())
-	if err := binary.Read(r, binary.LittleEndian, &data); err != nil {
+	// Read with the build's own MountComponent size: 8.0.0 (2026-12) added a flag byte after
+	// the infos, making it 128 bytes instead of 120; the infos are unchanged.
+	n := int(mountType.Members[1].Type.BitfieldInfoOrArrayLen.GetArrayLen())
+	stride := int(binary.Size(MountComponent{}))
+	if t, ok := typelib.Types[Sum("MountComponent")]; ok && int(t.Size) >= stride {
+		stride = int(t.Size)
+	}
+	raw := make([]byte, n*stride)
+	if _, err := io.ReadFull(r, raw); err != nil {
 		return nil, err
+	}
+	data := make([]MountComponent, n)
+	for i := range data {
+		if _, err := binary.Decode(raw[i*stride:], binary.LittleEndian, &data[i]); err != nil {
+			return nil, err
+		}
 	}
 
 	result := make(map[stingray.Hash]MountComponent)
