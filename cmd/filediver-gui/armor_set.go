@@ -42,6 +42,7 @@ type armorKitGroup struct { // one set: every kit sharing a set id
 
 type armorSetWindow struct {
 	built     bool
+	builtFor  *GameData                         // indexes are rebuilt when another build is opened
 	byPiece   map[stingray.Hash][]stingray.Hash // piece unit -> kit archives using it
 	bySet     map[uint32][]stingray.Hash        // set id -> kit archives
 	useCount  map[stingray.Hash]int             // piece unit -> number of kits using it
@@ -260,6 +261,10 @@ func (a *guiApp) drawArmorSetWindow() {
 	}
 	gd := a.gameData
 	w := &a.armorSet
+	if w.builtFor != gd {
+		w.builtFor = gd
+		w.built, w.mounted.built = false, false
+	}
 	if !w.built {
 		w.build(gd)
 	}

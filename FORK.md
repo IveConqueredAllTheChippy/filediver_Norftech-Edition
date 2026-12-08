@@ -75,7 +75,14 @@ Then upstream master was merged in, and on top of that:
     lists every assembly the part belongs to. "Armour kits" is the old armour set view;
     "Mounted parts" covers the 124 live entities whose unit carries other units on named nodes
     (MountComponent: FRV guns, combat walker arms, the GATER turret, Automaton and Illuminate
-    weapons, ...). "Assemble in Preview" places each part on its parent's attach node.
+    weapons, ...). "Assemble in Preview" places each part on its parent's attach node, with
+    each part's own damage masks, paint (vehicle skin picker) and material swaps; a mount with
+    other parts that fit it gets a picker (combat walker arms), and parts that scripts attach
+    (oilrig_tank) can be added with an offset. Mounts, units and damage masks come from the
+    opened build: read from its own tables when plain (release builds) or a key opens them,
+    else from the plain entity data filediver carries for sealed builds 2024-03 .. 2026-12-08
+    (app/entitydata, ~1 MB, made with cmd/tools/entitydata-export; never the tables or the
+    key). cmd/tools/entitydata-history shows how entities changed across builds.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

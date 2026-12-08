@@ -84,7 +84,10 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *armorSetWindow, active stingray
 		} else {
 			imutils.Textf("%v assemblies of a unit with parts mounted on it (vehicles and their guns, combat walker arms, the GATER turret, ...). Open one of their parts in Preview, or search e.g. frv, combat_walker, oil_rig.", len(m.list))
 		}
-		imgui.TextDisabled("From the live game's entity tables, so parts that only exist in older builds (e.g. the APC) are not listed.")
+		imgui.TextDisabled(fmt.Sprintf("Mounts and damage masks from %v.", gd.EntitySource))
+		if gd.EntitySource == "embedded (live)" {
+			imgui.TextDisabled("Older builds use their own when their tables are plain (release builds), filediver carries them, or a key file is set.")
+		}
 		imgui.PopTextWrapPos()
 		return
 	}
