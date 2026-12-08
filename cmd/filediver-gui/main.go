@@ -150,6 +150,7 @@ type guiApp struct {
 	modelGridErr    error
 	isModelGridOpen bool
 	modelGridIDs    []stingray.Hash
+	gridReadOld     *stingray.DataDir // build the model grid reads the unit being rendered from (nil: the browsed build)
 
 	vehicleAnims       vehicleAnims
 	isVehicleAnimsOpen bool
@@ -482,7 +483,11 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 		a.modelGrid, a.modelGridErr = previews.NewUnitThumbnails(
 			func(id stingray.FileID, typ stingray.DataType) (data []byte, exists bool, err error) {
 				id = getOverride(id)
-				data, err = a.gameData.DataDir.Read(id, typ)
+				dd := a.gameData.DataDir
+				if a.gridReadOld != nil {
+					dd = a.gridReadOld // a removed unit of the build diff
+				}
+				data, err = dd.Read(id, typ)
 				if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
 					return nil, false, nil
 				}
@@ -501,15 +506,19 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 			&a.extractorConfig,
 		)
 		if a.modelGrid != nil {
+			a.modelGrid.BeforeRender = a.diffGridBeforeRender
 			a.modelGrid.Caption = func(id stingray.Hash) (string, string) {
 				if a.gameData == nil {
 					return "", ""
 				}
+				label, tip := "", a.diffGridTooltip(id)
 				if l, ok := a.gameData.ArmorPartLabels[id]; ok {
-					return a.gameData.ArmorPartShort[id], "Armor piece: " + l
+					label = a.gameData.ArmorPartShort[id]
+					tip = strings.TrimPrefix(tip+"\nArmor piece: "+l, "\n")
 				}
-				return "", ""
+				return label, tip
 			}
+			a.modelGrid.LabelColor = a.diffGridLabelColor
 		}
 	}
 	a.kitBatchStep()

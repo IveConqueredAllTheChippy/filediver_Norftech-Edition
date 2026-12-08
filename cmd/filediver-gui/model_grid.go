@@ -5,7 +5,10 @@
 package main
 
 // Model Grid window: thumbnails of every unit that matches the Browser's
-// current search, file-type and archive filters.
+// current search, file-type and archive filters. While the Browser shows
+// the build diff, the grid shows the units of the diff rows shown (removed
+// ones rendered from the older build); while it shows the cut-content
+// list, the grid renders nothing (that would read thousands of old units).
 
 import (
 	"github.com/AllenDang/cimgui-go/imgui"
@@ -30,16 +33,28 @@ func (a *guiApp) drawModelGridWindow() {
 		case a.modelGridErr != nil:
 			imutils.TextError(a.modelGridErr)
 		case a.modelGrid != nil:
-			// Units from the Browser's current result list, in the same order.
-			a.modelGridIDs = a.modelGridIDs[:0]
-			for _, id := range a.gameData.SortedSearchResultFileIDs {
-				if id.Type == unitTypeHash {
-					a.modelGridIDs = append(a.modelGridIDs, id.Name)
-				}
-			}
-
 			g := a.modelGrid
-			imutils.Textf("%v models match the Browser filter (%v rendered)", len(a.modelGridIDs), g.NumCached())
+			if a.cut.active && a.versions.store != nil {
+				imgui.PushTextWrapPos()
+				imgui.TextUnformatted("The model grid does not show cut content (it would render thousands of old units). " +
+					"Preview cut files one at a time from the list, or go back to the build's files.")
+				imgui.PopTextWrapPos()
+				break
+			}
+			// Units from the Browser's current result list (or build diff), in the same order.
+			a.modelGridIDs = a.modelGridIDs[:0]
+			inDiff := a.diffReady()
+			if inDiff {
+				a.modelGridIDs = a.diffGridIDs(a.modelGridIDs)
+				imutils.Textf("%v models in the diff from %v to %v (%v rendered)", len(a.modelGridIDs), a.diff.madeOld, a.diff.madeNew, g.NumCached())
+			} else {
+				for _, id := range a.gameData.SortedSearchResultFileIDs {
+					if id.Type == unitTypeHash {
+						a.modelGridIDs = append(a.modelGridIDs, id.Name)
+					}
+				}
+				imutils.Textf("%v models match the Browser filter (%v rendered)", len(a.modelGridIDs), g.NumCached())
+			}
 			imgui.SetNextItemWidth(imutils.S(140))
 			imgui.SliderFloatV("Size", &g.TileSize, 64, 320, "%.0f px", 0)
 			imgui.SameLine()
@@ -70,7 +85,12 @@ func (a *guiApp) drawModelGridWindow() {
 
 			if len(a.modelGridIDs) == 0 {
 				imgui.PushTextWrapPos()
-				imgui.TextUnformatted("No unit files in the Browser's current results. Clear the filter, or search for a folder, e.g. \"vehicles\".")
+				if inDiff {
+					imgui.TextUnformatted("No unit files among the diff rows shown.")
+				} else {
+					imgui.TextUnformatted("No unit files in the Browser's current results. Clear the filter, or search for a folder, e.g. \"vehicles\".")
+				}
+				imgui.PopTextWrapPos()
 			} else {
 				active := a.preview.ActiveID()
 				var activeName stingray.Hash
@@ -78,13 +98,18 @@ func (a *guiApp) drawModelGridWindow() {
 					activeName = active.Name
 				}
 				if id, double, ok := g.Draw(a.modelGridIDs, activeName, imutils.GlobalScale); ok {
-					widgets.JumpToGamefile(stingray.NewFileID(id, unitTypeHash))
+					if inDiff {
+						a.diffGridClicked(id)
+					} else {
+						widgets.JumpToGamefile(stingray.NewFileID(id, unitTypeHash))
+					}
 					if double {
 						imgui.SetWindowFocusStr(fnt.I.Preview + " Preview")
 					}
 				}
 			}
 			g.Update()
+			a.gridReadOld = nil
 		}
 	}
 	imgui.End()
