@@ -564,6 +564,7 @@ func ParseTypeLib(data []byte) (*DLTypeLib, error) {
 		return parsedTypelib, nil
 	}
 
+	cache := data == nil // only the embedded typelib is cached
 	if data == nil {
 		data = typelib
 	}
@@ -874,10 +875,13 @@ func ParseTypeLib(data []byte) (*DLTypeLib, error) {
 		}
 	}
 
-	parsedTypelib = &DLTypeLib{
+	tl := &DLTypeLib{
 		DLTypeLibHeader: header,
 		Types:           Types,
 		Enums:           Enums,
 	}
-	return parsedTypelib, nil
+	if cache {
+		parsedTypelib = tl
+	}
+	return tl, nil
 }
