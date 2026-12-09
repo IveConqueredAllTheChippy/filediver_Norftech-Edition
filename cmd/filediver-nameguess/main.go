@@ -1002,5 +1002,3 @@ func main() {
 	}
 	exit(0)
 }
-
-func readLines(path string) []string { return nameguess.ReadLines(path) }

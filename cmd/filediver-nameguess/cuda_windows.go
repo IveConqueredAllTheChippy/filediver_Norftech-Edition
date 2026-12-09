@@ -7,11 +7,21 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"runtime"
 	"syscall"
 	"unsafe"
 )
+
+// The kernel, built in the cloud from kernel.cu: a ready binary for RTX 40xx (sm_89) and
+// PTX (ISA 6.4) that the NVIDIA driver compiles for any card from RTX 20xx on.
+//
+//go:embed kernel_sm89.cubin
+var kernelCubin []byte
+
+//go:embed kernel_sm75.ptx
+var kernelPTX []byte
 
 type winCUDA struct {
 	dll  *syscall.LazyDLL

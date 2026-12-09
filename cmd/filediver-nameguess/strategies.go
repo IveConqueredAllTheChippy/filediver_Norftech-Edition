@@ -5,9 +5,7 @@
 package main
 
 import (
-	"bufio"
 	"fmt"
-	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -543,106 +541,6 @@ func (k *knowledge) typoN(emit func(*job) bool) {
 			return
 		}
 	}
-}
-
-// patterns: one job per line of a pattern file. Text with {placeholders}:
-//
-//	{vocab} {top} {top3} {end} {end8}   the word lists
-//	{num}                               0-99, 00-99, 000-030
-//	{a|b|c}                             any of these
-//	{file:words.txt}                    every line of a file
-//	{dir}                               every folder holding known files
-func (k *knowledge) patterns(path string) (func(emit func(*job) bool), error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	var jobs []*job
-	files := map[string]*list{}
-	var dirList *list
-	num := &list{name: "num", static: true}
-	for i := 0; i < 100; i++ {
-		num.items = append(num.items, []byte(itoa(i, 1)), []byte(itoa(i, 2)))
-		if i <= 30 {
-			num.items = append(num.items, []byte(itoa(i, 3)))
-		}
-	}
-	s := bufio.NewScanner(f)
-	ln := 0
-	for s.Scan() {
-		ln++
-		l := strings.TrimSpace(s.Text())
-		if l == "" || strings.HasPrefix(l, "#") {
-			continue
-		}
-		j := &job{phase: "pattern", label: fmt.Sprintf("line %d", ln)}
-		for l != "" {
-			i := strings.IndexByte(l, '{')
-			if i < 0 {
-				j.parts = append(j.parts, lit(l))
-				break
-			}
-			if i > 0 {
-				j.parts = append(j.parts, lit(l[:i]))
-			}
-			e := strings.IndexByte(l[i:], '}')
-			if e < 0 {
-				return nil, fmt.Errorf("%s line %d: { without }", path, ln)
-			}
-			ph := l[i+1 : i+e]
-			l = l[i+e+1:]
-			switch {
-			case ph == "vocab":
-				j.parts = append(j.parts, k.vocab)
-			case ph == "top":
-				j.parts = append(j.parts, k.top)
-			case ph == "top3":
-				j.parts = append(j.parts, k.top3)
-			case ph == "end":
-				j.parts = append(j.parts, k.endings)
-			case ph == "end8":
-				j.parts = append(j.parts, k.endShort)
-			case ph == "num":
-				j.parts = append(j.parts, num)
-			case ph == "dir":
-				if dirList == nil {
-					dirList = toList("dir", k.dirs)
-				}
-				j.parts = append(j.parts, dirList)
-			case strings.HasPrefix(ph, "file:"):
-				fn := ph[5:]
-				if files[fn] == nil {
-					var ss []string
-					for _, w := range readLines(fn) {
-						ss = append(ss, strings.ToLower(w))
-					}
-					if len(ss) == 0 {
-						return nil, fmt.Errorf("%s line %d: %s is empty or missing", path, ln, fn)
-					}
-					files[fn] = toList(fn, ss)
-				}
-				j.parts = append(j.parts, files[fn])
-			default:
-				alt := &list{name: "choice"}
-				for _, a := range strings.Split(ph, "|") {
-					alt.items = append(alt.items, []byte(a))
-				}
-				j.parts = append(j.parts, alt)
-			}
-		}
-		if len(j.parts) > 8 {
-			return nil, fmt.Errorf("%s line %d: more than 8 parts", path, ln)
-		}
-		jobs = append(jobs, j)
-	}
-	return func(emit func(*job) bool) {
-		for _, j := range jobs {
-			if !emit(j) {
-				return
-			}
-		}
-	}, nil
 }
 
 // hint: for hand-picked target groups ("these are human heads"). The group's hint words

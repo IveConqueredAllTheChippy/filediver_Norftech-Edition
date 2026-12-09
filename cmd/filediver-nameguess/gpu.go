@@ -5,20 +5,10 @@
 package main
 
 import (
-	_ "embed"
 	"fmt"
 	"sort"
 	"unsafe"
 )
-
-// The kernel, built in the cloud from kernel.cu: a ready binary for RTX 40xx (sm_89) and
-// PTX (ISA 6.4) that the NVIDIA driver compiles for any card from RTX 20xx on.
-//
-//go:embed kernel_sm89.cubin
-var kernelCubin []byte
-
-//go:embed kernel_sm75.ptx
-var kernelPTX []byte
 
 const (
 	poolCap     = 1 << 24 // pool offsets are 24 bits
@@ -52,7 +42,6 @@ type gpuBackend struct {
 	dBitmap, dSorted, dOut, dCnt uint64
 	nSorted                      uint32
 	poolUsed, entsUsed           uint32
-	hits                         []uint64
 }
 
 func newGPUBackend(targets []uint64) (*gpuBackend, error) {
