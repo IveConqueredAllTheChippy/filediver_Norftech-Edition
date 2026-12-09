@@ -12,8 +12,8 @@ import (
 )
 
 // extra-names.tsv: names for fields no typelib names, by layout (type hash and size, member
-// offset and size). They come from what other tools know a field does, e.g. SHODAN's stat
-// editor, which reads those fields by offset; only the field's meaning is taken over.
+// offset and size). They come from what community stat tools know a field does; such tools
+// read those fields by offset. Only the field's meaning is taken over, no code.
 //
 //go:embed data/extra-names.tsv
 var extraNames string

@@ -17,7 +17,7 @@
 //
 // Header names are case-insensitive, blank lines and spaces inside the hex are ignored.
 // As a fallback, any text file that has "PK" and "SK" each followed on the same line by
-// 64 hex digits (SHODAN's gamedata.lua) is read too.
+// 64 hex digits (for example a Lua-style settings file) is read too.
 //
 // The key is only ever held in memory; nothing here writes it.
 package tablekey
@@ -58,7 +58,7 @@ func FromEnv() (*Keys, error) {
 	return Load(path)
 }
 
-// Load reads a key file in the key file format or, failing that, SHODAN's gamedata.lua.
+// Load reads a key file in the key file format or, failing that, a text file with PK/SK lines.
 func Load(path string) (*Keys, error) {
 	src, err := os.ReadFile(path)
 	if err != nil {

@@ -951,8 +951,6 @@ saluting
 toccolours
 hatnote
 warbondicontitle
-anticheat
-easyanticheat
 roadmap
 fantasy
 gamingonlinux

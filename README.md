@@ -1,31 +1,33 @@
 <div align="center">
 
-# Filediver
+# Filediver: HD2 tools fork (Norftech Edition)
 <img src="appicons/filedivericon-256.png" height=80>
 
-[![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/xypwn/filediver/.github%2Fworkflows%2Fbuild-release.yml)](https://github.com/xypwn/filediver/actions)
-[![GitHub License](https://img.shields.io/github/license/xypwn/filediver)](https://opensource.org/license/bsd-3-clause)
+An unofficial Helldivers 2 game asset extractor and viewer, with extra tools for studying the game's
+files across builds.
 
-[![GitHub Release](https://img.shields.io/github/v/release/xypwn/filediver)](https://github.com/xypwn/filediver/releases/latest/)
-[![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/xypwn/filediver/total)](https://github.com/xypwn/filediver/releases/latest/)
-
-An unofficial Helldivers 2 game asset extractor.
+This is a fork of [xypwn/filediver](https://github.com/xypwn/filediver). Everything Filediver does is
+still here; the fork adds the tools listed under [What this fork adds](#what-this-fork-adds).
+Details of every change, in order: [FORK.md](FORK.md).
 </div>
 
 ## Download
 ### Filediver GUI (graphical interface with preview)
 ![GUI Screenshot](screenshots/gui.png)
-- [Download GUI Windows (64-bit)](https://github.com/xypwn/filediver/releases/latest/download/filediver-gui-windows.exe)
-- [Download GUI Linux (64-bit)](https://github.com/xypwn/filediver/releases/latest/download/filediver-gui-linux)
+- [Download the GUI for Windows (64-bit)](https://github.com/IveConqueredAllTheChippy/filediver_Norftech-Edition/releases/latest/download/filediver-gui-windows.exe)
+- The release zip on the [releases page](https://github.com/IveConqueredAllTheChippy/filediver_Norftech-Edition/releases/latest)
+  holds the GUI and the CLI together, with the licences and FORK.md.
 
 **Simply download and run. It's highly recommended to install all extensions when prompted.**
+The GUI checks this fork's releases for updates (never upstream's, which lack the fork's tools) and
+downloads the Blender helper scripts from the upstream release the fork is based on.
 
 <details>
   <summary>Manually installing extensions</summary>
 
   **Do this if auto-download doesn't work for some reason. BE WARNED THAT IT'S A LOT MORE INVOLVED.**
   
-  - In file expolorer, paste `%LOCALAPPDATA%\filediver` into the directory bar to open the extension folder; **all future instructions saying to "create a file/folder" will imply to do it in there**
+  - In file explorer, paste `%LOCALAPPDATA%\filediver` into the directory bar to open the extension folder; **all future instructions saying to "create a file/folder" will imply to do it in there**
   - Make sure to have file extensions enabled in file explorer
   - Make two folders, called `ffmpeg` and `filediver-scripts`
   - FFmpeg
@@ -33,26 +35,28 @@ An unofficial Helldivers 2 game asset extractor.
 	- Place the `bin` folder in `ffmpeg-master-latest-win64-gpl.zip/ffmpeg-master-latest-win64-gpl` into the `ffmpeg` directory you just created
 	- Create a new text file called `ffmpeg_version` (NO EXTENSION). Edit the file with notepad, type in the text `latest` and hit save.
   - Helper scripts
-	- Download [scripts_dist](https://github.com/xypwn/filediver?tab=readme-ov-file#helper-scripts-scripts_dist)
+	- Download [scripts_dist](#helper-scripts-scripts_dist)
 	- Place the `hd2_accurate_blender_importer` folder in `scripts-dist-windows.zip/scripts_dist` into the `filediver-scripts` directory you just created
-	- Create a new text file called `filediver-scripts_version` (NO EXTENSION). Edit the file with notepad, type in the latest version of filediver (e.g. `v0.6.15`) and hit save.
+	- Create a new text file called `filediver-scripts_version` (NO EXTENSION). Edit the file with notepad, type in the upstream version the fork is based on (e.g. `v0.7.74`) and hit save.
 </details>
 
+### Name guesser add-on (optional)
+`filediver-nameguess` is a separate download: `filediver-nameguess-windows.zip` on the same release.
+Install it from **Settings > Extensions** in the GUI, or unpack it next to Filediver. Filediver works
+without it; it is only needed for **Tools > Name Guesser**.
+
 ### Filediver CLI (command-line interface)
-- [Download CLI Windows (64-bit)](https://github.com/xypwn/filediver/releases/latest/download/filediver-cli-windows.zip)
-- [Download CLI Linux (64-bit)](https://github.com/xypwn/filediver/releases/latest/download/filediver-cli-linux.zip)
-
-**Extract the archive. This will create a folder named `filediver`, where everything relevant is located.**
-
-The program is called "filediver.exe" (or just "filediver" on Linux). See [usage](#usage).
+The CLI is in the release zip. The program is called `filediver.exe` (or just `filediver` on Linux).
+See [usage](#usage).
 
 ### Helper scripts (scripts_dist)
+From upstream's releases:
 - [Windows (64-bit)](https://github.com/xypwn/filediver/releases/latest/download/scripts-dist-windows.zip)
 - [Linux (64-bit)](https://github.com/xypwn/filediver/releases/latest/download/scripts-dist-linux.tar.xz)
 
-**CLI Only: Extract the helper scripts achive into the `filediver` folder (the same folder containing the executable, e.g. `filediver.exe`).**
+**CLI Only: Extract the helper scripts archive into the `filediver` folder (the same folder containing the executable, e.g. `filediver.exe`).**
 
-## Export features
+## Export features (upstream Filediver)
 - Video to bink/mp4
 - Audio to ogg/aac/wav
 - Images/textures to png
@@ -61,17 +65,112 @@ The program is called "filediver.exe" (or just "filediver" on Linux). See [usage
 - Text tables to JSON
 - ...and more
 
+The GUI browses every file of the game with a live preview (models, textures, audio, video, text,
+animations with upstream's animation player) and exports what you pick.
+
+## What this fork adds
+All of it reads game files offline. Nothing here touches the running game, online services or
+anti-cheat.
+
+### Game builds and versions
+- **Game version archives**: open any archived game build straight from a deduplicated chunk store
+  (`--build`, `--list-builds` in the CLI, a build picker in the GUI) and step through the versions of one
+  file across builds with a version slider. `cmd/tools/archive-check` checks an archive.
+- **Diff from last build**: lists only the files that differ between the browsed build and the one before
+  it (or any build you pick): added, removed and changed, each with its own filter, plus "Copy list".
+  Click a row to preview it; removed files preview from the older build.
+- **Cut content browser**: lists assets that are gone from the newest build and previews them from the
+  first build that had them (preview only, no export).
+- **Release-build support**: fixes so the 2024 release builds of the game load.
+
+### Model Grid and Preview
+- **Model Grid**: a grid of rendered tiles for the units of a build. It follows the build diff (only the
+  units in the diff list, coloured like the list; removed units render from the older build), and sorts by
+  name, folder, triangles, model size or file size, with a second "then by" key.
+- **No empty or white tiles**: visibility masks are applied (vehicles, Chargers, the oil rig and more),
+  many more materials find their colour map, character skin and untextured materials are coloured,
+  failed textures become a grey placeholder instead of breaking the next mesh. Tiles that still draw
+  nothing show a wireframe and say why. `cmd/filediver-gui/gridharness` renders a whole build offline
+  to check this.
+- **Armour labels**: armour units show their kit and slot, e.g.
+  "SA-25 Steel Trooper [Armor] / left shoulder slim accessory".
+- **Kit batch renders**: render every customization kit to PNG (see `FILEDIVER_RENDER_KITS` below), and
+  kit thumbnails in the GUI.
+
+### Kit Assembler (Tools menu)
+- Click any part in Preview (or search) and it lists every assembly the part belongs to.
+- **Armour kits**: every armour kit with its passive bonus. Builds that seal their armour tables are
+  covered by kit data Filediver carries (91 sealed builds, 2024-03-06 .. 2026-12-08, ids and values only);
+  kits missing from a table are put together from their packages.
+- **Mounted parts**: units that carry other units on named nodes (FRV guns, combat walker arms, turrets,
+  Automaton and Illuminate weapons...). "Assemble in Preview" places each part on its parent's node with
+  its own damage masks, paint (vehicle skin picker) and material swaps; mounts with several fitting parts
+  get a picker, and parts that scripts attach can be added with an offset. Mounts and masks come from the
+  opened build's own data.
+
+### Animations (Tools menu)
+- One Animations window for any unit in Preview: its state machine clips with the state that plays each,
+  blend states (clips mixed by weight sliders), clips its state machine does not link, and the diver clips
+  named after it with their seats.
+- **Divers seated in Preview**: a diver clip seats a diver on its seat and plays together with the unit's
+  matching clip (the door opens while the diver climbs in).
+- Export a unit with the ticked clips plus diver dummies on its seats to glTF.
+- With an animation file open, it lists the units that play it and plays it on one of them.
+
+### Game Stats (Tools menu)
+- The game's settings tables as a catalogue: stratagems, weapons, throwables, backpacks and other gear,
+  enemies (health, body zones, attacks), armour and passives, and the Helldiver. Key stats first, then every
+  field of the components, projectiles, explosions and damage rows.
+- **Patch history**: stats of 103 past builds (2024-02-08 .. 2026-12-08) ship as plain text, so no key and
+  no build archive are needed for them. A build slider, a compare build and "changes only" show what a
+  patch changed, with green or red arrows for better or worse for the player. Click a stat to see its value
+  in every build.
+
+### Asset names
+- About 10,300 asset names found by name guessing added to `hashes/`, and `cmd/tools/addnames` to add more
+  (see [FORK.md](FORK.md#adding-newly-found-names)).
+- **Name Guesser** (Tools menu, needs the optional add-on above): guesses the names of unnamed files on an
+  NVIDIA GPU (CPU fallback): known names with words swapped, misspellings, word combinations per folder.
+  Guess every unnamed file, only the files new in a build, or hand-picked **target groups** with hint words.
+  It runs in its own window, keeps going when Filediver closes, can be stopped and continued, and also runs
+  on its own (`filediver-nameguess -game <folder>`). Found names load into Filediver.
+
+### Small tools (cmd/tools)
+- `hd2icons` exports icons; `kitdata-export` and `entitydata-export` make the plain kit and entity data
+  for new builds; `entitydata-history` shows how entities changed across builds; `gamestats` makes the stats
+  history; `archive-check` and `addnames` as above. Upstream's tools are listed in
+  [cmd/tools/README.md](cmd/tools/README.md).
+
+### Builds with sealed tables
+Builds from 2024-03 on seal their settings tables. Filediver ships **no key**: it carries plain data
+extracted from known builds (kits, mounted parts, stats). For a newer build, point
+`FILEDIVER_HD2_KEYFILE` at a key file of your own; it is read at run time and never stored.
+
+## Environment variables (fork)
+| variable | meaning |
+|---|---|
+| FILEDIVER_GAMEDIR | game folder override |
+| FILEDIVER_HD2_KEYFILE | path of a key file of your own, for builds newer than the data Filediver carries; read at run time, never stored |
+| FILEDIVER_RENDER_KITS | output folder; starts the GUI in batch mode and renders every kit to `<kit id>.png` plus `manifest.json` |
+| FILEDIVER_RENDER_ONLY / _SIZE / _DEBUG | kit ids to render, width in px, per-kit log |
+
 ## Usage
-**See the [Wiki](https://github.com/xypwn/filediver/wiki)**
+**See the [Wiki](https://github.com/xypwn/filediver/wiki)** (upstream)
   - [CLI Basics](https://github.com/xypwn/filediver/wiki/10-CLI-Basics)
 
 ## Links
 - [HD 2 Archive Labelling](https://docs.google.com/spreadsheets/d/1oQys_OI5DWou4GeRE3mW56j7BIi4M7KftBIPAl1ULFw) (IDs can be used with -t option)
 - [Helldivers Archive Discord server](https://discord.gg/y7P38h2B9Q)
+- Upstream Filediver: [xypwn/filediver](https://github.com/xypwn/filediver). Please report problems with the
+  fork's tools on this fork, not upstream.
 
 ## Credits
+- Filediver itself: [xypwn/filediver](https://github.com/xypwn/filediver) and its contributors. All credit for
+  the extractor, its formats and its preview goes to them.
+- Fork additions: IveConqueredAllTheChippy. Some ideas (grid sorting, blend states, unlinked clips, playing a
+  browsed clip on its unit) come from mrbluehi's fork, evil-ai-filediver; the code here is our own.
 - Filediver icon by @gobashroom on [HD2 Modding Discord](https://discord.gg/helldiversmodding)
-- This app builds on a lot of work from other people. This includes:
+- Filediver builds on a lot of work from other people. This includes:
 	- [Hellextractor by Xaymar](https://github.com/Xaymar/Hellextractor)
 		- Basic binary file structure
 		- Unhashed resource names/types (.txt files)
@@ -84,13 +183,14 @@ The program is called "filediver.exe" (or just "filediver" on Linux). See [usage
 
 ## Hacking
 ### Running
-- `go run ./cmd/filediver-cli` / `go run ./cmd/filediver-gui`
+- `go run ./cmd/filediver-cli` / `go run ./cmd/filediver-gui` / `go run ./cmd/filediver-nameguess`
 ### Setup blender importer for development
 - `uv venv --python 3.11`
 - `uv pip install -r scripts/requirements.txt`
 - `set FILEDIVER_BLENDER_IMPORTER_COMMAND=uv run scripts/hd2_accurate_blender_importer.py` (CMD) or `$env:FILEDIVER_BLENDER_IMPORTER_COMMAND="uv run scripts/hd2_accurate_blender_importer.py"` (PowerShell)
 
 ## License
-Copyright (c) filediver contributors
-
-FileDiver is licensed under the 3-Clause BSD License (https://opensource.org/license/bsd-3-clause).
+- Upstream Filediver: Copyright (c) filediver contributors, 3-Clause BSD License ([LICENSE](LICENSE)).
+- This fork's additions: Copyright (C) 2026 IveConqueredAllTheChippy, GNU General Public License v3.0 or
+  later ([LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt)). The fork as a whole is distributed
+  under GPL-3.0-or-later, with upstream's BSD notice kept. See [FORK.md](FORK.md#licence).

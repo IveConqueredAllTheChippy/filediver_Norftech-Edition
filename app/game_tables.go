@@ -11,7 +11,7 @@ package app
 // them in a NaCl sealed box (X25519 + XSalsa20-Poly1305). Opening those needs the game's
 // key pair, which filediver does not ship: set the environment variable
 // FILEDIVER_HD2_KEYFILE to a key file (see package tablekey: an .hd2key text file, or
-// SHODAN's gamedata.lua as is). The key is read at run time only and never written anywhere.
+// a text file with PK/SK lines). The key is read at run time only and never written anywhere.
 
 import (
 	"bytes"

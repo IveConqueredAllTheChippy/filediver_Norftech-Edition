@@ -98,7 +98,7 @@ Then upstream master was merged in, and on top of that:
     Also enemies (Terminids, Automatons, Illuminate: health, body zones, attacks), armour with its
     passives, and the Helldiver. A changed number gets a green or red arrow by whether it is better
     or worse for the player (reversed for enemies). About 20 field names the typelibs lack come from
-    what SHODAN's stat editor reads at those offsets (`dltables/data/extra-names.tsv`, names only).
+    what community stat tools read at those offsets (`dltables/data/extra-names.tsv`, names only).
 21. **Kit Assembler** (was the Armor Set window): click any part in Preview (or search) and it
     lists every assembly the part belongs to. "Armour kits" is the old armour set view;
     "Mounted parts" covers the 124 live entities whose unit carries other units on named nodes
@@ -162,7 +162,7 @@ The names were found with the name guesser of IveConqueredAllTheChippy (GitHub).
 | variable | meaning |
 |---|---|
 | FILEDIVER_GAMEDIR | game folder override |
-| FILEDIVER_HD2_KEYFILE | path of a key file for builds that seal their tables: a small `.hd2key` text file (format in package `tablekey`) or SHODAN's `gamedata.lua`; read at run time, never stored. Filediver ships no key. Also used by the Game Stats window for builds newer than its bundled stats |
+| FILEDIVER_HD2_KEYFILE | path of a key file for builds that seal their tables: a small `.hd2key` text file of your own (format in package `tablekey`); read at run time, never stored. Filediver ships no key. Also used by the Game Stats window for builds newer than its bundled stats |
 | FILEDIVER_RENDER_KITS | output folder; starts the GUI in batch mode, renders every kit to `<kit id>.png` plus `manifest.json`, then exits (resumable) |
 | FILEDIVER_RENDER_ONLY | comma list of kit ids (default: all) |
 | FILEDIVER_RENDER_SIZE | width in px, default 384 |
