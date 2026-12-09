@@ -132,7 +132,7 @@ func main() {
 			fileId, err = getFileId(inputPath, "entity")
 		}
 		if err != nil {
-			prt.Fatalf("getFileId: %v")
+			prt.Fatalf("getFileId: %v", err)
 		}
 
 		prt.Infof("Opening '%v'", inputPath)
@@ -174,7 +174,7 @@ func main() {
 		}
 		fileId, err := getFileId(inputPath, "level")
 		if err != nil {
-			prt.Fatalf("getFileId: %v")
+			prt.Fatalf("getFileId: %v", err)
 		}
 
 		var fileInfo []stingray.FileInfo

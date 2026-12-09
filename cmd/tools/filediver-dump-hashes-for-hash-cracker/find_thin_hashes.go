@@ -19,7 +19,7 @@ import (
 func handleUnitThinHashes(prt app.Printer, a *app.App, id stingray.FileID, known map[string]bool, unknown map[uint32]bool) int {
 	b, err := a.DataDir.Read(id, stingray.DataMain)
 	if err != nil {
-		prt.Errorf("opening %v.unit's main file: %v", err)
+		prt.Errorf("opening %v.unit's main file: %v", id.Name.String(), err)
 		return 0
 	}
 
@@ -79,7 +79,7 @@ func handleVisibilityMasks(prt app.Printer, a *app.App, known map[string]bool, u
 func handleAnimationBeats(prt app.Printer, a *app.App, id stingray.FileID, known map[string]bool, unknown map[uint32]bool) int {
 	b, err := a.DataDir.Read(id, stingray.DataMain)
 	if err != nil {
-		prt.Errorf("opening %v.animation's main file: %v", err)
+		prt.Errorf("opening %v.animation's main file: %v", id.Name.String(), err)
 		return 0
 	}
 	clip, err := animation.LoadAnimation(bytes.NewReader(b))
@@ -98,7 +98,7 @@ func handleAnimationBeats(prt app.Printer, a *app.App, id stingray.FileID, known
 func handleStateMachineThinHashes(prt app.Printer, a *app.App, id stingray.FileID, known map[string]bool, unknown map[uint32]bool) int {
 	b, err := a.DataDir.Read(id, stingray.DataMain)
 	if err != nil {
-		prt.Errorf("opening %v.state_machine's main file: %v", err)
+		prt.Errorf("opening %v.state_machine's main file: %v", id.Name.String(), err)
 		return 0
 	}
 	stateMachine, err := state_machine.LoadStateMachine(bytes.NewReader(b))
@@ -124,7 +124,7 @@ func handleStateMachineThinHashes(prt app.Printer, a *app.App, id stingray.FileI
 func handleEntityThinHashes(prt app.Printer, a *app.App, id stingray.FileID, known map[string]bool, unknown map[uint32]bool) int {
 	b, err := a.DataDir.Read(id, stingray.DataMain)
 	if err != nil {
-		prt.Errorf("opening %v.entity's main file: %v", err)
+		prt.Errorf("opening %v.entity's main file: %v", id.Name.String(), err)
 		return 0
 	}
 	ent, err := entity.LoadEntity(bytes.NewReader(b), nil)
@@ -165,7 +165,7 @@ func handleEntityThinHashes(prt app.Printer, a *app.App, id stingray.FileID, kno
 func handleShadingEnvironmentThinHashes(prt app.Printer, a *app.App, id stingray.FileID, known map[string]bool, unknown map[uint32]bool) int {
 	b, err := a.DataDir.Read(id, stingray.DataMain)
 	if err != nil {
-		prt.Errorf("opening %v.shading_environment's main file: %v", err)
+		prt.Errorf("opening %v.shading_environment's main file: %v", id.Name.String(), err)
 		return 0
 	}
 	info, err := shading_environment.LoadShadingEnvironment(bytes.NewReader(b))
@@ -184,7 +184,7 @@ func handleShadingEnvironmentThinHashes(prt app.Printer, a *app.App, id stingray
 func handleLevelThinHashes(prt app.Printer, a *app.App, id stingray.FileID, known map[string]bool, unknown map[uint32]bool) int {
 	b, err := a.DataDir.Read(id, stingray.DataMain)
 	if err != nil {
-		prt.Errorf("opening %v.shading_environment's main file: %v", err)
+		prt.Errorf("opening %v.level's main file: %v", id.Name.String(), err)
 		return 0
 	}
 	info, err := level.LoadLevel(bytes.NewReader(b), nil)
