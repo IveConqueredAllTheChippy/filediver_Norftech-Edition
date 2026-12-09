@@ -234,7 +234,12 @@ void main() {
 
     // Get the object location and use it to select a base color for each material
     vec2 lut_uvs = vec2((instanceModel[3].x + instanceModel[3].z + fd_world_offset.x + fd_world_offset.z) / 150.0, float(material) / 8.0);
-    vec4 base_color = textureLod(texture_lut, lut_uvs, 0.0);
+    // Read one whole texel of the colour table. lut_uvs.y lies exactly on the border between two rows,
+    // and the table texture can be shared with a linearly filtered slot (the playground material uses
+    // playground_lut as its Detail_Data too), so a filtered read blended two rows: blue + yellow = green.
+    ivec2 lut_size = textureSize(texture_lut, 0);
+    ivec2 lut_texel = ivec2(floor(fract(lut_uvs.x) * float(lut_size.x)), (int(material) * lut_size.y) / 8);
+    vec4 base_color = texelFetch(texture_lut, clamp(lut_texel, ivec2(0), lut_size - 1), 0);
     float surface_layer = roundEven(surface) - 1.0;
 
     vec2 triplanar_uvs = getTriplanarUVs() * tile_multiplier;
@@ -290,10 +295,13 @@ void main() {
     vec4 decal_sample;
     float decal_wear_roughness;
     vec2 decal_uvs = fd_decal_only != 0.0 ? fragUV0 : fragUV1;
+    // Decals belong only where the decal UV set lies inside the 0..1 square. The models park every
+    // face that carries no decal outside it (the playground set sits at x = 1.3 .. 3.8), so sampling
+    // the sheet there with repeat wrapping smeared scraps of other decals over the whole model.
+    float decal_inside = (all(greaterThanEqual(decal_uvs, vec2(0.0))) && all(lessThanEqual(decal_uvs, vec2(1.0)))) ? 1.0 : 0.0;
     if (fd_decals_enabled != 0.0) {
         decal_sample = texture(decal_sheet, decal_uvs);
-        float temp = clamp(floor(decal_uvs.x + 1.0), 0.0, 1.0);
-        temp = temp - clamp(fragUV0.x, 0.0, 1.0);
+        float temp = decal_inside;
         decal_wear_roughness = decal_wear * max(roughness * 2.0 - 1.0, 0.0);
         decal_wear_roughness = clamp(decal_sample.w * temp - decal_wear_roughness, 0.0, 1.0);
         float inv_decal_wear_roughness = 1.0 - decal_wear_roughness;
@@ -354,7 +362,7 @@ void main() {
         fragColor = vec4(decal_uvs, 0.0, 1.0);
         break;
     case 13:
-        fragColor = vec4(vec3(clamp(floor(decal_uvs.x + 1.0), 0.0, 1.0) - clamp(fragUV0.x, 0.0, 1.0)), 1.0);
+        fragColor = vec4(vec3(decal_inside), 1.0);
         break;
     case 14:
         fragColor = vec4(vec3(clamp(floor(decal_uvs.x + 1.0), 0.0, 1.0)), 1.0);

@@ -139,6 +139,11 @@ Then upstream master was merged in, and on top of that:
     are loaded by Filediver at start (and by "Load found names into Filediver"). A table key file of your
     own, if you have one, lets the add-on read the sealed settings tables for extra words; only its path
     is stored. Source: `cmd/filediver-nameguess`, shared job format in package `nameguess`.
+25. **building colours and decals** (playground set and the rest of the building family): the
+    preview reads one whole texel of the colour table (`texture_lut`) instead of a filtered read on the
+    border between two rows, so the playground units are blue and yellow instead of a blue+yellow green;
+    decals are drawn only where the decal UV set lies inside the 0..1 square, so the decal sheet no
+    longer repeats over the whole model (the carousel keeps its emblem, the playhouse shows none).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
