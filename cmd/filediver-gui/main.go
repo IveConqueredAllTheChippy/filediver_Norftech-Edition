@@ -123,6 +123,7 @@ var selfUpdateTask tasks.TaskFunc = tasks.Pipeline(
 			"exe": exePath,
 		}, nil
 	},
+	"inst.exe->exe",
 )
 
 type guiApp struct {

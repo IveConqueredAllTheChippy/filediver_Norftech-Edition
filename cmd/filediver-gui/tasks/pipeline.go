@@ -217,15 +217,13 @@ func Pipeline(args ...any) TaskFunc {
 			onProgress(totalProg)
 			return res, err
 		}
-		var lastRes map[string]any
 		for _, sub := range p.subtasks {
 			res, err := runSub(sub, varVals[sub.id])
 			if err != nil {
 				return nil, err
 			}
 			propagateVarVals(sub.id, res)
-			lastRes = res
 		}
-		return lastRes, nil
+		return varVals["##out##"], nil
 	}
 }
