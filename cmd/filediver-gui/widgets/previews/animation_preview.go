@@ -253,6 +253,7 @@ type Bone struct {
 	unit.Bone
 	LocalTransform mgl32.Mat4
 	TargetIndex    int
+	RestLocal      mgl32.Mat4 // fork: bind pose relative to the parent, for nodes no clip animates
 }
 
 var speedOptions = []float32{
@@ -305,6 +306,10 @@ type AnimationPreview struct {
 	showAll      bool
 	showAllDirty bool
 	showTooltip  bool
+
+	blend     *animBlend   // fork: clips of a blend state mixed by weight (animation_control.go)
+	globals   []mgl32.Mat4 // fork: each node's transform in unit space at the last Sample (seats)
+	globalsOK bool
 }
 
 func (a *AnimationPreview) resetMatrices() {
@@ -315,22 +320,12 @@ func (a *AnimationPreview) resetMatrices() {
 
 func (a *AnimationPreview) updateBone(hash stingray.Hash, skeletonIdx, bone int32) {
 	if bone == -1 {
-		a.skeleton[skeletonIdx].LocalTransform = mgl32.Ident4()
+		// fork: a node outside the .bones list (vehicle helper and attach nodes) keeps its bind
+		// pose; identity collapsed everything under it (FRV bodies sheared, wheels misplaced)
+		a.skeleton[skeletonIdx].LocalTransform = a.skeleton[skeletonIdx].RestLocal
 		return
 	}
-	translation := mgl32.Vec3{0.0, 0.0, 0.0}
-	scale := mgl32.Vec3{1.0, 1.0, 1.0}
-	rotation := mgl32.QuatIdent()
-
-	if channel, ok := a.translations[uint32(bone)]; ok && (a.rootMotion || bone != 0) {
-		translation = channel.Sample(a.sampleTime)
-	}
-	if channel, ok := a.scales[uint32(bone)]; ok {
-		scale = channel.Sample(a.sampleTime)
-	}
-	if channel, ok := a.rotations[uint32(bone)]; ok {
-		rotation = channel.Sample(a.sampleTime)
-	}
+	translation, rotation, scale := a.sampleBone(bone)
 
 	if a.additive {
 		a.skeleton[skeletonIdx].LocalTransform = mgl32.Translate3D(
@@ -399,6 +394,7 @@ func (a *AnimationPreview) Clear() {
 	a.scales = nil
 	a.additive = false
 	a.play = false
+	a.blend = nil
 	a.resetMatrices()
 }
 
@@ -411,6 +407,10 @@ func (a *AnimationPreview) LoadSkeleton(info *unit.Info, boneMap map[stingray.Th
 		remapped[i].Bone.Transform = info.Bones[i].Transform
 		remapped[i].Bone.NameHash = info.Bones[i].NameHash
 		remapped[i].Bone.Children = slices.Clone(info.Bones[i].Children)
+		remapped[i].RestLocal = info.Bones[i].Matrix
+		if p := info.Bones[i].ParentIndex; p != info.Bones[i].Index && int(p) < len(info.Bones) {
+			remapped[i].RestLocal = info.Bones[p].Matrix.Inv().Mul4(info.Bones[i].Matrix)
+		}
 		if idx, contains := boneMap[info.Bones[i].NameHash]; contains {
 			remapped[i].TargetIndex = int(idx)
 			a.names[uint32(remapped[i].TargetIndex)] = remapped[i].NameHash
@@ -453,6 +453,9 @@ func (a *AnimationPreview) Sample(hash stingray.Hash, offset mgl32.Mat4) []mgl32
 		}
 		curr := a.skeleton[idx]
 		globalTransform := parentTransform.Mul4(curr.LocalTransform)
+		if idx < len(a.globals) {
+			a.globals[idx] = offset.Mul4(globalTransform)
+		}
 		boneMatrix := globalTransform.Mul4(curr.Matrix.Inv().Mul4(offset))
 		if curr.TargetIndex != -1 {
 			a.boneMatrices[curr.TargetIndex] = boneMatrix
@@ -463,12 +466,17 @@ func (a *AnimationPreview) Sample(hash stingray.Hash, offset mgl32.Mat4) []mgl32
 			recurse(int(child), globalTransform)
 		}
 	}
+	if len(a.globals) != len(a.skeleton) {
+		a.globals = make([]mgl32.Mat4, len(a.skeleton))
+	}
 	recurse(0, offset.Inv())
+	a.globalsOK = true
 
 	return a.boneMatrices
 }
 
 func (a *AnimationPreview) Load(info *animation.Animation, name stingray.FileID) {
+	a.blend = nil
 	a.animationName = name.Name
 	a.translations = make(map[uint32]translationChannel)
 	a.rotations = make(map[uint32]rotationChannel)

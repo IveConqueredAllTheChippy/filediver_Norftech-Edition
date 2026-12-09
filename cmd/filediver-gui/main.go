@@ -154,13 +154,13 @@ type guiApp struct {
 	gridSort        gridSort
 	gridReadOld     *stingray.DataDir // build the model grid reads the unit being rendered from (nil: the browsed build)
 
-	vehicleAnims       vehicleAnims
-	isVehicleAnimsOpen bool
-	armorSet           armorSetWindow
-	kitBatch           kitBatch
-	isArmorSetOpen     bool
-	gameStats          gameStatsWindow
-	isGameStatsOpen    bool
+	animations       animationsWin
+	isAnimationsOpen bool
+	armorSet         armorSetWindow
+	kitBatch         kitBatch
+	isArmorSetOpen   bool
+	gameStats        gameStatsWindow
+	isGameStatsOpen  bool
 
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
@@ -265,7 +265,7 @@ func newGUIApp(showErrorPopup func(error)) *guiApp {
 		unitTestIdx:                0,
 		unitTestErrors:             make(map[stingray.Hash]error),
 		isModelGridOpen:            true,
-		isVehicleAnimsOpen:         true,
+		isAnimationsOpen:           true,
 		isArmorSetOpen:             true,
 	}
 }
@@ -568,7 +568,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 			imgui.InternalDockBuilderDockWindow(fnt.I.Tag+" Metadata", topRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.DisplaySettings+" Material Settings", bottomRightID)
 			imgui.InternalDockBuilderDockWindow(modelGridWindowName, bottomRightID)
-			imgui.InternalDockBuilderDockWindow(vehicleAnimsWindowName, bottomRightID)
+			imgui.InternalDockBuilderDockWindow(animationsWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(armorSetWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(gameStatsWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.FolderEye+" Visibility Mask Selection", sideBarID)
@@ -599,7 +599,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawLogWindow()
 	a.drawPreviewWindow(state)
 	a.drawModelGridWindow()
-	a.drawVehicleAnimsWindow()
+	a.drawAnimationsWindow()
 	a.drawArmorSetWindow()
 	a.drawGameStatsWindow()
 	a.drawMetadataWindow()
@@ -763,7 +763,7 @@ func (a *guiApp) drawMenuBar() {
 		if imgui.BeginMenu("Tools") {
 			imgui.MenuItemBoolPtrV(fnt.I.TableConvert+" Hash Converter", "", &a.isToolsHashConverterOpen, true)
 			imgui.MenuItemBoolPtrV(fnt.I.Preview+" Model Grid", "", &a.isModelGridOpen, true)
-			imgui.MenuItemBoolPtrV(fnt.I.Animation+" Vehicle Animations", "", &a.isVehicleAnimsOpen, true)
+			imgui.MenuItemBoolPtrV(fnt.I.Animation+" Animations", "", &a.isAnimationsOpen, true)
 			imgui.MenuItemBoolPtrV(armorSetWindowName, "", &a.isArmorSetOpen, true)
 			imgui.MenuItemBoolPtrV(gameStatsWindowName, "", &a.isGameStatsOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
