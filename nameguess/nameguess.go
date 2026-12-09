@@ -209,9 +209,7 @@ func ListJobs(jobsDir string) []string {
 func FoundNames(jobsDir string) []string {
 	var out []string
 	for _, d := range ListJobs(jobsDir) {
-		for _, l := range ReadLines(filepath.Join(d, "found-names.txt")) {
-			out = append(out, l)
-		}
+		out = append(out, ReadLines(filepath.Join(d, "found-names.txt"))...)
 	}
 	return out
 }
