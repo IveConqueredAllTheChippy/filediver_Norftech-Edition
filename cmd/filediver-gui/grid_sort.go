@@ -273,6 +273,7 @@ func shortCount(v float64) string {
 	return fmt.Sprintf("%.0f", v)
 }
 
+// humanBytes formats a byte count in B, KiB, MiB or GiB.
 func humanBytes(n int64) string {
 	switch {
 	case n >= 1<<30:

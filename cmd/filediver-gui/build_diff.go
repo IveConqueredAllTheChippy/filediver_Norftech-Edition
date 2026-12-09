@@ -510,11 +510,11 @@ func sumSizes(s [stingray.NumDataType]uint32) int64 {
 func (r *diffRow) sizeText() string {
 	switch r.kind {
 	case diffAdded:
-		return byteCount(sumSizes(r.newSizes))
+		return humanBytes(sumSizes(r.newSizes))
 	case diffRemoved:
-		return byteCount(sumSizes(r.oldSizes))
+		return humanBytes(sumSizes(r.oldSizes))
 	default:
-		return byteCount(sumSizes(r.oldSizes)) + " > " + byteCount(sumSizes(r.newSizes))
+		return humanBytes(sumSizes(r.oldSizes)) + " > " + humanBytes(sumSizes(r.newSizes))
 	}
 }
 
@@ -533,17 +533,6 @@ func (r *diffRow) sizeDetail() string {
 		return f(r.oldSizes)
 	default:
 		return f(r.oldSizes) + " > " + f(r.newSizes)
-	}
-}
-
-func byteCount(n int64) string {
-	switch {
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
-	default:
-		return fmt.Sprintf("%v B", n)
 	}
 }
 
