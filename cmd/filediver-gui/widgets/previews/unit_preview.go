@@ -1670,6 +1670,9 @@ func (pv *UnitPreviewState) loadSpeedtree(speedtreeID stingray.FileID, mainData,
 			fmt.Println(err)
 		}
 		ddsImg, err := dds.Decode(dataR, false)
+		if err != nil {
+			return err
+		}
 		pv.fibonacciNormalLut = make([][4]float32, ddsImg.Bounds().Dx()*ddsImg.Bounds().Dy())
 		binary.Decode(ddsImg.Images[0].MipMaps[0].Raw, binary.LittleEndian, pv.fibonacciNormalLut)
 	}

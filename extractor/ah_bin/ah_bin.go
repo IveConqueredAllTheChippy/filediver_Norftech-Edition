@@ -14,6 +14,9 @@ func ExtractAhBinJSON(ctx *extractor.Context) error {
 		return err
 	}
 	buildInfo, err := stingray_ah_bin.LoadBuildInfo(r)
+	if err != nil {
+		return err
+	}
 
 	out, err := ctx.CreateFile(".ah.json")
 	if err != nil {

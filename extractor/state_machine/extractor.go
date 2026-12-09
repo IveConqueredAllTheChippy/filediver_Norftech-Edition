@@ -240,12 +240,16 @@ func AddStateMachine(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.
 		variableList = append(variableList, anim_var)
 	}
 
-	stateGlob, globErr := glob.Compile(cfg.Animation.State)
+	stateGlob, stateGlobErr := glob.Compile(cfg.Animation.State)
 	var animationGlob glob.Glob
+	var globErr error
 	if cfg.Animation.Glob != "*" {
 		animationGlob, globErr = glob.Compile(cfg.Animation.Glob)
 	} else {
 		animationGlob, globErr = glob.Compile(cfg.Animation.InternalGlob)
+	}
+	if globErr != nil {
+		return -1, fmt.Errorf("animation glob: %w", globErr)
 	}
 
 	layers := make([]gltfLayer, 0)
@@ -255,7 +259,7 @@ func AddStateMachine(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.
 		outLayer.DefaultState = layer.DefaultState
 		outLayer.States = make([]gltfState, 0)
 		for _, state := range layer.States {
-			if globErr == nil && !stateGlob.Match(ctx.LookupHash(state.Name)) {
+			if stateGlobErr == nil && !stateGlob.Match(ctx.LookupHash(state.Name)) {
 				continue
 			}
 			if cfg.Animation.GroupMask&state.GroupID.Value != cfg.Animation.GroupMask {

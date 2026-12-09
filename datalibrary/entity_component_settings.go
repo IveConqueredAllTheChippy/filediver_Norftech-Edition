@@ -637,6 +637,9 @@ func ParseEntityComponentSettings() (map[stingray.Hash]Entity, error) {
 	}
 
 	entityDeltas, err := ParseEntityDeltas()
+	if err != nil {
+		return nil, err
+	}
 
 	result := make(map[stingray.Hash]Entity)
 	for _, entityDef := range hashmap {

@@ -83,6 +83,10 @@ func handleAnimationBeats(prt app.Printer, a *app.App, id stingray.FileID, known
 		return 0
 	}
 	clip, err := animation.LoadAnimation(bytes.NewReader(b))
+	if err != nil {
+		prt.Errorf("loading %v.animation: %v", id.Name.String(), err)
+		return 0
+	}
 
 	fileCount := 0
 	for _, beat := range clip.Header.Beats {
@@ -102,6 +106,10 @@ func handleStateMachineThinHashes(prt app.Printer, a *app.App, id stingray.FileI
 		return 0
 	}
 	stateMachine, err := state_machine.LoadStateMachine(bytes.NewReader(b))
+	if err != nil {
+		prt.Errorf("loading %v.state_machine: %v", id.Name.String(), err)
+		return 0
+	}
 
 	fileCount := 0
 	for _, event := range stateMachine.AnimationEventHashes {
@@ -128,6 +136,10 @@ func handleEntityThinHashes(prt app.Printer, a *app.App, id stingray.FileID, kno
 		return 0
 	}
 	ent, err := entity.LoadEntity(bytes.NewReader(b), nil)
+	if err != nil {
+		prt.Errorf("loading %v.entity: %v", id.Name.String(), err)
+		return 0
+	}
 
 	fileCount := 0
 	for _, info := range ent.Infos {
@@ -169,6 +181,10 @@ func handleShadingEnvironmentThinHashes(prt app.Printer, a *app.App, id stingray
 		return 0
 	}
 	info, err := shading_environment.LoadShadingEnvironment(bytes.NewReader(b))
+	if err != nil {
+		prt.Errorf("loading %v.shading_environment: %v", id.Name.String(), err)
+		return 0
+	}
 
 	fileCount := 0
 	for _, variable := range info.Variables {
@@ -188,6 +204,10 @@ func handleLevelThinHashes(prt app.Printer, a *app.App, id stingray.FileID, know
 		return 0
 	}
 	info, err := level.LoadLevel(bytes.NewReader(b), nil)
+	if err != nil {
+		prt.Errorf("loading %v.level: %v", id.Name.String(), err)
+		return 0
+	}
 
 	fileCount := 0
 	for _, metadata := range info.Metadata {
