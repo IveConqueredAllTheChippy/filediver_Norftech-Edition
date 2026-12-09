@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/tablekey"
 )
@@ -24,35 +23,14 @@ func TestReadGameTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := tablekey.ReadGameFile(os.DirFS(filepath.Join(dir, "data")), "generated_customization_passive_bonuses.dl_bin", keys)
+	d, err := ExtractBuildKitData(os.DirFS(filepath.Join(dir, "data")), keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := tablekey.ReadGameFile(os.DirFS(filepath.Join(dir, "data")), "generated_customization_armor_sets.dl_bin", keys)
-	if err != nil {
-		t.Fatal(err)
-	}
-	noStr := func(uint32) string { return "" }
-	pieceSize, passiveSize := datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-	if tl, terr := tablekey.ReadGameFile(os.DirFS(filepath.Join(dir, "data")), "dl_library.dl_typelib", keys); terr == nil {
-		if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
-			pieceSize = n
-		}
-		if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPassiveBonusSettings"))); ok {
-			passiveSize = n
-		}
-	}
-	passives, err := datalib.LoadPassiveBonusDefinitionsFromData(p, func(h stingray.Hash) string { return h.String() }, func(h stingray.ThinHash) string { return h.String() }, noStr, passiveSize)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sets, err := datalib.LoadArmorSetDefinitionsFromData(a, map[uint32]string{}, passives, pieceSize)
-	if err != nil {
-		t.Fatal(err)
-	}
+	passives, sets := d.Resolve(map[uint32]string{}, func(h stingray.Hash) string { return h.String() }, func(h stingray.ThinHash) string { return h.String() }, func(uint32) string { return "" })
 	pieces := 0
 	for _, s := range sets {
 		pieces += len(s.UnitMetadata)
 	}
-	t.Logf("%v: %d passives, %d kits, %d pieces, piece size %d, passive size %d (plain=%v)", filepath.Base(dir), len(passives), len(sets), pieces, pieceSize, passiveSize, tablekey.LooksPlain(a))
+	t.Logf("%v: %d passives, %d kits, %d pieces", filepath.Base(dir), len(passives), len(sets), pieces)
 }

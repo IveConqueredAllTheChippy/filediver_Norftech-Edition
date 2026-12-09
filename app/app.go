@@ -522,7 +522,7 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 			fmt.Fprintf(os.Stderr, "[WARNING] this build's customization tables: %v\n", derr)
 		}
 		if d != nil && derr == nil {
-			passives, armorSets = d.Resolve(mapping, lookupHash, lookupThinHash, lookupString)
+			_, armorSets = d.Resolve(mapping, lookupHash, lookupThinHash, lookupString)
 			armorSetsSource = source
 		}
 	}

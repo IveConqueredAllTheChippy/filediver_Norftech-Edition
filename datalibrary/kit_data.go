@@ -115,7 +115,7 @@ type StatModifierRecord struct {
 }
 
 // ExtractKitData reads plaintext armour set and passive tables into a KitData.
-// pieceSize and passiveSize are the build's struct sizes (see the Load*FromData functions).
+// pieceSize and passiveSize are the build's struct sizes (see PieceInfoSize and PassiveBonusSettingsSize).
 func ExtractKitData(armorSets, passives []byte, pieceSize, passiveSize int) (*KitData, error) {
 	d := &KitData{Format: KitDataFormat}
 	var err error
@@ -261,8 +261,8 @@ func extractPassives(data []byte, settingsSize int) ([]PassiveRecord, error) {
 	return out, nil
 }
 
-// Resolve turns the records into what the Load*FromData functions return, looking names
-// up the same way they do.
+// Resolve turns the records into what LoadArmorSetDefinitions and
+// LoadPassiveBonusDefinitions return, looking names up the same way they do.
 func (d *KitData) Resolve(strs map[uint32]string, lookupHash HashLookup, lookupThinHash ThinHashLookup, lookupStrings StringsLookup) (map[uint32]HelldiverCustomizationPassiveBonusSettings, map[stingray.Hash]ArmorSet) {
 	th := func(x KitThinHash) stingray.ThinHash { return stingray.ThinHash{Value: uint32(x)} }
 	passives := make(map[uint32]HelldiverCustomizationPassiveBonusSettings, len(d.Passives))
@@ -313,4 +313,46 @@ func (d *KitData) Resolve(strs map[uint32]string, lookupHash HashLookup, lookupT
 		sets[k.Archive.Hash()] = set
 	}
 	return passives, sets
+}
+
+// PassiveBonusSettingsSize is the live size of HelldiverCustomizationPassiveBonusSettings.
+// Older builds: 32 B (2024-02/03: no stat_modifiers), 48 B (2024-11: no trailing u32).
+const PassiveBonusSettingsSize = 56
+
+// PieceInfoSize is the size of HelldiverCustomizationPieceInfo in the live typelib (the Piece struct).
+const PieceInfoSize = 112
+
+// readPieces reads a body's piece array with the given struct stride. Known layouts:
+// 72 B (2024-02/03 builds: no cape_nac/base_data/tone/camo), 96 B (2024-11 .. 2026-03),
+// 112 B (live: + camouflage array). Unknown strides fall back to the 72-byte prefix.
+func readPieces(arr DLArray, r *bytes.Reader, base int64, stride int) ([]Piece, error) {
+	if stride == PieceInfoSize {
+		return ResolveDLArray[Piece](arr, r, base)
+	}
+	if arr.Offset < 0 || arr.Count == 0 {
+		return []Piece{}, nil
+	}
+	buf := make([]byte, int(arr.Count)*stride)
+	if _, err := r.Seek(base+arr.Offset, io.SeekStart); err != nil {
+		return nil, err
+	}
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return nil, err
+	}
+	u64 := func(b []byte, o int) stingray.Hash { return stingray.Hash{Value: binary.LittleEndian.Uint64(b[o:])} }
+	u32 := func(b []byte, o int) uint32 { return binary.LittleEndian.Uint32(b[o:]) }
+	out := make([]Piece, arr.Count)
+	for i := range out {
+		b := buf[i*stride : (i+1)*stride]
+		p := Piece{Path: u64(b, 0), Slot: CustomizationKitSlot(u32(b, 8)), Type: CustomizationKitPieceType(u32(b, 12)),
+			Weight: CustomizationKitWeight(u32(b, 16)), MaterialLut: u64(b, 24), PatternLut: u64(b, 32), CapeLut: u64(b, 40), CapeGradient: u64(b, 48)}
+		p.CamouflagePieces = DLArray{Offset: -1}
+		if stride >= 96 {
+			p.CapeNac, p.DecalScalarFields, p.BaseData, p.DecalSheet, p.ToneVariations = u64(b, 56), u64(b, 64), u64(b, 72), u64(b, 80), b[88]
+		} else {
+			p.DecalScalarFields, p.DecalSheet = u64(b, 56), u64(b, 64)
+		}
+		out[i] = p
+	}
+	return out, nil
 }
