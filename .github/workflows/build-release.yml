@@ -30,6 +30,14 @@ jobs:
       run: go build -o filediver-cli/filediver ./cmd/filediver-cli
     - name: Create CLI archive
       run: zip -r filediver-cli-linux.zip filediver-cli/
+    - name: Build name guesser add-on
+      run: |
+        mkdir filediver-nameguess
+        CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=${{github.ref_name}}" -o filediver-nameguess/filediver-nameguess ./cmd/filediver-nameguess
+    - name: Create name guesser add-on archive
+      # The GUI's Settings > Extensions downloads filediver-nameguess-<os>.zip from the release with the
+      # same tag as the GUI and unpacks it as it is, so the program must sit at the top of the zip.
+      run: cd filediver-nameguess && zip ../filediver-nameguess-linux.zip filediver-nameguess
     - name: Upload release files
       uses: softprops/action-gh-release@v3
       if: startsWith(github.ref, 'refs/tags/')
@@ -37,6 +45,7 @@ jobs:
         files: |
           filediver-gui/filediver-gui-linux
           filediver-cli-linux.zip
+          filediver-nameguess-linux.zip
 
   release-windows:
     name: Release Windows Binaries
@@ -65,6 +74,15 @@ jobs:
         7z e ffmpeg-6.1.1-essentials_build.zip ffmpeg-6.1.1-essentials_build/bin/ffmpeg.exe -ofilediver-cli/
     - name: Create CLI archive
       run: 7z a filediver-cli-windows.zip filediver-cli/*
+    - name: Build name guesser add-on
+      shell: bash
+      run: |
+        mkdir filediver-nameguess
+        CGO_ENABLED=0 go build -ldflags="-s -w -X main.version=${{github.ref_name}}" -o filediver-nameguess/filediver-nameguess.exe ./cmd/filediver-nameguess
+    - name: Create name guesser add-on archive
+      # The GUI's Settings > Extensions downloads filediver-nameguess-<os>.zip from the release with the
+      # same tag as the GUI and unpacks it as it is, so the program must sit at the top of the zip.
+      run: 7z a filediver-nameguess-windows.zip ./filediver-nameguess/filediver-nameguess.exe
     - name: Upload release files
       uses: softprops/action-gh-release@v3
       if: startsWith(github.ref, 'refs/tags/')
@@ -72,6 +90,7 @@ jobs:
         files: |
           filediver-gui/filediver-gui-windows.exe
           filediver-cli-windows.zip
+          filediver-nameguess-windows.zip
 
   release-scripts-dist-windows:
     name: Release Windows Helper Scripts
