@@ -421,5 +421,4 @@ func main() {
 	default:
 		die(fmt.Errorf("unknown command %q", cmd))
 	}
-	_ = strings.TrimSpace
 }

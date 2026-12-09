@@ -43,18 +43,6 @@ func (j *job) total() uint64 {
 	return n
 }
 
-func (j *job) maxLen() int {
-	n := 0
-	for _, p := range j.parts {
-		m := 0
-		for _, it := range p.items {
-			m = max(m, len(it))
-		}
-		n += m
-	}
-	return n
-}
-
 // name returns candidate number i of the job.
 func (j *job) name(i uint64) string {
 	d := make([]int, len(j.parts))

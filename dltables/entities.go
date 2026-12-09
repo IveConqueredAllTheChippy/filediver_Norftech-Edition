@@ -212,9 +212,6 @@ func (e *Entities) Component(res uint64, component string) *Node {
 	return e.ComponentWith(res, component, nil)
 }
 
-// HasDeltas tells whether resource r (an entity, or an attachment's add_path) carries deltas.
-func (e *Entities) HasDeltas(r uint64) bool { return len(e.deltas[r]) > 0 }
-
 // ComponentWith is Component with the deltas of further resources applied on top, in order
 // (a weapon's default attachments: their add_path resources key their deltas).
 func (e *Entities) ComponentWith(res uint64, component string, extra []uint64) *Node {
@@ -252,15 +249,4 @@ func (e *Entities) ComponentWith(res uint64, component string, extra []uint64) *
 	n := e.b.Decoder.DecodeStruct(ct.ElemType, buf, off)
 	copy(buf[off:], orig)
 	return n
-}
-
-// DebugDeltas lists a resource's patches per component index (offset:size).
-func (e *Entities) DebugDeltas(r uint64) map[uint32][]string {
-	out := map[uint32][]string{}
-	for c, ps := range e.deltas[r] {
-		for _, p := range ps {
-			out[c] = append(out[c], fmt.Sprintf("%d:%d", p.off, len(p.data)))
-		}
-	}
-	return out
 }

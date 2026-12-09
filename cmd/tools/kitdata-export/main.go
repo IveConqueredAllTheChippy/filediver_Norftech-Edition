@@ -19,7 +19,6 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -28,15 +27,6 @@ import (
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/tablekey"
 )
-
-func extract(dataFS fs.FS, keys *tablekey.Keys) (d *datalib.KitData, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("panic: %v", r)
-		}
-	}()
-	return app.ExtractBuildKitData(dataFS, keys)
-}
 
 func main() {
 	out := flag.String("out", "app/kitdata", "output folder")
@@ -71,7 +61,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "%v: %v\n", build, err)
 			continue
 		}
-		d, err := extract(dataFS, keys)
+		d, err := app.ExtractBuildKitData(dataFS, keys)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "%v: %v\n", build, err)
 			continue

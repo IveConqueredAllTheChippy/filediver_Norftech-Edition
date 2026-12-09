@@ -13,7 +13,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"maps"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/stingray"
@@ -227,5 +226,3 @@ func (pv *UnitPreviewState) riderFor(fileID stingray.FileID) *rider {
 	}
 	return nil
 }
-
-var _ = maps.Keys[map[int]int]

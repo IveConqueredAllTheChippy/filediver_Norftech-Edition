@@ -137,8 +137,7 @@ func MountAssemblies(lookupHash func(stingray.Hash) string, lookupThinHash func(
 
 	// related parts: attachable entities with a unit in the base entity's or base unit's folder
 	byDir := map[string][]stingray.Hash{}
-	for e, ac := range attachables {
-		_ = ac
+	for e := range attachables {
 		u := unitOf(e)
 		name := lookupHash(e)
 		if u.Value == 0 || !strings.Contains(name, "/") {

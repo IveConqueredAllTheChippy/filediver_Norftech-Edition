@@ -239,7 +239,6 @@ type UnitPreviewState struct {
 	// Archives of armor kits chosen in the Armor Set window: their LUTs apply to the shown
 	// pieces as if the archives were selected in the Archive Filter.
 	armorContextArchives []stingray.Hash
-	archivesModified     bool
 	lookupThinHash       func(stingray.ThinHash) string
 	lookupHash           func(stingray.Hash) string
 }
@@ -2049,15 +2048,6 @@ func (pv *UnitPreviewState) loadSpeedtree(speedtreeID stingray.FileID, mainData,
 	}
 
 	return nil
-}
-
-// SetArmorContext makes the LUTs of these kit archives apply to the pieces shown (Armor Set window).
-func (pv *UnitPreviewState) SetArmorContext(archives []stingray.Hash) {
-	if slices.Equal(pv.armorContextArchives, archives) {
-		return
-	}
-	pv.armorContextArchives = archives
-	pv.reapplyArmorMaterials()
 }
 
 // LoadArmorSetByKit assembles the whole set (armor + helmet) the kit with this id belongs to,

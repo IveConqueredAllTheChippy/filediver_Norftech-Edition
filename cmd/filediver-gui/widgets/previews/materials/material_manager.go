@@ -398,7 +398,7 @@ func (ml *MaterialManager) uploadMaterialDetailer(data textureData) {
 		return
 	}
 	detailerId := stingray.NewFileID(data.Name, stingray.Sum("texture"))
-	textureId, created := ml.textureCache.Acquire(detailerId, data.Targets[0])
+	textureId, _ := ml.textureCache.Acquire(detailerId, data.Targets[0])
 	texture := Texture{
 		id:       textureId,
 		override: detailerId,
@@ -411,7 +411,6 @@ func (ml *MaterialManager) uploadMaterialDetailer(data textureData) {
 	// Upload even when the cache already held a texture for it: a material finalized while the
 	// detailer was still decoding has put the 1x1 placeholder there, and skipping the upload kept
 	// that placeholder for the rest of the session (Model Grid tiles came out flat or white).
-	_ = created
 	setupTexture(texture.id, texture.target, int32(texture.filter))
 	err := uploadStingrayTexture(texture.id, texture.target, data)
 	if err != nil {

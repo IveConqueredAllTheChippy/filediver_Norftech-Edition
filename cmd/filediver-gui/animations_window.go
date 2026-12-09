@@ -33,7 +33,6 @@ import (
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
-	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	vs "github.com/xypwn/filediver/extractor/vehicle_scene"
 	"github.com/xypwn/filediver/stingray"
 )
@@ -351,7 +350,7 @@ func (a *guiApp) drawClipTable(w *animationsWin, id string, clips []vs.Clip, wit
 			if c.Additive {
 				label += "  [additive]"
 			}
-			if imgui.SelectableBoolV(fmt.Sprintf("%v##p%d", label, i), c.Anim == playing, imgui.SelectableFlagsSpanAllColumns&0, imgui.NewVec2(0, 0)) {
+			if imgui.SelectableBoolV(fmt.Sprintf("%v##p%d", label, i), c.Anim == playing, imgui.SelectableFlagsNone, imgui.NewVec2(0, 0)) {
 				if upv := a.preview.Unit(); upv != nil {
 					w.playErr = upv.PlayAnimation(c.Anim)
 					w.playing = -1
@@ -708,4 +707,3 @@ func (a *guiApp) drawClipUsers(w *animationsWin, clip stingray.Hash) {
 }
 
 // ensure previews is used (UnitPreviewState methods are reached through a.preview.Unit()).
-var _ = (*previews.UnitPreviewState)(nil)

@@ -731,6 +731,3 @@ func humanize(s string) string {
 	low := strings.ToLower(string(r[1:]))
 	return string(r[0]) + low
 }
-
-// FormatNum prints a number the way the tables mean it (floats short).
-func FormatNum(f float64) string { return strconv.FormatFloat(f, 'g', 6, 64) }

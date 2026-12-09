@@ -129,12 +129,11 @@ func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, ma
 	var lutName stingray.Hash
 	useGrayscaleLut := false
 	if mat != nil {
-		gray, okGray := mat.Textures[stingray.Sum("grayscale").Thin()]
+		_, okGray := mat.Textures[stingray.Sum("grayscale").Thin()]
 		lut, okLut := mat.Textures[stingray.Sum("Lut_Texture").Thin()]
 		if okGray && okLut {
 			useGrayscaleLut = true
 			lutName = lut
-			_ = gray
 		}
 	}
 	// Untextured materials (base_placeholder, standard with use_color_map = 0) keep their

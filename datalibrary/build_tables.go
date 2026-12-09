@@ -28,10 +28,10 @@ var liveTables struct {
 	typelib, entities []byte
 }
 
-// UseBuildTables makes the entity component parsers read the given plaintext typelib and
-// generated_entities table. UseBuildTables(nil, nil) goes back to the embedded live ones.
+// useBuildTables makes the entity component parsers read the given plaintext typelib and
+// generated_entities table. useBuildTables(nil, nil) goes back to the embedded live ones.
 // Call it while nothing else parses (e.g. when a game build is opened).
-func UseBuildTables(tl, ents []byte) error {
+func useBuildTables(tl, ents []byte) error {
 	buildTablesMu.Lock()
 	defer buildTablesMu.Unlock()
 	if !liveTables.saved {
@@ -53,13 +53,6 @@ func UseBuildTables(tl, ents []byte) error {
 		return fmt.Errorf("typelib: %w", err)
 	}
 	return nil
-}
-
-// UsingBuildTables reports whether the parsers read a build's own tables.
-func UsingBuildTables() bool {
-	buildTablesMu.Lock()
-	defer buildTablesMu.Unlock()
-	return liveTables.saved && (len(entities) != len(liveTables.entities) || len(typelib) != len(liveTables.typelib))
 }
 
 // rawDLMemberDescV4Old is the member descriptor of the typelibs of the 2024-02 builds.
@@ -127,10 +120,10 @@ func ExtractEntityData(tl, ents []byte) (*BuildEntityData, error) {
 	prev := activeEntityData()
 	UseEntityData(nil)
 	defer UseEntityData(prev)
-	if err := UseBuildTables(tl, ents); err != nil {
+	if err := useBuildTables(tl, ents); err != nil {
 		return nil, err
 	}
-	defer UseBuildTables(nil, nil)
+	defer useBuildTables(nil, nil)
 	d := &BuildEntityData{Format: EntityDataFormat}
 	var err error
 	if d.Mounts, err = ParseMountComponents(); err != nil {

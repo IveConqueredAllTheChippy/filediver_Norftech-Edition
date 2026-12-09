@@ -27,7 +27,6 @@ var embeddedArmorPartLabels string
 const maxLabelKits = 3
 
 type armorPart struct {
-	path string
 	slot string
 	kits []string
 }

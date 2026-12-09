@@ -35,16 +35,8 @@ func (a *AnimationPreview) Loop() bool              { return a.loop }
 func (a *AnimationPreview) SetLoop(l bool)          { a.loop = l }
 func (a *AnimationPreview) RootMotion() bool        { return a.rootMotion }
 func (a *AnimationPreview) SetRootMotion(r bool)    { a.rootMotion = r }
-func (a *AnimationPreview) SetRestPose(r bool)      { a.restPose = r }
 func (a *AnimationPreview) ClipName() stingray.Hash { return a.animationName }
 func (a *AnimationPreview) Blending() bool          { return a.blend != nil }
-func (a *AnimationPreview) BlendWeights() []float32 { return a.blendWeights() }
-func (a *AnimationPreview) blendWeights() []float32 {
-	if a.blend == nil {
-		return nil
-	}
-	return a.blend.weights
-}
 
 // SetBlendWeights changes the weights of the blend that is playing.
 func (a *AnimationPreview) SetBlendWeights(w []float32) {
@@ -124,9 +116,6 @@ func (pv *UnitPreviewState) AnimationReady() bool {
 
 // Animation returns the preview's animation player, for transport controls.
 func (pv *UnitPreviewState) Animation() *AnimationPreview { return pv.animation }
-
-// RootUnit returns the unit file shown in the preview.
-func (pv *UnitPreviewState) RootUnit() stingray.FileID { return pv.rootHash }
 
 func (pv *UnitPreviewState) readAnimation(h stingray.Hash) (*animation.Animation, error) {
 	data, exists, err := pv.getResource(stingray.NewFileID(h, ANIMATION), stingray.DataMain)

@@ -190,8 +190,6 @@ func ParseTypelib(b []byte, names map[uint32]string) (*Typelib, error) {
 	o += valueDesc * nev
 	aliases := o
 	o += aliasDesc * nal
-	defaults := o
-	_ = defaults
 	o += ndef
 	strs := b[o : o+nstr]
 	str := func(off uint32) string {
