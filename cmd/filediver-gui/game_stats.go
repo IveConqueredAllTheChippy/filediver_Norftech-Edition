@@ -1,0 +1,721 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
+package main
+
+// Game Stats window: the game's settings tables shown as a catalogue of
+// stratagems, weapons, throwables and backpacks with their stats, for any
+// build. Past builds come from the stats history bundled with filediver (plain
+// text, no key and no build archive needed); a build newer than the bundle is
+// read from the opened game data with the user's table key. A build slider and
+// a compare build show what changed between patches, and each stat's history
+// across every bundled build.
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/AllenDang/cimgui-go/imgui"
+	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
+	"github.com/xypwn/filediver/dltables"
+	"github.com/xypwn/filediver/gamestats"
+	"github.com/xypwn/filediver/hashes"
+	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/tablekey"
+)
+
+var gameStatsWindowName = fnt.I.QueryStats + " Game Stats"
+
+// What the window lists, compared with the compare build.
+const (
+	changesOnly     = iota // changed items, only their changed stats (all stats of new items)
+	changesAndStats        // changed items, all their stats
+	changesStats           // every item and stat
+)
+
+const (
+	cmpPrevious = iota
+	cmpNone
+	cmpPicked
+)
+
+var (
+	statChanged = imgui.NewVec4(0.95, 0.75, 0.25, 1)
+	statAdded   = imgui.NewVec4(0.40, 0.85, 0.45, 1)
+	statRemoved = imgui.NewVec4(0.95, 0.40, 0.40, 1)
+	statGray    = imgui.NewVec4(0.6, 0.6, 0.6, 1)
+)
+
+type gameStatsWindow struct {
+	mu       sync.Mutex
+	started  bool
+	hist     *gamestats.History
+	histErr  error
+	live     *gamestats.Catalogue // the opened build, read with the key (not in the bundle)
+	liveErr  error
+	liveBusy bool
+	liveFor  *GameData
+
+	sel         int // build index: 0..len(hist.Builds)-1, len = live
+	cmpMode     int32
+	cmpPick     int32
+	follow      bool
+	changes     int32 // changesStats, changesAndStats or changesOnly
+	expandOnce  bool  // open the item tree's nodes on the next frame (filter changed)
+	lastFilter  string
+	showUnnamed bool
+	query       string
+	selItem     string
+
+	cats     map[int]*gamestats.Catalogue // by build index, unnamed stats dropped unless showUnnamed
+	catsAll  bool                         // showUnnamed the cache was made with
+	diff     *gamestats.Diff
+	diffKey  [3]int
+	followAt string // last followed label
+
+	histProp *gamestats.HistProp // open history popup
+	openHist bool
+}
+
+func (w *gameStatsWindow) loadHistory() {
+	w.started = true
+	w.follow = true
+	w.changes = changesStats
+	w.sel = -1
+	go func() {
+		h, err := gamestats.EmbeddedHistory()
+		w.mu.Lock()
+		w.hist, w.histErr = h, err
+		w.mu.Unlock()
+	}()
+}
+
+// readLive reads the opened build's tables with the user's key, in the background.
+func (w *gameStatsWindow) readLive(gd *GameData, label string) {
+	w.liveFor, w.liveBusy, w.live, w.liveErr = gd, true, nil, nil
+	fsys := gd.DataDir.FS
+	lm := gd.LanguageMap
+	h64 := gd.Hashes
+	h32 := gd.ThinHashes
+	go func() {
+		c, err := func() (*gamestats.Catalogue, error) {
+			k, err := tablekey.FromEnv()
+			if errors.Is(err, tablekey.ErrNoKeyFile) {
+				k, err = nil, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			var keys dltables.Opener
+			if k != nil {
+				keys = k
+			}
+			names, err := dltables.EmbeddedNames()
+			if err != nil {
+				return nil, err
+			}
+			res := dltables.Resolver{
+				Hash64: func(h uint64) string { return h64[stingray.Hash{Value: h}] },
+				Hash32: func(h uint32) string { return h32[stingray.ThinHash{Value: h}] },
+			}
+			b, err := dltables.OpenBuild(fsys, keys, names, dltables.TypeNameList(hashes.DLTypeNames), res)
+			if err != nil {
+				if errors.Is(err, dltables.ErrSealed) {
+					return nil, errors.New("this build's tables are sealed: set FILEDIVER_HD2_KEYFILE to your key file (.hd2key) before starting filediver")
+				}
+				return nil, err
+			}
+			return gamestats.Read(b, label, func(id uint32) string { return lm[id] }, func(h uint64) string { return h64[stingray.Hash{Value: h}] })
+		}()
+		w.mu.Lock()
+		w.live, w.liveErr, w.liveBusy, w.cats = c, err, false, nil
+		w.mu.Unlock()
+	}()
+}
+
+func (w *gameStatsWindow) numBuilds() int {
+	n := len(w.hist.Builds)
+	if w.live != nil {
+		n++
+	}
+	return n
+}
+
+func (w *gameStatsWindow) label(i int) string {
+	if i < len(w.hist.Builds) {
+		return w.hist.Builds[i]
+	}
+	if w.live != nil {
+		return w.live.Build + " (read with key)"
+	}
+	return "?"
+}
+
+func (w *gameStatsWindow) catalogue(i int) *gamestats.Catalogue {
+	if i < 0 {
+		return nil
+	}
+	if w.cats == nil || w.catsAll != w.showUnnamed {
+		w.cats = map[int]*gamestats.Catalogue{}
+		w.catsAll = w.showUnnamed
+	}
+	c, ok := w.cats[i]
+	if !ok {
+		if len(w.cats) > 8 {
+			clear(w.cats)
+		}
+		if i >= len(w.hist.Builds) {
+			c = w.live
+		} else {
+			c = w.hist.Catalogue(i)
+		}
+		if !w.showUnnamed {
+			c = c.Named()
+		}
+		w.cats[i] = c
+	}
+	return c
+}
+
+func (w *gameStatsWindow) compareIndex() int {
+	switch w.cmpMode {
+	case cmpPrevious:
+		return w.sel - 1
+	case cmpPicked:
+		return int(w.cmpPick)
+	}
+	return -1
+}
+
+// openedLabel is the label of the build the browser (or the version slider) shows.
+func (a *guiApp) openedBuildLabel() string {
+	v := &a.versions
+	if v.store != nil && v.selected >= 0 && v.selected < len(v.store.Builds) {
+		return v.store.Builds[v.selected].Label()
+	}
+	if v.build != nil {
+		return v.build.Label()
+	}
+	if a.gameData != nil && a.gameData.ArchivedBuild != nil {
+		return a.gameData.ArchivedBuild.Label()
+	}
+	return ""
+}
+
+func (a *guiApp) drawGameStatsWindow() {
+	if !a.isGameStatsOpen {
+		return
+	}
+	defer imgui.End()
+	if !imgui.BeginV(gameStatsWindowName, &a.isGameStatsOpen, 0) {
+		return
+	}
+	w := &a.gameStats
+	if !w.started {
+		w.loadHistory()
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.histErr != nil {
+		imutils.Textf("Could not read the bundled stats history: %v", w.histErr)
+		return
+	}
+	if w.hist == nil {
+		imgui.TextUnformatted("Loading the bundled stats history...")
+		return
+	}
+
+	// The opened game data: browsed build, or a live game folder (not in the bundle).
+	gd := a.gameData
+	opened := a.openedBuildLabel()
+	if gd != nil && w.liveFor != gd && !w.liveBusy {
+		lbl := ""
+		if gd.ArchivedBuild != nil {
+			lbl = gd.ArchivedBuild.Label()
+		} else {
+			lbl = "game folder"
+		}
+		if w.hist.Index(lbl) < 0 {
+			w.readLive(gd, lbl)
+		} else {
+			w.liveFor, w.live, w.liveErr = gd, nil, nil
+		}
+	}
+	if w.sel < 0 || w.sel >= w.numBuilds() {
+		w.sel = len(w.hist.Builds) - 1
+		if w.live != nil {
+			w.sel = len(w.hist.Builds)
+		}
+	}
+	if w.follow && opened != "" && opened != w.followAt {
+		w.followAt = opened
+		if i := w.hist.Index(opened); i >= 0 {
+			w.sel = i
+		} else if w.live != nil && w.live.Build == opened {
+			w.sel = len(w.hist.Builds)
+		}
+	}
+
+	// Build slider and compare.
+	n := int32(w.numBuilds())
+	sel := int32(w.sel)
+	imgui.SetNextItemWidth(-240)
+	if imgui.SliderIntV("##statsbuild", &sel, 0, n-1, w.label(int(sel)), 0) {
+		w.sel = int(sel)
+		w.follow = false
+	}
+	imgui.SameLine()
+	if imgui.Checkbox("Follow version slider", &w.follow) {
+		w.followAt = ""
+	}
+	imgui.SetItemTooltip("Show the stats of the build the browser and the preview's version slider are on.")
+
+	imgui.TextUnformatted("Compare with:")
+	imgui.SameLine()
+	imgui.RadioButtonIntPtr("previous build", &w.cmpMode, cmpPrevious)
+	imgui.SameLine()
+	imgui.RadioButtonIntPtr("none", &w.cmpMode, cmpNone)
+	imgui.SameLine()
+	imgui.RadioButtonIntPtr("build:", &w.cmpMode, cmpPicked)
+	imgui.SameLine()
+	imgui.SetNextItemWidth(180)
+	if w.cmpPick < 0 || w.cmpPick >= n {
+		w.cmpPick = 0
+	}
+	if imgui.BeginCombo("##cmppick", w.label(int(w.cmpPick))) {
+		for i := range int(n) {
+			if imgui.SelectableBoolV(w.label(i), int(w.cmpPick) == i, 0, imgui.NewVec2(0, 0)) {
+				w.cmpPick = int32(i)
+				w.cmpMode = cmpPicked
+			}
+		}
+		imgui.EndCombo()
+	}
+
+	imgui.TextUnformatted("Changes:")
+	imgui.SameLine()
+	imgui.RadioButtonIntPtr("changes only", &w.changes, changesOnly)
+	imgui.SetItemTooltip("Only items that changed, and only their changed stats (new items show all of theirs).")
+	imgui.SameLine()
+	imgui.RadioButtonIntPtr("changes and stats", &w.changes, changesAndStats)
+	imgui.SetItemTooltip("Only items that changed, with all their stats; the changed ones are highlighted.")
+	imgui.SameLine()
+	imgui.RadioButtonIntPtr("stats only", &w.changes, changesStats)
+	imgui.SetItemTooltip("Every item and stat; changes are still highlighted.")
+	imgui.SameLine()
+	imgui.Checkbox("Unnamed fields", &w.showUnnamed)
+	imgui.SetItemTooltip("Also show fields whose names are unknown (shown as \"Field <offset>\").\nTheir keys follow the field's position, so they show up as changed\nwhenever a patch moves fields around.")
+
+	switch {
+	case w.liveBusy:
+		imgui.TextUnformatted(fnt.I.HourglassEmpty + " Reading the opened build's tables...")
+	case w.liveErr != nil:
+		imutils.Textf("Opened build is newer than the bundled stats; reading it failed: %v", w.liveErr)
+	}
+
+	cur := w.catalogue(w.sel)
+	ci := w.compareIndex()
+	if ci >= w.numBuilds() || ci == w.sel {
+		ci = -1
+	}
+	key := [3]int{w.sel, ci, 0}
+	if w.showUnnamed {
+		key[2] = 1
+	}
+	if w.live != nil {
+		key[2] += 2 // the live entry can appear after the diff was made
+	}
+	if w.diff == nil || w.diffKey != key {
+		w.diff = gamestats.Compare(cur, w.catalogue(ci))
+		w.diffKey = key
+	}
+	if cur == nil {
+		imgui.TextUnformatted("No stats for this build.")
+		return
+	}
+
+	imgui.SetNextItemWidth(-1)
+	imgui.InputTextWithHint("##statsquery", fnt.I.Search+" Filter items or stats", &w.query, 0, nil)
+	q := strings.ToLower(strings.TrimSpace(w.query))
+	if f := fmt.Sprint(q, "\x00", w.changes); f != w.lastFilter {
+		w.lastFilter = f
+		w.expandOnce = q != "" || w.changes != changesStats
+	}
+
+	avail := imgui.ContentRegionAvail()
+	if imgui.BeginChildStrV("##statsitems", imgui.NewVec2(avail.X*0.3, 0), imgui.ChildFlagsBorders|imgui.ChildFlagsResizeX, 0) {
+		w.drawItemList(cur, q)
+	}
+	imgui.EndChild()
+	imgui.SameLine()
+	if imgui.BeginChildStrV("##statsprops", imgui.NewVec2(0, 0), imgui.ChildFlagsBorders, 0) {
+		w.drawItem(cur, ci, q)
+	}
+	imgui.EndChild()
+	w.drawHistoryPopup()
+}
+
+func changeColor(c gamestats.Change) (imgui.Vec4, string, bool) {
+	switch c {
+	case gamestats.Changed:
+		return statChanged, " " + fnt.I.Difference, true
+	case gamestats.Added:
+		return statAdded, " " + fnt.I.Add, true
+	case gamestats.Removed:
+		return statRemoved, " " + fnt.I.Remove, true
+	}
+	return imgui.Vec4{}, "", false
+}
+
+func itemMatches(it *gamestats.Item, q string) bool {
+	if q == "" {
+		return true
+	}
+	if strings.Contains(strings.ToLower(it.Name), q) || strings.Contains(strings.ToLower(it.Sub), q) {
+		return true
+	}
+	for i := range it.Props {
+		if strings.Contains(strings.ToLower(it.Props[i].Label), q) {
+			return true
+		}
+	}
+	return false
+}
+
+// changeOf returns how an item compares with the compare build.
+func (w *gameStatsWindow) changeOf(it *gamestats.Item) gamestats.Change { return w.diff.Items[it.Key] }
+
+func (w *gameStatsWindow) drawItemList(cur *gamestats.Catalogue, q string) {
+	items := make([]*gamestats.Item, 0, len(cur.Items)+len(w.diff.Removed))
+	for _, it := range append(slices.Clip(cur.Items), w.diff.Removed...) {
+		if w.changes != changesStats && w.changeOf(it) == gamestats.Same {
+			continue
+		}
+		if itemMatches(it, q) {
+			items = append(items, it)
+		}
+	}
+	gamestats.SortItems(items)
+	// Groups and sub-groups holding changes get the change colour, so a collapsed one still shows them.
+	changed := map[string]bool{}
+	for _, it := range items {
+		if w.changeOf(it) != gamestats.Same {
+			changed[it.Group] = true
+			changed[it.Group+"\x1f"+it.Sub] = true
+		}
+	}
+	expand := w.expandOnce
+	w.expandOnce = false
+	node := func(label, id string, flags imgui.TreeNodeFlags) bool {
+		if expand {
+			imgui.SetNextItemOpen(true)
+		}
+		if changed[id] {
+			imgui.PushStyleColorVec4(imgui.ColText, statChanged)
+			defer imgui.PopStyleColor()
+		}
+		return imgui.TreeNodeExStrV(label+"##"+id, flags)
+	}
+	group, sub := "\x00", "\x00"
+	groupOpen, subPushed, subShown := false, false, true
+	for _, it := range items {
+		if it.Group != group {
+			if subPushed {
+				imgui.TreePop()
+			}
+			if groupOpen {
+				imgui.TreePop()
+			}
+			group, sub = it.Group, "\x00"
+			subPushed, subShown = false, true
+			groupOpen = node(it.Group, it.Group, imgui.TreeNodeFlagsDefaultOpen)
+		}
+		if !groupOpen {
+			continue
+		}
+		if it.Sub != sub {
+			if subPushed {
+				imgui.TreePop()
+			}
+			sub = it.Sub
+			subPushed, subShown = false, true
+			if sub != "" {
+				subPushed = node(sub, group+"\x1f"+sub, 0)
+				subShown = subPushed
+			}
+		}
+		if !subShown {
+			continue
+		}
+		col, mark, colored := changeColor(w.changeOf(it))
+		if colored {
+			imgui.PushStyleColorVec4(imgui.ColText, col)
+		}
+		name := it.Name
+		if name == "" {
+			name = it.Key
+		}
+		if imgui.SelectableBoolV(name+mark+"##"+it.Key, w.selItem == it.Key, 0, imgui.NewVec2(0, 0)) {
+			w.selItem = it.Key
+		}
+		if colored {
+			imgui.PopStyleColor()
+		}
+	}
+	if subPushed {
+		imgui.TreePop()
+	}
+	if groupOpen {
+		imgui.TreePop()
+	}
+}
+
+func (w *gameStatsWindow) drawItem(cur *gamestats.Catalogue, ci int, q string) {
+	var it *gamestats.Item
+	for _, x := range cur.Items {
+		if x.Key == w.selItem {
+			it = x
+		}
+	}
+	removed := false
+	if it == nil {
+		for _, x := range w.diff.Removed {
+			if x.Key == w.selItem {
+				it, removed = x, true
+			}
+		}
+	}
+	if it == nil {
+		imgui.TextUnformatted("Pick an item on the left.")
+		imgui.Spacing()
+		imgui.TextWrapped("Stats come from the game's settings tables. Builds up to the newest bundled one are read from the history shipped with filediver; a newer opened build is read with your table key (FILEDIVER_HD2_KEYFILE). Names marked ? were carried over from an older table layout and may be off.")
+		return
+	}
+	imgui.TextUnformatted(it.Name)
+	imgui.SameLine()
+	imgui.PushStyleColorVec4(imgui.ColText, statGray)
+	imgui.TextUnformatted(strings.TrimSpace(it.Group + " / " + it.Sub))
+	imgui.PopStyleColor()
+	if removed {
+		imgui.TextColored(statRemoved, "Not in this build; values below are from the compared build.")
+	} else if w.diff.Items[it.Key] == gamestats.Added && ci >= 0 {
+		imgui.TextColored(statAdded, "New since the compared build.")
+	}
+
+	comparing := ci >= 0 && !removed
+	section := "\x00"
+	open := false
+	tableOpen := false
+	endTable := func() {
+		if tableOpen {
+			imgui.EndTable()
+			tableOpen = false
+		}
+	}
+	props := it.Props
+	for i := range props {
+		p := &props[i]
+		old, changed, isNew := "", false, false
+		if comparing {
+			old, changed, isNew = w.diff.Old(it.Key, p)
+		}
+		if w.changes == changesOnly && comparing && !changed && w.changeOf(it) != gamestats.Added {
+			continue
+		}
+		if q != "" && !strings.Contains(strings.ToLower(p.Label), q) && !strings.Contains(strings.ToLower(it.Name), q) {
+			continue
+		}
+		if p.Section != section {
+			endTable()
+			section = p.Section
+			flags := imgui.TreeNodeFlags(0)
+			if section == gamestats.KeyStats || section == "Default attachments" || q != "" || w.changes == changesOnly {
+				flags = imgui.TreeNodeFlagsDefaultOpen
+			}
+			open = imgui.CollapsingHeaderTreeNodeFlagsV(section+"##"+it.Key, flags)
+			if open {
+				cols := int32(2)
+				if comparing {
+					cols = 3
+				}
+				tableOpen = imgui.BeginTableV("##t"+section, cols, imgui.TableFlagsRowBg|imgui.TableFlagsBordersInnerV|imgui.TableFlagsResizable, imgui.NewVec2(0, 0), 0)
+				if tableOpen {
+					imgui.TableSetupColumnV("Stat", imgui.TableColumnFlagsWidthStretch, 0.5, 0)
+					imgui.TableSetupColumnV("Value", imgui.TableColumnFlagsWidthStretch, 0.25, 0)
+					if comparing {
+						imgui.TableSetupColumnV("Before", imgui.TableColumnFlagsWidthStretch, 0.25, 0)
+					}
+				}
+			}
+		}
+		if !open || !tableOpen {
+			continue
+		}
+		imgui.TableNextRow()
+		if changed {
+			c := statChanged
+			if isNew {
+				c = statAdded
+			}
+			c.W = 0.18
+			imgui.TableSetBgColorV(imgui.TableBgTargetRowBg1, imgui.ColorU32Vec4(c), -1)
+		}
+		imgui.TableNextColumn()
+		lbl := p.Label
+		if p.Guessed {
+			lbl += " ?"
+		}
+		if imgui.SelectableBoolV(lbl+"##"+p.Key, false, imgui.SelectableFlagsSpanAllColumns, imgui.NewVec2(0, 0)) {
+			if hp := w.hist.Find(it.Key, p.Section, p.Key); hp != nil {
+				w.histProp, w.openHist = hp, true
+			}
+		}
+		if imgui.BeginItemTooltip() {
+			if p.Comment != "" {
+				imgui.TextUnformatted(p.Comment)
+			}
+			imgui.PushStyleColorVec4(imgui.ColText, statGray)
+			imgui.TextUnformatted(p.Key)
+			if p.Guessed {
+				imgui.TextUnformatted("Name carried over from an older table layout; it may be off.")
+			}
+			imgui.TextUnformatted("Click for this stat's history across builds.")
+			imgui.PopStyleColor()
+			imgui.EndTooltip()
+		}
+		imgui.TableNextColumn()
+		imgui.TextUnformatted(statText(p.Value))
+		if changed && !isNew {
+			if up, good, ok := trend(it.Group, p, old); ok {
+				icon, col := fnt.I.ArrowDownward, statRemoved
+				if up {
+					icon = fnt.I.ArrowUpward
+				}
+				if good {
+					col = statAdded
+				}
+				imgui.SameLine()
+				imgui.TextColored(col, icon)
+				if imgui.BeginItemTooltip() {
+					if good {
+						imgui.TextUnformatted("Better for the player than before")
+					} else {
+						imgui.TextUnformatted("Worse for the player than before")
+					}
+					imgui.EndTooltip()
+				}
+			}
+		}
+		if comparing {
+			imgui.TableNextColumn()
+			switch {
+			case isNew:
+				imgui.TextColored(statAdded, "(new)")
+			case changed:
+				imgui.TextUnformatted(statText(old))
+			}
+		}
+	}
+	endTable()
+	if comparing {
+		if gone := w.diff.RemovedProps[it.Key]; len(gone) > 0 {
+			if imgui.CollapsingHeaderTreeNodeFlagsV(fmt.Sprintf("Removed since the compared build (%d)##rm%s", len(gone), it.Key), 0) {
+				for _, p := range gone {
+					imgui.TextUnformatted(p.Section + " › " + p.Label + ": " + statText(p.Value))
+				}
+			}
+		}
+	}
+}
+
+func (w *gameStatsWindow) drawHistoryPopup() {
+	if w.openHist {
+		w.openHist = false
+		imgui.OpenPopupStr("Stat history")
+	}
+	imgui.SetNextWindowSizeV(imgui.NewVec2(520, 0), imgui.CondAppearing)
+	if !imgui.BeginPopup("Stat history") {
+		return
+	}
+	defer imgui.EndPopup()
+	hp := w.histProp
+	if hp == nil {
+		return
+	}
+	imutils.Textf("%s › %s", hp.Section, hp.Label)
+	if hp.Comment != "" {
+		imgui.PushStyleColorVec4(imgui.ColText, statGray)
+		imgui.TextWrapped(hp.Comment)
+		imgui.PopStyleColor()
+	}
+	imgui.Separator()
+	if imgui.BeginTableV("##hist", 2, imgui.TableFlagsRowBg|imgui.TableFlagsBordersInnerV, imgui.NewVec2(0, 0), 0) {
+		imgui.TableSetupColumnV("From build", imgui.TableColumnFlagsWidthFixed, 200, 0)
+		imgui.TableSetupColumnV("Value", imgui.TableColumnFlagsWidthStretch, 0, 0)
+		imgui.TableHeadersRow()
+		for _, r := range hp.Runs {
+			imgui.TableNextRow()
+			imgui.TableNextColumn()
+			if r.From == w.sel {
+				imgui.TableSetBgColorV(imgui.TableBgTargetRowBg1, imgui.ColorU32Vec4(imgui.NewVec4(0.3, 0.5, 0.9, 0.25)), -1)
+			}
+			lbl := "?"
+			if r.From < len(w.hist.Builds) {
+				lbl = w.hist.Builds[r.From]
+			}
+			if imgui.SelectableBoolV(lbl+"##run"+fmt.Sprint(r.From), false, imgui.SelectableFlagsSpanAllColumns, imgui.NewVec2(0, 0)) {
+				w.sel = r.From
+				w.follow = false
+			}
+			imgui.TableNextColumn()
+			if r.Absent {
+				imgui.TextColored(statGray, "(not present)")
+			} else {
+				imgui.TextUnformatted(statText(r.Value))
+			}
+		}
+		imgui.EndTable()
+	}
+}
+
+// statText shows a value with the arrows of stratagem codes drawn from the icon font (the
+// text font has no arrow glyphs).
+var codeArrows = strings.NewReplacer("↑", fnt.I.ArrowUpward, "↓", fnt.I.ArrowDownward,
+	"←", fnt.I.ArrowBack, "→", fnt.I.ArrowForward)
+
+func statText(v string) string { return codeArrows.Replace(v) }
+
+// Stats where less is better for whoever has them (times, costs, recoil...).
+var lowerIsBetter = regexp.MustCompile(`(?i)cooldown|call-in|spawn_time|reload|recoil|spread|sway|cost|delay|drain|wait|heat_per|overheat|cool_?down|windup|wind_up|charge_time|deploy_time|_time$|time \(s\)|duration_before|damage_multiplier_received|weight`)
+
+// trend tells whether a numeric stat went up, and whether that is good for the player:
+// for the player's own gear more is better unless it is a time, cost, recoil and the like;
+// for enemies it is the other way round (stronger enemies are worse for the player).
+func trend(group string, p *gamestats.Prop, old string) (up, good, ok bool) {
+	o, err := strconv.ParseFloat(strings.TrimLeft(old, "×+"), 64)
+	if err != nil {
+		return
+	}
+	n := p.Num
+	if !p.IsNum {
+		if n, err = strconv.ParseFloat(strings.TrimLeft(p.Value, "×+"), 64); err != nil {
+			return
+		}
+	}
+	if n == o {
+		return
+	}
+	up = n > o
+	good = up != lowerIsBetter.MatchString(p.Key+" "+p.Label)
+	if group == gamestats.GroupEnemies {
+		good = !good
+	}
+	return up, good, true
+}

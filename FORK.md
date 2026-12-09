@@ -85,6 +85,21 @@ Then upstream master was merged in, and on top of that:
     decide for all), and a unit whose only mesh looks like a helper (the SEAF medic backpack, "medi_c")
     shows it instead of nothing. Not related to the sealed tables.
 
+20. **game stats**: a Game Stats window (Tools menu) shows the game's settings tables as a catalogue:
+    stratagems, primaries, secondaries, support weapons, throwables, backpacks and other gear, each with
+    key stats (damage, armour penetration, fire rate, magazines, cooldowns, codes...) and every field of
+    its components, projectiles, explosions and damage rows, named with the names of the 2024 typelibs
+    (`dltables/data/names.txt.gz`; carried-over names are marked "?"). Stats of 103 past builds
+    (2024-02-08 .. 2026-12-08) ship as plain text in `gamestats/data/stats-history.tsv.gz`, so no key
+    and no build archive are needed for them; a newer opened build is read with the user's key file.
+    A build slider (or "Follow version slider"), a compare build and "Changed only" show what a patch
+    changed; clicking a stat lists its value in every build. Packages `dltables` (typelib and table
+    decoder) and `gamestats` (catalogue, history, diff); `cmd/tools/gamestats` makes the history.
+    Also enemies (Terminids, Automatons, Illuminate: health, body zones, attacks), armour with its
+    passives, and the Helldiver. A changed number gets a green or red arrow by whether it is better
+    or worse for the player (reversed for enemies). About 20 field names the typelibs lack come from
+    what SHODAN's stat editor reads at those offsets (`dltables/data/extra-names.tsv`, names only).
+
 21. **Kit Assembler** (was the Armor Set window): click any part in Preview (or search) and it
     lists every assembly the part belongs to. "Armour kits" is the old armour set view;
     "Mounted parts" covers the 124 live entities whose unit carries other units on named nodes
@@ -120,7 +135,7 @@ The names were found with the name guesser of IveConqueredAllTheChippy (GitHub).
 | variable | meaning |
 |---|---|
 | FILEDIVER_GAMEDIR | game folder override |
-| FILEDIVER_HD2_KEYFILE | path of a key file for builds that seal their tables: a small `.hd2key` text file (format in package `tablekey`) or SHODAN's `gamedata.lua`; read at run time, never stored. Filediver ships no key |
+| FILEDIVER_HD2_KEYFILE | path of a key file for builds that seal their tables: a small `.hd2key` text file (format in package `tablekey`) or SHODAN's `gamedata.lua`; read at run time, never stored. Filediver ships no key. Also used by the Game Stats window for builds newer than its bundled stats |
 | FILEDIVER_RENDER_KITS | output folder; starts the GUI in batch mode, renders every kit to `<kit id>.png` plus `manifest.json`, then exits (resumable) |
 | FILEDIVER_RENDER_ONLY | comma list of kit ids (default: all) |
 | FILEDIVER_RENDER_SIZE | width in px, default 384 |

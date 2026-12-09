@@ -159,6 +159,8 @@ type guiApp struct {
 	armorSet           armorSetWindow
 	kitBatch           kitBatch
 	isArmorSetOpen     bool
+	gameStats          gameStatsWindow
+	isGameStatsOpen    bool
 
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
@@ -568,6 +570,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 			imgui.InternalDockBuilderDockWindow(modelGridWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(vehicleAnimsWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(armorSetWindowName, bottomRightID)
+			imgui.InternalDockBuilderDockWindow(gameStatsWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.FolderEye+" Visibility Mask Selection", sideBarID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.Settings+" Tree View", sideBarID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.DirectionsRun+" Select Animation", sideBarID)
@@ -598,6 +601,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawModelGridWindow()
 	a.drawVehicleAnimsWindow()
 	a.drawArmorSetWindow()
+	a.drawGameStatsWindow()
 	a.drawMetadataWindow()
 	a.drawSettingsWindow()
 
@@ -761,6 +765,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(fnt.I.Preview+" Model Grid", "", &a.isModelGridOpen, true)
 			imgui.MenuItemBoolPtrV(fnt.I.Animation+" Vehicle Animations", "", &a.isVehicleAnimsOpen, true)
 			imgui.MenuItemBoolPtrV(armorSetWindowName, "", &a.isArmorSetOpen, true)
+			imgui.MenuItemBoolPtrV(gameStatsWindowName, "", &a.isGameStatsOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {
