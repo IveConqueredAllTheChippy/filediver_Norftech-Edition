@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
+package main
+
+import "encoding/binary"
+
+const mmM uint64 = 0xc6a4a7935bd1e995
+
+// murmur is MurmurHash64A with seed 0, as used by the game for names and types
+// (checked against stingray/hash.go in xypwn/filediver).
+func murmur(b []byte) uint64 {
+	m := mmM
+	h := uint64(len(b)) * m
+	for len(b) >= 8 {
+		k := binary.LittleEndian.Uint64(b)
+		b = b[8:]
+		k *= m
+		k ^= k >> 47
+		k *= m
+		h ^= k
+		h *= m
+	}
+	if len(b) > 0 {
+		var t uint64
+		for i := len(b) - 1; i >= 0; i-- {
+			t = t<<8 | uint64(b[i])
+		}
+		h ^= t
+		h *= m
+	}
+	h ^= h >> 47
+	h *= m
+	h ^= h >> 47
+	return h
+}
+
+// targetSet is a fixed open-addressing set of target hashes with a small bitmap in front.
+type targetSet struct {
+	bits  []uint64
+	bmask uint64
+	slots []uint64
+	smask uint64
+	n     int
+}
+
+func newTargetSet(hs []uint64) *targetSet {
+	sz := 1024
+	for sz < len(hs)*4 {
+		sz <<= 1
+	}
+	bsz := 1 << 16
+	for bsz < len(hs)*12 {
+		bsz <<= 1
+	}
+	t := &targetSet{bits: make([]uint64, bsz/64), bmask: uint64(bsz - 1), slots: make([]uint64, sz), smask: uint64(sz - 1)}
+	for _, h := range hs {
+		if h == 0 || t.has(h) {
+			continue
+		}
+		t.bits[(h&t.bmask)>>6] |= 1 << (h & 63)
+		s := (h >> 20) & t.smask
+		for t.slots[s] != 0 {
+			s = (s + 1) & t.smask
+		}
+		t.slots[s] = h
+		t.n++
+	}
+	return t
+}
+
+func (t *targetSet) has(h uint64) bool {
+	if t.bits[(h&t.bmask)>>6]&(1<<(h&63)) == 0 {
+		return false
+	}
+	s := (h >> 20) & t.smask
+	for {
+		v := t.slots[s]
+		if v == h {
+			return true
+		}
+		if v == 0 {
+			return false
+		}
+		s = (s + 1) & t.smask
+	}
+}

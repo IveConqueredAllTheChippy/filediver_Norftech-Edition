@@ -17,7 +17,7 @@ authors and the people listed in [README.md](README.md).
 1. **release-build-compat**: small fixes so release builds of the game load.
 2. **hd2launch**: launch helpers, model grid and unit preview changes.
 3. **vehanims**: vehicle animation viewer; exports a vehicle with a diver dummy per seat to glTF
-   (now part of the Animations window, item 18).
+   (now part of the Animations window, item 22).
 4. **armorset**: armor set browser with passive bonuses.
 5. **kitbatch**: batch renderer for customization kits (see below) and kit thumbnails.
 6. **icons**: `cmd/tools/hd2icons`, a small CLI that exports icons.
@@ -85,7 +85,6 @@ Then upstream master was merged in, and on top of that:
     are set when the material is used (the shader is shared, so the last loaded material used to
     decide for all), and a unit whose only mesh looks like a helper (the SEAF medic backpack, "medi_c")
     shows it instead of nothing. Not related to the sealed tables.
-
 20. **game stats**: a Game Stats window (Tools menu) shows the game's settings tables as a catalogue:
     stratagems, primaries, secondaries, support weapons, throwables, backpacks and other gear, each with
     key stats (damage, armour penetration, fire rate, magazines, cooldowns, codes...) and every field of
@@ -100,7 +99,6 @@ Then upstream master was merged in, and on top of that:
     passives, and the Helldiver. A changed number gets a green or red arrow by whether it is better
     or worse for the player (reversed for enemies). About 20 field names the typelibs lack come from
     what SHODAN's stat editor reads at those offsets (`dltables/data/extra-names.tsv`, names only).
-
 21. **Kit Assembler** (was the Armor Set window): click any part in Preview (or search) and it
     lists every assembly the part belongs to. "Armour kits" is the old armour set view;
     "Mounted parts" covers the 124 live entities whose unit carries other units on named nodes
@@ -113,7 +111,7 @@ Then upstream master was merged in, and on top of that:
     else from the plain entity data filediver carries for sealed builds 2024-03 .. 2026-12-08
     (app/entitydata, ~1 MB, made with cmd/tools/entitydata-export; never the tables or the
     key). cmd/tools/entitydata-history shows how entities changed across builds.
-18. **one Animations window** (replaces the Vehicle Animations window of item 3) for any unit open in
+22. **one Animations window** (replaces the Vehicle Animations window of item 3) for any unit open in
     Preview: its state machine clips with the state that plays each, its blend states (clips mixed
     by weight sliders, played in step), clips in its animations folder that the state machine does
     not link, and the diver clips named after it with their seats. Click a clip to play it on the
@@ -124,10 +122,23 @@ Then upstream master was merged in, and on top of that:
     the .bones list kept identity instead of their bind pose, so FRV bodies rendered sheared.
     Playing blend states, unlinked folder clips, and playing a browsed clip on its unit are ideas
     from mrbluehi's fork, evil-ai-filediver; the code here is our own, written without copying any of it.
-19. **divers seated in Preview**: a diver clip's play button seats a diver on its seat of the unit
+23. **divers seated in Preview**: a diver clip's play button seats a diver on its seat of the unit
     and plays it together with the unit's matching clip (frv_enter_front_left with enter_driver:
     the door opens while the diver climbs in); each diver has its own skeleton and follows its
     seat node; the timeline scrubs both.
+24. **name guesser add-on** (Tools > Name Guesser): a separate download (`filediver-nameguess`, under
+    Settings > Extensions, or put next to Filediver) that guesses the names of unnamed files on an NVIDIA
+    GPU (about 25 billion names a second on an RTX 4080; CPU fallback) with the multi-step strategies of
+    the name guesser: known names with words swapped, misspellings, free word combinations per folder.
+    Filediver writes a job folder and starts the add-on in its own window; it keeps running when
+    Filediver is closed (optionally Filediver closes itself), can be stopped and continued, and also runs
+    on its own (`filediver-nameguess -game <folder>`, or with no arguments to continue the last job).
+    Choose every unnamed file, only the unnamed files new in the build (from "Diff from last build"), or
+    only **target groups**: hand-picked files with hint words, e.g. a group "crew heads" with the words
+    `human head crew`, so the guesser builds names around those words in likely folders first. Found names
+    are loaded by Filediver at start (and by "Load found names into Filediver"). A table key file of your
+    own, if you have one, lets the add-on read the sealed settings tables for extra words; only its path
+    is stored. Source: `cmd/filediver-nameguess`, shared job format in package `nameguess`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
