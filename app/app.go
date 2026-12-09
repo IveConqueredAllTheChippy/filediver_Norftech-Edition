@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"golang.org/x/text/cases"
 	language_lib "golang.org/x/text/language"
@@ -365,11 +364,19 @@ func LoadEntityVariableMappings(dataDir *stingray.DataDir) (entityVarMapping sha
 	return
 }
 
-var loadT0 = time.Now()
+// Load configures game data loading for a caller with special needs (the GUI's batch
+// kit render sets it once, before loading). The zero value is a normal load.
+var Load struct {
+	// Quick skips the per-file metadata and, because the result is then incomplete,
+	// the cache write.
+	Quick bool
+	// Trace, when set, is called with the name of each finished load step.
+	Trace func(step string)
+}
 
-func loadTick(n string) {
-	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
-		fmt.Fprintf(os.Stderr, "[load] %6.1f s  %v\n", time.Since(loadT0).Seconds(), n)
+func trace(step string) {
+	if Load.Trace != nil {
+		Load.Trace(step)
 	}
 }
 
@@ -420,8 +427,8 @@ func OpenGameDir(
 		return nil, err
 	}
 
-	// (batch kit rendering skips the file metadata, so its result is not cached)
-	if useCache && !cacheData.Valid && os.Getenv("FILEDIVER_RENDER_KITS") == "" {
+	// (a quick load skips the file metadata, so its result is not cached)
+	if useCache && !cacheData.Valid && !Load.Quick {
 		onProgress("writing cache", 0, 0)
 		dd := *dataDir
 		dd.FS = nil // an interface; reopened from the game folder on load
@@ -448,26 +455,26 @@ func OpenGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 // when cache.Valid.
 func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []string, language stingray.ThinHash, cache CacheData) (*App, error) {
 	var err error
-	loadTick("OpenDataDir done")
+	trace("OpenDataDir done")
 	hashesMap := make(map[stingray.Hash]string)
 	for _, h := range hashStrings {
 		hashesMap[stingray.Sum(h)] = h
 	}
-	loadTick("wwise hashes + hash list")
+	trace("wwise hashes + hash list")
 	thinHashesMap := make(map[stingray.ThinHash]string)
 	for _, h := range thinhashes {
 		thinHashesMap[stingray.Sum(h).Thin()] = h
 	}
 
 	mapping := stingray_strings.LoadLanguageMap(dataDir, language)
-	loadTick("language map")
+	trace("language map")
 
 	buildInfo, err := ah_bin.LoadFromDataDir(dataDir)
 	if err != nil && err != ah_bin.NotFound {
 		return nil, fmt.Errorf("error loading game build info: %v", err)
 	}
 
-	loadTick("build info")
+	trace("build info")
 	lookupHash := func(hash stingray.Hash) string {
 		if name, ok := hashesMap[hash]; ok {
 			return name
@@ -525,13 +532,6 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 		armorSetsSource += fmt.Sprintf(" + %v new kits from their packages", n)
 	}
 	fmt.Fprintf(os.Stderr, "[INFO] armor sets: %v kits from %v\n", len(armorSets), armorSetsSource)
-	stepT := time.Now()
-	step := func(n string) {
-		if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
-			fmt.Fprintf(os.Stderr, "[load] %v: %.1f s\n", n, time.Since(stepT).Seconds())
-			stepT = time.Now()
-		}
-	}
 
 	var skinOverrideGroups []datalib.UnitSkinOverrideGroup
 	if cache.Valid {
@@ -545,24 +545,24 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 		}
 	}
 
-	step("skin overrides")
+	trace("skin overrides")
 	weaponPaintSchemes, err := LoadPaintSchemes(dataDir, mapping)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[WARNING] skipping weapon paint schemes: %v\n", err)
 		weaponPaintSchemes = nil
 	}
-	step("paint schemes")
+	trace("paint schemes")
 	attachmentSlots, err := LoadAttachmentSlots(dataDir, mapping, lookupHash)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[WARNING] skipping weapon attachment slots: %v\n", err)
 		attachmentSlots = make(map[stingray.Hash]enum.WeaponCustomizationSlot)
 	}
 
-	step("attachment slots")
+	trace("attachment slots")
 	entityVarMapping := LoadEntityVariableMappings(dataDir)
-	step("entity variable mappings")
+	trace("entity variable mappings")
 
-	loadTick("before planet data")
+	trace("before planet data")
 	planetData, err := datalib.LoadPlanetData(lookupHash, lookupThinHash, lookupString)
 	if err != nil {
 		return nil, fmt.Errorf("error loading planet data: %v", err)
@@ -604,14 +604,14 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 
 	var assetOverrides map[stingray.FileID]stingray.FileID
 
-	// batch kit rendering: per-file metadata (only used by the browser's filters) takes minutes to read
+	// per-file metadata (only used by the browser's filters) takes minutes to read; a quick load skips it
 	fileMetadata := map[stingray.FileID]FileMetadata(nil)
 	if cache.Valid {
 		fileMetadata = cache.Metadata
-	} else if os.Getenv("FILEDIVER_RENDER_KITS") == "" {
+	} else if !Load.Quick {
 		fileMetadata = getFileMetadata(dataDir)
 	}
-	loadTick("OpenGameDir done")
+	trace("OpenGameDir done")
 	return &App{
 		Hashes:             hashesMap,
 		ThinHashes:         thinHashesMap,

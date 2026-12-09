@@ -60,7 +60,7 @@ func NewGameData(a *app.App) *GameData {
 	gd := &GameData{App: a}
 	gd.KnownFileNames = make(map[stingray.FileID]string)
 	gd.HashFileNames = make(map[stingray.FileID]string)
-	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+	if kitBatchMode {
 		// batch kit rendering: no browser list, so skip naming and sorting every file
 		return gd
 	}
@@ -321,7 +321,7 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheD
 
 	res := NewGameData(a)
 	res.ArchivedBuild = archivedBuild
-	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+	if kitBatchMode {
 		fmt.Fprintf(os.Stderr, "[load] NewGameData done, %.0f s after program start\n", time.Since(kitBatchProcessStart).Seconds())
 	}
 	gd.Lock()

@@ -25,11 +25,30 @@ import (
 	"time"
 
 	"github.com/go-gl/gl/v4.3-core/gl"
+	"github.com/xypwn/filediver/app"
 	datalib "github.com/xypwn/filediver/datalibrary"
 )
 
 var kitBatchProcessStart = time.Now()
 var kitBatchFirstStep bool
+
+// kitBatchOut is the batch export's output folder; batch mode is on when it is set.
+var kitBatchOut = os.Getenv("FILEDIVER_RENDER_KITS")
+
+// kitBatchMode is true when the program runs the batch export instead of the normal GUI.
+var kitBatchMode = kitBatchOut != ""
+
+// setupKitBatchLoad makes the game data load quick (no file metadata, no cache write)
+// and timed in batch mode.
+func setupKitBatchLoad() {
+	if !kitBatchMode {
+		return
+	}
+	app.Load.Quick = true
+	app.Load.Trace = func(step string) {
+		fmt.Fprintf(os.Stderr, "[load] %6.1f s  %v\n", time.Since(kitBatchProcessStart).Seconds(), step)
+	}
+}
 
 type kitBatchEntry struct {
 	ID    uint32 `json:"id"`
@@ -55,11 +74,11 @@ type kitBatch struct {
 }
 
 func (a *guiApp) kitBatchStep() {
-	if !kitBatchFirstStep && os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+	if !kitBatchFirstStep && kitBatchMode {
 		kitBatchFirstStep = true
 		fmt.Printf("[kit render] first frame at %.0f s\n", time.Since(kitBatchProcessStart).Seconds())
 	}
-	out := os.Getenv("FILEDIVER_RENDER_KITS")
+	out := kitBatchOut
 	if out == "" {
 		return
 	}

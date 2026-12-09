@@ -426,7 +426,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		a.goCheckForUpdates(true)
 	}
 
-	if os.Getenv("FILEDIVER_RENDER_KITS") != "" {
+	if kitBatchMode {
 		fmt.Printf("[kit render] window ready, starting game data load at %.0f s\n", time.Since(kitBatchProcessStart).Seconds())
 	}
 	// Load game files
@@ -1982,6 +1982,7 @@ func main() {
 		}
 	}
 
+	setupKitBatchLoad()
 	clipboardOk := clipboard.Init() == nil
 
 	onError := func(err error) {
