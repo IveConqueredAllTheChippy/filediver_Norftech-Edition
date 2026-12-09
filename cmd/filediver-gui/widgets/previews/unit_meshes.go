@@ -75,9 +75,20 @@ func pickUnitMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.Thin
 		shownDefault["highest-detail"] = true
 		return picks, shownDefault, nil
 	}
+	anyShown := false
 	for object, lods := range objects {
 		picks[object] = lods[slices.Sorted(maps.Keys(lods))[0]]
 		shownDefault[object] = !helperObjectName(object)
+		anyShown = anyShown || shownDefault[object]
+	}
+	if !anyShown {
+		// Every object looked like a helper. Some real meshes only match the weaker rules
+		// (the SEAF medic backpack's one mesh is "medi_c"): show those rather than nothing.
+		for object := range objects {
+			if !strings.Contains(object, "shadow") && !strings.Contains(object, "coll") && !strings.Contains(object, "cull") {
+				shownDefault[object] = true
+			}
+		}
 	}
 	return picks, shownDefault, nil
 }

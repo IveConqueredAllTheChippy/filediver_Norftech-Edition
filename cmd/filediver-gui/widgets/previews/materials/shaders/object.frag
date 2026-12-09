@@ -13,6 +13,8 @@ in mat3 dbg_fragITBN;
 uniform sampler2D texAlbedo;
 uniform sampler2D texNormal;
 uniform bool shouldReconstructNormalZ;
+uniform sampler2D texLut;
+uniform bool useGrayscaleLut; // texAlbedo is a grayscale map indexing texLut's first row
 uniform bool ignoreAlbedoAlpha; // alpha holds metalness/roughness, not opacity
 
 // Reconstructs the Z value if Z was truncated from XYZ.
@@ -32,6 +34,12 @@ void main() {
     normal.x = -normal.x;
 
     vec4 albedo = texture(texAlbedo, fragUV0);
+    if (useGrayscaleLut) {
+        // clamp: the LUT is light at 0 and near black at 1, and wrapping at the edge
+        // turned the darkest skin values white; lod 0: neighbouring texels differ a lot
+        float x = clamp(albedo.r, 0.5 / 256.0, 1.0 - 0.5 / 256.0);
+        albedo = vec4(textureLod(texLut, vec2(x, 0.125), 0.0).rgb, 1.0);
+    }
     vec3 ambient = vec3(1.0);
     if (!ignoreAlbedoAlpha && albedo.w < 0.5) {
         discard;

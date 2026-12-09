@@ -1,6 +1,7 @@
 package materials
 
 import (
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -18,6 +19,20 @@ var fallbackShaderSources = []string{
 
 type FallbackMaterial struct {
 	*BaseMaterial
+	// Per-material switches. All fallback materials share one shader program, so these are
+	// set in Use (setting them once at load let the last loaded material decide for all:
+	// a character's shadow material switched its skin's colour lookup off).
+	reconstructNormalZ, ignoreAlbedoAlpha, useGrayscaleLut int32
+}
+
+func (mat *FallbackMaterial) Use() bool {
+	if !mat.BaseMaterial.Use() {
+		return false
+	}
+	gl.Uniform1i(mat.uniforms.locations["shouldReconstructNormalZ"], mat.reconstructNormalZ)
+	gl.Uniform1i(mat.uniforms.locations["ignoreAlbedoAlpha"], mat.ignoreAlbedoAlpha)
+	gl.Uniform1i(mat.uniforms.locations["useGrayscaleLut"], mat.useGrayscaleLut)
+	return true
 }
 
 func NewFallbackMaterial(id stingray.FileID, name string, shown bool) *FallbackMaterial {
@@ -35,7 +50,7 @@ func (mat *FallbackMaterial) Generate() error {
 	return mat.generate(
 		fallbackShaderSources,
 		0,
-		append(baseUniforms, "texAlbedo", "texNormal", "shouldReconstructNormalZ", "ignoreAlbedoAlpha"),
+		append(baseUniforms, "texAlbedo", "texNormal", "shouldReconstructNormalZ", "ignoreAlbedoAlpha", "texLut", "useGrayscaleLut"),
 	)
 }
 
@@ -109,6 +124,23 @@ func (ml *MaterialManager) pickFallbackSlot(mat *material.Material, prefer []str
 }
 
 func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, mat *material.Material) {
+	// Character skin ("character_lut" shader): the colour is a 256-wide gradient (Lut_Texture,
+	// one row per variation) looked up by a grayscale map.
+	var lutName stingray.Hash
+	useGrayscaleLut := false
+	if mat != nil {
+		gray, okGray := mat.Textures[stingray.Sum("grayscale").Thin()]
+		lut, okLut := mat.Textures[stingray.Sum("Lut_Texture").Thin()]
+		if okGray && okLut {
+			useGrayscaleLut = true
+			lutName = lut
+			_ = gray
+		}
+	}
+	// Untextured materials (base_placeholder, standard with use_color_map = 0) keep their
+	// colour in the base_color setting.
+	colorSetting, hasColorSetting := fallbackColorSetting(mat)
+
 	albedoSlot, albedoName := ml.pickFallbackSlot(mat, fallbackAlbedoSlots,
 		[]string{"albedo", "base_color", "basecolor", "diffuse", "color_map"},
 		[]string{"lut", "lookup", "mask", "tint", "detail"})
@@ -116,7 +148,16 @@ func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, ma
 		[]string{"normal"},
 		[]string{"lut", "lookup", "vertex_normal", "detail", "dirt"})
 
+	if useGrayscaleLut {
+		albedoSlot, albedoName = "grayscale", mat.Textures[stingray.Sum("grayscale").Thin()]
+	} else if hasColorSetting && (albedoSlot == "" || fallbackColorMapOff(mat)) {
+		albedoSlot, albedoName = "", stingray.Hash{}
+	}
+
 	var load []string
+	if useGrayscaleLut {
+		load = append(load, "Lut_Texture")
+	}
 	if albedoSlot != "" {
 		load = append(load, albedoSlot)
 	}
@@ -138,13 +179,16 @@ func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, ma
 		defaultColor: []byte{255, 255, 255, 255},
 		filter:       gl.LINEAR,
 	}
+	if albedoSlot == "" && hasColorSetting {
+		albedoTexture.defaultColor = colorSetting
+	}
 	// Told to the shader instead of swizzling the texture data: the data is filled in by a
 	// background loader, which overwrote a swizzle set here (a race).
 	ignoreAlpha := int32(0)
 	if albedoRemoveAlpha {
 		ignoreAlpha = 1
 	}
-	gl.ProgramUniform1i(material.program, material.uniforms.locations["ignoreAlbedoAlpha"], ignoreAlpha)
+	material.ignoreAlbedoAlpha = ignoreAlpha
 	material.textures = append(material.textures, albedoTexture)
 
 	normalTexture := Texture{
@@ -160,12 +204,62 @@ func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, ma
 	}
 	material.textures = append(material.textures, normalTexture)
 
+	lutTexture := Texture{
+		id:           0,
+		target:       gl.TEXTURE_2D,
+		name:         lutName,
+		override:     stingray.NewFileID(lutName, stingray.Sum("texture")),
+		slot:         "texLut",
+		created:      false,
+		loaded:       false,
+		defaultColor: []byte{255, 255, 255, 255},
+		filter:       gl.LINEAR,
+	}
+	material.textures = append(material.textures, lutTexture)
+	grayLut := int32(0)
+	if useGrayscaleLut {
+		grayLut = 1
+	}
+	material.useGrayscaleLut = grayLut
+
+	material.reconstructNormalZ = 0
 	if reconstructNormalZ {
-		gl.ProgramUniform1i(material.program, material.uniforms.locations["shouldReconstructNormalZ"], 1)
-	} else {
-		gl.ProgramUniform1i(material.program, material.uniforms.locations["shouldReconstructNormalZ"], 0)
+		material.reconstructNormalZ = 1
 	}
 	gl.ProgramUniform1i(material.program, material.uniforms.locations["hasVisibilityMasks"], 0)
 
 	ml.HandleGlobalBlocks(material.BaseMaterial)
+}
+
+// fallbackColorSetting returns the material's base_color setting as an sRGB texel.
+func fallbackColorSetting(mat *material.Material) ([]byte, bool) {
+	if mat == nil {
+		return nil, false
+	}
+	c, ok := mat.Settings[stingray.Sum("base_color").Thin()]
+	if !ok || len(c) < 3 {
+		return nil, false
+	}
+	texel := []byte{0, 0, 0, 255}
+	for i := 0; i < 3; i++ {
+		v := float64(c[i])
+		if v < 0 {
+			v = 0
+		}
+		if v > 1 {
+			v = 1
+		}
+		// the setting is linear; the fallback shader works on display (sRGB) values
+		texel[i] = byte(math.Round(math.Pow(v, 1/2.2) * 255))
+	}
+	return texel, true
+}
+
+// fallbackColorMapOff reports a use_color_map setting of 0 (the colour map is a dummy).
+func fallbackColorMapOff(mat *material.Material) bool {
+	if mat == nil {
+		return false
+	}
+	v, ok := mat.Settings[stingray.Sum("use_color_map").Thin()]
+	return ok && len(v) > 0 && v[0] == 0
 }

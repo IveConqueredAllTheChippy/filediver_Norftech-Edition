@@ -78,7 +78,12 @@ Then upstream master was merged in, and on top of that:
     load or convert now becomes a grey placeholder instead of an invalid texture (that left an OpenGL
     error behind and the next mesh skipped its material), 16-bit textures convert, and LUT ("paint")
     materials wait for the shared detail texture array: the Model Grid used to start before it was
-    decoded and kept a broken copy for the whole session. Not related to the sealed tables.
+    decoded and kept a broken copy for the whole session. Untextured materials (placeholders, standard
+    materials with the colour map switched off) now draw in their base_color setting, character skin
+    (character_lut: grayscale map + colour gradient) is coloured, the fallback's per-material switches
+    are set when the material is used (the shader is shared, so the last loaded material used to
+    decide for all), and a unit whose only mesh looks like a helper (the SEAF medic backpack, "medi_c")
+    shows it instead of nothing. Not related to the sealed tables.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
