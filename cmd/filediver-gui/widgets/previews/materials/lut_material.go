@@ -60,9 +60,10 @@ func (mat *LutMaterial) Generate() error {
 }
 
 func (ml *MaterialManager) updateLutMaterial(material *LutMaterial, mat *material.Material) {
-	if ml.detailerLoadState == DetailerLoaded {
-		ml.uploadMaterialDetailer(ml.detailerTextureData)
-	}
+	// Wait for the shared detail texture array before the material is finalized. The Model
+	// Grid renders its first tiles right after start-up, while the array is still decoding;
+	// those materials got the placeholder instead (see uploadMaterialDetailer).
+	ml.WaitMaterialDetailer()
 
 	originalTextures := maps.Clone(mat.Textures)
 

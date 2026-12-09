@@ -70,6 +70,20 @@ Then upstream master was merged in, and on top of that:
     SHA-256 of the sealed table. `cmd/tools/kitdata-export` makes those files from builds you have,
     using your own key file. Kits missing from the table in use are put together from their
     `armor_kits` packages ("(new: from package)").
+19. **unpainted (white) models**: many props, boxes, weapons and trim-sheet meshes drew white in the
+    Model Grid and the preview. Their material uses a shader Filediver does not model, and the plain
+    fallback only knew a few names for the colour map; it now also takes `base_color_metal_map`,
+    `base_color`, `color_map`, `diffuse_map` and similar names (and more normal-map names), and no
+    longer reads the metalness/roughness in a colour map's alpha as cut-out. A texture that fails to
+    load or convert now becomes a grey placeholder instead of an invalid texture (that left an OpenGL
+    error behind and the next mesh skipped its material), 16-bit textures convert, and LUT ("paint")
+    materials wait for the shared detail texture array: the Model Grid used to start before it was
+    decoded and kept a broken copy for the whole session. Untextured materials (placeholders, standard
+    materials with the colour map switched off) now draw in their base_color setting, character skin
+    (character_lut: grayscale map + colour gradient) is coloured, the fallback's per-material switches
+    are set when the material is used (the shader is shared, so the last loaded material used to
+    decide for all), and a unit whose only mesh looks like a helper (the SEAF medic backpack, "medi_c")
+    shows it instead of nothing. Not related to the sealed tables.
 
 21. **Kit Assembler** (was the Armor Set window): click any part in Preview (or search) and it
     lists every assembly the part belongs to. "Armour kits" is the old armour set view;

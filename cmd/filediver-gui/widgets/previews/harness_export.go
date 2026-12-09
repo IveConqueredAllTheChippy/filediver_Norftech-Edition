@@ -73,3 +73,43 @@ func (t *UnitThumbnails) HarnessDescribe(id stingray.Hash) string {
 	pv.Clear()
 	return s
 }
+
+// HarnessMaterials lists every material of the last loaded unit with its textures (debug aid).
+func (t *UnitThumbnails) HarnessMaterials(id stingray.Hash) string {
+	pv := t.pv
+	s := ""
+	mainData, _, _ := t.getResource(stingray.NewFileID(id, UNIT), stingray.DataMain)
+	gpuData, _, _ := t.getResource(stingray.NewFileID(id, UNIT), stingray.DataGPU)
+	pv.Clear()
+	if err := pv.LoadUnit(id, mainData, gpuData, nil); err != nil {
+		return err.Error()
+	}
+	for fid, objs := range pv.objects {
+		for name, o := range objs {
+			s += fmt.Sprintf("  obj %v %q shown=%v\n", t.lookupHash(fid.Name), name, pv.objectsShown[fid][name])
+			for gi, m := range o.materials {
+				s += fmt.Sprintf("     mat %d %T %q id=%v shown=%v\n", gi, m, m.Name(), t.lookupHash(m.ID().Name), m.Shown())
+				if info, err := loadMaterialInfo(t.getResource, m.ID()); err == nil {
+					s += fmt.Sprintf("       base=%v\n", t.lookupHash(info.BaseMaterial))
+					for k, v := range info.Textures {
+						s += fmt.Sprintf("       slot %-36s = %v\n", pv.lookupThinHash(k), t.lookupHash(v))
+					}
+				}
+				for _, tx := range m.Textures() {
+					slot, tname, tid, target := tx.Info()
+					var w, h, dd int32
+					if tid != 0 {
+						gl.BindTexture(target, tid)
+						gl.GetTexLevelParameteriv(target, 0, gl.TEXTURE_WIDTH, &w)
+						gl.GetTexLevelParameteriv(target, 0, gl.TEXTURE_HEIGHT, &h)
+						gl.GetTexLevelParameteriv(target, 0, gl.TEXTURE_DEPTH, &dd)
+						gl.BindTexture(target, 0)
+					}
+					s += fmt.Sprintf("        %-40s %v gl=%d %dx%dx%d\n", slot, t.lookupHash(tname), tid, w, h, dd)
+				}
+			}
+		}
+	}
+	pv.Clear()
+	return s
+}
