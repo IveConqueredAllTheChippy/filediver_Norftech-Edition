@@ -10,6 +10,7 @@ package previews
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"maps"
 	"math"
@@ -176,11 +177,19 @@ type UnitStats struct {
 	Triangles    int
 	AllTriangles int
 	Extent       float32 // largest side of the shown meshes' bounding box, in game units (metres)
+	// HeaderExtent is the same figure from the boxes the unit file stores in
+	// its mesh headers. SizeMismatch is true when the file's figure is more
+	// than twice the real one (mesh header boxes more than 4 times their
+	// vertices' box replaced by the vertices'); Extent is then the real size.
+	HeaderExtent float32
+	SizeMismatch bool
 	Err          error
 }
 
-// MeasureUnit reads a unit's main data (and its geometry group's main data,
-// if it has one) and works out its [UnitStats]. It loads no GPU data.
+// MeasureUnit reads a unit's main data (and its geometry group's, if it has
+// one) and works out its [UnitStats]. It also reads the GPU data of the shown
+// meshes to check each header box against the real vertices (see
+// [oversizedAABBFix]); if that fails the header boxes are used as they are.
 func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThinHash func(stingray.ThinHash) string) (st UnitStats) {
 	fileID := stingray.NewFileID(id, UNIT)
 	mainData, ok, err := getResource(fileID, stingray.DataMain)
@@ -193,17 +202,25 @@ func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThi
 		st.Err = err
 		return
 	}
-	meshInfos := info.MeshInfos
+	meshInfos, layouts := info.MeshInfos, info.MeshLayouts
+	var gpuData []byte
 	if info.GeometryGroup.Value != 0 {
 		if info.GeometryGroup.Value == devGeometryGroup {
 			st.Err = fmt.Errorf("meshes are in a geometry group the game does not ship")
 			return
 		}
-		meshInfos, _, _, err = geometryGroupMeshInfos(getResource, info, fileID, false)
+		meshInfos, layouts, gpuData, err = geometryGroupMeshInfos(getResource, info, fileID, true)
 		if err != nil {
-			st.Err = err
-			return
+			// The figures need only the main data; measure without the vertex check.
+			gpuData = nil
+			meshInfos, _, _, err = geometryGroupMeshInfos(getResource, info, fileID, false)
+			if err != nil {
+				st.Err = err
+				return
+			}
 		}
+	} else if data, ok, err := getResource(fileID, stingray.DataGPU); err == nil && ok {
+		gpuData = data
 	}
 	if len(meshInfos) == 0 {
 		if len(info.TerrainInfos) > 0 {
@@ -223,40 +240,78 @@ func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThi
 		st.Err = err
 		return
 	}
-	lo := mgl32.Vec3{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
-	hi := lo.Mul(-1)
-	anyBox := false
+	var toLoad []uint32
 	for object, idx := range picks {
-		if !shown[object] {
-			continue
+		if shown[object] {
+			toLoad = append(toLoad, uint32(idx))
 		}
+	}
+	bone := func(i uint32) mgl32.Mat4 {
+		if int(i) < len(info.Bones) {
+			return info.Bones[i].Matrix
+		}
+		return mgl32.Ident4()
+	}
+	var real, header boxAcc
+	for _, idx := range toLoad {
 		mi := meshInfos[idx]
 		for _, g := range mi.Groups {
 			st.Triangles += int(g.NumIndices) / 3
 		}
-		mat := mgl32.Ident4()
-		if int(mi.Header.AABBTransformIndex) < len(info.Bones) {
-			mat = info.Bones[mi.Header.AABBTransformIndex].Matrix
-		}
-		a, b := mi.Header.AABB.Min, mi.Header.AABB.Max
-		if a == b {
+		hb := [2]mgl32.Vec3{mi.Header.AABB.Min, mi.Header.AABB.Max}
+		if hb[0] == hb[1] {
 			continue
 		}
-		for c := 0; c < 8; c++ {
-			v := mgl32.Vec3{pick(c&1 != 0, b[0], a[0]), pick(c&2 != 0, b[1], a[1]), pick(c&4 != 0, b[2], a[2])}
-			p := mat.Mul4x1(v.Vec4(1)).Vec3()
-			for k := 0; k < 3; k++ {
-				lo[k] = min(lo[k], p[k])
-				hi[k] = max(hi[k], p[k])
-			}
-			anyBox = true
+		header.add(bone(mi.Header.AABBTransformIndex), hb)
+		if vb, ok := vertexBox(gpuData, mi, layouts); ok && boxTooLarge(hb, vb) {
+			real.add(bone(mi.Header.TransformIdx), vb)
+		} else {
+			real.add(bone(mi.Header.AABBTransformIndex), hb)
 		}
 	}
-	if anyBox {
-		d := hi.Sub(lo)
-		st.Extent = max(d[0], d[1], d[2])
+	st.Extent, st.HeaderExtent = real.extent(), header.extent()
+	// Only a stated size clearly larger than the measured one counts as a
+	// mismatch. When the vertex boxes come out larger (a mesh placed by a
+	// transform we don't model) or about the same (another mesh sets the
+	// size anyway), keep the file's figure.
+	if st.HeaderExtent > 2*st.Extent && st.Extent > 0 {
+		st.SizeMismatch = true
+	} else {
+		st.SizeMismatch = false
+		st.Extent = st.HeaderExtent
 	}
 	return
+}
+
+// boxAcc collects the corners of transformed boxes.
+type boxAcc struct {
+	lo, hi mgl32.Vec3
+	any    bool
+}
+
+func (b *boxAcc) add(mat mgl32.Mat4, box [2]mgl32.Vec3) {
+	if !b.any {
+		b.lo = mgl32.Vec3{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
+		b.hi = b.lo.Mul(-1)
+		b.any = true
+	}
+	a, c := box[0], box[1]
+	for i := 0; i < 8; i++ {
+		v := mgl32.Vec3{pick(i&1 != 0, c[0], a[0]), pick(i&2 != 0, c[1], a[1]), pick(i&4 != 0, c[2], a[2])}
+		p := mat.Mul4x1(v.Vec4(1)).Vec3()
+		for k := 0; k < 3; k++ {
+			b.lo[k] = min(b.lo[k], p[k])
+			b.hi[k] = max(b.hi[k], p[k])
+		}
+	}
+}
+
+func (b *boxAcc) extent() float32 {
+	if !b.any {
+		return 0
+	}
+	d := b.hi.Sub(b.lo)
+	return max(d[0], d[1], d[2])
 }
 
 func pick(c bool, a, b float32) float32 {
@@ -282,11 +337,65 @@ func oversizedAABBFix(header [2]mgl32.Vec3, positions [][3]float32) (box [2]mgl3
 			hi[k] = max(hi[k], p[k])
 		}
 	}
+	box = [2]mgl32.Vec3{lo, hi}
+	return box, boxTooLarge(header, box)
+}
+
+// boxTooLarge reports whether header is more than 4 times larger than real on
+// its longest side.
+func boxTooLarge(header, real [2]mgl32.Vec3) bool {
 	hd := header[1].Sub(header[0])
-	vd := hi.Sub(lo)
+	vd := real[1].Sub(real[0])
 	hs, vs := max(hd[0], hd[1], hd[2]), max(vd[0], vd[1], vd[2])
-	if vs <= 0 || hs <= 4*vs {
+	return vs > 0 && hs > 4*vs
+}
+
+// vertexBox is the bounding box of a mesh's vertex positions, read straight
+// from the GPU data (positions only, no other attribute is decoded, so it is
+// cheap enough for the Model Grid's size sort). ok is false when the mesh
+// has no readable float32 positions.
+func vertexBox(gpu []byte, mi unit.MeshInfo, layouts []unit.MeshLayout) (box [2]mgl32.Vec3, ok bool) {
+	if gpu == nil || mi.Header.LayoutIdx < 0 || int(mi.Header.LayoutIdx) >= len(layouts) {
 		return box, false
 	}
-	return [2]mgl32.Vec3{lo, hi}, true
+	l := layouts[mi.Header.LayoutIdx]
+	posOff := -1
+	off := 0
+	for _, item := range l.Items[:min(l.NumItems, uint32(len(l.Items)))] {
+		if item.Type == unit.ItemPosition {
+			if item.Format != unit.FormatVec3F {
+				return box, false
+			}
+			posOff = off
+			break
+		}
+		sz := item.Format.Size()
+		if sz < 0 {
+			return box, false
+		}
+		off += sz
+	}
+	if posOff < 0 || l.VertexStride == 0 {
+		return box, false
+	}
+	f := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(gpu[at:])) }
+	for _, g := range mi.Groups {
+		for i := uint32(0); i < g.NumVertices; i++ {
+			at := int(l.VertexOffset) + int(g.VertexOffset+i)*int(l.VertexStride) + posOff
+			if at < 0 || at+12 > len(gpu) {
+				return box, false
+			}
+			p := mgl32.Vec3{f(at), f(at + 4), f(at + 8)}
+			if !ok {
+				box = [2]mgl32.Vec3{p, p}
+				ok = true
+				continue
+			}
+			for k := 0; k < 3; k++ {
+				box[0][k] = min(box[0][k], p[k])
+				box[1][k] = max(box[1][k], p[k])
+			}
+		}
+	}
+	return box, ok
 }

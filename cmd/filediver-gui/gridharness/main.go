@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/xypwn/filediver/app"
@@ -41,6 +42,8 @@ func main() {
 	only := flag.String("only", "", "comma-separated unit hashes (default: all units)")
 	assemblies := flag.String("assemblies", "", "comma-separated entity paths: render their Kit Assembler assemblies instead")
 	light := flag.Bool("light", false, "archive only: open just the data folder and hash names (no armour kits)")
+	measure := flag.Bool("measure", false, "no rendering: measure every unit (Model Grid size figures) and list size mismatches")
+	part := flag.String("part", "", "i/n: only the i-th of n equal slices of the unit list (0-based), for short-lived shells")
 	flag.Parse()
 
 	var a *app.App
@@ -88,6 +91,14 @@ func main() {
 		slices.SortFunc(units, stingray.Hash.Cmp)
 	}
 
+	if *part != "" {
+		var i, n int
+		if _, err := fmt.Sscanf(*part, "%d/%d", &i, &n); err != nil || n <= 0 || i < 0 || i >= n {
+			fmt.Fprintln(os.Stderr, "bad -part, want i/n")
+			os.Exit(1)
+		}
+		units = units[len(units)*i/n : len(units)*(i+1)/n]
+	}
 	getResource := func(id stingray.FileID, typ stingray.DataType) ([]byte, bool, error) {
 		data, err := a.DataDir.Read(id, typ)
 		if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
@@ -97,6 +108,23 @@ func main() {
 			return nil, false, err
 		}
 		return data, true, nil
+	}
+	if *measure {
+		start := time.Now()
+		n, bad := 0, 0
+		for _, id := range units {
+			st := previews.MeasureUnit(id, getResource, a.LookupThinHash)
+			if st.Err != nil {
+				continue
+			}
+			n++
+			if st.SizeMismatch {
+				bad++
+				fmt.Printf("MISMATCH\t%v\t%v\t%.2f\theader %.2f\tx%.1f\n", id, a.LookupHash(id), st.Extent, st.HeaderExtent, st.HeaderExtent/max(st.Extent, 1e-6))
+			}
+		}
+		fmt.Printf("MEASURED\t%d units\t%d size mismatches\t%v\n", n, bad, time.Since(start).Round(time.Millisecond))
+		os.Exit(0)
 	}
 	var th *previews.UnitThumbnails
 	next := 0
@@ -163,8 +191,10 @@ func main() {
 					fmt.Print(th.HarnessDescribe(id))
 				}
 				counts[kind]++
+				measureStart := time.Now()
 				st := previews.MeasureUnit(id, getResource, a.LookupThinHash)
-				fmt.Printf("RESULT\t%v\t%v\t%v\t%v\t%v\t%v\t%.2f\t%v\n", id, kind, a.LookupHash(id), detail, st.Triangles, st.AllTriangles, st.Extent, st.Err)
+				measureTime := time.Since(measureStart)
+				fmt.Printf("RESULT\t%v\t%v\t%v\t%v\t%v\t%v\t%.2f\t%v\theader %.2f mismatch=%v measure %v\n", id, kind, a.LookupHash(id), detail, st.Triangles, st.AllTriangles, st.Extent, st.Err, st.HeaderExtent, st.SizeMismatch, measureTime.Round(time.Millisecond))
 			}
 			if next >= len(units) {
 				fmt.Printf("SUMMARY\t%v units\t%v\n", len(units), counts)

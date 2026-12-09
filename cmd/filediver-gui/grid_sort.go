@@ -11,7 +11,8 @@ package main
 // taken from it (see FORK.md).
 //
 // Triangle counts and sizes come from previews.MeasureUnit, which reads
-// only each unit's main data. Units are measured a few milliseconds' worth
+// each unit's main data and the vertices of its shown meshes (so a size the
+// unit file states wrongly is replaced by the real one). Units are measured a few milliseconds' worth
 // per frame, so a large grid fills in its order while the GUI stays usable;
 // units not measured yet sort last.
 
@@ -40,11 +41,12 @@ const (
 	gridSortAllTriangles                    // every mesh and LOD
 	gridSortSize                            // largest side of the bounding box
 	gridSortFileSize                        // main + GPU + stream bytes
+	gridSortSizeMismatch                    // how much larger the file's stored size is than the real model
 	gridSortCount
 )
 
 var gridSortNames = [gridSortCount]string{
-	"Browser order", "Name", "Folder", "Triangles", "Triangles (all LODs)", "Model size", "File size",
+	"Browser order", "Name", "Folder", "Triangles", "Triangles (all LODs)", "Model size", "File size", "Size mismatch",
 }
 
 var gridSortTips = [gridSortCount]string{
@@ -53,12 +55,15 @@ var gridSortTips = [gridSortCount]string{
 	"By full path, which groups units by folder: faction, vehicles, environment, weapons...",
 	"Triangles the tile shows: the most detailed LOD of every visible mesh (no shadow, collision or cull meshes)",
 	"Triangles of every mesh and every LOD, helper meshes included",
-	"Largest side of the bounding box of the visible meshes, in game units (metres)",
+	"Largest side of the bounding box of the visible meshes, in game units (metres). " +
+		"A * marks units whose file states another size; the real size from the vertices is used",
 	"Size of the unit file on disk: main, GPU and stream data together",
+	"How many times larger the size stored in the unit file is than the real model (its vertices). " +
+		"Units whose file states a wrong size come first when sorted largest first; units without a mismatch sort last",
 }
 
 func (k gridSortKey) needsStats() bool {
-	return k == gridSortTriangles || k == gridSortAllTriangles || k == gridSortSize
+	return k == gridSortTriangles || k == gridSortAllTriangles || k == gridSortSize || k == gridSortSizeMismatch
 }
 
 type gridStatsKey struct {
@@ -176,7 +181,7 @@ func (a *guiApp) gridCompare(key gridSortKey, x, y stingray.Hash, desc bool) int
 		return sign * strings.Compare(a.gridSortName(x), a.gridSortName(y))
 	case gridSortFolder:
 		return sign * strings.Compare(a.gridSortPath(x), a.gridSortPath(y))
-	case gridSortTriangles, gridSortAllTriangles, gridSortSize:
+	case gridSortTriangles, gridSortAllTriangles, gridSortSize, gridSortSizeMismatch:
 		return num(func(id stingray.Hash) (float64, bool) { return a.gridStatValue(key, id) })
 	case gridSortFileSize:
 		return num(func(id stingray.Hash) (float64, bool) {
@@ -199,6 +204,11 @@ func (a *guiApp) gridStatValue(key gridSortKey, id stingray.Hash) (float64, bool
 		return float64(st.AllTriangles), true
 	case gridSortSize:
 		return float64(st.Extent), st.Extent > 0
+	case gridSortSizeMismatch:
+		if !st.SizeMismatch || st.Extent <= 0 {
+			return 0, false
+		}
+		return float64(st.HeaderExtent / st.Extent), true
 	}
 	return 0, false
 }
@@ -232,6 +242,9 @@ func (a *guiApp) gridFigures(id stingray.Hash) string {
 			if st.Extent > 0 {
 				parts = append(parts, fmt.Sprintf("size %.2f m", st.Extent))
 			}
+			if st.SizeMismatch {
+				parts = append(parts, fmt.Sprintf("the unit file says %.1f m (size mismatch: measured from the vertices)", st.HeaderExtent))
+			}
 		}
 	}
 	if n := a.gridFileSize(id); n >= 0 {
@@ -253,7 +266,15 @@ func (a *guiApp) gridLabelFigure(id stingray.Hash) string {
 		}
 	case gridSortSize:
 		if v, ok := a.gridStatValue(k, id); ok {
+			if st, _ := a.gridUnitStats(id); st.SizeMismatch {
+				return fmt.Sprintf("%.1fm*", v) // * = the file states another size (tooltip)
+			}
 			return fmt.Sprintf("%.1fm", v)
+		}
+	case gridSortSizeMismatch:
+		if v, ok := a.gridStatValue(k, id); ok {
+			st, _ := a.gridUnitStats(id)
+			return fmt.Sprintf("x%.0f (%.0fm/%.1fm)", v, st.HeaderExtent, st.Extent)
 		}
 	case gridSortFileSize:
 		if n := a.gridFileSize(id); n >= 0 {

@@ -148,6 +148,12 @@ Then upstream master was merged in, and on top of that:
     (8.0.0: cyborg_fighter, cyborg_gunship, illuminate_attack_ship), so the Model Grid framed them
     as a dot or an empty tile. When the header box is more than 4 times the mesh's own size, the
     preview uses the box of the mesh's vertices instead.
+27. **real model size in the Model Grid**: "Model size" now measures the vertices of the shown meshes
+    (read straight from the GPU data), so units whose file states a much larger size (armour arm and
+    shoulder pieces stating 1.75 m for 0.2 m, hellpod props, the hive lord's parts, the aircraft of
+    item 26) no longer sort among the large ones. A `*` after the size in a tile's label marks such a
+    unit and its tooltip gives both sizes; the new sort "Size mismatch" lists them, largest factor
+    first (48 units in the 2026-12-08 build). gridharness `-measure [-part i/n]` lists them offline.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
