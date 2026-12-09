@@ -13,16 +13,12 @@ package app
 
 import (
 	"compress/gzip"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
-	"sync"
 
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/tablekey"
@@ -35,45 +31,16 @@ var entityDataFS embed.FS
 // SHA-256 -> file name.
 const EntityDataIndexName = "index.json"
 
-var entityDataIndex = sync.OnceValues(func() (map[string]string, error) {
-	b, err := entityDataFS.ReadFile("entitydata/" + EntityDataIndexName)
-	if err != nil {
-		return nil, err
-	}
-	var idx map[string]string
-	return idx, json.Unmarshal(b, &idx)
-})
+const entityDataTable = "generated_entities.dl_bin"
+
+var entityDataIndex = newEmbeddedIndex(entityDataFS, "entitydata", EntityDataIndexName, entityDataTable)
 
 // EntityTableSHA256 returns the hex SHA-256 of the build's entity table as stored.
-func EntityTableSHA256(dataFS fs.FS) (string, error) {
-	b, err := fs.ReadFile(dataFS, "game/generated_entities.dl_bin")
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:]), nil
-}
+func EntityTableSHA256(dataFS fs.FS) (string, error) { return tableSHA256(dataFS, entityDataTable) }
 
 // embeddedEntityData returns the embedded entity data of the build in dataFS, or nil.
 func embeddedEntityData(dataFS fs.FS) (*datalib.BuildEntityData, error) {
-	sum, err := EntityTableSHA256(dataFS)
-	if err != nil {
-		return nil, err
-	}
-	idx, err := entityDataIndex()
-	if err != nil {
-		return nil, err
-	}
-	name, ok := idx[sum]
-	if !ok {
-		return nil, nil
-	}
-	f, err := entityDataFS.Open("entitydata/" + name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return DecodeEntityDataFile(f)
+	return embeddedFor(entityDataIndex, dataFS, DecodeEntityDataFile)
 }
 
 // DecodeEntityDataFile reads a .bin.gz entity data file.
@@ -101,7 +68,7 @@ func ExtractBuildEntityData(dataFS fs.FS, keys *tablekey.Keys) (d *datalib.Build
 	if err != nil {
 		return nil, err
 	}
-	ents, err := tablekey.ReadGameFile(dataFS, "generated_entities.dl_bin", keys)
+	ents, err := tablekey.ReadGameFile(dataFS, entityDataTable, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +105,7 @@ func useBuildEntityData(dataFS fs.FS, keys *tablekey.Keys) string {
 
 // EntityTableIsPlain tells whether the build's entity table is stored unsealed.
 func EntityTableIsPlain(dataFS fs.FS) (bool, error) {
-	b, err := fs.ReadFile(dataFS, "game/generated_entities.dl_bin")
+	b, err := fs.ReadFile(dataFS, "game/"+entityDataTable)
 	if err != nil {
 		return false, err
 	}

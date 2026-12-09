@@ -13,14 +13,13 @@ package app
 import (
 	"bytes"
 	"compress/gzip"
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
-	"sync"
+	"os"
 
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/tablekey"
@@ -32,45 +31,37 @@ var kitDataFS embed.FS
 // KitDataIndexName is the index file in the kitdata folder: sealed table SHA-256 -> file name.
 const KitDataIndexName = "index.json"
 
-var kitDataIndex = sync.OnceValues(func() (map[string]string, error) {
-	b, err := kitDataFS.ReadFile("kitdata/" + KitDataIndexName)
-	if err != nil {
-		return nil, err
-	}
-	var idx map[string]string
-	return idx, json.Unmarshal(b, &idx)
-})
+const kitDataTable = "generated_customization_armor_sets.dl_bin"
+
+var kitDataIndex = newEmbeddedIndex(kitDataFS, "kitdata", KitDataIndexName, kitDataTable)
 
 // SealedTableSHA256 returns the hex SHA-256 of the build's armour table as stored.
-func SealedTableSHA256(dataFS fs.FS) (string, error) {
-	b, err := fs.ReadFile(dataFS, "game/generated_customization_armor_sets.dl_bin")
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:]), nil
-}
+func SealedTableSHA256(dataFS fs.FS) (string, error) { return tableSHA256(dataFS, kitDataTable) }
 
 // embeddedKitData returns the embedded kit data of the build in dataFS, or nil if there is none.
 func embeddedKitData(dataFS fs.FS) (*datalib.KitData, error) {
-	sum, err := SealedTableSHA256(dataFS)
-	if err != nil {
-		return nil, err
+	return embeddedFor(kitDataIndex, dataFS, DecodeKitData)
+}
+
+// useBuildKitData returns the opened build's own kit data and where it came from: the
+// build's tables (plain, or opened with keys), else for a sealed build without a key the
+// kit data filediver carries. d is nil when neither is there (use the embedded live tables).
+func useBuildKitData(dataFS fs.FS, keys *tablekey.Keys) (d *datalib.KitData, source string) {
+	d, err := ExtractBuildKitData(dataFS, keys)
+	source = "this game build's tables"
+	if errors.Is(err, tablekey.ErrSealed) {
+		d, err = embeddedKitData(dataFS)
+		if d != nil {
+			source = "built-in data for build " + d.Build
+		}
 	}
-	idx, err := kitDataIndex()
-	if err != nil {
-		return nil, err
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		fmt.Fprintf(os.Stderr, "[WARNING] this build's customization tables: %v\n", err)
 	}
-	name, ok := idx[sum]
-	if !ok {
-		return nil, nil
+	if d == nil || err != nil {
+		return nil, ""
 	}
-	f, err := kitDataFS.Open("kitdata/" + name)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return DecodeKitData(f)
+	return d, source
 }
 
 // DecodeKitData reads a .json.gz kit data file.
@@ -110,7 +101,7 @@ func ExtractBuildKitData(dataFS fs.FS, keys *tablekey.Keys) (*datalib.KitData, e
 	if err != nil {
 		return nil, err
 	}
-	a, err := tablekey.ReadGameFile(dataFS, "generated_customization_armor_sets.dl_bin", keys)
+	a, err := tablekey.ReadGameFile(dataFS, kitDataTable, keys)
 	if err != nil {
 		return nil, err
 	}

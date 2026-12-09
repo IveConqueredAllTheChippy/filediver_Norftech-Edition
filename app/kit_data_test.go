@@ -14,7 +14,7 @@ import (
 
 // Every index entry must name a kit data file that lists that sum, and every file must be indexed.
 func TestEmbeddedKitDataIndex(t *testing.T) {
-	idx, err := kitDataIndex()
+	idx, err := kitDataIndex.idx()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -508,23 +507,9 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 		entitySource = "embedded (live)"
 	}
 	fmt.Fprintf(os.Stderr, "[INFO] mounts, units and damage masks from %v\n", entitySource)
-	{
-		d, derr := ExtractBuildKitData(dataDir.FS, keys)
-		source := "this game build's tables"
-		if errors.Is(derr, tablekey.ErrSealed) {
-			// Sealed and no key: use the plain kit data filediver carries for known builds.
-			d, derr = embeddedKitData(dataDir.FS)
-			if d != nil {
-				source = "built-in data for build " + d.Build
-			}
-		}
-		if derr != nil && !errors.Is(derr, fs.ErrNotExist) {
-			fmt.Fprintf(os.Stderr, "[WARNING] this build's customization tables: %v\n", derr)
-		}
-		if d != nil && derr == nil {
-			_, armorSets = d.Resolve(mapping, lookupHash, lookupThinHash, lookupString)
-			armorSetsSource = source
-		}
+	if d, source := useBuildKitData(dataDir.FS, keys); d != nil {
+		_, armorSets = d.Resolve(mapping, lookupHash, lookupThinHash, lookupString)
+		armorSetsSource = source
 	}
 	if armorSets == nil {
 		passives, err = datalib.LoadPassiveBonusDefinitions(lookupHash, lookupThinHash, lookupString)
