@@ -26,7 +26,7 @@ import (
 	"github.com/xypwn/filediver/stingray"
 )
 
-var armorSetWindowName = fnt.I.Handyman + " Kit Assembler"
+var kitAssemblerWindowName = fnt.I.Handyman + " Kit Assembler"
 
 type armorPiece struct {
 	unit stingray.Hash
@@ -40,7 +40,7 @@ type armorKitGroup struct { // one set: every kit sharing a set id
 	name  string
 }
 
-type armorSetWindow struct {
+type kitAssemblerWindow struct {
 	built     bool
 	builtFor  *GameData                         // indexes are rebuilt when another build is opened
 	byPiece   map[stingray.Hash][]stingray.Hash // piece unit -> kit archives using it
@@ -67,7 +67,7 @@ type armorSetWindow struct {
 	selectTab   int     // 1: armour, 2: mounted parts (select once)
 }
 
-func (w *armorSetWindow) setAsmMatches(idx []int) {
+func (w *kitAssemblerWindow) setAsmMatches(idx []int) {
 	slices.Sort(idx)
 	w.asmMatches = slices.Compact(idx)
 	w.asmSelected = 0
@@ -75,7 +75,7 @@ func (w *armorSetWindow) setAsmMatches(idx []int) {
 }
 
 // pickTab selects the tab that has results (armour first).
-func (w *armorSetWindow) pickTab() {
+func (w *kitAssemblerWindow) pickTab() {
 	switch {
 	case len(w.matches) > 0:
 		w.selectTab = 1
@@ -84,7 +84,7 @@ func (w *armorSetWindow) pickTab() {
 	}
 }
 
-func (w *armorSetWindow) build(gd *GameData) {
+func (w *kitAssemblerWindow) build(gd *GameData) {
 	w.byPiece = map[stingray.Hash][]stingray.Hash{}
 	w.bySet = map[uint32][]stingray.Hash{}
 	w.useCount = map[stingray.Hash]int{}
@@ -109,7 +109,7 @@ func (w *armorSetWindow) build(gd *GameData) {
 }
 
 // group collects the kits that share the set id of this kit (cape kits have set id 0 and stand alone).
-func (w *armorSetWindow) group(gd *GameData, kit datalib.ArmorSet) armorKitGroup {
+func (w *kitAssemblerWindow) group(gd *GameData, kit datalib.ArmorSet) armorKitGroup {
 	g := armorKitGroup{setID: kit.SetId}
 	if kit.SetId == 0 {
 		g.kits = []datalib.ArmorSet{kit}
@@ -133,7 +133,7 @@ func (w *armorSetWindow) group(gd *GameData, kit datalib.ArmorSet) armorKitGroup
 	return g
 }
 
-func (w *armorSetWindow) setMatches(gd *GameData, archives []stingray.Hash, from string) {
+func (w *kitAssemblerWindow) setMatches(gd *GameData, archives []stingray.Hash, from string) {
 	seen := map[uint32]bool{}
 	w.matches = w.matches[:0]
 	for _, a := range archives {
@@ -157,7 +157,7 @@ func (w *armorSetWindow) setMatches(gd *GameData, archives []stingray.Hash, from
 }
 
 // search matches a name fragment, a kit/set id, a piece/kit-archive hash, or a unit path.
-func (w *armorSetWindow) search(gd *GameData) {
+func (w *kitAssemblerWindow) search(gd *GameData) {
 	q := strings.TrimSpace(w.query)
 	w.queryLower = strings.ToLower(q)
 	if q == "" {
@@ -192,7 +192,7 @@ func (w *armorSetWindow) search(gd *GameData) {
 	w.pickTab()
 }
 
-func (w *armorSetWindow) pieces(g armorKitGroup) []armorPiece {
+func (w *kitAssemblerWindow) pieces(g armorKitGroup) []armorPiece {
 	out := make([]armorPiece, 0)
 	for _, kit := range g.kits {
 		for unit, data := range kit.UnitMetadata {
@@ -217,7 +217,7 @@ func (w *armorSetWindow) pieces(g armorKitGroup) []armorPiece {
 // setFiles lists every game file a set is made of: the piece units plus the LUT/decal textures
 // the table names for them. Materials and textures of the units are pulled in by the unit
 // exporter itself.
-func (w *armorSetWindow) setFiles(gd *GameData, g armorKitGroup) (files []stingray.FileID, missing int) {
+func (w *kitAssemblerWindow) setFiles(gd *GameData, g armorKitGroup) (files []stingray.FileID, missing int) {
 	texType := stingray.Sum("texture")
 	seen := map[stingray.FileID]bool{}
 	add := func(name stingray.Hash, typ stingray.Hash) {
@@ -247,12 +247,12 @@ func (w *armorSetWindow) setFiles(gd *GameData, g armorKitGroup) (files []stingr
 	return
 }
 
-func (a *guiApp) drawArmorSetWindow() {
-	if !a.isArmorSetOpen {
+func (a *guiApp) drawKitAssemblerWindow() {
+	if !a.isKitAssemblerOpen {
 		return
 	}
 	defer imgui.End()
-	if !imgui.BeginV(armorSetWindowName, &a.isArmorSetOpen, 0) {
+	if !imgui.BeginV(kitAssemblerWindowName, &a.isKitAssemblerOpen, 0) {
 		return
 	}
 	if a.gameData == nil || a.preview == nil {
@@ -260,7 +260,7 @@ func (a *guiApp) drawArmorSetWindow() {
 		return
 	}
 	gd := a.gameData
-	w := &a.armorSet
+	w := &a.kitAssembler
 	if w.builtFor != gd {
 		w.builtFor = gd
 		w.built, w.mounted.built = false, false
@@ -329,7 +329,7 @@ func (a *guiApp) drawArmorSetWindow() {
 	imgui.EndTabBar()
 }
 
-func (a *guiApp) drawArmourKitsTab(gd *GameData, w *armorSetWindow, active stingray.FileID) {
+func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active stingray.FileID) {
 
 	if len(w.matches) == 0 {
 		imgui.PushTextWrapPos()

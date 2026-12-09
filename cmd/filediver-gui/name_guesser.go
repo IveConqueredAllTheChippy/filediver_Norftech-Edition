@@ -44,6 +44,9 @@ import (
 
 const nameGuesserWindowName = "Name Guesser"
 
+// nameGuesserWindowTitle is the window title and Tools menu label (ImGui keys the saved layout on it).
+var nameGuesserWindowTitle = fnt.I.Psychology + " " + nameGuesserWindowName
+
 const nameGuesserFeatures = `- Guess the names of unnamed files on the GPU (Tools > Name Guesser)
 - Runs on its own, also after Filediver is closed`
 
@@ -227,7 +230,7 @@ func (a *guiApp) drawNameGuesserWindow() {
 	}
 	imgui.SetNextWindowSizeV(imutils.SVec2(760, 820), imgui.CondFirstUseEver)
 	defer imgui.End()
-	if !imgui.BeginV(fnt.I.Psychology+" "+nameGuesserWindowName, &a.isNameGuesserOpen, 0) {
+	if !imgui.BeginV(nameGuesserWindowTitle, &a.isNameGuesserOpen, 0) {
 		return
 	}
 	w := &a.nameGuesser

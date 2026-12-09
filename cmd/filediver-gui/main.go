@@ -154,16 +154,16 @@ type guiApp struct {
 	gridSort        gridSort
 	gridReadOld     *stingray.DataDir // build the model grid reads the unit being rendered from (nil: the browsed build)
 
-	animations        animationsWin
-	isAnimationsOpen  bool
-	armorSet          armorSetWindow
-	kitBatch          kitBatch
-	isArmorSetOpen    bool
-	gameStats         gameStatsWindow
-	isGameStatsOpen   bool
-	nameGuesser       nameGuesserWindow
-	isNameGuesserOpen bool
-	closeRequested    bool // close Filediver at the next frame
+	animations         animationsWin
+	isAnimationsOpen   bool
+	kitAssembler       kitAssemblerWindow
+	kitBatch           kitBatch
+	isKitAssemblerOpen bool
+	gameStats          gameStatsWindow
+	isGameStatsOpen    bool
+	nameGuesser        nameGuesserWindow
+	isNameGuesserOpen  bool
+	closeRequested     bool // close Filediver at the next frame
 
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
@@ -269,7 +269,7 @@ func newGUIApp(showErrorPopup func(error)) *guiApp {
 		unitTestErrors:             make(map[stingray.Hash]error),
 		isModelGridOpen:            true,
 		isAnimationsOpen:           true,
-		isArmorSetOpen:             true,
+		isKitAssemblerOpen:         true,
 	}
 }
 
@@ -573,7 +573,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 			imgui.InternalDockBuilderDockWindow(fnt.I.DisplaySettings+" Material Settings", bottomRightID)
 			imgui.InternalDockBuilderDockWindow(modelGridWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(animationsWindowName, bottomRightID)
-			imgui.InternalDockBuilderDockWindow(armorSetWindowName, bottomRightID)
+			imgui.InternalDockBuilderDockWindow(kitAssemblerWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(gameStatsWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.FolderEye+" Visibility Mask Selection", sideBarID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.Settings+" Tree View", sideBarID)
@@ -604,7 +604,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawPreviewWindow(state)
 	a.drawModelGridWindow()
 	a.drawAnimationsWindow()
-	a.drawArmorSetWindow()
+	a.drawKitAssemblerWindow()
 	a.drawGameStatsWindow()
 	a.drawNameGuesserWindow()
 	if a.closeRequested {
@@ -770,11 +770,11 @@ func (a *guiApp) drawMenuBar() {
 		}
 		if imgui.BeginMenu("Tools") {
 			imgui.MenuItemBoolPtrV(fnt.I.TableConvert+" Hash Converter", "", &a.isToolsHashConverterOpen, true)
-			imgui.MenuItemBoolPtrV(fnt.I.Preview+" Model Grid", "", &a.isModelGridOpen, true)
-			imgui.MenuItemBoolPtrV(fnt.I.Animation+" Animations", "", &a.isAnimationsOpen, true)
-			imgui.MenuItemBoolPtrV(armorSetWindowName, "", &a.isArmorSetOpen, true)
+			imgui.MenuItemBoolPtrV(modelGridWindowName, "", &a.isModelGridOpen, true)
+			imgui.MenuItemBoolPtrV(animationsWindowName, "", &a.isAnimationsOpen, true)
+			imgui.MenuItemBoolPtrV(kitAssemblerWindowName, "", &a.isKitAssemblerOpen, true)
 			imgui.MenuItemBoolPtrV(gameStatsWindowName, "", &a.isGameStatsOpen, true)
-			imgui.MenuItemBoolPtrV(fnt.I.Psychology+" Name Guesser", "", &a.isNameGuesserOpen, true)
+			imgui.MenuItemBoolPtrV(nameGuesserWindowTitle, "", &a.isNameGuesserOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {

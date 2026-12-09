@@ -71,7 +71,7 @@ func (e *asmEdit) effectiveParts(asm previews.MountAssembly) (parts []previews.A
 	return
 }
 
-func (a *guiApp) drawMountedTab(gd *GameData, w *armorSetWindow, active stingray.FileID) {
+func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stingray.FileID) {
 	m := &w.mounted
 	if m.err != nil {
 		imutils.Textf("Could not read the mount data: %v", m.err)
