@@ -253,17 +253,15 @@ func scanHistory(storeDir string, n int) error {
 	for i := 1; i < len(h.Builds); i++ {
 		var kept, chg, added int
 		for _, r := range h.Files {
-			for j, run := range r {
-				if run.First <= i && i <= run.Last {
-					switch {
-					case run.First < i:
-						kept++
-					case j > 0 && r[j-1].Last == i-1:
-						chg++
-					default:
-						added++
-					}
-				}
+			j := app.RunIndex(r, i)
+			switch {
+			case j < 0:
+			case r[j].First < i:
+				kept++
+			case j > 0 && r[j-1].Last == i-1:
+				chg++
+			default:
+				added++
 			}
 		}
 		fmt.Printf("  %v: %v same as before, %v changed or moved, %v added\n", h.Builds[i].Label, kept, chg, added)

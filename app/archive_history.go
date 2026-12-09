@@ -50,6 +50,12 @@ type VersionRun struct {
 	ContentID uint64
 }
 
+// RunIndex returns the index of the run in runs that holds build (an index into
+// [VersionHistory.Builds]), or -1 if none does.
+func RunIndex(runs []VersionRun, build int) int {
+	return slices.IndexFunc(runs, func(r VersionRun) bool { return r.First <= build && build <= r.Last })
+}
+
 // Versions returns the runs of id (nil if it is in no scanned build).
 func (h *VersionHistory) Versions(id stingray.FileID) []VersionRun {
 	if h == nil {

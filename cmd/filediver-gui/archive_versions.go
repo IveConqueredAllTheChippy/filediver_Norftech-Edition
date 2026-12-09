@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"math"
 	"runtime"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -468,7 +467,7 @@ func (a *guiApp) drawVersionsBar() {
 
 // versionNumber is the 1-based number of the run holding build.
 func versionNumber(runs []app.VersionRun, build int) int {
-	return 1 + slices.IndexFunc(runs, func(r app.VersionRun) bool { return r.First <= build && build <= r.Last })
+	return 1 + app.RunIndex(runs, build)
 }
 
 // reloadPreview loads the active file into the preview again.

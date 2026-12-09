@@ -88,9 +88,6 @@ func partSizes(infos []stingray.FileInfo) (s [stingray.NumDataType]uint32) {
 // files whose part sizes differ count as changed.
 func diffBuilds(oldFiles, newFiles map[stingray.FileID][]stingray.FileInfo, h *app.VersionHistory, oldIdx, newIdx int) []diffEntry {
 	useHistory := h != nil && oldIdx >= 0 && newIdx >= 0 && oldIdx < len(h.Builds) && newIdx < len(h.Builds)
-	runOf := func(runs []app.VersionRun, b int) int {
-		return slices.IndexFunc(runs, func(r app.VersionRun) bool { return r.First <= b && b <= r.Last })
-	}
 	var out []diffEntry
 	for id, ni := range newFiles {
 		oi, inOld := oldFiles[id]
@@ -102,7 +99,7 @@ func diffBuilds(oldFiles, newFiles map[stingray.FileID][]stingray.FileInfo, h *a
 		changed, bySize := false, false
 		if useHistory {
 			runs := h.Versions(id)
-			o, n := runOf(runs, oldIdx), runOf(runs, newIdx)
+			o, n := app.RunIndex(runs, oldIdx), app.RunIndex(runs, newIdx)
 			if o >= 0 && n >= 0 {
 				changed = o != n && runs[o].ContentID != runs[n].ContentID
 			} else {
