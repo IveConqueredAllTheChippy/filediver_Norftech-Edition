@@ -159,7 +159,7 @@ func main() {
 				if os.Getenv("HARNESS_MATS") != "" {
 					fmt.Print(th.HarnessMaterials(id))
 				}
-				if kind != "drawn" && os.Getenv("HARNESS_DESCRIBE") != "" {
+				if d := os.Getenv("HARNESS_DESCRIBE"); d == "all" || kind != "drawn" && d != "" {
 					fmt.Print(th.HarnessDescribe(id))
 				}
 				counts[kind]++

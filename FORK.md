@@ -144,6 +144,10 @@ Then upstream master was merged in, and on top of that:
     border between two rows, so the playground units are blue and yellow instead of a blue+yellow green;
     decals are drawn only where the decal UV set lies inside the 0..1 square, so the decal sheet no
     longer repeats over the whole model (the carousel keeps its emblem, the playhouse shows none).
+26. **aircraft tiles**: some units carry a mesh bounding box hundreds of metres wide in their header
+    (8.0.0: cyborg_fighter, cyborg_gunship, illuminate_attack_ship), so the Model Grid framed them
+    as a dot or an empty tile. When the header box is more than 4 times the mesh's own size, the
+    preview uses the box of the mesh's vertices instead.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

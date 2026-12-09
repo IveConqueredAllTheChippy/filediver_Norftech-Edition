@@ -265,3 +265,28 @@ func pick(c bool, a, b float32) float32 {
 	}
 	return b
 }
+
+// oversizedAABBFix returns the bounding box of positions when the mesh header's
+// box is more than 4 times larger on its longest side, else ok is false. Some
+// units (cyborg_fighter, 8.0.0) carry a header box hundreds of metres wide,
+// presumably for culling while they fly; framing on it leaves an empty tile.
+func oversizedAABBFix(header [2]mgl32.Vec3, positions [][3]float32) (box [2]mgl32.Vec3, ok bool) {
+	if len(positions) == 0 {
+		return box, false
+	}
+	lo := mgl32.Vec3(positions[0])
+	hi := lo
+	for _, p := range positions[1:] {
+		for k := 0; k < 3; k++ {
+			lo[k] = min(lo[k], p[k])
+			hi[k] = max(hi[k], p[k])
+		}
+	}
+	hd := header[1].Sub(header[0])
+	vd := hi.Sub(lo)
+	hs, vs := max(hd[0], hd[1], hd[2]), max(vd[0], vd[1], vd[2])
+	if vs <= 0 || hs <= 4*vs {
+		return box, false
+	}
+	return [2]mgl32.Vec3{lo, hi}, true
+}

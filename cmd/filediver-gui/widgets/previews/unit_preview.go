@@ -1185,6 +1185,13 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 	for name, mesh := range meshes {
 		pv.aabb[fileID][name] = [2]mgl32.Vec3{mesh.Info.Header.AABB.Min, mesh.Info.Header.AABB.Max}
 		pv.aabbMat[fileID][name] = info.Bones[mesh.Info.Header.AABBTransformIndex].Matrix
+		if box, ok := oversizedAABBFix(pv.aabb[fileID][name], mesh.Positions); ok {
+			// The header box is far larger than the mesh (cyborg_fighter: about 500 m for a
+			// 20 m aircraft), so framing on it shrank the model to a pixel in the Model Grid.
+			// Use the vertices' own box, in the space the mesh is drawn in.
+			pv.aabb[fileID][name] = box
+			pv.aabbMat[fileID][name] = info.Bones[mesh.Info.Header.TransformIdx].Matrix
+		}
 
 		if len(mesh.Positions) == 0 {
 			// gui logger warning probably
