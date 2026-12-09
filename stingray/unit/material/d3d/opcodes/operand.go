@@ -1050,7 +1050,7 @@ func (o *Operand) ToGLSL(cbs []ConstantBuffer, isg, osg []Element, res []Resourc
 			if o.Indices[2].Representation != OPERAND_INDEX_IMMEDIATE32 && o.Indices[2].Representation != OPERAND_INDEX_IMMEDIATE64 {
 				indexExpr = fmt.Sprintf("floatBitsToInt(%v)", indexExpr)
 			}
-			toReturn += fmt.Sprintf("[%v]", o.Indices[2].ToGLSL(cbs, isg, osg, res, mask, true))
+			toReturn += fmt.Sprintf("[%v]", indexExpr)
 		}
 		toReturn += o.SwizzleMask(mask)
 	}
