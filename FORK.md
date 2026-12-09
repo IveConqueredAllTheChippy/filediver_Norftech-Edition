@@ -154,6 +154,9 @@ Then upstream master was merged in, and on top of that:
     item 26) no longer sort among the large ones. A `*` after the size in a tile's label marks such a
     unit and its tooltip gives both sizes; the new sort "Size mismatch" lists them, largest factor
     first (48 units in the 2026-12-08 build). gridharness `-measure [-part i/n]` lists them offline.
+28. **GPU found names, round 3**: 212 more names: 184 asset names from the focused run on the
+    2026-12-08 build (exact 64-bit file hash matches) and 28 animation state and entity names found
+    inside game files by GPU run 1 (64-bit hash matches, checked by eye).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

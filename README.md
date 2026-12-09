@@ -127,7 +127,7 @@ anti-cheat.
   in every build.
 
 ### Asset names
-- About 10,300 asset names found by name guessing added to `hashes/`, and `cmd/tools/addnames` to add more
+- About 10,500 asset names found by name guessing added to `hashes/`, and `cmd/tools/addnames` to add more
   (see [FORK.md](FORK.md#adding-newly-found-names)).
 - **Name Guesser** (Tools menu, needs the optional add-on above): guesses the names of unnamed files on an
   NVIDIA GPU (CPU fallback): known names with words swapped, misspellings, word combinations per folder.
