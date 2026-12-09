@@ -196,11 +196,7 @@ func (c *cutContent) load(path string) {
 	for _, r := range rows {
 		types[r.typeName] = true
 	}
-	c.types = []string{""}
-	for t := range types {
-		c.types = append(c.types, t)
-	}
-	slices.Sort(c.types[1:])
+	c.types = typeChoices(types)
 	c.selected, c.pending = -1, -1
 	c.dirty = true
 }
@@ -208,17 +204,7 @@ func (c *cutContent) load(path string) {
 func (c *cutContent) filter() {
 	c.dirty = false
 	c.shown = c.shown[:0]
-	var include, exclude []string
-	for _, w := range strings.Fields(strings.ToLower(c.query)) {
-		if rest, ok := strings.CutPrefix(w, "-"); ok {
-			if rest != "" {
-				exclude = append(exclude, rest)
-			}
-		} else {
-			include = append(include, w)
-		}
-	}
-rows:
+	q := parseQuery(c.query)
 	for i, r := range c.rows {
 		text := r.searchText
 		if l := c.armorLabel(r); l != "" {
@@ -230,15 +216,8 @@ rows:
 		if c.namedOnly && r.name == "" {
 			continue
 		}
-		for _, w := range include {
-			if !strings.Contains(text, w) {
-				continue rows
-			}
-		}
-		for _, w := range exclude {
-			if strings.Contains(text, w) {
-				continue rows
-			}
+		if !q.match(text) {
+			continue
 		}
 		c.shown = append(c.shown, i)
 	}

@@ -467,11 +467,7 @@ func (a *guiApp) diffMakeRows(entries []diffEntry) {
 		}
 		return x.id.Name.Cmp(y.id.Name)
 	})
-	d.types = []string{""}
-	for t := range types {
-		d.types = append(d.types, t)
-	}
-	slices.Sort(d.types[1:])
+	d.types = typeChoices(types)
 	if !types[d.typ] {
 		d.typ = ""
 	}
@@ -482,31 +478,14 @@ func (a *guiApp) diffMakeRows(entries []diffEntry) {
 func (d *buildDiff) filter() {
 	d.dirty = false
 	d.shown = d.shown[:0]
-	var include, exclude []string
-	for _, w := range strings.Fields(strings.ToLower(d.query)) {
-		if rest, ok := strings.CutPrefix(w, "-"); ok {
-			if rest != "" {
-				exclude = append(exclude, rest)
-			}
-		} else {
-			include = append(include, w)
-		}
-	}
+	q := parseQuery(d.query)
 	hidden := [3]bool{d.hideAdded, d.hideRemoved, d.hideC}
-rows:
 	for i, r := range d.rows {
 		if hidden[r.kind] || (d.typ != "" && r.typeName != d.typ) || (d.namedOnly && r.name == "") {
 			continue
 		}
-		for _, w := range include {
-			if !strings.Contains(r.searchText, w) {
-				continue rows
-			}
-		}
-		for _, w := range exclude {
-			if strings.Contains(r.searchText, w) {
-				continue rows
-			}
+		if !q.match(r.searchText) {
+			continue
 		}
 		d.shown = append(d.shown, i)
 	}

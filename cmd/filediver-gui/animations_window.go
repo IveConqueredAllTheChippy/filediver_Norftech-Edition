@@ -116,23 +116,6 @@ func shortSeat(n string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(n, "attach_"), "seat_")
 }
 
-func matchFilter(label, filter string) bool {
-	if filter == "" {
-		return true
-	}
-	label = strings.ToLower(label)
-	for _, f := range strings.Fields(strings.ToLower(filter)) {
-		if neg, ok := strings.CutPrefix(f, "-"); ok {
-			if neg != "" && strings.Contains(label, neg) {
-				return false
-			}
-		} else if !strings.Contains(label, f) {
-			return false
-		}
-	}
-	return true
-}
-
 // playOn opens unit in Preview (through the browser) and plays clips there once it is loaded.
 func (a *guiApp) playOn(w *animationsWin, unit stingray.Hash, clips []stingray.Hash, weights []float32) {
 	id := stingray.NewFileID(unit, unitTypeHash)
