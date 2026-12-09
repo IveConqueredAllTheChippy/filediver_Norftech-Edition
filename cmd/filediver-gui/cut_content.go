@@ -417,38 +417,19 @@ func (a *guiApp) cutLoadPending() {
 		return
 	}
 	r := c.rows[c.pending]
-	b, err := v.store.Find(r.first)
-	if err != nil || b.Label() != r.first {
-		c.status = fmt.Sprintf("%v Build %q is not in this archive.", fnt.I.Error, r.first)
+	b, dd, wait, fail := a.buildDirFor(r.first)
+	if fail != "" {
+		c.status = fail
 		c.pending = -1
 		return
 	}
-	var dd *stingray.DataDir
-	if b != v.build {
-		dd, err = v.versionDir(b.Label())
-		if err != nil {
-			c.status = fmt.Sprintf("%v Opening %v: %v", fnt.I.Error, b.Label(), err)
-			c.pending = -1
-			return
-		}
-		if dd == nil {
-			c.status = fmt.Sprintf("%v Opening %v...", fnt.I.HourglassTop, b.Label())
-			return
-		}
+	if wait {
+		c.status = fmt.Sprintf("%v Opening %v...", fnt.I.HourglassTop, b.Label())
+		return
 	}
 	c.status = fmt.Sprintf("%v Previewing from %v", fnt.I.Preview, b.Label())
 	c.selected, c.pending = c.pending, -1
-	// Set up the versions slider as if this build had been picked there,
-	// so it shows and keeps this build.
-	v.fileID = r.id
-	if dd == nil {
-		v.selected, v.wantedLabel = -1, ""
-		v.previewDir.Store(nil)
-	} else {
-		v.selected, v.wantedLabel = b.Index(), b.Label()
-		v.previewDir.Store(dd)
-	}
-	a.preview.LoadFile(a.ctx, r.id, a.preferences.PreviewVideoVerticalResolution, a.gameData.ColorGrading, a.gameData.EntityVarMapping)
+	a.previewFromBuild(r.id, b, dd)
 }
 
 func (c *cutContent) armorLabel(r cutRow) string {

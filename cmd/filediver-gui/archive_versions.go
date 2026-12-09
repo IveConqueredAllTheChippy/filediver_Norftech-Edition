@@ -482,3 +482,37 @@ func (a *guiApp) reloadPreview() {
 	}
 	a.preview.LoadFile(a.ctx, id, a.preferences.PreviewVideoVerticalResolution, a.gameData.ColorGrading, a.gameData.EntityVarMapping)
 }
+
+// buildDirFor finds build label in the archive and opens it for preview. dd is nil when
+// label is the browsed build. wait is true while the build is still opening (call again
+// next frame). fail is a status line for the user when the build can't be used.
+func (a *guiApp) buildDirFor(label string) (b *buildarchive.Build, dd *stingray.DataDir, wait bool, fail string) {
+	v := &a.versions
+	b, err := v.store.Find(label)
+	if err != nil || b.Label() != label {
+		return nil, nil, false, fmt.Sprintf("%v Build %q is not in this archive.", fnt.I.Error, label)
+	}
+	if b == v.build {
+		return b, nil, false, ""
+	}
+	dd, err = v.versionDir(b.Label())
+	if err != nil {
+		return nil, nil, false, fmt.Sprintf("%v Opening %v: %v", fnt.I.Error, b.Label(), err)
+	}
+	return b, dd, dd == nil, ""
+}
+
+// previewFromBuild sets up the versions slider as if build b had been picked there, so it
+// shows and keeps that build, and previews id from it (dd nil: from the browsed build).
+func (a *guiApp) previewFromBuild(id stingray.FileID, b *buildarchive.Build, dd *stingray.DataDir) {
+	v := &a.versions
+	v.fileID = id
+	if dd == nil {
+		v.selected, v.wantedLabel = -1, ""
+		v.previewDir.Store(nil)
+	} else {
+		v.selected, v.wantedLabel = b.Index(), b.Label()
+		v.previewDir.Store(dd)
+	}
+	a.preview.LoadFile(a.ctx, id, a.preferences.PreviewVideoVerticalResolution, a.gameData.ColorGrading, a.gameData.EntityVarMapping)
+}

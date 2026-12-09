@@ -562,20 +562,15 @@ func (a *guiApp) diffLoadPending() {
 	var dd *stingray.DataDir
 	var b *buildarchive.Build
 	if r.kind == diffRemoved {
-		var err error
-		b, err = v.store.Find(d.madeOld)
-		if err != nil || b.Label() != d.madeOld {
-			d.status = fmt.Sprintf("%v Build %q is not in this archive.", fnt.I.Error, d.madeOld)
+		var wait bool
+		var fail string
+		b, dd, wait, fail = a.buildDirFor(d.madeOld)
+		if fail != "" {
+			d.status = fail
 			d.pending = -1
 			return
 		}
-		dd, err = v.versionDir(b.Label())
-		if err != nil {
-			d.status = fmt.Sprintf("%v Opening %v: %v", fnt.I.Error, b.Label(), err)
-			d.pending = -1
-			return
-		}
-		if dd == nil {
+		if wait {
 			d.status = fmt.Sprintf("%v Opening %v...", fnt.I.HourglassTop, b.Label())
 			return
 		}
@@ -584,16 +579,7 @@ func (a *guiApp) diffLoadPending() {
 		d.status = fmt.Sprintf("%v Previewing from %v", fnt.I.Preview, d.madeNew)
 	}
 	d.selected, d.pending = d.pending, -1
-	// Set up the versions slider as if this build had been picked there.
-	v.fileID = r.id
-	if dd == nil {
-		v.selected, v.wantedLabel = -1, ""
-		v.previewDir.Store(nil)
-	} else {
-		v.selected, v.wantedLabel = b.Index(), b.Label()
-		v.previewDir.Store(dd)
-	}
-	a.preview.LoadFile(a.ctx, r.id, a.preferences.PreviewVideoVerticalResolution, a.gameData.ColorGrading, a.gameData.EntityVarMapping)
+	a.previewFromBuild(r.id, b, dd)
 }
 
 // diffReady reports whether the diff list is open and made for the
