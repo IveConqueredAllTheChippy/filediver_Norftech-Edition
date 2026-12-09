@@ -165,9 +165,7 @@ func (t *UnitThumbnails) RenderKit(kitID uint32, w, h, ss int, yaw, pitch float3
 	dep := make([]float32, int(W)*int(H))
 	draw := func(vw, vh int32) {
 		gl.Viewport(0, 0, vw, vh)
-		for i := 0; i < 32 && gl.GetError() != 0; i++ {
-			// a left-over error would make the first material refuse to draw
-		}
+		drainGLErrors() // a left-over error would make the first material refuse to draw
 		pv.animTime = -1
 		pv.doAutoZoomNextFrame = false
 		pv.renderScene(imgui.NewVec2(float32(vw), float32(vh)))
