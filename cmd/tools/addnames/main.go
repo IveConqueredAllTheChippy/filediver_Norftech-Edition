@@ -298,10 +298,17 @@ func main() {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
-		// hashes.txt: append (generate/combine sorts the whole file when it is rebuilt)
+		// hashes.txt: keep the comment lines at the top, the rest sorted and unique, as
+		// generate/combine writes it
 		lines, err = readLines(hashesPath)
 		if err == nil {
-			err = writeLines(hashesPath, append(lines, addWide...))
+			n := 0
+			for n < len(lines) && strings.HasPrefix(lines[n], "//") {
+				n++
+			}
+			body := append(slices.Clone(lines[n:]), addWide...)
+			slices.Sort(body)
+			err = writeLines(hashesPath, append(lines[:n:n], slices.Compact(body)...))
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
