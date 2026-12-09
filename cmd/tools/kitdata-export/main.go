@@ -15,15 +15,13 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/json"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
-	"sort"
 
 	"github.com/xypwn/filediver/app"
+	"github.com/xypwn/filediver/cmd/tools/internal/builddata"
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/tablekey"
 )
@@ -36,76 +34,21 @@ func main() {
 		fmt.Fprintln(os.Stderr, "key:", err)
 		os.Exit(1)
 	}
-	idxPath := filepath.Join(*out, app.KitDataIndexName)
-	idx := map[string]string{}
-	if b, err := os.ReadFile(idxPath); err == nil {
-		if err := json.Unmarshal(b, &idx); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-	}
-	type group struct {
-		data   *datalib.KitData
-		builds []string
-		shas   []string
-	}
-	groups := map[[32]byte]*group{}
-	var order [][32]byte
-	dirs := flag.Args()
-	sort.Strings(dirs)
-	for _, dir := range dirs {
-		build := filepath.Base(filepath.Clean(dir))
-		dataFS := os.DirFS(filepath.Join(dir, "data"))
-		sha, err := app.SealedTableSHA256(dataFS)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%v: %v\n", build, err)
-			continue
-		}
-		d, err := app.ExtractBuildKitData(dataFS, keys)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%v: %v\n", build, err)
-			continue
-		}
-		b, _ := json.Marshal(d)
-		key := sha256.Sum256(b)
-		g, ok := groups[key]
-		if !ok {
-			g = &group{data: d}
-			groups[key] = g
-			order = append(order, key)
-		}
-		g.builds = append(g.builds, build)
-		g.shas = append(g.shas, sha)
-		fmt.Printf("%v: %d kits, %d passives\n", build, len(d.Kits), len(d.Passives))
-	}
-	if err := os.MkdirAll(*out, 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	for _, key := range order {
-		g := groups[key]
-		g.data.Build = g.builds[0]
-		if len(g.builds) > 1 {
-			g.data.Build += " .. " + g.builds[len(g.builds)-1]
-		}
-		g.data.SealedSHA256 = g.shas
-		name := "kits-" + g.builds[0] + ".json.gz"
-		b, err := app.EncodeKitData(g.data)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		if err := os.WriteFile(filepath.Join(*out, name), b, 0o644); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		for _, s := range g.shas {
-			idx[s] = name
-		}
-		fmt.Printf("%v: %v (%d builds, %d bytes)\n", name, g.data.Build, len(g.builds), len(b))
-	}
-	b, _ := json.MarshalIndent(idx, "", "\t")
-	if err := os.WriteFile(idxPath, append(b, '\n'), 0o644); err != nil {
+	err = builddata.Export(builddata.Kind[datalib.KitData]{
+		IndexName:   app.KitDataIndexName,
+		FilePrefix:  "kits-",
+		FileExt:     ".json.gz",
+		TableSHA256: app.SealedTableSHA256,
+		Extract:     func(dataFS fs.FS) (*datalib.KitData, error) { return app.ExtractBuildKitData(dataFS, keys) },
+		Encode:      app.EncodeKitData,
+		Name: func(d *datalib.KitData, build string, sums []string) {
+			d.Build, d.SealedSHA256 = build, sums
+		},
+		Summary: func(d *datalib.KitData) string {
+			return fmt.Sprintf("%d kits, %d passives", len(d.Kits), len(d.Passives))
+		},
+	}, *out, flag.Args())
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

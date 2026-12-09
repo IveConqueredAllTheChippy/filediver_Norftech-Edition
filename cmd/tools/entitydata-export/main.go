@@ -17,15 +17,13 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/json"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
-	"sort"
 
 	"github.com/xypwn/filediver/app"
+	"github.com/xypwn/filediver/cmd/tools/internal/builddata"
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/tablekey"
 )
@@ -39,85 +37,30 @@ func main() {
 		fmt.Fprintln(os.Stderr, "key:", err)
 		os.Exit(1)
 	}
-	idxPath := filepath.Join(*out, app.EntityDataIndexName)
-	idx := map[string]string{}
-	if b, err := os.ReadFile(idxPath); err == nil {
-		if err := json.Unmarshal(b, &idx); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-	}
-	type group struct {
-		data   *datalib.BuildEntityData
-		builds []string
-		shas   []string
-	}
-	groups := map[[32]byte]*group{}
-	var order [][32]byte
-	dirs := flag.Args()
-	sort.Strings(dirs)
-	for _, dir := range dirs {
-		build := filepath.Base(filepath.Clean(dir))
-		dataFS := os.DirFS(filepath.Join(dir, "data"))
-		if plain, err := app.EntityTableIsPlain(dataFS); err != nil || (plain && !*withPlain) {
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "%v: %v\n", build, err)
-			}
-			continue
-		}
-		sha, err := app.EntityTableSHA256(dataFS)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%v: %v\n", build, err)
-			continue
-		}
-		d, err := app.ExtractBuildEntityData(dataFS, keys)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%v: %v\n", build, err)
-			continue
-		}
-		var buf bytes.Buffer
-		datalib.EncodeEntityData(&buf, d)
-		key := sha256.Sum256(buf.Bytes())
-		g, ok := groups[key]
-		if !ok {
-			g = &group{data: d}
-			groups[key] = g
-			order = append(order, key)
-		}
-		g.builds = append(g.builds, build)
-		g.shas = append(g.shas, sha)
-		fmt.Printf("%v: %d mounts, %d units, %d masks\n", build, len(d.Mounts), len(d.Units), len(d.Masks))
-	}
-	if err := os.MkdirAll(*out, 0o755); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	for _, key := range order {
-		g := groups[key]
-		g.data.Build = g.builds[0]
-		if len(g.builds) > 1 {
-			g.data.Build += " .. " + g.builds[len(g.builds)-1]
-		}
-		g.data.SealedSHA256 = g.shas
-		name := "entities-" + g.builds[0] + ".bin.gz"
-		var buf bytes.Buffer
-		if err := app.EncodeEntityDataFile(&buf, g.data); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		if err := os.WriteFile(filepath.Join(*out, name), buf.Bytes(), 0o644); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		for _, s := range g.shas {
-			idx[s] = name
-		}
-		fmt.Printf("%v: %v (%d builds, %d bytes)\n", name, g.data.Build, len(g.builds), buf.Len())
-	}
-	b, _ := json.MarshalIndent(idx, "", "\t")
-	if err := os.WriteFile(idxPath, append(b, '\n'), 0o644); err != nil {
+	err = builddata.Export(builddata.Kind[datalib.BuildEntityData]{
+		IndexName:  app.EntityDataIndexName,
+		FilePrefix: "entities-",
+		FileExt:    ".bin.gz",
+		Skip: func(dataFS fs.FS) (bool, error) {
+			plain, err := app.EntityTableIsPlain(dataFS)
+			return plain && !*withPlain, err
+		},
+		TableSHA256: app.EntityTableSHA256,
+		Extract:     func(dataFS fs.FS) (*datalib.BuildEntityData, error) { return app.ExtractBuildEntityData(dataFS, keys) },
+		Encode: func(d *datalib.BuildEntityData) ([]byte, error) {
+			var buf bytes.Buffer
+			err := app.EncodeEntityDataFile(&buf, d)
+			return buf.Bytes(), err
+		},
+		Name: func(d *datalib.BuildEntityData, build string, sums []string) {
+			d.Build, d.SealedSHA256 = build, sums
+		},
+		Summary: func(d *datalib.BuildEntityData) string {
+			return fmt.Sprintf("%d mounts, %d units, %d masks", len(d.Mounts), len(d.Units), len(d.Masks))
+		},
+	}, *out, flag.Args())
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
-
