@@ -11,6 +11,7 @@ import (
 
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/tablekey"
 )
 
 // Manual check against real game files: HD2_TABLE_TEST_DIR=<folder with data/game/...>; optional FILEDIVER_HD2_KEYFILE.
@@ -19,21 +20,21 @@ func TestReadGameTables(t *testing.T) {
 	if dir == "" {
 		t.Skip("HD2_TABLE_TEST_DIR not set")
 	}
-	keys, err := loadGameKeys()
+	keys, err := tablekey.FromEnvOptional()
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := readGameTable(os.DirFS(filepath.Join(dir, "data")), "generated_customization_passive_bonuses.dl_bin", keys)
+	p, err := tablekey.ReadGameFile(os.DirFS(filepath.Join(dir, "data")), "generated_customization_passive_bonuses.dl_bin", keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := readGameTable(os.DirFS(filepath.Join(dir, "data")), "generated_customization_armor_sets.dl_bin", keys)
+	a, err := tablekey.ReadGameFile(os.DirFS(filepath.Join(dir, "data")), "generated_customization_armor_sets.dl_bin", keys)
 	if err != nil {
 		t.Fatal(err)
 	}
 	noStr := func(uint32) string { return "" }
 	pieceSize, passiveSize := datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-	if tl, terr := readGameTable(os.DirFS(filepath.Join(dir, "data")), "dl_library.dl_typelib", keys); terr == nil {
+	if tl, terr := tablekey.ReadGameFile(os.DirFS(filepath.Join(dir, "data")), "dl_library.dl_typelib", keys); terr == nil {
 		if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
 			pieceSize = n
 		}
@@ -53,5 +54,5 @@ func TestReadGameTables(t *testing.T) {
 	for _, s := range sets {
 		pieces += len(s.UnitMetadata)
 	}
-	t.Logf("%v: %d passives, %d kits, %d pieces, piece size %d, passive size %d (plain=%v)", filepath.Base(dir), len(passives), len(sets), pieces, pieceSize, passiveSize, looksPlainTable(a))
+	t.Logf("%v: %d passives, %d kits, %d pieces, piece size %d, passive size %d (plain=%v)", filepath.Base(dir), len(passives), len(sets), pieces, pieceSize, passiveSize, tablekey.LooksPlain(a))
 }

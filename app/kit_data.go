@@ -106,11 +106,11 @@ func EncodeKitData(d *datalib.KitData) ([]byte, error) {
 // ExtractBuildKitData reads the armour and passive tables of a build's data folder
 // (opening them with keys when sealed) into kit data. The result holds no table bytes.
 func ExtractBuildKitData(dataFS fs.FS, keys *tablekey.Keys) (*datalib.KitData, error) {
-	p, err := readGameTable(dataFS, "generated_customization_passive_bonuses.dl_bin", keys)
+	p, err := tablekey.ReadGameFile(dataFS, "generated_customization_passive_bonuses.dl_bin", keys)
 	if err != nil {
 		return nil, err
 	}
-	a, err := readGameTable(dataFS, "generated_customization_armor_sets.dl_bin", keys)
+	a, err := tablekey.ReadGameFile(dataFS, "generated_customization_armor_sets.dl_bin", keys)
 	if err != nil {
 		return nil, err
 	}
@@ -167,7 +167,7 @@ func plausibleKitData(d *datalib.KitData) bool {
 // if its typelib can't be read).
 func buildTableSizes(dataFS fs.FS, keys *tablekey.Keys) (pieceSize, passiveSize int) {
 	pieceSize, passiveSize = datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-	if tl, err := readGameTable(dataFS, "dl_library.dl_typelib", keys); err == nil {
+	if tl, err := tablekey.ReadGameFile(dataFS, "dl_library.dl_typelib", keys); err == nil {
 		if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
 			pieceSize = n
 		}

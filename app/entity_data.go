@@ -97,11 +97,11 @@ func EncodeEntityDataFile(w io.Writer, d *datalib.BuildEntityData) error {
 // ExtractBuildEntityData reads the typelib and entity table of a build's data folder
 // (opening them with keys when sealed). The result holds no table bytes.
 func ExtractBuildEntityData(dataFS fs.FS, keys *tablekey.Keys) (d *datalib.BuildEntityData, err error) {
-	tl, err := readGameTable(dataFS, "dl_library.dl_typelib", keys)
+	tl, err := tablekey.ReadGameFile(dataFS, "dl_library.dl_typelib", keys)
 	if err != nil {
 		return nil, err
 	}
-	ents, err := readGameTable(dataFS, "generated_entities.dl_bin", keys)
+	ents, err := tablekey.ReadGameFile(dataFS, "generated_entities.dl_bin", keys)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +119,7 @@ func ExtractBuildEntityData(dataFS fs.FS, keys *tablekey.Keys) (d *datalib.Build
 func useBuildEntityData(dataFS fs.FS, keys *tablekey.Keys) string {
 	d, err := ExtractBuildEntityData(dataFS, keys)
 	source := "this game build's tables"
-	if errors.Is(err, errSealedNoKey) {
+	if errors.Is(err, tablekey.ErrSealed) {
 		d, err = embeddedEntityData(dataFS)
 		if d != nil {
 			source = "built-in data for build " + d.Build
@@ -142,5 +142,5 @@ func EntityTableIsPlain(dataFS fs.FS) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return looksPlainTable(b), nil
+	return tablekey.LooksPlain(b), nil
 }

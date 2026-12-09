@@ -14,13 +14,7 @@ package app
 // a text file with PK/SK lines). The key is read at run time only and never written anywhere.
 
 import (
-	"bytes"
 	"encoding/binary"
-	"errors"
-	"fmt"
-	"io/fs"
-
-	"github.com/xypwn/filediver/tablekey"
 )
 
 // typeSizeFromTypelib returns the 64-bit size of a type in a raw dl_typelib (no caching, no
@@ -43,45 +37,4 @@ func typeSizeFromTypelib(tl []byte, typeHash uint32) (int, bool) {
 		}
 	}
 	return 0, false
-}
-
-var errSealedNoKey = errors.New("table is sealed and no key file is set (FILEDIVER_HD2_KEYFILE)")
-
-type gameKeys = tablekey.Keys
-
-// loadGameKeys returns nil, nil when no key file is set.
-func loadGameKeys() (*gameKeys, error) {
-	k, err := tablekey.FromEnv()
-	if errors.Is(err, tablekey.ErrNoKeyFile) {
-		return nil, nil
-	}
-	return k, err
-}
-
-func looksPlainTable(b []byte) bool {
-	if bytes.HasPrefix(b, []byte("LTLD")) { // typelib
-		return true
-	}
-	i := bytes.Index(b, []byte("LDLD"))
-	return i >= 0 && i < 64
-}
-
-// readGameTable returns the plaintext of data/game/<name> of the opened build;
-// dataFS is the build's "data" directory.
-func readGameTable(dataFS fs.FS, name string, keys *gameKeys) ([]byte, error) {
-	b, err := fs.ReadFile(dataFS, "game/"+name)
-	if err != nil {
-		return nil, err
-	}
-	if looksPlainTable(b) {
-		return b, nil
-	}
-	if keys == nil {
-		return nil, errSealedNoKey
-	}
-	plain, ok := keys.Open(b)
-	if !ok {
-		return nil, fmt.Errorf("%v: sealed box did not open with the given key", name)
-	}
-	return plain, nil
 }

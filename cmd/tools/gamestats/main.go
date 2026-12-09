@@ -21,12 +21,13 @@ import (
 	"crypto/sha1"
 	"flag"
 	"fmt"
-	"github.com/xypwn/filediver/app"
-	"github.com/xypwn/filediver/stingray"
-	stingray_strings "github.com/xypwn/filediver/stingray/strings"
 	"io/fs"
 	"os"
 	"strings"
+
+	"github.com/xypwn/filediver/app"
+	"github.com/xypwn/filediver/stingray"
+	stingray_strings "github.com/xypwn/filediver/stingray/strings"
 
 	"github.com/xypwn/filediver/buildarchive"
 	"github.com/xypwn/filediver/dltables"
@@ -40,10 +41,12 @@ func die(err error) {
 	os.Exit(1)
 }
 
-func keys() dltables.Opener {
-	k, err := tablekey.FromEnv()
+// keys returns the user's table key, or nil when none is set. A key file that is set but
+// unreadable is an error.
+func keys() *tablekey.Keys {
+	k, err := tablekey.FromEnvOptional()
 	if err != nil {
-		return nil
+		die(err)
 	}
 	return k
 }
@@ -122,7 +125,7 @@ func main() {
 			if err != nil {
 				continue
 			}
-			raw, err := dltables.ReadFile(f, keys(), "dl_library.dl_typelib")
+			raw, err := tablekey.ReadGameFile(f, "dl_library.dl_typelib", keys())
 			if err != nil {
 				fmt.Fprintln(os.Stderr, b.Label(), err)
 				continue
@@ -393,7 +396,7 @@ func main() {
 		}
 		for _, e := range ents {
 			raw, err := fs.ReadFile(f, "game/"+e.Name())
-			if err != nil || !dltables.LooksPlain(raw) {
+			if err != nil || !tablekey.LooksPlain(raw) {
 				fmt.Fprintln(os.Stderr, "skipped (sealed or unreadable):", e.Name())
 				continue
 			}

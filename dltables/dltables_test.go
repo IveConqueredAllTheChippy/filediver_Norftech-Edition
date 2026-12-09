@@ -33,12 +33,6 @@ func TestEmbeddedNames(t *testing.T) {
 	}
 }
 
-func TestLooksPlain(t *testing.T) {
-	if !LooksPlain([]byte("LTLD\x00\x00")) || LooksPlain(bytes.Repeat([]byte{0xa5}, 128)) {
-		t.Error("LooksPlain")
-	}
-}
-
 func TestExtraNames(t *testing.T) {
 	ex := parseExtraNames(extraNames)
 	if len(ex) < 10 {

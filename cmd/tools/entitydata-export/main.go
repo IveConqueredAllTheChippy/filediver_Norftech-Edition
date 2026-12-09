@@ -34,7 +34,7 @@ func main() {
 	out := flag.String("out", "app/entitydata", "output folder")
 	withPlain := flag.Bool("with-plain", false, "also export plain (release) builds, e.g. to compare builds")
 	flag.Parse()
-	keys, err := tablekey.FromEnv()
+	keys, err := tablekey.FromEnvOptional()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "key:", err)
 		os.Exit(1)

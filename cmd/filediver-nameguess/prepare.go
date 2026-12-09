@@ -11,7 +11,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -58,14 +57,6 @@ func openData(ctx context.Context, gameDir, build string, logf func(string, ...a
 	return dd, filepath.Base(filepath.Clean(gameDir)), nil
 }
 
-func looksPlainTable(b []byte) bool {
-	if bytes.HasPrefix(b, []byte("LTLD")) {
-		return true
-	}
-	i := bytes.Index(b, []byte("LDLD"))
-	return i >= 0 && i < 64
-}
-
 // tableStrings returns the text strings in the build's settings tables (data/game). Sealed
 // tables are opened with the key file when there is one; the key is never written anywhere.
 func tableStrings(dd *stingray.DataDir, keyFile string, st *prepared, logf func(string, ...any)) []string {
@@ -97,7 +88,7 @@ func tableStrings(dd *stingray.DataDir, keyFile string, st *prepared, logf func(
 		if err != nil {
 			continue
 		}
-		if !looksPlainTable(b) {
+		if !tablekey.LooksPlain(b) {
 			st.SealedTables++
 			if keys == nil {
 				sealedSkipped++

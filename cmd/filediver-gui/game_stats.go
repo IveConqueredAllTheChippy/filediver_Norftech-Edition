@@ -106,16 +106,9 @@ func (w *gameStatsWindow) readLive(gd *GameData, label string) {
 	h32 := gd.ThinHashes
 	go func() {
 		c, err := func() (*gamestats.Catalogue, error) {
-			k, err := tablekey.FromEnv()
-			if errors.Is(err, tablekey.ErrNoKeyFile) {
-				k, err = nil, nil
-			}
+			keys, err := tablekey.FromEnvOptional()
 			if err != nil {
 				return nil, err
-			}
-			var keys dltables.Opener
-			if k != nil {
-				keys = k
 			}
 			names, err := dltables.EmbeddedNames()
 			if err != nil {
@@ -127,7 +120,7 @@ func (w *gameStatsWindow) readLive(gd *GameData, label string) {
 			}
 			b, err := dltables.OpenBuild(fsys, keys, names, dltables.TypeNameList(hashes.DLTypeNames), res)
 			if err != nil {
-				if errors.Is(err, dltables.ErrSealed) {
+				if errors.Is(err, tablekey.ErrSealed) {
 					return nil, errors.New("this build's tables are sealed: set FILEDIVER_HD2_KEYFILE to your key file (.hd2key) before starting filediver")
 				}
 				return nil, err

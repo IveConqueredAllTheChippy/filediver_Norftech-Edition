@@ -6,32 +6,20 @@ package dltables
 
 import (
 	"bufio"
-	"bytes"
-	"errors"
 	"fmt"
 	"io/fs"
-	"path"
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/xypwn/filediver/tablekey"
 )
 
 // Opener opens a sealed table (package tablekey's Keys). The key never leaves the caller.
-type Opener interface {
-	Open(sealed []byte) ([]byte, bool)
-}
+type Opener = tablekey.Opener
 
 // ErrSealed is returned for a sealed table when no key is given.
-var ErrSealed = errors.New("table is sealed: a table key file is needed (FILEDIVER_HD2_KEYFILE)")
-
-// LooksPlain tells whether b is a plaintext table or typelib.
-func LooksPlain(b []byte) bool {
-	if bytes.HasPrefix(b, []byte("LTLD")) {
-		return true
-	}
-	i := bytes.Index(b, []byte("LDLD"))
-	return i >= 0 && i < 64
-}
+var ErrSealed = tablekey.ErrSealed
 
 // Build gives access to one game build's tables.
 type Build struct {
@@ -60,28 +48,9 @@ func TypeNameList(list string) map[uint32]string {
 	return m
 }
 
-// ReadFile returns the plaintext of data/game/<name>.
-func ReadFile(fsys fs.FS, keys Opener, name string) ([]byte, error) {
-	b, err := fs.ReadFile(fsys, path.Join("game", name))
-	if err != nil {
-		return nil, err
-	}
-	if LooksPlain(b) {
-		return b, nil
-	}
-	if keys == nil {
-		return nil, ErrSealed
-	}
-	p, ok := keys.Open(b)
-	if !ok {
-		return nil, fmt.Errorf("%v: the table did not open with the given key", name)
-	}
-	return p, nil
-}
-
 // OpenBuild reads the build's typelib and names it. names and typeNames may be nil.
 func OpenBuild(fsys fs.FS, keys Opener, names *Names, typeNames map[uint32]string, res Resolver) (*Build, error) {
-	raw, err := ReadFile(fsys, keys, "dl_library.dl_typelib")
+	raw, err := tablekey.ReadGameFile(fsys, "dl_library.dl_typelib", keys)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +89,7 @@ func (b *Build) Instances(table string) ([]Instance, error) {
 	if in, ok := b.cache[table]; ok {
 		return in, nil
 	}
-	raw, err := ReadFile(b.FS, b.Keys, table)
+	raw, err := tablekey.ReadGameFile(b.FS, table, b.Keys)
 	if err != nil {
 		return nil, err
 	}

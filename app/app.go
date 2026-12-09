@@ -54,6 +54,7 @@ import (
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
 	"github.com/xypwn/filediver/stingray/unit"
 	stingray_material "github.com/xypwn/filediver/stingray/unit/material"
+	"github.com/xypwn/filediver/tablekey"
 	"github.com/xypwn/filediver/util"
 )
 
@@ -497,7 +498,7 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 	var passives map[uint32]datalib.HelldiverCustomizationPassiveBonusSettings
 	var armorSets map[stingray.Hash]datalib.ArmorSet
 	armorSetsSource := "embedded (live)"
-	keys, kerr := loadGameKeys()
+	keys, kerr := tablekey.FromEnvOptional()
 	if kerr != nil {
 		fmt.Fprintf(os.Stderr, "[WARNING] key file: %v\n", kerr)
 	}
@@ -510,7 +511,7 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 	{
 		d, derr := ExtractBuildKitData(dataDir.FS, keys)
 		source := "this game build's tables"
-		if errors.Is(derr, errSealedNoKey) {
+		if errors.Is(derr, tablekey.ErrSealed) {
 			// Sealed and no key: use the plain kit data filediver carries for known builds.
 			d, derr = embeddedKitData(dataDir.FS)
 			if d != nil {

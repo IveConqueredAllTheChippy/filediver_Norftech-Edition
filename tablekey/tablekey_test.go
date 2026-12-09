@@ -5,9 +5,12 @@
 package tablekey
 
 import (
+	"bytes"
 	"crypto/rand"
+	"errors"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"golang.org/x/crypto/nacl/box"
 )
@@ -73,5 +76,35 @@ func TestErrors(t *testing.T) {
 		if _, err := Parse([]byte(src)); err == nil {
 			t.Errorf("no error for %q", src)
 		}
+	}
+}
+
+func TestLooksPlainAndReadGameFile(t *testing.T) {
+	if !LooksPlain([]byte("LTLD\x00\x00")) || LooksPlain(bytes.Repeat([]byte{0xa5}, 128)) {
+		t.Error("LooksPlain")
+	}
+	k := testKeys(t)
+	sealed, err := box.SealAnonymous(nil, []byte("LTLD-plain"), &k.Public, rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{
+		"game/plain":  {Data: []byte("LTLD\x00")},
+		"game/sealed": {Data: sealed},
+	}
+	if b, err := ReadGameFile(fsys, "plain", nil); err != nil || string(b) != "LTLD\x00" {
+		t.Errorf("plain: %q %v", b, err)
+	}
+	var nilKeys *Keys
+	for _, o := range []Opener{nil, nilKeys} {
+		if _, err := ReadGameFile(fsys, "sealed", o); !errors.Is(err, ErrSealed) {
+			t.Errorf("sealed without key (%T): %v", o, err)
+		}
+	}
+	if b, err := ReadGameFile(fsys, "sealed", k); err != nil || string(b) != "LTLD-plain" {
+		t.Errorf("sealed with key: %q %v", b, err)
+	}
+	if _, err := ReadGameFile(fsys, "sealed", &Keys{}); err == nil || errors.Is(err, ErrSealed) {
+		t.Errorf("wrong key: %v", err)
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"strings"
@@ -56,6 +57,55 @@ func FromEnv() (*Keys, error) {
 		return nil, ErrNoKeyFile
 	}
 	return Load(path)
+}
+
+// FromEnvOptional is FromEnv for callers that work without a key: it returns nil, nil
+// when EnvVar is unset, and the real error when the key file is set but unreadable.
+func FromEnvOptional() (*Keys, error) {
+	k, err := FromEnv()
+	if errors.Is(err, ErrNoKeyFile) {
+		return nil, nil
+	}
+	return k, err
+}
+
+// Opener opens a sealed table. *Keys is the only implementation; the interface lets
+// packages hold "a key or none" without depending on the key's type.
+type Opener interface {
+	Open(sealed []byte) ([]byte, bool)
+}
+
+// ErrSealed is returned by ReadGameFile for a sealed table when no key is given.
+var ErrSealed = errors.New("table is sealed: a table key file is needed (" + EnvVar + ")")
+
+// LooksPlain tells whether b is a plaintext DataLibrary table or typelib (not sealed).
+func LooksPlain(b []byte) bool {
+	if bytes.HasPrefix(b, []byte("LTLD")) { // typelib
+		return true
+	}
+	i := bytes.Index(b, []byte("LDLD"))
+	return i >= 0 && i < 64
+}
+
+// ReadGameFile returns the plaintext of game/<name> in a build's data directory dataFS.
+// Plain tables are returned as they are; sealed ones are opened with k. It returns
+// ErrSealed for a sealed table when k is nil (or a nil *Keys).
+func ReadGameFile(dataFS fs.FS, name string, k Opener) ([]byte, error) {
+	b, err := fs.ReadFile(dataFS, "game/"+name)
+	if err != nil {
+		return nil, err
+	}
+	if LooksPlain(b) {
+		return b, nil
+	}
+	if kk, isKeys := k.(*Keys); k == nil || (isKeys && kk == nil) {
+		return nil, ErrSealed
+	}
+	p, ok := k.Open(b)
+	if !ok {
+		return nil, fmt.Errorf("%v: the table did not open with the given key", name)
+	}
+	return p, nil
 }
 
 // Load reads a key file in the key file format or, failing that, a text file with PK/SK lines.
@@ -156,8 +206,11 @@ func fromHex(pub, priv string) (*Keys, error) {
 	return &k, nil
 }
 
-// Open opens a sealed box made for this key pair.
+// Open opens a sealed box made for this key pair. A nil *Keys opens nothing.
 func (k *Keys) Open(sealed []byte) ([]byte, bool) {
+	if k == nil {
+		return nil, false
+	}
 	return box.OpenAnonymous(nil, sealed, &k.Public, &k.Private)
 }
 

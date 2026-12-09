@@ -41,7 +41,7 @@ func extract(dataFS fs.FS, keys *tablekey.Keys) (d *datalib.KitData, err error) 
 func main() {
 	out := flag.String("out", "app/kitdata", "output folder")
 	flag.Parse()
-	keys, err := tablekey.FromEnv()
+	keys, err := tablekey.FromEnvOptional()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "key:", err)
 		os.Exit(1)
