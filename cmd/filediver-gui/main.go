@@ -192,8 +192,6 @@ type guiApp struct {
 
 	autoUpdateEx *tasks.TaskExecution
 
-	exportDir                   string
-	exportNotifyWhenDone        bool
 	extractorConfig             appconfig.Config
 	extractorConfigShowAdvanced bool
 	extractorConfigPath         string
@@ -252,8 +250,6 @@ func newGUIApp(showErrorPopup func(error)) *guiApp {
 		selectedGameFileTypes:      map[stingray.Hash]struct{}{},
 		selectedArchives:           map[stingray.Hash]struct{}{},
 		shouldSetupWindowFocus:     true,
-		exportDir:                  filepath.Join(xdg.UserDirs.Download, "filediver_exports"),
-		exportNotifyWhenDone:       true,
 		extractorConfig:            extractorConfig,
 		extractorConfigPath:        filepath.Join(xdg.DataHome, "filediver", "extractor_config.json"),
 		logger:                     NewLogger(),
@@ -402,6 +398,8 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		a.defaultPreferences = Preferences{
 			AutoCheckForUpdates:            true,
 			PreviewVideoVerticalResolution: 720,
+			ExportOutputDir:                filepath.Join(xdg.UserDirs.Download, "filediver_exports"),
+			ExportNotifyWhenDone:           true,
 		}
 
 		a.defaultPreferences.GUIScale = state.GUIScale
@@ -1309,11 +1307,30 @@ func (a *guiApp) drawArchiveFilterWindow() {
 
 func (a *guiApp) drawExportWindow() {
 	if imgui.Begin(fnt.I.FileExport + " Export") {
+		prefsChanged := false
 		imgui.BeginDisabledV(a.gameDataExport != nil)
-		imutils.FilePicker("Output directory", &a.exportDir, true)
+		imgui.BeginDisabledV(a.preferences.ExportOutputDir == a.defaultPreferences.ExportOutputDir)
+		if imgui.Button(fnt.I.Undo) {
+			a.preferences.ExportOutputDir = a.defaultPreferences.ExportOutputDir
+			prefsChanged = true
+		}
+		imgui.SetItemTooltip("Reset")
+		imgui.EndDisabled()
+		imgui.SameLine()
+		if imutils.FilePicker("Output directory", &a.preferences.ExportOutputDir, true) {
+			prefsChanged = true
+		}
 		imgui.EndDisabled()
 
-		imgui.Checkbox(fnt.I.Notifications+" Notify when done", &a.exportNotifyWhenDone)
+		if imgui.Checkbox(fnt.I.Notifications+" Notify when done", &a.preferences.ExportNotifyWhenDone) {
+			prefsChanged = true
+		}
+
+		if prefsChanged {
+			if err := a.preferences.Save(a.preferencesPath); err != nil {
+				a.showErrorPopup(err)
+			}
+		}
 
 		imgui.Separator()
 
@@ -1343,8 +1360,8 @@ func (a *guiApp) drawExportWindow() {
 		}
 
 		if imgui.ButtonV(fnt.I.FolderOpen+" Open output folder", imgui.NewVec2(-math.SmallestNonzeroFloat32, 0)) {
-			_ = os.MkdirAll(a.exportDir, os.ModePerm)
-			open.Start(a.exportDir)
+			_ = os.MkdirAll(a.preferences.ExportOutputDir, os.ModePerm)
+			open.Start(a.preferences.ExportOutputDir)
 		}
 
 		imgui.Separator()
@@ -1358,7 +1375,7 @@ func (a *guiApp) drawExportWindow() {
 				a.gameDataExport = a.gameData.GoExport(
 					a.ctx,
 					slices.SortedFunc(maps.Keys(a.filesSelectedForExport), (stingray.FileID).Cmp),
-					a.exportDir,
+					a.preferences.ExportOutputDir,
 					a.extractorConfig,
 					a.runner,
 					slices.SortedFunc(maps.Keys(a.selectedArchives), (stingray.Hash).Cmp),
@@ -1375,7 +1392,7 @@ func (a *guiApp) drawExportWindow() {
 			imgui.PopID()
 		} else {
 			if a.gameDataExport.Done {
-				if !a.gameDataExport.Canceled && a.exportNotifyWhenDone {
+				if !a.gameDataExport.Canceled && a.preferences.ExportNotifyWhenDone {
 					pluralS := ""
 					if a.gameDataExport.NumFiles != 1 {
 						pluralS = "s"
@@ -1443,8 +1460,7 @@ func (a *guiApp) drawLogWindow() {
 		return
 	}
 
-	viewport := imgui.MainViewport()
-	imgui.SetNextWindowPosV(viewport.Center(), imgui.CondOnce, imgui.NewVec2(0.5, 0.5))
+	imutils.SetNextWindowPosCenter()
 	imgui.SetNextWindowSizeV(imutils.SVec2(350, 350), imgui.CondOnce)
 	if imgui.BeginV("Extractor logs", &a.isLogsOpen, 0) {
 		avail := imgui.ContentRegionAvail()
@@ -1552,7 +1568,7 @@ func (a *guiApp) drawCheckForUpdatesPopup(state *imgui_wrapper.State) {
 	}
 	a.checkUpdatesLock.Unlock()
 
-	imgui.SetNextWindowPosV(imgui.MainViewport().Center(), imgui.CondAlways, imgui.NewVec2(0.5, 0.5))
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("Restart for update to take effect", func(close func()) {
 		imgui.PushTextWrapPos()
 		imgui.TextUnformatted("Update completed.")
@@ -1575,7 +1591,7 @@ func (a *guiApp) drawCheckForUpdatesPopup(state *imgui_wrapper.State) {
 		imgui.PopTextWrapPos()
 	}, imgui.WindowFlagsAlwaysAutoResize, true)
 
-	imgui.SetNextWindowPosV(imgui.MainViewport().Center(), imgui.CondAlways, imgui.NewVec2(0.5, 0.5))
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("Check for updates", func(close func()) {
 		a.checkUpdatesLock.Lock()
 		if a.checkUpdatesErr == nil {
@@ -1622,8 +1638,7 @@ func (a *guiApp) drawCheckForUpdatesPopup(state *imgui_wrapper.State) {
 }
 
 func (a *guiApp) drawWelcomePopup() {
-	viewport := imgui.MainViewport()
-	imgui.SetNextWindowPosV(viewport.Center(), imgui.CondAlways, imgui.NewVec2(0.5, 0.5))
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("Welcome to Filediver GUI", func(close func()) {
 		imgui.PushTextWrapPos()
 		imgui.TextUnformatted("Filediver GUI is still work-in-progress.")
@@ -1638,8 +1653,7 @@ func (a *guiApp) drawWelcomePopup() {
 }
 
 func (a *guiApp) drawUnitPreviewTestPopup() {
-	viewport := imgui.MainViewport()
-	imgui.SetNextWindowPosV(viewport.Center(), imgui.CondAlways, imgui.NewVec2(0.5, 0.5))
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("Running Unit Preview Load Test", func(close func()) {
 		buttonLabel := "Cancel"
 		imgui.PushTextWrapPos()
@@ -1679,8 +1693,7 @@ func (a *guiApp) drawUnitPreviewTestPopup() {
 }
 
 func (a *guiApp) drawExtensionsWarningPopup() {
-	viewport := imgui.MainViewport()
-	imgui.SetNextWindowPosV(viewport.Center(), imgui.CondAlways, imgui.NewVec2(0.5, 0.5))
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("Missing or out of date extensions", func(close func()) {
 		imgui.PushTextWrapPos()
 		imgui.TextUnformatted("The following recommended extensions are missing or out of date:")
@@ -1710,8 +1723,7 @@ func (a *guiApp) drawExtensionsWarningPopup() {
 }
 
 func (a *guiApp) drawExtensionsPopup() {
-	viewport := imgui.MainViewport()
-	imgui.SetNextWindowPosV(viewport.Center(), imgui.CondAlways, imgui.NewVec2(0.5, 0.5))
+	imutils.SetNextWindowPosCenter()
 	if a.popupManager.Popup("Extensions", func(close func()) {
 		a.ffmpegExtensionWidget.DrawAndUpdate("FFmpeg", ffmpegFeatures)
 		imgui.Separator()
@@ -1738,9 +1750,6 @@ func (a *guiApp) drawExtensionsPopup() {
 }
 
 func (a *guiApp) drawPreferencesPopup(state *imgui_wrapper.State) {
-	viewport := imgui.MainViewport()
-	imgui.SetNextWindowPosV(viewport.Center(), imgui.CondAlways, imgui.NewVec2(0.5, 0.5))
-
 	// Bink2 info popup
 	bink2PopupBody := func() {
 		imutils.Textf("The patched FFmpeg version's bink2 video support has\nbugs and produces video artifacts.")
@@ -1748,6 +1757,8 @@ func (a *guiApp) drawPreferencesPopup(state *imgui_wrapper.State) {
 		imgui.Bullet()
 		imgui.TextLinkOpenURLV("RAD Video Tools Download", "https://www.radgametools.com/bnkdown.htm")
 	}
+
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("MP4 video export info", func(close func()) {
 		bink2PopupBody()
 		imgui.Separator()
@@ -1755,6 +1766,8 @@ func (a *guiApp) drawPreferencesPopup(state *imgui_wrapper.State) {
 			close()
 		}
 	}, 0, false)
+
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("Allow video export as MP4", func(close func()) {
 		bink2PopupBody()
 		imgui.Separator()
@@ -1772,6 +1785,7 @@ func (a *guiApp) drawPreferencesPopup(state *imgui_wrapper.State) {
 		}
 	}, 0, false)
 
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("Preferences", func(close func()) {
 		prevPrefs := a.preferences
 		imutils.ComboChoice(
@@ -1815,6 +1829,7 @@ resolutions may cause low frame rates and poor responsiveness.`)
 		if imgui.ButtonV(fnt.I.Undo+" Reset all preferences", imgui.NewVec2(imgui.ContentRegionAvail().X, 0)) {
 			a.preferences = a.defaultPreferences
 		}
+		imgui.SetItemTooltip("Reset all preferences\nThis includes export output settings (but not extractor settings)")
 		imgui.EndDisabled()
 
 		if a.preferences != prevPrefs {
@@ -1848,7 +1863,7 @@ func (a *guiApp) drawAboutPopup() {
 
 	imgui.SetNextWindowSizeV(imutils.SVec2(400, 350), imgui.CondOnce)
 	imgui.SetNextWindowSizeConstraints(imutils.SVec2(250, 170), viewport.Size())
-	imgui.SetNextWindowPosV(viewport.Center(), imgui.CondAlways, imgui.NewVec2(0.5, 0.5))
+	imutils.SetNextWindowPosCenter()
 	a.popupManager.Popup("Info", func(close func()) {
 		imutils.PushFontScale(1.3)
 		imgui.TextUnformatted("Filediver GUI")

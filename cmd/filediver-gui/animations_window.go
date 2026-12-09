@@ -561,7 +561,7 @@ func (a *guiApp) drawAnimExport(w *animationsWin, info *vs.Info) {
 		cfg := a.extractorConfig
 		cfg.Model.Format = format
 		w.exporting, w.exportMsg, w.exportErr = true, "", nil
-		gd, u, outDir := a.gameData, w.unit, a.exportDir
+		gd, u, outDir := a.gameData, w.unit, a.preferences.ExportOutputDir
 		archives := slices.SortedFunc(maps.Keys(a.selectedArchives), stingray.Hash.Cmp)
 		go func() {
 			files, err := gd.ExtractFileCustom(a.ctx, stingray.NewFileID(u, unitTypeHash), outDir, cfg, a.runner, archives, a.logger, func(string, ...any) {}, vs.Export(opts))
@@ -589,8 +589,8 @@ func (a *guiApp) drawAnimExport(w *animationsWin, info *vs.Info) {
 		imgui.TextUnformatted(w.exportMsg)
 		imgui.PopTextWrapPos()
 		if imgui.SmallButton(fnt.I.FolderOpen + " Open output folder") {
-			_ = os.MkdirAll(a.exportDir, os.ModePerm)
-			open.Start(a.exportDir)
+			_ = os.MkdirAll(a.preferences.ExportOutputDir, os.ModePerm)
+			open.Start(a.preferences.ExportOutputDir)
 		}
 	}
 }
