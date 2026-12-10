@@ -1216,9 +1216,10 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			continue
 		}
 		if len(mesh.UVCoords) == 0 || len(mesh.UVCoords[0]) == 0 {
-			// gui logger warning probably
-			fmt.Printf("mesh %v contains no UV coordinates\n", name)
-			continue
+			// fork: flat-coloured meshes (level markers, editor gizmos: the
+			// weapon spawner markers, cache_loot_marker...) have no UVs. They
+			// were skipped, so the unit had nothing to draw. Give them UV 0,0.
+			mesh.UVCoords = [][][2]float32{make([][2]float32, len(mesh.Positions))}
 		}
 
 		object := unitPreviewObject{}

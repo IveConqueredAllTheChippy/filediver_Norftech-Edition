@@ -75,6 +75,15 @@ func (t *UnitThumbnails) HarnessDescribe(id stingray.Hash) string {
 	for fid, objs := range pv.objects {
 		for name, o := range objs {
 			s += fmt.Sprintf("  %v %q shown=%v aabb=%v nIdx=%v\n", fid.Name, name, pv.objectsShown[fid][name], pv.aabb[fid][name], o.numIndices)
+			if ps := pv.meshPositions[fid][name]; len(ps) > 0 {
+				lo, hi := ps[0], ps[0]
+				for _, p := range ps {
+					for k := 0; k < 3; k++ {
+						lo[k], hi[k] = min(lo[k], p[k]), max(hi[k], p[k])
+					}
+				}
+				s += fmt.Sprintf("     vertex box %v %v, aabbMat=%v, objMat=%v\n", lo, hi, pv.aabbMat[fid][name], o.matrix)
+			}
 			for gi, m := range o.materials {
 				s += fmt.Sprintf("     mat %d use=%v %T\n", gi, m.Use(), m)
 			}

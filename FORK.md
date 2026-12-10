@@ -313,6 +313,9 @@ Then upstream master was merged in, and on top of that:
     largest mesh whose name is still unknown is drawn instead, if it is larger than all named ones. The
     cut dune_walker sniper rifle (in builds 2024-02-08 to 2024-07-10) names only its collision meshes
     `c_body` and `c_bipod`, so it drew as two grey boxes; it now shows its textured model.
+53. **meshes without UVs**: flat-coloured meshes with no UV set (level markers such as the weapon
+    spawner markers, editor gizmos) were skipped, so those units had nothing to draw. They now load with
+    UV 0,0 and draw in their material's flat colour.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
