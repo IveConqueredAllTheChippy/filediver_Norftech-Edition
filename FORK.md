@@ -300,6 +300,15 @@ Then upstream master was merged in, and on top of that:
     unit, "Clear grid filters" shows it. The selected tile has an outline. A text box filters tiles by path,
     hash or armour label (all words, -word hides). With the grid focused, arrow keys, Page Up/Down and
     Home/End move the selection (and the Browser follows, as on a click).
+50. **mask lists that do not fit the mesh**: a unit's visibility-mask list hides parts by UV tile. When
+    most tiles the list shows by default have no triangles on this mesh, the list was written for another
+    mesh, and the preview and grid show every tile except gibs and damaged variants instead. Fixes the
+    Illuminate staff guy's decoy (`cha_illuminate_guy_staff_fake`), which drew with no arms or legs
+    because it gets the real staff guy's list. `gridharness -masks`, `HARNESS_UDIMS=1` for checks.
+51. **"no view" reasons**: blue grid tiles now say why there is no picture: not shipped (editor-only
+    geometry group, most level markers), no geometry, helper meshes only, no data, draw failed.
+    `previews.UnitNoView` sorts a unit from its measure figures alone, so a grid tab can be filled
+    before any rendering.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -1505,6 +1505,19 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			name := pv.lookupThinHash(info.Name)
 			pv.udimNames[info.Index] = name
 		}
+		// fork: a mask list written for another mesh (the staff guy's decoy)
+		// hid the arms and legs; see visibility_mask_fit.go.
+		var shownMeshes []unit.Mesh
+		for name, mesh := range meshes {
+			if shown, ok := pv.objectsShown[fileID][name]; ok && !shown {
+				continue
+			}
+			shownMeshes = append(shownMeshes, mesh)
+		}
+		names := pv.udimNames[:pv.numUdims]
+		if len(shownMeshes) > 0 && !maskListFits(meshTileCounts(shownMeshes), names, pv.udimsShownDefault[:pv.numUdims]) {
+			intactMaskDefaults(names, pv.udimsShownDefault[:pv.numUdims])
+		}
 	}
 	pv.udimsSelected = pv.udimsShownDefault
 	pv.recordUnitMasks(fileID)
