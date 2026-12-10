@@ -90,11 +90,21 @@ func (a *guiApp) gridSortDir(id stingray.Hash) *stingray.DataDir {
 }
 
 func (a *guiApp) gridUnitStats(id stingray.Hash) (previews.UnitStats, bool) {
+	if a.cutGridShowing() {
+		st, ok := a.cutG.stats[id] // measured while its build was open
+		return st, ok
+	}
 	st, ok := a.gridSort.stats[gridStatsKey{a.gridSortDir(id), id}]
 	return st, ok
 }
 
 func (a *guiApp) gridFileSize(id stingray.Hash) int64 {
+	if a.cutGridShowing() {
+		if r, ok := a.cutGridRow(id); ok && r.size > 0 {
+			return r.size
+		}
+		return -1
+	}
 	infos := a.gridSortDir(id).Files[stingray.NewFileID(id, unitTypeHash)]
 	if len(infos) == 0 {
 		return -1
@@ -114,6 +124,15 @@ func (a *guiApp) measureGridUnits(ids []stingray.Hash, budget time.Duration) {
 	}
 	start := time.Now()
 	s.pending = 0
+	if a.cutGridShowing() {
+		// Cut units are measured as they are rendered (cut_grid.go).
+		for _, id := range ids {
+			if _, ok := a.cutG.stats[id]; !ok {
+				s.pending++
+			}
+		}
+		return
+	}
 	for _, id := range ids {
 		dd := a.gridSortDir(id)
 		k := gridStatsKey{dd, id}
@@ -216,7 +235,11 @@ func (a *guiApp) gridStatValue(key gridSortKey, id stingray.Hash) (float64, bool
 // gridSortPath is the unit's path, lower case; unnamed units ("0x...")
 // sort after named ones.
 func (a *guiApp) gridSortPath(id stingray.Hash) string {
-	p := strings.ToLower(a.gameData.LookupHash(id))
+	name := a.gameData.LookupHash(id)
+	if a.cutGridShowing() {
+		name = a.cutGridName(id)
+	}
+	p := strings.ToLower(name)
 	if strings.HasPrefix(p, "0x") {
 		return "￿" + p
 	}

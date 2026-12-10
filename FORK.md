@@ -50,7 +50,7 @@ Then upstream master was merged in, and on top of that:
 14. **model grid follows the build diff**: while the diff list is open, the Model Grid shows only the
     units among the diff rows shown (so "added" alone shows only new units), labels coloured like the
     list; removed units are rendered from the older build. Clicking a tile selects and previews its
-    row. While the cut-content list is open, the grid renders nothing.
+    row. While the cut-content list is open, the grid shows cut units on request (item 29).
 15. **no more empty Model Grid tiles**: tiles of units with visibility masks (vehicles, Chargers,
     the oil rig and many more) were empty because the grid never applied the default masks; a stale
     OpenGL error could also make a mesh skip its material, and gib-only units started hidden. Tiles
@@ -157,6 +157,19 @@ Then upstream master was merged in, and on top of that:
 28. **GPU found names, round 3**: 212 more names: 184 asset names from the focused run on the
     2026-12-08 build (exact 64-bit file hash matches) and 28 animation state and entity names found
     inside game files by GPU run 1 (64-bit hash matches, checked by eye).
+
+29. **cut content in the Model Grid**: while the cut-content list is open, the button "Render cut
+    units" gives every cut unit the list shows a tile, each rendered from the first build that had it
+    (the same build the list's preview uses). It opens one build at a time, oldest first, and only
+    the builds the list's current filter needs; the next build opens in the background while one
+    renders, and the tiles fill in build by build (Pause stops it, rendered tiles stay). Cut tiles
+    have their own renderer and cache, labels in violet, and never mix with the build's own tiles.
+    Clicking a tile previews it like a click in the list. Preview only, no export.
+30. **Model Grid filter checkboxes**: "Animated only" (units whose state machine plays at least one
+    clip, found by a background scan once per build; for cut units, while their build is open),
+    "Named only", armour pieces only / none, and "Hide no preview". While the grid follows the
+    build diff it also has the added / removed / changed boxes of the diff list. A line under the
+    controls says how many tiles the filters keep.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
