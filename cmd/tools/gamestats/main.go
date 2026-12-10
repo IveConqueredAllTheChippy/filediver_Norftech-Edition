@@ -96,7 +96,7 @@ func loadNames(path string) *dltables.Names {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: gamestats names|dump [flags]")
+		fmt.Fprintln(os.Stderr, "usage: gamestats names|layout|dump|cat|cats|merge|relink|devpack [flags]")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -110,6 +110,7 @@ func main() {
 	workers := fl.Int("workers", 3, "cats: builds read at once")
 	budget := fl.Int("budget", 0, "cats: stop after this many seconds (0 = no limit)")
 	in := fl.String("in", "", "merge: folder of per-build catalogues")
+	report := fl.String("report", "", "relink: write the joined key pairs to this file")
 	stringsTSV := fl.String("strings", "", "strings-en.tsv of a developer pack (cat with -game)")
 	fl.Parse(os.Args[2:])
 	typeNames := dltables.TypeNameList(hashes.DLTypeNames)
@@ -371,6 +372,11 @@ func main() {
 			}
 			h.Add(c)
 		}
+		rs := h.Relink()
+		fmt.Fprintf(os.Stderr, "relinked %d stats across layout changes (%d got their name back)\n", rs.Linked, rs.Renamed)
+		if *report != "" {
+			os.WriteFile(*report, []byte(strings.Join(rs.Links, "\n")+"\n"), 0o644)
+		}
 		fo, err := os.Create(*out)
 		if err != nil {
 			die(err)
@@ -382,6 +388,38 @@ func main() {
 		zw.Close()
 		fo.Close()
 		fmt.Fprintf(os.Stderr, "%d builds, %d items, %d props\n", len(h.Builds), len(h.Items), len(h.Props))
+	case "relink":
+		// Join stats across layout changes in an existing history (-in file, -out file); merge
+		// already does this.
+		fi, err := os.Open(*in)
+		if err != nil {
+			die(err)
+		}
+		zr, err := gzip.NewReader(fi)
+		if err != nil {
+			die(err)
+		}
+		h, err := gamestats.ReadHistory(zr)
+		fi.Close()
+		if err != nil {
+			die(err)
+		}
+		before := len(h.Props)
+		rs := h.Relink()
+		fo, err := os.Create(*out)
+		if err != nil {
+			die(err)
+		}
+		zw, _ := gzip.NewWriterLevel(fo, gzip.BestCompression)
+		if err := h.Write(zw); err != nil {
+			die(err)
+		}
+		zw.Close()
+		fo.Close()
+		fmt.Fprintf(os.Stderr, "relinked %d stats (%d got their name back), %d -> %d props\n", rs.Linked, rs.Renamed, before, len(h.Props))
+		if *report != "" {
+			os.WriteFile(*report, []byte(strings.Join(rs.Links, "\n")+"\n"), 0o644)
+		}
 	case "devpack":
 		// Developer pack of an UNSEALED build only: its plaintext tables and English strings.
 		s := openStore(*storeDir)

@@ -15,9 +15,7 @@ package main
 import (
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -125,7 +123,18 @@ func (w *gameStatsWindow) readLive(gd *GameData, label string) {
 				}
 				return nil, err
 			}
-			return gamestats.Read(b, label, func(id uint32) string { return lm[id] }, func(h uint64) string { return h64[stingray.Hash{Value: h}] })
+			c, err := gamestats.Read(b, label, func(id uint32) string { return lm[id] }, func(h uint64) string { return h64[stingray.Hash{Value: h}] })
+			if err != nil {
+				return nil, err
+			}
+			// Carry the history's names over a layout change in the live build.
+			w.mu.Lock()
+			h := w.hist
+			w.mu.Unlock()
+			if h != nil && len(h.Builds) > 0 {
+				gamestats.RelinkCatalogue(h.Catalogue(len(h.Builds)-1), c)
+			}
+			return c, nil
 		}()
 		w.mu.Lock()
 		w.live, w.liveErr, w.liveBusy, w.cats = c, err, false, nil
@@ -586,21 +595,32 @@ func (w *gameStatsWindow) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 		imgui.TableNextColumn()
 		imgui.TextUnformatted(statText(p.Value))
 		if changed && !isNew {
-			if up, good, ok := trend(it.Group, p, old); ok {
-				icon, col := fnt.I.ArrowDownward, statRemoved
+			if up, verdict, ok := gamestats.Trend(it.Group, p, old); ok {
+				icon, col := fnt.I.ArrowDownward, statGray
 				if up {
 					icon = fnt.I.ArrowUpward
 				}
-				if good {
+				switch verdict {
+				case 1:
 					col = statAdded
+				case -1:
+					col = statRemoved
 				}
 				imgui.SameLine()
 				imgui.TextColored(col, icon)
 				if imgui.BeginItemTooltip() {
-					if good {
+					switch verdict {
+					case 1:
 						imgui.TextUnformatted("Better for the player than before")
-					} else {
+					case -1:
 						imgui.TextUnformatted("Worse for the player than before")
+					default:
+						imgui.TextUnformatted("Changed; not known whether that is better or worse")
+					}
+					if _, why := gamestats.PolarityOf(p.Key, p.Label); why != "" {
+						imgui.PushStyleColorVec4(imgui.ColText, statGray)
+						imgui.TextUnformatted("Why: " + why)
+						imgui.PopStyleColor()
 					}
 					imgui.EndTooltip()
 				}
@@ -684,31 +704,3 @@ var codeArrows = strings.NewReplacer("↑", fnt.I.ArrowUpward, "↓", fnt.I.Arro
 	"←", fnt.I.ArrowBack, "→", fnt.I.ArrowForward)
 
 func statText(v string) string { return codeArrows.Replace(v) }
-
-// Stats where less is better for whoever has them (times, costs, recoil...).
-var lowerIsBetter = regexp.MustCompile(`(?i)cooldown|call-in|spawn_time|reload|recoil|spread|sway|cost|delay|drain|wait|heat_per|overheat|cool_?down|windup|wind_up|charge_time|deploy_time|_time$|time \(s\)|duration_before|damage_multiplier_received|weight`)
-
-// trend tells whether a numeric stat went up, and whether that is good for the player:
-// for the player's own gear more is better unless it is a time, cost, recoil and the like;
-// for enemies it is the other way round (stronger enemies are worse for the player).
-func trend(group string, p *gamestats.Prop, old string) (up, good, ok bool) {
-	o, err := strconv.ParseFloat(strings.TrimLeft(old, "×+"), 64)
-	if err != nil {
-		return
-	}
-	n := p.Num
-	if !p.IsNum {
-		if n, err = strconv.ParseFloat(strings.TrimLeft(p.Value, "×+"), 64); err != nil {
-			return
-		}
-	}
-	if n == o {
-		return
-	}
-	up = n > o
-	good = up != lowerIsBetter.MatchString(p.Key+" "+p.Label)
-	if group == gamestats.GroupEnemies {
-		good = !good
-	}
-	return up, good, true
-}

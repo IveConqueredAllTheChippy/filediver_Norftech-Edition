@@ -238,6 +238,20 @@ Then upstream master was merged in, and on top of that:
       `cmd/tools/addnames`, which can be run from there (dry run first) on a Filediver source folder.
     - `filediver-nameguess -mode thin|wwise`, and `-holdout 0.05` to measure a strategy: it hides
       that share of the known names and reports how many come back.
+29. **game stats: names kept across patches, real better/worse arrows**: when a patch moves a
+    settings table's fields, the stats whose names were lost come back: the column of values a
+    stat had before the patch (one value per item) is matched with the column of an unnamed field
+    after it, so the stat keeps its name and its history runs on without a break; parents proved by
+    one stat (recoil info, spread info) carry over to the stats under them. 65,000 stats were
+    rejoined in the bundled history and 12,600 got their name back (marked "?"), and a patch's
+    diff no longer lists hundreds of fields as removed and added. The table decoder now names
+    reordered fields (packed bools) by their name length, names unnamed fields after their type
+    where the type's name has the stripped name's length (a `ProjectileType` field becomes
+    `projectile_type`), and gives every flag of a bitfield its own key (before, all flags of one
+    word shared one key and only the first survived). The arrows come from a per-field table
+    (`gamestats/data/polarity.tsv`) that says, with the game's own description of each field, which
+    way is better for the owner; armour passives are read from their in-game description. Stats
+    not in the table get a grey arrow (changed, no verdict) instead of a guess.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
