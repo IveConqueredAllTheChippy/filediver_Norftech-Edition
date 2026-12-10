@@ -31,6 +31,7 @@ import (
 	extr_bones "github.com/xypwn/filediver/extractor/bones"
 	extr_entity "github.com/xypwn/filediver/extractor/entity"
 	extr_geogroup "github.com/xypwn/filediver/extractor/geometry_group"
+	extr_inspect "github.com/xypwn/filediver/extractor/inspect"
 	extr_level "github.com/xypwn/filediver/extractor/level"
 	extr_material "github.com/xypwn/filediver/extractor/material"
 	extr_package "github.com/xypwn/filediver/extractor/package"
@@ -957,6 +958,10 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			extr = extr_ttf.ExtractTTF
 		case "otf":
 			extr = extr_ttf.ExtractOTF
+		case "lua":
+			extr = extr_inspect.ExtractLua
+		case "physics":
+			extr = extr_inspect.ExtractRawWithReport(typ)
 		default:
 			extr = getSourceExtractFunc(extrCfg, typ)
 		}
