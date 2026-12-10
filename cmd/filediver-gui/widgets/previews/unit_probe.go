@@ -126,7 +126,7 @@ func probeUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThinH
 		p.NoView = NoViewNoMeshes
 		return
 	}
-	picks, shown, err := pickUnitMeshes(meshInfos, lookupThinHash)
+	picks, shown, err := pickUnitMeshes(info, meshInfos, lookupThinHash)
 	if err != nil {
 		p.NoView, p.Detail = NoViewNoMeshName, err.Error()
 		return
@@ -287,7 +287,7 @@ func DescribeUnitMeshes(id stingray.Hash, getResource common.GetResourceFunc, lo
 		}
 		b.WriteString("\n")
 	}
-	picks, shown, err := pickUnitMeshes(meshInfos, lookupThinHash)
+	picks, shown, err := pickUnitMeshes(info, meshInfos, lookupThinHash)
 	fmt.Fprintf(&b, "  picks %v shown %v err %v\n", picks, shown, err)
 	for i, bone := range info.Bones {
 		if i < 64 {

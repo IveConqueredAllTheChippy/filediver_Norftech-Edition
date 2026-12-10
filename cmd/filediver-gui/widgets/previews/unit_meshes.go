@@ -29,7 +29,7 @@ import (
 // and whether each object is shown by default (shadow, cull, collision,
 // rubble, debris and similar helper meshes are hidden). If no mesh has a
 // known name, the single largest mesh is picked as "highest-detail".
-func pickUnitMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.ThinHash) string) (picks map[string]int, shownDefault map[string]bool, err error) {
+func pickNamedMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.ThinHash) string) (picks map[string]int, shownDefault map[string]bool, err error) {
 	objects := make(map[string]map[string]int)
 	for idx, info := range meshInfos {
 		meshName := lookupThinHash(info.Header.MeshName)
@@ -109,6 +109,109 @@ func pickUnitMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.Thin
 		if best != "" {
 			shownDefault[best] = true
 		}
+	}
+	return picks, shownDefault, nil
+}
+
+// pickUnitMeshes is pickNamedMeshes, and when no real mesh has a known name, the
+// unnamed meshes picked from the unit's LOD groups (the most detailed entry of
+// each group), leaving out the ones under a shadow or collision node. The cut
+// dune_walker rifle is like this: its 19,077-triangle body has no known name, so
+// only its two collision meshes were picked and the tile drew nothing.
+// info may be nil (only names are used then); meshInfos must be info's own
+// (not a geometry group's) for the LOD groups to apply.
+func pickUnitMeshes(info *unit.Info, meshInfos []unit.MeshInfo, lookupThinHash func(stingray.ThinHash) string) (picks map[string]int, shownDefault map[string]bool, err error) {
+	picks, shownDefault, err = pickNamedMeshes(meshInfos, lookupThinHash)
+	if info == nil || len(info.LODGroups) == 0 || len(meshInfos) != len(info.MeshInfos) {
+		return
+	}
+	for object := range picks {
+		if object != "highest-detail" && !helperObjectName(object) {
+			// A real named mesh is there: keep the names' choice. (Unnamed LOD
+			// meshes next to named ones are often the same shape again, so adding
+			// them would draw it twice: 187 units of 8.0.0.)
+			return
+		}
+	}
+	nodeName := func(i uint32) string {
+		if int(i) < len(info.Bones) {
+			return strings.ToLower(lookupThinHash(info.Bones[i].NameHash))
+		}
+		return ""
+	}
+	// under a shadow / collision node (or named like one)?
+	helperNode := func(i uint32) bool {
+		for depth := 0; depth < 16 && int(i) < len(info.Bones); depth++ {
+			n := nodeName(i)
+			if strings.Contains(n, "shadow") || strings.Contains(n, "collision") || strings.HasPrefix(n, "c_") {
+				return true
+			}
+			p := info.Bones[i].ParentIndex
+			if p == i || int(p) >= len(info.Bones) {
+				break
+			}
+			i = p
+		}
+		return false
+	}
+	added := map[string]int{}
+	for _, g := range info.LODGroups {
+		best := -1
+		for e := range g.Entries {
+			if best < 0 || g.Entries[e].Detail.Max > g.Entries[best].Detail.Max {
+				best = e
+			}
+		}
+		if best < 0 {
+			continue
+		}
+		for _, idx := range g.Entries[best].Indices {
+			if int(idx) >= len(meshInfos) {
+				continue
+			}
+			mi := meshInfos[idx]
+			name := lookupThinHash(mi.Header.MeshName)
+			if !strings.HasPrefix(name, "0x") || mi.Header.MeshType == unit.MeshTypeUnknown00 {
+				continue // named meshes were handled by name
+			}
+			if helperNode(mi.Header.TransformIdx) {
+				continue
+			}
+			added[name+" (LOD)"] = int(idx)
+		}
+	}
+	if len(added) == 0 {
+		return
+	}
+	if idx, ok := picks["highest-detail"]; ok {
+		// No names at all: keep the single largest mesh unless the LOD set is
+		// more detailed (on 8.0.0 it is for craters, ruins, stalactites; a few
+		// adboards and rubble have a larger mesh outside their best LOD entry).
+		tris := func(i int) (n int) {
+			for _, g := range meshInfos[i].Groups {
+				n += int(g.NumIndices) / 3
+			}
+			return
+		}
+		lod := 0
+		for _, i := range added {
+			lod += tris(i)
+		}
+		if lod < tris(idx) {
+			return
+		}
+	}
+	if picks == nil {
+		picks, shownDefault = map[string]int{}, map[string]bool{}
+	}
+	// Real meshes found: the named helper meshes the weaker fallbacks showed go back to hidden.
+	for object := range picks {
+		if helperObjectName(object) || object == "highest-detail" {
+			shownDefault[object] = false // (the largest mesh alone is one of the LOD meshes)
+		}
+	}
+	for name, idx := range added {
+		picks[name], shownDefault[name] = idx, true
 	}
 	return picks, shownDefault, nil
 }
@@ -263,7 +366,7 @@ func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThi
 			st.AllTriangles += int(g.NumIndices) / 3
 		}
 	}
-	picks, shown, err := pickUnitMeshes(meshInfos, lookupThinHash)
+	picks, shown, err := pickUnitMeshes(info, meshInfos, lookupThinHash)
 	if err != nil {
 		st.Err = err
 		return

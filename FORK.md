@@ -310,7 +310,10 @@ Then upstream master was merged in, and on top of that:
     Which tab a unit belongs to comes from a background read of the unit files (`previews.ProbeUnit`), no
     rendering. Follow selected switches to the tab of the selected file (an armour piece to its kit, a vehicle
     part to its vehicle). A click on a kit or vehicle tile opens it in the Kit Assembler. Units whose every
-    mesh is named like a helper mesh now show the most detailed one instead of nothing; assembly tiles are
+    mesh is named like a helper mesh now show the most detailed one instead of nothing (24 units of 8.0.0,
+    e.g. the orbital dual laser cannon, the hangar railings). When no real mesh of a unit has a known name,
+    its meshes come from the unit's LOD groups (most detailed entry, not under a shadow/collision node):
+    the cut dune_walker rifle drew only its collision meshes and was invisible. Assembly tiles are
     framed on every part (they showed only the turret). `gridharness -classify` prints every unit's tab
     reason (`CLASSIFY_MESHES=1` lists meshes and LOD groups).
 
