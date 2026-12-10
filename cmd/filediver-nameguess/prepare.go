@@ -209,6 +209,11 @@ func prepare(ctx context.Context, jobDir string, j *nameguess.Job, logf func(str
 	}); err != nil {
 		return nil, err
 	}
+	if j.Mode != nameguess.ModeFiles {
+		if err := prepareModes(ctx, jobDir, j, dd, logf); err != nil {
+			return nil, err
+		}
+	}
 	logf("prepared %s: %d files in %d archives, %d unnamed file names; %d settings tables read (%d sealed), %d text strings in them. %s",
 		j.Label, st.Files, st.Archives, st.Unnamed, st.Tables, st.SealedTables, st.TableStrings, st.TablesNote)
 	b, _ := json.MarshalIndent(st, "", "  ")

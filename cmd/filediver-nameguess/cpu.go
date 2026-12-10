@@ -14,6 +14,7 @@ import (
 type cpuBackend struct {
 	t       *targetSet
 	threads int
+	mode    int // modeMurmur, modeThin or modeFNV
 }
 
 func (c *cpuBackend) name() string { return "CPU" }
@@ -54,7 +55,7 @@ func (c *cpuBackend) run(j *job, first, count uint64) ([]uint64, error) {
 					for p := 0; p < np; p++ {
 						buf = append(buf, j.parts[p].items[d[p]]...)
 					}
-					if c.t.has(murmur(buf)) {
+					if c.t.has(hashOf(c.mode, buf)) {
 						mu.Lock()
 						hits = append(hits, first+i)
 						mu.Unlock()

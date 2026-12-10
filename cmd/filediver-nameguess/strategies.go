@@ -15,22 +15,25 @@ var reAudio = regexp.MustCompile(`^content/audio(/[a-z]{2})?/[0-9]+$`)
 
 // knowledge is what the strategies build on: the known names and the words in them.
 type knowledge struct {
-	names    []string            // known path names, hottest folders first
-	dirs     []string            // folders that directly hold known files, hottest first
-	hot      map[string]float64  // folder -> how many unnamed files share archives with it
-	leaves   map[string][]string // folder -> leaf names
-	vocab    *list               // every word: words in known names (most used first), then outside words
-	top      *list               // the most used words in known names (plus outside words with -outside)
-	top3     *list               // shorter top list for three-word leaves
-	typoOut  *list               // outside words and their misspellings (with keyboard slips)
-	typoAll  *list               // typoOut plus misspellings of the top known-name words
-	typoOutS *list               // outside words and their misspellings without keyboard slips (otypo2)
-	typoCap  float64             // typoN: most candidates per known name
-	endings  *list               // "" and the most common leaf endings
-	endShort *list               // "" and the 8 most common endings
-	allDirs  []string            // every folder holding known files (also those not in names)
-	hints    *list               // hint strategy: hint words of a target group
-	hintDirs []string            // hint strategy: likely folders
+	names     []string            // known path names, hottest folders first
+	dirs      []string            // folders that directly hold known files, hottest first
+	hot       map[string]float64  // folder -> how many unnamed files share archives with it
+	leaves    map[string][]string // folder -> leaf names
+	vocab     *list               // every word: words in known names (most used first), then outside words
+	top       *list               // the most used words in known names (plus outside words with -outside)
+	top3      *list               // shorter top list for three-word leaves
+	typoOut   *list               // outside words and their misspellings (with keyboard slips)
+	typoAll   *list               // typoOut plus misspellings of the top known-name words
+	typoOutS  *list               // outside words and their misspellings without keyboard slips (otypo2)
+	typoCap   float64             // typoN: most candidates per known name
+	endings   *list               // "" and the most common leaf endings
+	endShort  *list               // "" and the 8 most common endings
+	allDirs   []string            // every folder holding known files (also those not in names)
+	hints     *list               // hint strategy: hint words of a target group
+	hintDirs  []string            // hint strategy: likely folders
+	pkgModel  *pkgModel           // pkg strategy: learned naming patterns per file type
+	pkgs      []*pkgCtx           // pkg strategy: packages with targets
+	pkgWords3 bool                // pkg strategy: three own words per leaf (full effort)
 }
 
 func okToken(t string) bool {
@@ -93,8 +96,7 @@ func buildKnowledge(names []string, hot map[string]float64, words, outside []str
 	tok := map[string]int{}
 	end := map[string]int{}
 	for _, n := range names {
-		i := strings.LastIndexByte(n, '/')
-		d, l := n[:i], n[i+1:]
+		d, l := splitPath(n) // names without a folder (thin, Wwise) have d == ""
 		k.leaves[d] = append(k.leaves[d], l)
 		for _, s := range strings.Split(n, "/") {
 			for _, t := range strings.Split(s, "_") {
@@ -111,7 +113,7 @@ func buildKnowledge(names []string, hot map[string]float64, words, outside []str
 			end["_"+ts[len(ts)-2]+"_"+ts[len(ts)-1]]++
 		}
 	}
-	dirOf := func(n string) string { return n[:strings.LastIndexByte(n, '/')] }
+	dirOf := func(n string) string { d, _ := splitPath(n); return d }
 	k.names = append([]string{}, names...)
 	sort.SliceStable(k.names, func(i, j int) bool { return hot[dirOf(k.names[i])] > hot[dirOf(k.names[j])] })
 	for d := range k.leaves {

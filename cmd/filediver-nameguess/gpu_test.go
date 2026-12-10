@@ -60,6 +60,7 @@ func (f *fakeCUDA) launch(grid, block uint32, p []unsafe.Pointer) error {
 	start, per, total := u64(4), u32(5), u64(6)
 	bitmap, bmask, sorted, nsorted := f.at(u64(7)), u64(8), f.at(u64(9)), u32(10)
 	out, cnt, cap := f.at(u64(11)), f.at(u64(12)), u32(13)
+	mode := int(*(*int32)(p[14]))
 	le := binary.LittleEndian
 	nthreads := uint64(grid) * uint64(block)
 	if start+nthreads*uint64(per) < total {
@@ -78,7 +79,7 @@ func (f *fakeCUDA) launch(grid, block uint32, p []unsafe.Pointer) error {
 			e := le.Uint32(ents[4*(le.Uint32(parts[8*q:])+d[q]):])
 			name = append(name, pool[e>>8:e>>8+e&255]...)
 		}
-		h := murmur(name)
+		h := hashOf(mode, name)
 		b := h & bmask
 		if le.Uint32(bitmap[4*(b>>5):])&(1<<(b&31)) == 0 {
 			continue
@@ -96,6 +97,12 @@ func (f *fakeCUDA) launch(grid, block uint32, p []unsafe.Pointer) error {
 }
 
 func TestGPUBackendLayout(t *testing.T) {
+	for _, mode := range []int{modeMurmur, modeThin, modeFNV} {
+		testGPUBackendLayout(t, mode)
+	}
+}
+
+func testGPUBackendLayout(t *testing.T, mode int) {
 	rng := rand.New(rand.NewSource(5))
 	word := func() []byte {
 		b := make([]byte, 1+rng.Intn(12))
@@ -120,18 +127,18 @@ func TestGPUBackendLayout(t *testing.T) {
 	var ts []uint64
 	for _, j := range jobs {
 		for i := 0; i < 30; i++ {
-			ts = append(ts, murmur([]byte(j.name(uint64(rng.Int63n(int64(j.total())))))))
+			ts = append(ts, hashOf(mode, []byte(j.name(uint64(rng.Int63n(int64(j.total())))))))
 		}
 	}
 	openFake := func() (cudaAPI, error) { return &fakeCUDA{mem: map[uint64][]byte{}}, nil }
 	api, _ := openFake()
 	g := &gpuBackend{api: api}
-	gb, err := newGPUBackendWith(api, ts)
+	gb, err := newGPUBackendWith(api, ts, mode)
 	if err != nil {
 		t.Fatal(err)
 	}
 	g = gb
-	cpu := &cpuBackend{t: newTargetSet(ts), threads: 4}
+	cpu := &cpuBackend{t: newTargetSet(ts), threads: 4, mode: mode}
 	for _, j := range jobs {
 		total := j.total()
 		// uneven pieces, like the main loop's resume offsets
@@ -143,6 +150,9 @@ func TestGPUBackendLayout(t *testing.T) {
 			b, _ := cpu.run(j, first, 50001)
 			sort.Slice(a, func(x, y int) bool { return a[x] < a[y] })
 			sort.Slice(b, func(x, y int) bool { return b[x] < b[y] })
+			if len(b) == 0 && first == 0 {
+				t.Logf("mode %d job %s: no hits in the first piece", mode, j)
+			}
 			if len(a) != len(b) {
 				t.Fatalf("job %s at %d: gpu %d hits, cpu %d", j, first, len(a), len(b))
 			}

@@ -57,6 +57,8 @@ type nameGuesserSettings struct {
 	Duty       int
 	KeyFile    string
 	CloseAfter bool
+	Mode       string // nameguess.ModeFiles, ModeThin or ModeWwise
+	SourceDir  string // Filediver source folder for addnames (Found names)
 }
 
 type nameGuesserJob struct {
@@ -86,6 +88,8 @@ type nameGuesserWindow struct {
 	ext     *widgets.Extension
 	extInit bool
 	extErr  error // the release asset could not be found
+
+	review nameReview
 }
 
 func (a *guiApp) nameGuessDir() string     { return filepath.Join(a.downloadsDir, "nameguess") }
@@ -182,7 +186,11 @@ func (w *nameGuesserWindow) refreshJobs(a *guiApp, force bool) {
 			continue
 		}
 		s, _ := nameguess.LoadStatus(d)
-		w.jobs = append(w.jobs, nameGuesserJob{dir: d, job: j, status: s, names: len(nameguess.ReadLines(filepath.Join(d, "found-names.txt")))})
+		n := len(nameguess.ReadLines(filepath.Join(d, "found-names.txt")))
+		if j.Mode != nameguess.ModeFiles {
+			n = max(0, len(nameguess.ReadLines(filepath.Join(d, "found-thin.tsv"))))
+		}
+		w.jobs = append(w.jobs, nameGuesserJob{dir: d, job: j, status: s, names: n})
 	}
 }
 
@@ -267,7 +275,25 @@ func (a *guiApp) drawNameGuesserWindow() {
 			}
 		}
 		imutils.Textf("Build: %v (%d files without a name)", label, unnamed)
+		if imgui.RadioButtonBool("File names", w.settings.Mode == nameguess.ModeFiles) {
+			w.settings.Mode, changed = nameguess.ModeFiles, true
+		}
+		imgui.SetItemTooltip("Names of files and packages (64-bit hashes). Starts with package-based guessing:\nunnamed files are named after the named files in the same package.")
+		imgui.SameLine()
+		if imgui.RadioButtonBool("Thin hashes", w.settings.Mode == nameguess.ModeThin) {
+			w.settings.Mode, changed = nameguess.ModeThin, true
+		}
+		imgui.SetItemTooltip("32-bit names used inside files: bones, animation events and variables, entity\nsettings, level variables. Guessed file by file from the named ones next to them.")
+		imgui.SameLine()
+		if imgui.RadioButtonBool("Wwise sound events", w.settings.Mode == nameguess.ModeWwise) {
+			w.settings.Mode, changed = nameguess.ModeWwise, true
+		}
+		imgui.SetItemTooltip("Names of sound events (32-bit FNV-1 ids), guessed bank by bank from the named events.\nWith Full, also a wide search on the GPU that keeps only double-checked names.")
+		if w.settings.Mode != nameguess.ModeFiles {
+			imutils.Textcf(grey, "32-bit names: every hit gets a tier (A: two hashes agree, B: unlikely to be chance,\nC: check by eye). This mode guesses everything it can; groups below are tried first\n(paste 8-digit hashes into a group).")
+		}
 		newHashes, newOK := a.nameGuessNewFiles()
+		imgui.BeginDisabledV(w.settings.Mode != nameguess.ModeFiles)
 		if imgui.RadioButtonBool("Every unnamed file", w.settings.Focus == nameguess.FocusAll) {
 			w.settings.Focus, changed = nameguess.FocusAll, true
 		}
@@ -284,6 +310,7 @@ func (a *guiApp) drawNameGuesserWindow() {
 		if imgui.RadioButtonBool("Only my groups (below)", w.settings.Focus == nameguess.FocusNone) {
 			w.settings.Focus, changed = nameguess.FocusNone, true
 		}
+		imgui.EndDisabled()
 		if w.settings.Focus == nameguess.FocusList && !newOK {
 			w.settings.Focus = nameguess.FocusAll
 		}
@@ -368,7 +395,8 @@ func (a *guiApp) drawNameGuesserWindow() {
 			if imgui.Button(fnt.I.ContentPaste + " Add pasted hashes") {
 				var ids []stingray.FileID
 				for _, f := range strings.FieldsFunc(w.paste, func(r rune) bool { return !strings.ContainsRune("0123456789abcdefABCDEFxX", r) }) {
-					if h, ok := nameguess.ParseHash(f); ok && len(strings.TrimPrefix(strings.ToLower(f), "0x")) == 16 {
+					digits := len(strings.TrimPrefix(strings.ToLower(f), "0x"))
+					if h, ok := nameguess.ParseHash(f); ok && (digits == 16 || digits == 8 && w.settings.Mode != nameguess.ModeFiles) {
 						ids = append(ids, stingray.FileID{Name: stingray.Hash{Value: h}})
 					}
 				}
@@ -451,7 +479,7 @@ func (a *guiApp) drawNameGuesserWindow() {
 	}
 	imgui.Checkbox("Close Filediver after starting (the guesser keeps running in its own window)", &w.settings.CloseAfter)
 
-	canStart := a.gameData != nil && addon != "" && (w.settings.Focus != nameguess.FocusNone || len(w.groups) > 0)
+	canStart := a.gameData != nil && addon != "" && (w.settings.Focus != nameguess.FocusNone || len(w.groups) > 0 || w.settings.Mode != nameguess.ModeFiles)
 	imgui.BeginDisabledV(!canStart)
 	if imgui.ButtonV(fnt.I.PlayArrow+" Start guessing", imgui.NewVec2(imgui.ContentRegionAvail().X, 0)) {
 		if err := a.startNameGuesser(addon); err != nil {
@@ -488,7 +516,14 @@ func (a *guiApp) drawNameGuesserWindow() {
 				state = "not running (closed?)"
 			}
 		}
-		imutils.Textf("%v  [%v]  %v, %v, %d names found", filepath.Base(jb.dir), state, jb.job.Label, jb.job.Effort, jb.names)
+		mode := "file names"
+		switch jb.job.Mode {
+		case nameguess.ModeThin:
+			mode = "thin hashes"
+		case nameguess.ModeWwise:
+			mode = "Wwise events"
+		}
+		imutils.Textf("%v  [%v]  %v, %v, %v, %d names found", filepath.Base(jb.dir), state, jb.job.Label, mode, jb.job.Effort, jb.names)
 		if s != nil {
 			if s.State == "running" && s.Total > 0 {
 				imgui.ProgressBarV(float32(s.Done/s.Total), imgui.NewVec2(imutils.S(300), 0),
@@ -543,6 +578,7 @@ func (a *guiApp) drawNameGuesserWindow() {
 		}
 		imgui.SetItemTooltip("Names found by the guesser are read from its job folders each time Filediver loads the game data.")
 	}
+	a.drawNameReview()
 	if changed {
 		w.save(a)
 	}
@@ -593,7 +629,10 @@ func (a *guiApp) startNameGuesser(addon string) error {
 		build = a.gameData.ArchivedBuild.Label()
 	}
 	j := &nameguess.Job{Version: 1, Created: time.Now(), GameDir: gameDir, Build: build, Label: a.nameGuessLabel(),
-		Focus: w.settings.Focus, Effort: w.settings.Effort, Duty: w.settings.Duty, KeyFile: w.settings.KeyFile}
+		Focus: w.settings.Focus, Effort: w.settings.Effort, Duty: w.settings.Duty, KeyFile: w.settings.KeyFile, Mode: w.settings.Mode}
+	if j.Mode != nameguess.ModeFiles {
+		j.Focus = nameguess.FocusAll
+	}
 	if j.Duty == 0 {
 		j.Duty = 100
 	}
@@ -620,7 +659,7 @@ func (a *guiApp) startNameGuesser(addon string) error {
 		if err := nameguess.SaveGroups(filepath.Join(dir, "groups.txt"), gs); err != nil {
 			return err
 		}
-	} else if j.Focus == nameguess.FocusNone {
+	} else if j.Focus == nameguess.FocusNone && j.Mode == nameguess.ModeFiles {
 		return errors.New("no group has any files")
 	}
 	if err := nameguess.SaveJob(dir, j); err != nil {

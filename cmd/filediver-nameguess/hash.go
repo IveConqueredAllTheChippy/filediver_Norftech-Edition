@@ -60,7 +60,7 @@ func newTargetSet(hs []uint64) *targetSet {
 			continue
 		}
 		t.bits[(h&t.bmask)>>6] |= 1 << (h & 63)
-		s := (h >> 20) & t.smask
+		s := slotOf(h) & t.smask
 		for t.slots[s] != 0 {
 			s = (s + 1) & t.smask
 		}
@@ -70,11 +70,14 @@ func newTargetSet(hs []uint64) *targetSet {
 	return t
 }
 
+// slotOf spreads hashes over the slots; 32-bit hashes (thin, FNV) have no high bits.
+func slotOf(h uint64) uint64 { return (h * 0x9e3779b97f4a7c15) >> 24 }
+
 func (t *targetSet) has(h uint64) bool {
 	if t.bits[(h&t.bmask)>>6]&(1<<(h&63)) == 0 {
 		return false
 	}
-	s := (h >> 20) & t.smask
+	s := slotOf(h) & t.smask
 	for {
 		v := t.slots[s]
 		if v == h {
@@ -85,4 +88,32 @@ func (t *targetSet) has(h uint64) bool {
 		}
 		s = (s + 1) & t.smask
 	}
+}
+
+// Hash modes: what a candidate is hashed with and compared against the targets.
+const (
+	modeMurmur = 0 // MurmurHash64A: file, package and other 64-bit names
+	modeThin   = 1 // upper 32 bits of MurmurHash64A ("thin" hashes: bones, events, settings)
+	modeFNV    = 2 // FNV-1 32-bit: Wwise event and object ids
+)
+
+// fnv1 is the 32-bit FNV-1 hash Wwise uses for event names (of the lower-case name).
+func fnv1(b []byte) uint64 {
+	h := uint32(2166136261)
+	for _, c := range b {
+		h *= 16777619
+		h ^= uint32(c)
+	}
+	return uint64(h)
+}
+
+// hashOf hashes a candidate the way the mode compares it.
+func hashOf(mode int, b []byte) uint64 {
+	switch mode {
+	case modeThin:
+		return murmur(b) >> 32
+	case modeFNV:
+		return fnv1(b)
+	}
+	return murmur(b)
 }

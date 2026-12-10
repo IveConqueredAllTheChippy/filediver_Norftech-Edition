@@ -74,6 +74,7 @@ type jobRun struct {
 	job       *nameguess.Job
 	logF      *os.File
 	namesF    *os.File
+	thinF     *os.File // found-thin-names.txt (thin-hash and Wwise modes)
 	status    nameguess.Status
 	lastStat  time.Time
 	foundAll  map[uint64]bool
@@ -153,16 +154,18 @@ type world struct {
 	archives  map[uint64][]uint64
 	archOrder []uint64
 	fileNames map[uint64]bool
-	names     []string // usable known paths, sorted
+	archTypes map[uint64][]uint64 // archive -> type hash of each entry of archives[archive]
+	names     []string            // usable known paths, sorted
 	hot       map[string]float64
 	words     []string
 	outside   []string // outside words + words from the settings tables
 	tableStr  []string
 	speed     float64
+	hidden    map[uint64]string // -holdout: known names hidden as a test
 }
 
-func loadWorld(dataDir string) (*world, error) {
-	w := &world{knownName: map[uint64]string{}, archives: map[uint64][]uint64{}, fileNames: map[uint64]bool{}, hot: map[string]float64{}}
+func loadWorld(dataDir string, holdout float64) (*world, error) {
+	w := &world{knownName: map[uint64]string{}, archives: map[uint64][]uint64{}, fileNames: map[uint64]bool{}, archTypes: map[uint64][]uint64{}, hot: map[string]float64{}}
 	for _, l := range nameguess.ReadLines(filepath.Join(dataDir, "known-names.txt")) {
 		w.knownName[murmur([]byte(l))] = l
 	}
@@ -177,9 +180,32 @@ func loadWorld(dataDir string) (*world, error) {
 		n, _ := strconv.ParseUint(p[0], 16, 64)
 		w.archives[cur] = append(w.archives[cur], n)
 		w.fileNames[n] = true
+		var t uint64
+		if len(p) > 1 {
+			t, _ = strconv.ParseUint(p[1], 16, 64)
+		}
+		w.archTypes[cur] = append(w.archTypes[cur], t)
 	}
 	if len(w.fileNames) == 0 || len(w.knownName) == 0 {
 		return nil, fmt.Errorf("known-names.txt or files-by-archive.txt missing or empty in %s", dataDir)
+	}
+	if holdout > 0 {
+		// test mode: hide some known names of the build's files; they become targets
+		w.hidden = map[uint64]string{}
+		var hs []uint64
+		for h := range w.knownName {
+			if w.fileNames[h] {
+				hs = append(hs, h)
+			}
+		}
+		sort.Slice(hs, func(i, k int) bool { return hs[i] < hs[k] })
+		rng := rand.New(rand.NewSource(1))
+		for _, h := range hs {
+			if rng.Float64() < holdout {
+				w.hidden[h] = w.knownName[h]
+				delete(w.knownName, h)
+			}
+		}
 	}
 	for _, s := range w.knownName {
 		if strings.Contains(s, "/") && !reAudio.MatchString(s) && len(s) < 200 {
@@ -236,22 +262,28 @@ type stage struct {
 	group  *nameguess.Group
 	phases string
 	top    int
+	// thin-hash and Wwise modes (wide search): hash mode, the targets with their kind, the
+	// known names to build on, and a check every hit must pass (it returns the tier)
+	mode    int
+	targets map[uint64]string
+	names   []string
+	accept  func(h uint64, name string) (string, bool)
 }
 
 func phasesFor(effort string, group, focused bool) string {
 	switch {
 	case group && effort == nameguess.EffortFull:
-		return "hint,typo1,typo2,swap2,dir3,typoN,dir2,otypo2"
+		return "hint,pkg,typo1,typo2,swap2,dir3,typoN,dir2,otypo2"
 	case group:
-		return "hint,typo1,typo2,swap2,dir3"
+		return "hint,pkg,typo1,typo2,swap2,dir3"
 	case focused && effort == nameguess.EffortFull:
-		return "typo1,typo2,typoN,swap2,dir3,dir2,otypo2"
+		return "pkg,typo1,typo2,typoN,swap2,dir3,dir2,otypo2"
 	case focused:
-		return "typo1,typo2,typoN,swap2,dir3"
+		return "pkg,typo1,typo2,typoN,swap2,dir3"
 	case effort == nameguess.EffortFull:
-		return "swap2,typo1,typo2,typoN,dir3,dir2,otypo2"
+		return "pkg,swap2,typo1,typo2,typoN,dir3,dir2,otypo2"
 	default:
-		return "typo1,typo2,typoN,swap2,dir3,dir2"
+		return "pkg,typo1,typo2,typoN,swap2,dir3,dir2"
 	}
 }
 
@@ -271,6 +303,8 @@ type runner struct {
 	segStart time.Time
 	badHits  int
 	nTargets int
+	mode     int
+	accept   func(h uint64, name string) (string, bool)
 }
 
 func (r *runner) logf(f string, a ...any) { r.jr.logf(f, a...) }
@@ -294,12 +328,34 @@ func (r *runner) hit(h uint64, phase, name string) {
 	if r.known[h] || r.found[h] {
 		return
 	}
+	kind := r.kind[h]
+	if r.accept != nil {
+		tier, ok := r.accept(h, name)
+		if !ok {
+			return
+		}
+		kind = tier
+	}
 	r.found[h] = true
 	r.nFound[phase]++
-	fmt.Fprintf(r.foundF, "%016x\t%s\t1\t%s\t%s\n", h, r.kind[h], phase, name)
+	fmt.Fprintf(r.foundF, "%016x\t%s\t1\t%s\t%s\n", h, kind, phase, name)
 	r.foundF.Sync()
-	r.logf("FOUND [%s, %s] %016x = %s", r.kind[h], phase, h, name)
+	r.logf("FOUND [%s, %s] %016x = %s", kind, phase, h, name)
 	jr := r.jr
+	if r.mode != modeMurmur {
+		jr.foundAll[h] = true
+		jr.status.FoundOther++
+		if f, err := os.OpenFile(filepath.Join(jr.dir, "found-thin.tsv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0666); err == nil {
+			fmt.Fprintf(f, "%s\t%08x\t%s\t%s\t%s\t\n", kind, h, name, "wide search", phase)
+			f.Close()
+		}
+		if kind == "A" || kind == "B" {
+			fmt.Fprintln(jr.thinF, name)
+			jr.thinF.Sync()
+		}
+		jr.saveStatus(true)
+		return
+	}
 	if !jr.foundAll[h] {
 		jr.foundAll[h] = true
 		if k := r.kind[h]; k == "file" || k == "package" {
@@ -320,7 +376,7 @@ func (r *runner) hit(h uint64, phase, name string) {
 func (r *runner) check(j *job, hits []uint64) error {
 	for _, i := range hits {
 		name := j.name(i)
-		h := murmur([]byte(name))
+		h := hashOf(r.mode, []byte(name))
 		if !r.targets.has(h) {
 			r.badHits++
 			r.logf("WARNING: the GPU reported %q (candidate %d of %s) but its hash %016x is no target", name, i, j.label, h)
@@ -358,7 +414,7 @@ func dur(s float64) string {
 
 // selfTest plants known candidates in a fresh target set and checks that the backend finds
 // exactly them, then measures the speed.
-func selfTest(mk func([]uint64) (backend, error), logf func(string, ...any)) (float64, string, error) {
+func selfTest(mk func([]uint64, int) (backend, error), logf func(string, ...any)) (float64, string, error) {
 	rng := rand.New(rand.NewSource(7))
 	word := func() []byte {
 		b := make([]byte, 1+rng.Intn(14))
@@ -387,7 +443,7 @@ func selfTest(mk func([]uint64) (backend, error), logf func(string, ...any)) (fl
 		want[i] = true
 		hs = append(hs, murmur([]byte(j.name(i))))
 	}
-	b, err := mk(hs)
+	b, err := mk(hs, modeMurmur)
 	if err != nil {
 		return 0, "", err
 	}
@@ -444,29 +500,33 @@ type options struct {
 	top3     int
 	typoCap  float64
 	bigVocab bool
+	holdout  float64
 }
 
-func (jr *jobRun) backendMaker(o *options) func([]uint64) (backend, error) {
-	return func(ts []uint64) (backend, error) {
+func (jr *jobRun) backendMaker(o *options) func([]uint64, int) (backend, error) {
+	return func(ts []uint64, mode int) (backend, error) {
 		if !o.cpu {
-			b, err := newGPUBackend(ts)
+			b, err := newGPUBackend(ts, mode)
 			if err == nil {
 				return b, nil
 			}
 			jr.logf("no usable NVIDIA GPU (%v): using the CPU instead, which is far slower", err)
 			o.cpu = true
 		}
-		return &cpuBackend{t: newTargetSet(ts), threads: o.threads}, nil
+		return &cpuBackend{t: newTargetSet(ts), threads: o.threads, mode: mode}, nil
 	}
 }
 
 // runStage works through one stage. It returns true when it was stopped before the end.
-func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (backend, error)) (bool, error) {
+func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64, int) (backend, error)) (bool, error) {
 	runDir := filepath.Join(jr.dir, "run-"+sg.id)
 	os.MkdirAll(runDir, 0777)
-	r := &runner{jr: jr, w: w, dir: runDir, kind: map[uint64]string{}, known: map[uint64]bool{}, found: map[uint64]bool{}, nFound: map[string]int{}}
-	for h := range w.knownName {
-		r.known[h] = true
+	r := &runner{jr: jr, w: w, dir: runDir, kind: map[uint64]string{}, known: map[uint64]bool{}, found: map[uint64]bool{}, nFound: map[string]int{},
+		mode: sg.mode, accept: sg.accept}
+	if sg.mode == modeMurmur {
+		for h := range w.knownName {
+			r.known[h] = true
+		}
 	}
 	var targets []uint64
 	cnt := map[string]int{}
@@ -481,17 +541,31 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 		cnt[k]++
 		targets = append(targets, h)
 	}
-	for h := range w.fileNames {
-		addT(h, "file")
-	}
-	for _, a := range w.archOrder {
-		addT(a, "package")
+	if sg.targets != nil {
+		ts := make([]uint64, 0, len(sg.targets))
+		for h := range sg.targets {
+			ts = append(ts, h)
+		}
+		sort.Slice(ts, func(i, k int) bool { return ts[i] < ts[k] })
+		for _, h := range ts {
+			addT(h, sg.targets[h])
+		}
+	} else {
+		for h := range w.fileNames {
+			addT(h, "file")
+		}
+		for _, a := range w.archOrder {
+			addT(a, "package")
+		}
 	}
 	if len(targets) == 0 {
 		jr.logf("%s: nothing to guess (every target is named already)", sg.label)
 		return false, nil
 	}
 	names := w.names
+	if sg.names != nil {
+		names = sg.names
+	}
 	var nearDirs []string
 	if sg.focus != nil {
 		// Only known names from the archives that hold the targets, and those archives' folders.
@@ -541,6 +615,9 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 	r.nTargets = len(targets)
 	jr.status.Targets = len(targets)
 	outside := w.outside
+	if sg.mode != modeMurmur {
+		outside = nil // the wide 32-bit search keeps its size (and chance matches) small
+	}
 	if sg.group != nil {
 		outside = append(append([]string{}, sg.group.Words...), outside...)
 	}
@@ -574,6 +651,13 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 	if o.phases != "" {
 		phases = o.phases
 	}
+	if strings.Contains(","+phases+",", ",pkg,") && sg.mode == modeMurmur {
+		k.pkgModel = learnPkgModel(w)
+		k.pkgs = pkgContexts(w, func(h uint64) bool { return r.kind[h] != "" })
+		k.pkgWords3 = jr.job.Effort == nameguess.EffortFull
+		jr.logf("%s: package-based guessing: %d packages hold targets; naming patterns learned for %d file types (pkg-model.txt)", sg.label, len(k.pkgs), len(k.pkgModel.n))
+		os.WriteFile(filepath.Join(runDir, "pkg-model.txt"), []byte(k.pkgModel.describe(typeName)), 0666)
+	}
 	var strats []strategy
 	for _, id := range strings.Split(phases, ",") {
 		switch strings.TrimSpace(id) {
@@ -593,6 +677,8 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 			strats = append(strats, strategy{"dir3", "folder + three free words (short top list)", k.dir3})
 		case "hint":
 			strats = append(strats, strategy{"hint", "names built around the group's hint words", k.hint})
+		case "pkg":
+			strats = append(strats, strategy{"pkg", "names from the named files in the same package", k.pkg})
 		default:
 			return false, fmt.Errorf("unknown strategy %q", id)
 		}
@@ -606,8 +692,12 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 		grand += work[i]
 		jr.logf("plan: %-7s %s: %d jobs, %s candidates, about %s", s.id, s.desc, jobs, human(work[i]), dur(work[i]/w.speed))
 	}
+	space := 18446744073709551616.0
+	if sg.mode != modeMurmur {
+		space = 4294967296.0
+	}
 	jr.logf("plan: %s: %s candidates, about %s at full speed; expected chance matches %.3f", sg.label, human(grand), dur(grand/w.speed),
-		grand*float64(len(targets))/18446744073709551616.0)
+		grand*float64(len(targets))/space)
 	if o.plan {
 		return false, nil
 	}
@@ -623,7 +713,7 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 	for _, l := range nameguess.ReadLines(filepath.Join(runDir, "found.txt")) {
 		p := strings.SplitN(l, "\t", 5)
 		if len(p) == 5 {
-			if h, err := strconv.ParseUint(p[0], 16, 64); err == nil && murmur([]byte(p[4])) == h {
+			if h, err := strconv.ParseUint(p[0], 16, 64); err == nil && hashOf(sg.mode, []byte(p[4])) == h {
 				r.found[h] = true
 			}
 		}
@@ -636,7 +726,7 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 	defer r.foundF.Close()
 
 	// Text from the settings tables, tried as names straight away (cheap, on the CPU).
-	if sg.focus == nil {
+	if sg.focus == nil && sg.mode == modeMurmur {
 		for _, s := range w.tableStr {
 			if strings.Contains(s, "/") {
 				if h := murmur([]byte(s)); r.targets.has(h) {
@@ -646,7 +736,7 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 		}
 	}
 
-	b, err := mk(targets)
+	b, err := mk(targets, sg.mode)
 	if err != nil {
 		return false, err
 	}
@@ -736,6 +826,20 @@ func (jr *jobRun) runStage(w *world, sg *stage, o *options, mk func([]uint64) (b
 	}
 	r.saveState(true)
 	jr.logf("%s: %s guesses in %s. Found by strategy: %v", sg.label, human(r.st.Guesses), dur(r.st.Seconds), r.nFound)
+	if w.hidden != nil {
+		back := map[string]int{}
+		n := 0
+		for _, l := range nameguess.ReadLines(filepath.Join(runDir, "found.txt")) {
+			p := strings.SplitN(l, "\t", 5)
+			if len(p) == 5 {
+				if h, err := strconv.ParseUint(p[0], 16, 64); err == nil && w.hidden[h] != "" {
+					n++
+					back[p[3]]++
+				}
+			}
+		}
+		jr.logf("holdout test: %d of %d hidden names found again (%.1f%%), by strategy: %v", n, len(w.hidden), 100*float64(n)/float64(max(1, len(w.hidden))), back)
+	}
 	return stopped, nil
 }
 
@@ -795,6 +899,15 @@ func runJob(ctx context.Context, dir string, o *options) error {
 		fmt.Fprintln(jr.namesF, "# Names found by the Filediver name guesser (filediver-nameguess), job "+filepath.Base(dir)+".")
 		fmt.Fprintln(jr.namesF, "# Found with tools by IveConqueredAllTheChippy (https://github.com/IveConqueredAllTheChippy).")
 	}
+	jr.thinF, err = os.OpenFile(filepath.Join(dir, "found-thin-names.txt"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0666)
+	if err != nil {
+		return err
+	}
+	defer jr.thinF.Close()
+	if fi, _ := jr.thinF.Stat(); fi != nil && fi.Size() == 0 {
+		fmt.Fprintln(jr.thinF, "// Thin names found by the Filediver name guesser (filediver-nameguess), job "+filepath.Base(dir)+", tiers A and B.")
+		fmt.Fprintln(jr.thinF, "// Found with tools by IveConqueredAllTheChippy (https://github.com/IveConqueredAllTheChippy).")
+	}
 	fail := func(err error) error {
 		jr.status.State, jr.status.Message = "error", err.Error()
 		jr.saveStatus(true)
@@ -822,7 +935,7 @@ func runJob(ctx context.Context, dir string, o *options) error {
 		prog.Prepared = true
 		jr.saveProgress(prog)
 	}
-	w, err := loadWorld(dataDir)
+	w, err := loadWorld(dataDir, o.holdout)
 	if err != nil {
 		return fail(err)
 	}
@@ -831,6 +944,9 @@ func runJob(ctx context.Context, dir string, o *options) error {
 	groups, err := nameguess.LoadGroups(filepath.Join(dir, "groups.txt"))
 	if err != nil {
 		return fail(fmt.Errorf("groups.txt: %w", err))
+	}
+	if j.Mode != nameguess.ModeFiles {
+		return jr.runJob32(w, groups, o, prog, fail)
 	}
 	var stages []*stage
 	for i := range groups {
@@ -908,11 +1024,13 @@ func main() {
 	effort := flag.String("effort", nameguess.EffortQuick, "new job: quick or full")
 	keyFile := flag.String("keyfile", os.Getenv("FILEDIVER_HD2_KEYFILE"), "new job: table key file (opens sealed settings tables; only the path is stored)")
 	duty := flag.Int("duty", 100, "new job: percent of the time the GPU is kept busy (1-100)")
+	mode := flag.String("mode", "", "new job: what to guess: files (default), thin (32-bit thin hashes) or wwise (sound event names)")
 	o := &options{}
 	flag.BoolVar(&o.cpu, "cpu", false, "use the CPU instead of the GPU (slow; for tests)")
 	flag.IntVar(&o.threads, "threads", max(1, runtime.NumCPU()-4), "CPU threads for -cpu")
 	flag.BoolVar(&o.plan, "plan", false, "only count each stage's work and the expected time")
-	flag.StringVar(&o.phases, "phases", "", "override the strategies of every stage (swap2,typo1,typo2,typoN,dir2,dir3,otypo2,hint)")
+	flag.StringVar(&o.phases, "phases", "", "override the strategies of every stage (pkg,swap2,typo1,typo2,typoN,dir2,dir3,otypo2,hint)")
+	flag.Float64Var(&o.holdout, "holdout", 0, "test mode: hide this share of the known names of the build's files (e.g. 0.05) and report how many come back; use a separate -jobs folder")
 	flag.IntVar(&o.vocab, "vocab", 0, "size of the whole vocabulary (0 = all words)")
 	flag.IntVar(&o.top3, "top3", 2000, "size of the short top list (dir3)")
 	flag.Float64Var(&o.typoCap, "typocap", 2e9, "typoN: most candidates per known name")
@@ -943,7 +1061,11 @@ func main() {
 	dir := *jobDir
 	if *gameDir != "" {
 		j := &nameguess.Job{Version: 1, Created: time.Now(), GameDir: *gameDir, Build: *build, Focus: nameguess.FocusAll,
-			Effort: *effort, Duty: *duty, KeyFile: *keyFile}
+			Effort: *effort, Duty: *duty, KeyFile: *keyFile, Mode: strings.TrimPrefix(*mode, "files")}
+		if j.Mode != nameguess.ModeFiles && j.Mode != nameguess.ModeThin && j.Mode != nameguess.ModeWwise {
+			fmt.Println("unknown -mode", *mode)
+			exit(2)
+		}
 		label := filepath.Base(filepath.Clean(*gameDir))
 		if *build != "" {
 			label = *build

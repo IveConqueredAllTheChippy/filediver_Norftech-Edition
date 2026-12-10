@@ -16,6 +16,8 @@
 //	status.json      progress (Status), rewritten every few seconds
 //	control.txt      "stop" or "duty 50", read by the running add-on
 //	found-names.txt  every file/package name found, Filediver hashes.txt format
+//	found-thin.tsv   thin-hash and Wwise modes: every name found, with how sure it is
+//	found-thin-names.txt  the sure ones of those (tiers A and B), Filediver thinhashes.txt format
 //
 // Filediver reads found-names.txt of every job at start, so found names show
 // up without a new Filediver release.
@@ -44,6 +46,13 @@ const (
 	EffortFull  = "full"  // everything, including the long misspelling search (a day or more)
 )
 
+// Modes: what kind of names a job guesses.
+const (
+	ModeFiles = ""      // file and package names (64-bit MurmurHash64A)
+	ModeThin  = "thin"  // 32-bit "thin" hashes: bones, animation events and variables, entity settings
+	ModeWwise = "wwise" // Wwise sound event names (32-bit FNV-1)
+)
+
 // Focus modes.
 const (
 	FocusAll  = "all"  // every unnamed file and package of the build
@@ -62,6 +71,7 @@ type Job struct {
 	Focus   string // FocusAll, FocusList or FocusNone
 	Effort  string // EffortQuick or EffortFull
 	Duty    int    // GPU duty in percent (1-100)
+	Mode    string `json:",omitempty"` // ModeFiles (default), ModeThin or ModeWwise
 	// KeyFile is the path of a table key file (see package tablekey). Only the
 	// path is stored; the key itself is read at run time and never copied.
 	KeyFile string `json:",omitempty"`
@@ -210,6 +220,15 @@ func FoundNames(jobsDir string) []string {
 	var out []string
 	for _, d := range ListJobs(jobsDir) {
 		out = append(out, ReadLines(filepath.Join(d, "found-names.txt"))...)
+	}
+	return out
+}
+
+// FoundThinNames reads found-thin-names.txt of every job: thin names to add to Filediver's list.
+func FoundThinNames(jobsDir string) []string {
+	var out []string
+	for _, d := range ListJobs(jobsDir) {
+		out = append(out, ReadLines(filepath.Join(d, "found-thin-names.txt"))...)
 	}
 	return out
 }
