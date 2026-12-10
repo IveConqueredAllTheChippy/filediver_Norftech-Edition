@@ -36353,6 +36353,7 @@ content/fac_helldivers/equipment/support_weapons/minigun/material_strips/m_minig
 content/fac_helldivers/equipment/support_weapons/minigun/materials/m_minigun_standard
 content/fac_helldivers/equipment/support_weapons/minigun/minigun
 content/fac_helldivers/equipment/support_weapons/missile_launcher/missile_launcher
+content/fac_helldivers/equipment/support_weapons/piercer_rifle_sting/animation/ammo_check
 content/fac_helldivers/equipment/support_weapons/piercer_rifle_sting/animation/fire
 content/fac_helldivers/equipment/support_weapons/piercer_rifle_sting/animation/idle
 content/fac_helldivers/equipment/support_weapons/piercer_rifle_sting/animation/reload
@@ -37596,6 +37597,8 @@ content/fac_helldivers/vehicles/armaments/vehicle_turret_autocannon/materials/tu
 content/fac_helldivers/vehicles/armaments/vehicle_turret_autocannon/textures/turret_autocannon__array
 content/fac_helldivers/vehicles/armaments/vehicle_turret_autocannon/textures/turret_autocannon_nac
 content/fac_helldivers/vehicles/armaments/vehicle_turret_autocannon/turret_autocannon
+content/fac_helldivers/vehicles/bomber/animation/closed_hatch
+content/fac_helldivers/vehicles/bomber/animation/open_hatch
 content/fac_helldivers/vehicles/bomber/material_strips/se_bomber_standard
 content/fac_helldivers/vehicles/bomber/materials/se_bomber
 content/fac_helldivers/vehicles/bomber/se_bomber
@@ -38342,6 +38345,7 @@ content/fac_helldivers/vehicles/shuttle_gunship/animation/clamps/lav
 content/fac_helldivers/vehicles/shuttle_gunship/animation/clamps/lav_release
 content/fac_helldivers/vehicles/shuttle_gunship/animation/cutscenes/cutscene_mission_return_1
 content/fac_helldivers/vehicles/shuttle_gunship/animation/cutscenes/intro/tutorial_intro_cutscene
+content/fac_helldivers/vehicles/shuttle_gunship/animation/cutscenes/onboarding_crash_sequence
 content/fac_helldivers/vehicles/shuttle_gunship/animation/door_angle
 content/fac_helldivers/vehicles/shuttle_gunship/animation/door_close
 content/fac_helldivers/vehicles/shuttle_gunship/animation/door_open
@@ -43140,6 +43144,8 @@ content/objectives/obj_super_earth/se_orbital_cannon/animations/lock_open_interr
 content/objectives/obj_super_earth/se_orbital_cannon/animations/pitch
 content/objectives/obj_super_earth/se_orbital_cannon/animations/raise_gun
 content/objectives/obj_super_earth/se_orbital_cannon/animations/yaw
+content/objectives/obj_super_earth/se_orbital_cannon/energy_core_piston/animations/eject
+content/objectives/obj_super_earth/se_orbital_cannon/energy_core_piston/animations/interact
 content/objectives/obj_super_earth/se_orbital_cannon/energy_core_piston/energy_core_piston
 content/objectives/obj_super_earth/se_orbital_cannon/monkey_bar
 content/objectives/obj_super_earth/se_orbital_cannon/objective_city_cannon_crank_01
@@ -43151,6 +43157,7 @@ content/objectives/obj_super_earth/se_orbital_cannon/se_orbital_cannon_shrub
 content/objectives/obj_super_earth/se_orbital_cannon/se_orbital_dual_cannon
 content/objectives/obj_super_earth/se_orbital_cannon/se_orbital_dual_laser_cannon
 content/objectives/obj_super_earth/se_orbital_cannon/se_orbital_laser_cannon
+content/objectives/obj_super_earth/se_orbital_cannon/shell_reloader/animations/prepare
 content/objectives/obj_super_earth/se_orbital_cannon/shell_reloader/shell_reloader
 content/objectives/obj_super_earth/se_orbital_cannon/textures/m_se_orbital_cannon
 content/objectives/obj_super_earth/se_orbital_cannon/textures/m_se_orbital_cannon_fakegrass
