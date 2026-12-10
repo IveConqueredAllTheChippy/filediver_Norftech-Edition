@@ -130,6 +130,8 @@ func main() {
 	reuse := flag.String("reuse", "", "units sharing geometry, bones, state machine or a material with this unit")
 	bonesF := flag.String("bones", "", "dump this .bones file")
 	skinF := flag.String("skin", "", "unit: skinned nodes missing from its .bones")
+	meshesF := flag.String("meshes", "", "unit: list its meshes")
+	unmappedF := flag.Bool("unmapped", false, "units with mesh groups whose material slot is not mapped")
 	fitF := flag.String("fit", "", "unit,clip: compare the clip's first-key local positions with the unit's rest pose, bone by bone")
 	dupsF := flag.String("dups", "", "type[:name part]: files stored in more than one archive")
 	raw := flag.Bool("raw", false, "with -anim: list every entry")
@@ -159,6 +161,10 @@ func main() {
 		e.bonesDump(e.parse(*bonesF))
 	case *skinF != "":
 		e.skinCheck(e.parse(*skinF))
+	case *meshesF != "":
+		e.meshes(e.parse(*meshesF))
+	case *unmappedF:
+		e.unmapped()
 	case *fitF != "":
 		u, c, _ := strings.Cut(*fitF, ",")
 		e.fit(e.parse(u), e.parse(c))
@@ -725,4 +731,76 @@ func (e *env) skinCheck(u stingray.Hash) {
 		fmt.Printf("  skinned node %d %s (%v) is not in .bones: its index %d clashes with .bones bone %d\n", ni, e.thinName(ui.Bones[ni].NameHash), ui.Bones[ni].NameHash, ni, ni)
 	}
 	fmt.Printf("# %d skinned nodes missing from .bones\n", len(missing))
+}
+
+// meshes lists a unit's meshes: name, type, node, skeleton map, layout,
+// materials and groups, and whether the unit has GPU data.
+func (e *env) meshes(u stingray.Hash) {
+	ub, err := e.read(u, typeUnit)
+	if err != nil {
+		fmt.Println("unit:", err)
+		return
+	}
+	ui, err := unit.LoadInfo(bytes.NewReader(ub))
+	if err != nil {
+		fmt.Println("unit:", err)
+		return
+	}
+	gpu, gerr := e.dd.Read(stingray.NewFileID(u, typeUnit), stingray.DataGPU)
+	fmt.Printf("unit %v: geometry group %v, NumMeshes %d, mesh infos %d, layouts %d, skeleton maps %d, LOD groups %d, gpu bytes %d (%v)\n",
+		e.name(u), e.name(ui.GeometryGroup), ui.NumMeshes, len(ui.MeshInfos), len(ui.MeshLayouts), len(ui.SkeletonMaps), len(ui.LODGroups), len(gpu), gerr)
+	for i, m := range ui.MeshInfos {
+		node := "?"
+		if int(m.Header.TransformIdx) < len(ui.Bones) {
+			node = e.thinName(ui.Bones[m.Header.TransformIdx].NameHash)
+		}
+		var mats []string
+		for _, mh := range m.Materials {
+			mats = append(mats, e.thinName(mh)+"="+e.name(ui.Materials[mh]))
+		}
+		fmt.Printf("  mesh %2d %-22s type=%v node=%s skelmap=%d layout=%d groups=%d mats=%v\n",
+			i, e.thinName(m.Header.MeshName), m.Header.MeshType, node, m.Header.SkeletonMapIdx, m.Header.LayoutIdx, len(m.Groups), mats)
+	}
+	for i, l := range ui.LODGroups {
+		fmt.Printf("  lod group %d: %d entries\n", i, len(l.Entries))
+	}
+}
+
+// unmapped counts mesh groups whose material slot the unit does not map.
+func (e *env) unmapped() {
+	units, meshes, groups := 0, 0, 0
+	for id := range e.dd.Files {
+		if id.Type != typeUnit {
+			continue
+		}
+		b, err := e.read(id.Name, typeUnit)
+		if err != nil {
+			continue
+		}
+		ui, err := unit.LoadInfo(bytes.NewReader(b))
+		if err != nil {
+			continue
+		}
+		var names []string
+		for _, m := range ui.MeshInfos {
+			bad := 0
+			for _, g := range m.Groups {
+				if int(g.MaterialIdx) < len(m.Materials) {
+					if _, ok := ui.Materials[m.Materials[g.MaterialIdx]]; !ok {
+						bad++
+					}
+				}
+			}
+			if bad > 0 {
+				meshes++
+				groups += bad
+				names = append(names, fmt.Sprintf("%s(%v)", e.thinName(m.Header.MeshName), m.Header.MeshType))
+			}
+		}
+		if len(names) > 0 {
+			units++
+			fmt.Printf("%v\t%d of %d meshes\t%s\n", e.name(id.Name), len(names), len(ui.MeshInfos), strings.Join(names, " "))
+		}
+	}
+	fmt.Printf("# %d units, %d meshes, %d groups with an unmapped material slot\n", units, meshes, groups)
 }

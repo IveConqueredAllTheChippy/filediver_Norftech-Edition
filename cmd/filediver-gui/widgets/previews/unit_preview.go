@@ -1259,11 +1259,19 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				idx := mesh.Info.Groups[group].MaterialIdx
 				matID := mesh.Info.Materials[idx]
 				matFileName, ok := info.Materials[matID]
-				if !ok {
-					continue
-					//return fmt.Errorf("load material: id %v not found", matID.String())
-				}
 				name := pv.lookupThinHash(matID)
+				if !ok {
+					if unitMapsNoMaterial(info) {
+						// fork: a unit that maps none of its mesh materials (cut content such as
+						// drilling_charge, whose slots are lambert1 / m_hellpod) would draw nothing
+						// but a wireframe. Draw it with the plain fallback material instead. Units
+						// that map some materials keep skipping the rest: those are the helper
+						// meshes (culling, shadow) the game never draws.
+						missingID := stingray.NewFileID(stingray.Sum("filediver missing material "+name), MATERIAL)
+						object.materials = append(object.materials, pv.ml.LoadMaterial(missingID, name, materialShown(name), nil, nil, fileID))
+					}
+					continue
+				}
 				materialID := stingray.NewFileID(pv.swappedMaterial(fileID, matID, matFileName), MATERIAL)
 
 				mat, err := loadMaterialInfo(pv.getResource, materialID)
