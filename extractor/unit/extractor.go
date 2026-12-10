@@ -65,11 +65,18 @@ func AddSkeleton(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.Info
 
 	var matrices [][4][4]float32 = make([][4][4]float32, len(unitInfo.JointTransformMatrices))
 	gltfConversionMatrix := mgl32.HomogRotate3DX(mgl32.DegToRad(-90.0)).Mul4(mgl32.HomogRotate3DZ(mgl32.DegToRad(0)))
+	// fork: bind with the pose the meshes were skinned in where the unit stores one. From
+	// 2026-12-08 the diver's differs from its rest pose, and the rest pose gave noodles.
+	skinBinds := unitInfo.SkinInverseBinds()
 	for i := range matrices {
 		jtm := unitInfo.JointTransformMatrices[i]
 		bindMatrix := mgl32.Mat4FromCols(jtm[0], jtm[1], jtm[2], jtm[3])
 		bindMatrix = gltfConversionMatrix.Mul4(bindMatrix)
-		row0, row1, row2, row3 := bindMatrix.Inv().Rows()
+		invBind := bindMatrix.Inv()
+		if skinInv, ok := skinBinds[uint32(i)]; ok {
+			invBind = skinInv.Mul4(gltfConversionMatrix.Inv())
+		}
+		row0, row1, row2, row3 := invBind.Rows()
 		if row0.LenSqr() == 0 && row1.LenSqr() == 0 && row2.LenSqr() == 0 && row3.LenSqr() == 0 {
 			row0, row1, row2, row3 = mgl32.Ident4().Rows()
 		}

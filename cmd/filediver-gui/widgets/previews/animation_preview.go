@@ -254,6 +254,7 @@ type Bone struct {
 	LocalTransform mgl32.Mat4
 	TargetIndex    int
 	RestLocal      mgl32.Mat4 // fork: bind pose relative to the parent, for nodes no clip animates
+	InvBind        mgl32.Mat4 // fork: inverse of the pose the meshes were skinned in (skeleton map), else of the rest pose
 }
 
 var speedOptions = []float32{
@@ -401,9 +402,17 @@ func (a *AnimationPreview) Clear() {
 func (a *AnimationPreview) LoadSkeleton(info *unit.Info, boneMap map[stingray.ThinHash]uint8) {
 	remapped := make([]Bone, len(info.Bones))
 	a.names = make(map[uint32]stingray.ThinHash)
+	skinBinds := info.SkinInverseBinds()
 	for i := range remapped {
 		remapped[i].Bone.Index = info.Bones[i].Index
 		remapped[i].Bone.Matrix = info.Bones[i].Matrix
+		// fork: bind with the pose the meshes were skinned in. From 2026-12-08 the diver's
+		// differs from its rest pose, and binding with the rest pose turned it into noodles.
+		if inv, ok := skinBinds[uint32(i)]; ok {
+			remapped[i].InvBind = inv
+		} else {
+			remapped[i].InvBind = info.Bones[i].Matrix.Inv()
+		}
 		remapped[i].Bone.Transform = info.Bones[i].Transform
 		remapped[i].Bone.NameHash = info.Bones[i].NameHash
 		remapped[i].Bone.Children = slices.Clone(info.Bones[i].Children)
@@ -455,7 +464,7 @@ func (a *AnimationPreview) Sample(hash stingray.Hash, offset mgl32.Mat4) []mgl32
 		if idx < len(a.globals) {
 			a.globals[idx] = offset.Mul4(globalTransform)
 		}
-		boneMatrix := globalTransform.Mul4(curr.Matrix.Inv().Mul4(offset))
+		boneMatrix := globalTransform.Mul4(curr.InvBind.Mul4(offset))
 		if curr.TargetIndex != -1 {
 			a.boneMatrices[curr.TargetIndex] = boneMatrix
 		} else {
