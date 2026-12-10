@@ -83,6 +83,16 @@ func pickUnitMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.Thin
 		anyShown = anyShown || shownDefault[object]
 	}
 	if !anyShown {
+		// fork: every named object is a helper, but the real meshes may have
+		// names we do not know yet (0x...). The cut dune_walker sniper rifle
+		// has only "c_body" and "c_bipod" (collision) named, and its five
+		// visual LODs unnamed: it drew as two grey collision boxes. Take the
+		// largest unnamed mesh if it beats every named one.
+		if best, n := largestUnnamedMesh(meshInfos, lookupThinHash); best >= 0 && n > largestNamedTriangles(meshInfos, picks) {
+			picks = map[string]int{"highest-detail": best}
+			shownDefault = map[string]bool{"highest-detail": true}
+			return picks, shownDefault, nil
+		}
 		// Every object looked like a helper. Some real meshes only match the weaker rules
 		// (the SEAF medic backpack's one mesh is "medi_c"): show those rather than nothing.
 		for object := range objects {
@@ -92,6 +102,38 @@ func pickUnitMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.Thin
 		}
 	}
 	return picks, shownDefault, nil
+}
+
+// largestUnnamedMesh returns the mesh with the most triangles among those
+// whose name is unknown (and not of type 0), and its triangle count; -1 if none.
+func largestUnnamedMesh(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.ThinHash) string) (best, bestTris int) {
+	best = -1
+	for i, info := range meshInfos {
+		if info.Header.MeshType == unit.MeshTypeUnknown00 || !strings.HasPrefix(lookupThinHash(info.Header.MeshName), "0x") {
+			continue
+		}
+		if n := meshTriangles(info); n > bestTris {
+			best, bestTris = i, n
+		}
+	}
+	return best, bestTris
+}
+
+// largestNamedTriangles is the triangle count of the largest picked mesh.
+func largestNamedTriangles(meshInfos []unit.MeshInfo, picks map[string]int) int {
+	n := 0
+	for _, idx := range picks {
+		n = max(n, meshTriangles(meshInfos[idx]))
+	}
+	return n
+}
+
+func meshTriangles(info unit.MeshInfo) int {
+	n := 0
+	for _, g := range info.Groups {
+		n += int(g.NumIndices) / 3
+	}
+	return n
 }
 
 // helperObjectName reports whether an object name looks like a mesh that is

@@ -189,7 +189,11 @@ func main() {
 			for k := 0; k < 4 && next < len(units); k++ {
 				id := units[next]
 				next++
+				fb := previews.MaskListFallbacks()
 				pix, size, err := th.HarnessRender(id)
+				if previews.MaskListFallbacks() != fb {
+					fmt.Printf("MASKFIT\t%v\t%v\n", id, a.LookupHash(id))
+				}
 				kind, detail := "drawn", ""
 				if err != nil {
 					kind, detail = "no preview", err.Error()
@@ -205,6 +209,9 @@ func main() {
 						png.Encode(f, img)
 						f.Close()
 					}
+				}
+				if os.Getenv("HARNESS_MESHES") != "" {
+					fmt.Print(th.HarnessMeshList(id))
 				}
 				if os.Getenv("HARNESS_UDIMS") != "" {
 					fmt.Print(th.HarnessUDIMs(id))

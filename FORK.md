@@ -309,6 +309,10 @@ Then upstream master was merged in, and on top of that:
     geometry group, most level markers), no geometry, helper meshes only, no data, draw failed.
     `previews.UnitNoView` sorts a unit from its measure figures alone, so a grid tab can be filled
     before any rendering.
+52. **unnamed visual meshes**: when every named mesh of a unit is a helper (collision, shadow), the
+    largest mesh whose name is still unknown is drawn instead, if it is larger than all named ones. The
+    cut dune_walker sniper rifle (in builds 2024-02-08 to 2024-07-10) names only its collision meshes
+    `c_body` and `c_bipod`, so it drew as two grey boxes; it now shows its textured model.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

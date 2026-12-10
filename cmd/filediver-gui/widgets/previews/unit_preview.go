@@ -1517,6 +1517,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		names := pv.udimNames[:pv.numUdims]
 		if len(shownMeshes) > 0 && !maskListFits(meshTileCounts(shownMeshes), names, pv.udimsShownDefault[:pv.numUdims]) {
 			intactMaskDefaults(names, pv.udimsShownDefault[:pv.numUdims])
+			maskListFallbacks++
 		}
 	}
 	pv.udimsSelected = pv.udimsShownDefault

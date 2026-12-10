@@ -26,6 +26,9 @@ import (
 	"github.com/xypwn/filediver/stingray/unit"
 )
 
+// maskListFallbacks counts the units that got [intactMaskDefaults] (checks).
+var maskListFallbacks int
+
 // meshTileCounts counts triangles per visibility-mask tile, the same way the
 // geometry shader picks a triangle's tile (the lowest of its three vertices).
 func meshTileCounts(meshes []unit.Mesh) map[int]int {
