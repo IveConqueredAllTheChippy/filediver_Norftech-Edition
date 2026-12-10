@@ -106,6 +106,10 @@ func (pv *UnitPreviewState) updateAssembly() {
 	for _, p := range a.players {
 		p.Update()
 	}
+	// fork: pose each parent at the current time before reading its attach nodes; they
+	// were the previous frame's pose (a part lagged a frame, and a single-frame tile or
+	// the first frame after a clip change showed the part where the parent had been)
+	posed := map[*AnimationPreview]bool{}
 	for i, part := range a.parts {
 		if part.Parent < 0 || part.Parent >= i || part.AttachNode.Value == 0 {
 			continue
@@ -113,6 +117,10 @@ func (pv *UnitPreviewState) updateAssembly() {
 		player := pv.partPlayer(a.units[part.Parent])
 		if player == nil {
 			continue
+		}
+		if !posed[player] && player.Loaded() && !player.restPose {
+			player.Sample(a.units[part.Parent].Name, mgl32.Ident4())
+			posed[player] = true
 		}
 		m, ok := player.nodeTransform(part.AttachNode)
 		if !ok {
