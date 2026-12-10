@@ -11,10 +11,15 @@ package main
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 
 	"github.com/AllenDang/cimgui-go/imgui"
+	"github.com/skratchdot/open-golang/open"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/stingray"
@@ -149,6 +154,50 @@ type cutExport struct {
 	total   int
 	errs    []string
 	running bool
+	// set when a run ends: what was written where, for the line under the buttons
+	lastDone, lastTotal, lastErrs int
+	lastDir                       string
+	paths                         *cutPaths
+}
+
+// cutPaths keeps the folders a cut export wrote to (filled from the export goroutine).
+type cutPaths struct {
+	mu    sync.Mutex
+	dirs  map[string]int
+	files int
+}
+
+func (p *cutPaths) add(outDir string, outPaths []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, op := range outPaths {
+		p.files++
+		d := filepath.Dir(op)
+		if r, err := filepath.Rel(outDir, d); err == nil {
+			d = r
+		}
+		p.dirs[d]++
+	}
+}
+
+// top returns the folders written to, most files first (at most n), and the file count.
+func (p *cutPaths) top(n int) ([]string, int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var ds []string
+	for d := range p.dirs {
+		ds = append(ds, d)
+	}
+	slices.SortFunc(ds, func(a, b string) int {
+		if c := p.dirs[b] - p.dirs[a]; c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	})
+	if len(ds) > n {
+		ds = ds[:n]
+	}
+	return ds, p.files
 }
 
 type cutExportGroup struct {
@@ -172,7 +221,7 @@ func (a *guiApp) startCutExport() {
 	}
 	slices.Sort(order) // labels are dates
 	e := &a.cutExp
-	*e = cutExport{running: true}
+	*e = cutExport{running: true, paths: &cutPaths{dirs: map[string]int{}}}
 	for _, b := range order {
 		e.queue = append(e.queue, cutExportGroup{b, byBuild[b]})
 		e.total += len(byBuild[b])
@@ -204,6 +253,8 @@ func (a *guiApp) cutExportStep() {
 	}
 	if len(e.queue) == 0 {
 		e.running = false
+		e.lastDone, e.lastTotal, e.lastErrs = e.done, e.total, a.logger.NumErrs()+len(e.errs)
+		e.lastDir = a.preferences.ExportOutputDir
 		return
 	}
 	g := e.queue[0]
@@ -227,7 +278,11 @@ func (a *guiApp) cutExportStep() {
 		cp.App = &app
 		gd = &cp
 	}
-	gd.OnFileExported = a.exportSizes.record
+	outDir, paths := a.preferences.ExportOutputDir, e.paths
+	gd.OnFileExported = func(typ, format string, raw int64, outPaths []string) {
+		a.exportSizes.record(typ, format, raw, outPaths)
+		paths.add(outDir, outPaths)
+	}
 	e.queue = e.queue[1:]
 	e.curFrom = g.build
 	e.cur = gd.GoExport(a.ctx, g.ids, a.preferences.ExportOutputDir, a.extractorConfig, a.runner, nil, a.logger, a.preferences.AllowVideoMP4Export)
@@ -280,6 +335,25 @@ func (a *guiApp) drawCutExportBar() {
 	if imgui.Button("Untick shown") {
 		for _, i := range c.shown {
 			delete(c.exportSel, c.rows[i].id)
+		}
+	}
+	if e.lastDir != "" && e.paths != nil {
+		dirs, nFiles := e.paths.top(5)
+		imgui.TextUnformatted(fmt.Sprintf("Last cut export: %v of %v files exported, %v output files written to %v",
+			max(0, e.lastDone-e.lastErrs), e.lastTotal, nFiles, e.lastDir))
+		if e.lastErrs > 0 {
+			imgui.TextUnformatted(fmt.Sprintf("%v %v errors: see Open extractor logs.", fnt.I.Error, e.lastErrs))
+		}
+		for _, d := range dirs {
+			imgui.TextUnformatted("  " + d)
+		}
+		if imgui.Button(fnt.I.FolderOpen + " Open output folder##cut") {
+			_ = os.MkdirAll(e.lastDir, os.ModePerm)
+			open.Start(e.lastDir)
+		}
+		imgui.SameLine()
+		if imgui.Button("Hide##cutlast") {
+			e.lastDir = ""
 		}
 	}
 	if len(e.errs) > 0 {
