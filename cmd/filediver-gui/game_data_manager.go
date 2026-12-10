@@ -59,7 +59,7 @@ type GameData struct {
 	AssetOverridesDirty bool
 	ColorGrading        stingray.FileID
 
-	// fork item 51: SearchBase is the search result before the Browser's column
+	// fork item 53: SearchBase is the search result before the Browser's column
 	// filters (same order); ColumnPass (may be nil) keeps a file of it.
 	// SortedSearchResultFileIDs is SearchBase without the files ColumnPass drops.
 	SearchBase []stingray.FileID

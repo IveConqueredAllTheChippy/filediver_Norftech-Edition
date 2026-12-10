@@ -4,7 +4,7 @@
 
 package main
 
-// Browser list as an Excel-like table (fork item 51): more columns (sizes,
+// Browser list as an Excel-like table (fork item 53): more columns (sizes,
 // archive, hash, ...), sort by any column, per-column filters. The column
 // filters act on the Browser's results themselves (GameData.ColumnPass), so
 // the folder tree, the Model Grid and "Select all for export" see the same

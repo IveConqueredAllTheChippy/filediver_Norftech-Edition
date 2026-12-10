@@ -4,7 +4,7 @@
 
 package main
 
-// Build diff list as an Excel-like table (fork item 51), with export
+// Build diff list as an Excel-like table (fork item 53), with export
 // checkboxes: added and changed files are in the browsed build, so they go
 // into the normal export selection; removed files are only in the older
 // build and cannot be ticked here.

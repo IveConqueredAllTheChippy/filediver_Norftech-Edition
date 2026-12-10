@@ -36,7 +36,7 @@ func TestPickUnitMeshesUnnamedBeatsHelpers(t *testing.T) {
 		testMesh("lod0?", 0x109, 19077), testMesh("lod1?", 0x109, 9538),
 		testMesh("c_bipod", 0x100, 12), testMesh("c_body", 0x100, 82),
 	}
-	picks, shown, err := pickUnitMeshes(rifle, lookup)
+	picks, shown, err := pickUnitMeshes(nil, rifle, lookup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestPickUnitMeshesUnnamedBeatsHelpers(t *testing.T) {
 	}
 	// Like the SEAF medic backpack: one weak-rule named mesh, no unnamed one.
 	medic := []unit.MeshInfo{testMesh("medi_c", 0x109, 500)}
-	picks, shown, err = pickUnitMeshes(medic, lookup)
+	picks, shown, err = pickUnitMeshes(nil, medic, lookup)
 	if err != nil || !shown["medi_c"] || len(picks) != 1 {
 		t.Fatalf("medic: picks %v shown %v err %v", picks, shown, err)
 	}

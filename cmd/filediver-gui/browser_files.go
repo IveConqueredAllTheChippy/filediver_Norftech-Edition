@@ -101,7 +101,7 @@ func browserTableSize(linesBelow int) {
 	imgui.SetNextWindowSize(size)
 }
 
-// Folder tree table (fork item 51: fixed-width columns, so a double-click on a
+// Folder tree table (fork item 53: fixed-width columns, so a double-click on a
 // column border fits it, plus the size columns; the list has its own table).
 const browserTableFlags = imgui.TableFlagsResizable | imgui.TableFlagsReorderable | imgui.TableFlagsHideable |
 	imgui.TableFlagsBorders | imgui.TableFlagsScrollX | imgui.TableFlagsScrollY | imgui.TableFlagsRowBg | imgui.TableFlagsSizingFixedFit
@@ -234,7 +234,7 @@ func (a *guiApp) drawBrowserFileRow(row int32, id stingray.FileID, label string,
 	imgui.TableNextColumn()
 	typ := a.gameData.LookupHash(id.Type)
 	imgui.TextUnformatted(typ)
-	if imgui.TableGetColumnCount() > bcExportSize { // fork item 51: sizes (list and tree)
+	if imgui.TableGetColumnCount() > bcExportSize { // fork item 53: sizes (list and tree)
 		raw := sumSizes(fileParts(a.gameData.DataDir, id))
 		if imgui.TableSetColumnIndex(bcSize) {
 			imgui.TextUnformatted(humanBytes(raw))

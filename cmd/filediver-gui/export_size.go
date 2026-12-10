@@ -4,7 +4,7 @@
 
 package main
 
-// Export size estimate (fork item 51): every list shows a file's game data
+// Export size estimate (fork item 53): every list shows a file's game data
 // size (its main + stream + GPU parts) and an estimate of what it takes once
 // exported. What an export writes depends on the type and the chosen format
 // (a unit becomes a .glb with its textures, a texture a .png, ...), so the

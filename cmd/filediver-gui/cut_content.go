@@ -76,7 +76,7 @@ type cutContent struct {
 	pending  int // row waiting for its build to open (-1: none)
 	status   string
 
-	// fork item 51: table (cut_table.go), its base rows and cells, and the
+	// fork item 53: table (cut_table.go), its base rows and cells, and the
 	// files ticked for export.
 	tab       *listTable
 	base      []int

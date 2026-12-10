@@ -30,8 +30,8 @@ type unitThumb struct {
 	tex       uint32
 	ref       imgui.TextureRef
 	err       error
-	wireframe bool       // materials drew nothing; the tile is a wireframe
-	noView    NoViewKind // fork: why there is no picture, once worked out (no_view.go)
+	wireframe bool   // materials drew nothing; the tile is a wireframe
+	noView    string // fork: why there is no picture (a NoView* reason), once worked out (no_view.go)
 }
 
 type UnitThumbnails struct {
@@ -509,8 +509,8 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 					// LODs) or ones that fail to load.
 					// fork: say why (no_view.go).
 					label := "no preview"
-					if kind, _ := t.NoView(id); kind != NoViewNone {
-						label = "no view\n(" + kind.String() + ")"
+					if reason, _ := t.NoView(id); reason != "" {
+						label = "no view\n(" + NoViewShort(reason) + ")"
 					}
 					pressed = imgui.ButtonV(label+"##thumb", imgui.NewVec2(tile+2*style.FramePadding().X, tile+2*style.FramePadding().Y))
 				default:

@@ -66,9 +66,10 @@ func TestPickUnitMeshesLOD(t *testing.T) {
 		t.Fatalf("shown meshes %v, want only the body LOD0 (2); picks %v shown %v", on, picks, shown)
 	}
 
-	// Without LOD groups the old choice stands (the collision mesh, the weak fallback).
+	// Without LOD groups the largest unnamed mesh wins over the named collision
+	// mesh (fork item 58), so the rifle still shows its body.
 	picks, shown, _ = pickUnitMeshes(&unit.Info{Bones: bones, MeshInfos: meshes}, meshes, lookup)
-	if !shown["c_body"] {
+	if shown["c_body"] || !shown["highest-detail"] || picks["highest-detail"] != 2 {
 		t.Fatalf("no LOD groups: picks %v shown %v", picks, shown)
 	}
 }

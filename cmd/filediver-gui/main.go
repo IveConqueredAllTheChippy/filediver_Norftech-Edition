@@ -428,7 +428,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		if err := a.preferences.Load(a.preferencesPath); err != nil {
 			return fmt.Errorf("loading preferences: %w", err)
 		}
-		// fork item 51: what earlier exports wrote, for the export size estimate
+		// fork item 53: what earlier exports wrote, for the export size estimate
 		a.exportSizes.load(filepath.Join(filepath.Dir(a.preferencesPath), "export-sizes.json"))
 		state.GUIScale = a.preferences.GUIScale
 		state.FrameRate = a.preferences.TargetFPS
@@ -659,7 +659,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 		imgui.End()
 	}
 
-	a.cutExportStep() // fork item 51: export of ticked cut files, build by build
+	a.cutExportStep() // fork item 54: export of ticked cut files, build by build
 	a.drawBrowserWindow()
 	a.drawExportWindow()
 	a.drawExtractorConfigWindow()
@@ -885,7 +885,7 @@ func (a *guiApp) drawBrowserWindow() {
 				if a.gameDataLoad.Err == nil {
 					if a.gameData == nil {
 						a.gameData = a.gameDataLoad.Result
-						a.gameData.OnFileExported = a.exportSizes.record // fork item 51
+						a.gameData.OnFileExported = a.exportSizes.record // fork item 53
 						a.versions.gameDataLoaded(a.gameData, func(err error) { a.logger.Errorf("%v", err) })
 						a.reloadPreview()
 						types := make(map[stingray.Hash]struct{})
@@ -1099,7 +1099,7 @@ func (a *guiApp) drawBrowserWindow() {
 				}
 			}
 			a.drawBrowserViewToggle()
-			// fork item 51: column filters, selection totals
+			// fork item 53: column filters, selection totals
 			a.browserSyncColumns()
 			drawExportTotals(a.browserSelectionTotals(), "for export (in this build, also files not shown)")
 			a.browserFilterNote()

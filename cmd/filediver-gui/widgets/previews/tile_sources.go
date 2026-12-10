@@ -135,6 +135,6 @@ func (t *UnitThumbnails) MarkNoView(id stingray.Hash, reason string) {
 	if _, ok := t.cache[id]; ok {
 		return
 	}
-	t.cache[id] = &unitThumb{err: errors.New(reason)}
+	t.cache[id] = &unitThumb{err: errors.New(reason), noView: reason}
 	t.order = append(t.order, id)
 }

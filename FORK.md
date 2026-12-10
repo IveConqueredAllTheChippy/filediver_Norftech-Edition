@@ -308,8 +308,7 @@ Then upstream master was merged in, and on top of that:
     ticked. Units read from another build (versions slider, cut content, diff grid, "Parts from build") use
     that build's visibility masks, so cut vehicles with UV-tile damage states (colony rover, LAV/APC) no
     longer show every panel at once.
-
-50. **glTF/glb export fixes and armour colour** (upstream code, BSD, offered upstream): a .blend export no
+51. **glTF/glb export fixes and armour colour** (upstream code, BSD, offered upstream): a .blend export no
     longer hangs when Blender stops early, and no longer reports success when Blender crashed or wrote no
     file; single-file exports report their save errors; a glb past 4 GiB comes with its `.bin` files; one
     crashing file fails alone instead of ending the batch; texture slots are read in a fixed order with
@@ -319,13 +318,13 @@ Then upstream master was merged in, and on top of that:
     Customization (LUT) materials (armour, vehicles, weapons) get a baked base colour texture in plain
     glb/gltf: per pixel the LUT row the id masks pick, its base colour (or camo average), max 1024 px. Not
     for .blend, which builds the full shader itself.
-50. **no more black models after the archive filter** (upstream bug): texture references are counted
+52. **no more black models after the archive filter** (upstream bug): texture references are counted
     per texture, so a material reloaded before it was drawn (the archive filter's LUT reapply) can no
     longer give back references it never took. Before, the shared IBL lookup and detail array could
     drop to zero, get swept a minute later and come back empty: every model black until restart. Both
     are now pinned in the cache, and a texture the cache re-creates is decoded again instead of being
     uploaded empty. `go build -tags gridharness ./cmd/filediver-gui/gridharness/refcount` checks it.
-51. **Excel-like lists with export sizes**: the Browser list and folder tree, the build diff list and
+53. **Excel-like lists with export sizes**: the Browser list and folder tree, the build diff list and
     the cut content list share one table: every column header has a funnel (sort A-Z/Z-A, text
     contains, tick list of values with right-click "only this value", at least/at most for sizes),
     double-click a column border to fit it, right-click a header to show more columns (archives, hash,
@@ -334,42 +333,43 @@ Then upstream master was merged in, and on top of that:
     estimate learns from your own exports (export-sizes.json next to preferences.json, per type and
     format); before that it shows the game data size with a ~. Clicking a grid tile scrolls the diff or
     cut list to that row (the Browser already followed).
-52. **export cut content**: the cut list has tick boxes, "Tick shown"/"Untick shown" and "Export ticked
+54. **export cut content**: the cut list has tick boxes, "Tick shown"/"Untick shown" and "Export ticked
     cut files", which opens each file's first archived build in turn and exports into the normal output
     folder, with a progress bar and Cancel.
-53. **inline Types/Archives filters**: the filter buttons open a drop-down under the button instead of a
+55. **inline Types/Archives filters**: the filter buttons open a drop-down under the button instead of a
     separate window.
-50. **mask lists that do not fit the mesh**: a unit's visibility-mask list hides parts by UV tile. When
+56. **mask lists that do not fit the mesh**: a unit's visibility-mask list hides parts by UV tile. When
     most tiles the list shows by default have no triangles on this mesh, the list was written for another
     mesh, and the preview and grid show every tile except gibs and damaged variants instead. Fixes the
     Illuminate staff guy's decoy (`cha_illuminate_guy_staff_fake`), which drew with no arms or legs
     because it gets the real staff guy's list. `gridharness -masks`, `HARNESS_UDIMS=1` for checks.
-51. **"no view" reasons**: blue grid tiles now say why there is no picture: not shipped (editor-only
-    geometry group, most level markers), no geometry, helper meshes only, no data, draw failed.
-    `previews.UnitNoView` sorts a unit from its measure figures alone, so a grid tab can be filled
-    before any rendering.
-52. **unnamed visual meshes**: when every named mesh of a unit is a helper (collision, shadow), the
-    largest mesh whose name is still unknown is drawn instead, if it is larger than all named ones. The
-    cut dune_walker sniper rifle (in builds 2024-02-08 to 2024-07-10) names only its collision meshes
-    `c_body` and `c_bipod`, so it drew as two grey boxes; it now shows its textured model.
-53. **meshes without UVs**: flat-coloured meshes with no UV set (level markers such as the weapon
+57. **"no view" reasons**: blue grid tiles in every grid (live, diff, cut content) say why there is no
+    picture: not shipped (editor-only dev geometry group, most level markers), geometry group missing, no
+    geometry, helper meshes only, no vertex data, no data, unreadable, can't decode, draw failed. One set
+    of reasons (`previews.ProbeUnit`, `previews.NoViewReasons`): the grid tabs' background probe sorts units
+    by it before anything renders, and a tile that already failed is sorted with the same probe
+    (`UnitThumbnails.NoView`); the tooltip has the full reason and the render error.
+58. **meshes with unknown names**: when every named mesh of a unit is a helper (collision, shadow) or
+    nothing is named, the unit's meshes come from its LOD groups (the most detailed entry of each group,
+    not under a shadow/collision node); without LOD groups the largest mesh whose name is still unknown
+    is drawn, if it is larger than all named ones; if only helper-named meshes exist, the most detailed
+    one is drawn instead of nothing. The cut dune_walker sniper rifle (builds 2024-02-08 to 2024-07-10)
+    names only its collision meshes `c_body` and `c_bipod` and drew as two grey boxes; it now shows its
+    19,077-triangle body. Also fixes rocks, hive lord shards, cy_fleet_ship_01, the orbital dual laser
+    cannon, hangar railings and others.
+59. **meshes without UVs**: flat-coloured meshes with no UV set (level markers such as the weapon
     spawner markers, editor gizmos) were skipped, so those units had nothing to draw. They now load with
     UV 0,0 and draw in their material's flat colour.
-
-50. **Model Grid tabs**: the grid's units are split into tabs, and only the open tab renders: Units, Levels
+60. **Model Grid tabs**: the grid's units are split into tabs, and only the open tab renders: Units, Levels
     (terrain stamps: the unit file carries terrain data), Buildings & large (a /buildings/ path or shown
     meshes at least "Large from" metres across, 20 m by default), Armour and Capes (whole kits on a body,
     Kit Assembler renderer, bigger tiles), Vehicles (vehicles with their mounted parts and default skin,
     bigger tiles) and No view (units whose tile cannot show anything, grouped by why: no meshes, only
-    collision/shadow meshes, meshes without positions/normals/UVs, dev geometry group, or the render error).
+    collision/shadow meshes, meshes without positions/normals, dev geometry group, or the render error).
     Which tab a unit belongs to comes from a background read of the unit files (`previews.ProbeUnit`), no
     rendering. Follow selected switches to the tab of the selected file (an armour piece to its kit, a vehicle
-    part to its vehicle). A click on a kit or vehicle tile opens it in the Kit Assembler. Units whose every
-    mesh is named like a helper mesh now show the most detailed one instead of nothing (24 units of 8.0.0,
-    e.g. the orbital dual laser cannon, the hangar railings). When no real mesh of a unit has a known name,
-    its meshes come from the unit's LOD groups (most detailed entry, not under a shadow/collision node):
-    the cut dune_walker rifle drew only its collision meshes and was invisible. Assembly tiles are
-    framed on every part (they showed only the turret). `gridharness -classify` prints every unit's tab
+    part to its vehicle). A click on a kit or vehicle tile opens it in the Kit Assembler. Mesh choice: item 58;
+    No view reasons: item 57. Assembly tiles are framed on every part (they showed only the turret). `gridharness -classify` prints every unit's tab
     reason (`CLASSIFY_MESHES=1` lists meshes and LOD groups).
 
 ## Adding newly found names

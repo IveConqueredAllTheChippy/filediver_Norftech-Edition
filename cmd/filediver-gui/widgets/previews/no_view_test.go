@@ -4,29 +4,34 @@
 
 package previews
 
-import (
-	"errors"
-	"testing"
-)
+import "testing"
 
-func TestUnitNoView(t *testing.T) {
-	for _, c := range []struct {
-		st   UnitStats
-		want NoViewKind
-	}{
-		{UnitStats{Triangles: 10, AllTriangles: 20}, NoViewNone},
-		{UnitStats{AllTriangles: 20}, NoViewHelperOnly},
-		{UnitStats{}, NoViewNoGeometry},
-		{UnitStats{Err: errors.New("meshes are in a geometry group the game does not ship")}, NoViewNotShipped},
-		{UnitStats{Err: errors.New("0xad47c2e56785376a.geometry_group does not exist")}, NoViewNotShipped},
-		{UnitStats{Err: errors.New("no meshes")}, NoViewNoGeometry},
-		{UnitStats{Err: errors.New("unable to find mesh to load")}, NoViewNoGeometry},
-		{UnitStats{Err: errors.New("no unit data: <nil>")}, NoViewNoData},
-		{UnitStats{Err: errors.New("terrain unit, no mesh figures")}, NoViewNone},
-		{UnitStats{Err: errors.New("something else")}, NoViewDrawFailed},
+func TestNoViewFromError(t *testing.T) {
+	for _, c := range []struct{ err, want string }{
+		{"meshes are in a geometry group the game does not ship", NoViewDevGeometry},
+		{"0xad47c2e56785376a.geometry_group does not exist", NoViewGeometry},
+		{"no meshes", NoViewNoMeshes},
+		{"unable to find mesh to load", NoViewNoMeshes},
+		{"no unit data: <nil>", NoViewNoData},
+		{"no visible meshes", NoViewOnlyHelpers},
+		{"something else", NoViewRenderFailed},
 	} {
-		if got := UnitNoView(c.st); got != c.want {
-			t.Errorf("%+v: got %v, want %v", c.st, got, c.want)
+		if got := noViewFromError(c.err); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.err, got, c.want)
 		}
+	}
+}
+
+func TestNoViewShortCoversReasons(t *testing.T) {
+	seen := map[string]string{}
+	for _, r := range NoViewReasons {
+		s := NoViewShort(r)
+		if s == "" {
+			t.Errorf("%q has no short label", r)
+		}
+		if o, ok := seen[s]; ok && r != NoViewRenderFailed && o != NoViewRenderFailed {
+			t.Errorf("%q and %q share the label %q", r, o, s)
+		}
+		seen[s] = r
 	}
 }

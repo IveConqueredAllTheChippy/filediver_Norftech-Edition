@@ -157,7 +157,7 @@ type buildDiff struct {
 	selected, pending int
 	status            string
 
-	// fork item 51: table columns, filters and sort (diff_table.go); base are
+	// fork item 53: table columns, filters and sort (diff_table.go); base are
 	// the rows the list's own search lets through, cells reads the rows.
 	tab   *listTable
 	base  []int
@@ -675,7 +675,7 @@ func (a *guiApp) diffGridClicked(id stingray.Hash) {
 		if r := &d.rows[i]; r.id.Type == unitTypeHash && r.id.Name == id {
 			d.pending = i
 			d.status = ""
-			a.diffTable().scrollToRow = i // fork item 52: show it in the list
+			a.diffTable().scrollToRow = i // fork item 53: show it in the list
 			return
 		}
 	}

@@ -31,7 +31,7 @@ const (
 	NoViewGeometry     = "its geometry group is missing or can't be read"
 	NoViewNoMeshName   = "no mesh the preview can pick (no named or typed mesh)"
 	NoViewDecode       = "mesh data can't be decoded"
-	NoViewNoVertexData = "meshes lack positions, normals or UVs"
+	NoViewNoVertexData = "meshes lack positions or normals"
 	NoViewOnlyHelpers  = "only helper meshes (shadow, collision, cull)"
 )
 
@@ -172,7 +172,8 @@ func probeUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThinH
 }
 
 // layoutDrawable: the mesh has triangles and its vertex layout has the
-// positions, normals and UVs the preview needs (it skips meshes without).
+// positions and normals the preview needs (it skips meshes without; meshes
+// without UVs draw with UV 0,0, fork item 59).
 func layoutDrawable(mi unit.MeshInfo, layouts []unit.MeshLayout) bool {
 	if mi.Header.LayoutIdx < 0 || int(mi.Header.LayoutIdx) >= len(layouts) {
 		return false
@@ -185,18 +186,16 @@ func layoutDrawable(mi unit.MeshInfo, layouts []unit.MeshLayout) bool {
 	if tris == 0 || l.NumVertices == 0 {
 		return false
 	}
-	var pos, nrm, uv bool
+	var pos, nrm bool
 	for _, it := range l.Items[:min(int(l.NumItems), len(l.Items))] {
 		switch it.Type {
 		case unit.ItemPosition:
 			pos = true
 		case unit.ItemNormal:
 			nrm = true
-		case unit.ItemUVCoords:
-			uv = true
 		}
 	}
-	return pos && nrm && uv
+	return pos && nrm
 }
 
 // probeGeometryGroup is geometryGroupMeshInfos without the GPU data, with a cache.

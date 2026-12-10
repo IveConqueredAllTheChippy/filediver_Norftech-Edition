@@ -4,7 +4,7 @@
 
 package main
 
-// Cut content list as an Excel-like table (fork item 51), with its own
+// Cut content list as an Excel-like table (fork item 53), with its own
 // export selection and export: each ticked file is exported from the first
 // build that had it (the builds are opened one after another, as for the
 // previews), into the normal export folder with the current formats.

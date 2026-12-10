@@ -4,7 +4,7 @@
 
 package main
 
-// Excel-like list tables (fork item 51), shared by the Browser list, the
+// Excel-like list tables (fork item 53), shared by the Browser list, the
 // build diff list and the cut content list:
 //   - click a column header to sort by it (again to reverse);
 //   - right-click a header to show or hide columns, or size them to fit;

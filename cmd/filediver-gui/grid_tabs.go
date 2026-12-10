@@ -311,7 +311,10 @@ func (a *guiApp) gridNoViewWhy(id stingray.Hash) string {
 		return p.NoView
 	}
 	if _, failed := a.modelGrid.State(id); failed {
-		return "failed to render"
+		if r, _ := a.modelGrid.NoView(id); r != "" {
+			return r
+		}
+		return previews.NoViewRenderFailed
 	}
 	return ""
 }
@@ -416,9 +419,7 @@ func (a *guiApp) drawNoViewReasons() {
 	}
 	imgui.SetNextItemWidth(imutils.S(360))
 	if imgui.BeginCombo("##noviewwhy", label) {
-		reasons := []string{"", previews.NoViewNoMeshes, previews.NoViewOnlyHelpers, previews.NoViewNoVertexData,
-			previews.NoViewDevGeometry, previews.NoViewGeometry, previews.NoViewNoMeshName, previews.NoViewUnreadable,
-			previews.NoViewNoData, previews.NoViewDecode, "failed to render"}
+		reasons := append([]string{""}, previews.NoViewReasons...)
 		for _, r := range reasons {
 			l := r
 			if l == "" {
