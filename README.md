@@ -97,6 +97,15 @@ anti-cheat.
 - **Kit batch renders**: render every customization kit to PNG (see `FILEDIVER_RENDER_KITS` below), and
   kit thumbnails in the GUI.
 
+### Every file shows something
+- **Readable view for any file**: files without a preview of their own (particles, physics, shaders,
+  fonts, Lua...) show a tree of the fields that can be read, the names and text found inside, and a hex
+  view. A preview that fails shows the same view under its error; "Inspect bytes" in the Metadata window
+  opens it for any file.
+- **Physics info**: actors, mass, shapes and vehicle values (engine, gears, brakes, wheels), read only.
+- **State machines** as a readable tree: states, clips, transitions, blend variables and events.
+- **Lua** exports as `.luac` for outside decompilers plus a readable listing; **plain PCM audio** plays.
+
 ### Kit Assembler (Tools menu)
 - Click any part in Preview (or search) and it lists every assembly the part belongs to.
 - **Armour kits**: every armour kit with its passive bonus. Builds that seal their armour tables are
@@ -138,7 +147,7 @@ anti-cheat.
 ### Small tools (cmd/tools)
 - `hd2icons` exports icons; `kitdata-export` and `entitydata-export` make the plain kit and entity data
   for new builds; `entitydata-history` shows how entities changed across builds; `gamestats` makes the stats
-  history; `archive-check` and `addnames` as above. Upstream's tools are listed in
+  history; `archive-check` and `addnames` as above; `inspect` prints the readable view of any files. Upstream's tools are listed in
   [cmd/tools/README.md](cmd/tools/README.md).
 
 ### Builds with sealed tables
