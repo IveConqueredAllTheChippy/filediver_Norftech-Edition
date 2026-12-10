@@ -1176,7 +1176,11 @@ func ConvertOpts(ctx *extractor.Context, imgOpts *extr_material.ImageOptions, gl
 		if err != nil && err != ErrGeometryGroupMissing {
 			return err
 		} else if err != nil {
-			for i := range unitInfo.MeshInfos {
+			// The mesh data lives in a geometry_group that isn't in the
+			// loaded data, so only the boxes can be written. Say so instead of
+			// passing off a box model as the export.
+			ctx.Warnf("geometry_group %v not found: exporting bounding boxes only, no meshes", unitInfo.GeometryGroup.String())
+			for i := range min(len(unitInfo.MeshInfos), len(unitInfo.GroupBones)) {
 				// Post process data:
 				//   * Reorient in gltf space and align position with group matrix
 				//   * Remap raw joints using skeleton maps

@@ -2,6 +2,7 @@ package material
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -9,8 +10,11 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"maps"
 	"math"
 	"path/filepath"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -497,10 +501,22 @@ func WriteDDS(ctx *extractor.Context, doc *gltf.Document, ddsR io.ReadSeeker, po
 // postProcess optionally applies image post-processing.
 func writeTexture(ctx *extractor.Context, doc *gltf.Document, id stingray.Hash, postProcess func(image.Image) (image.Image, error), imgOpts *ImageOptions, suffix string) (uint32, error) {
 	textureId := ctx.OverrideAsset(stingray.NewFileID(id, stingray.Sum("texture")))
-	// Check if we've already added this texture
-	for j, texture := range doc.Textures {
-		if doc.Images[*texture.Source].Name == (textureId.Name.String() + suffix) {
-			return uint32(j), nil
+	// Reuse a texture already in the document only if it was made from the
+	// same image with the same processing. Matching on the name alone handed
+	// out e.g. an opaque copy where the alpha was needed, or one material's
+	// tinted copy to another material.
+	procKey, shareable := postProcessKey(postProcess)
+	if imgOpts != nil && imgOpts.Raw {
+		procKey += "+dds"
+	}
+	if shareable {
+		for j, texture := range doc.Textures {
+			if texture.Source == nil || doc.Images[*texture.Source].Name != (textureId.Name.String()+suffix) {
+				continue
+			}
+			if extras, ok := texture.Extras.(map[string]any); ok && extras[texProcessExtra] == procKey {
+				return uint32(j), nil
+			}
 		}
 	}
 
@@ -510,7 +526,41 @@ func writeTexture(ctx *extractor.Context, doc *gltf.Document, id stingray.Hash, 
 	}
 	ddsR := bytes.NewReader(ddsData)
 
-	return WriteDDS(ctx.WithFileID(textureId), doc, ddsR, postProcess, imgOpts, suffix)
+	idx, err := WriteDDS(ctx.WithFileID(textureId), doc, ddsR, postProcess, imgOpts, suffix)
+	if err != nil {
+		return idx, err
+	}
+	if shareable {
+		extras, ok := doc.Textures[idx].Extras.(map[string]any)
+		if !ok {
+			extras = map[string]any{}
+		}
+		extras[texProcessExtra] = procKey
+		doc.Textures[idx].Extras = extras
+	}
+	return idx, nil
+}
+
+// texProcessExtra names the texture extra that records how the image was
+// processed, so writeTexture can tell two copies of one image apart.
+const texProcessExtra = "fd_process"
+
+// postProcessKey names a post-processing function. A closure carries its
+// own settings (a colour, a LUT), and two closures from the same code can't
+// be told apart, so they are never shared (ok = false).
+func postProcessKey(f func(image.Image) (image.Image, error)) (key string, ok bool) {
+	if f == nil {
+		return "none", true
+	}
+	fn := runtime.FuncForPC(reflect.ValueOf(f).Pointer())
+	if fn == nil {
+		return "", false
+	}
+	name := fn.Name()
+	if strings.Contains(name, ".func") {
+		return "", false
+	}
+	return name, true
 }
 
 func combineIlluminateOcclusionMetallicRoughness(narImg, dataImg image.Image) error {
@@ -954,7 +1004,15 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 		PngCompression: imgOpts.PngCompression,
 		Raw:            true,
 	}
-	for texUsage := range mat.Textures {
+	// Go maps come out in random order, and the cases below share state
+	// (post-processing, image options, which texture becomes the base
+	// colour). Walk the slots in a fixed order and reset that state for each
+	// slot, so a failed slot can't leak its settings into the next one and
+	// the same material exports the same way every time.
+	for _, texUsage := range slices.SortedFunc(maps.Keys(mat.Textures), func(a, b stingray.ThinHash) int { return cmp.Compare(a.Value, b.Value) }) {
+		albedoPostProcess = postProcessToOpaque
+		normalPostProcess = postProcessReconstructNormalZ
+		imgOpts = origImgOpts
 		texUsageStr, ok := ctx.ThinHashes()[texUsage]
 		if !ok {
 			ctx.Warnf("unknown texture usage hash %v", texUsage.String())
@@ -1808,6 +1866,12 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 		} else if containsTile {
 			uvScale = []float32{textureTile[0], textureTile[0]}
 		}
+		if len(uvOffset) < 2 {
+			uvOffset = []float32{0, 0}
+		}
+		if len(uvScale) < 2 {
+			uvScale = []float32{1, 1}
+		}
 		extensions := make(gltf.Extensions)
 		textureTransform := map[string]any{
 			"offset": uvOffset[:2],
@@ -1832,7 +1896,44 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			}
 		}
 	}
+
+	gltfMat := doc.Materials[len(doc.Materials)-1]
+	if gltfMat.PBRMetallicRoughness.BaseColorTexture == nil && !strings.Contains(matName, "transparent") && wantsLUTColorBake(ctx) {
+		idMasks, hasIdMasks := mat.Textures[stingray.Sum("id_masks_array").Thin()]
+		lutHash, hasLut := mat.Textures[stingray.Sum("material_lut").Thin()]
+		_, hasCapeLut := mat.Textures[stingray.Sum("cape_lut").Thin()]
+		if unitData != nil && unitData.MaterialLut.Value != 0 {
+			lutHash = unitData.MaterialLut
+		}
+		if hasIdMasks && hasLut && !hasCapeLut {
+			if texIdx, err := bakeLUTBaseColor(ctx, doc, idMasks, lutHash, origImgOpts); err != nil {
+				ctx.Warnf("material %v: baking a base colour from the material LUT: %v", matName, err)
+			} else {
+				gltfMat.PBRMetallicRoughness.BaseColorTexture = &gltf.TextureInfo{Index: texIdx}
+			}
+		}
+	}
+
+	// glTF allows alphaCutoff only on MASK materials.
+	if gltfMat.AlphaMode != gltf.AlphaMask {
+		gltfMat.AlphaCutoff = nil
+	}
+	if _, ok := gltfMat.Extensions["KHR_materials_clearcoat"]; ok && !slices.Contains(doc.ExtensionsUsed, "KHR_materials_clearcoat") {
+		doc.ExtensionsUsed = append(doc.ExtensionsUsed, "KHR_materials_clearcoat")
+	}
 	return uint32(len(doc.Materials) - 1), nil
+}
+
+// wantsLUTColorBake: the baked LUT colour is for plain glTF/glb. The
+// .blend route builds the full customization shader from the extras and
+// doesn't need it.
+func wantsLUTColorBake(ctx *extractor.Context) bool {
+	cfg := ctx.Config()
+	format := cfg.Model.Format
+	if ctx.FileID().Type == stingray.Sum("material") {
+		format = cfg.Material.Format
+	}
+	return format != "blend"
 }
 
 // Uses ctx.Config().Material.Format as format! Add an extra parameter for
@@ -1871,18 +1972,6 @@ func convertOpts(ctx *extractor.Context, imgOpts *ImageOptions, gltfDoc *gltf.Do
 		0, 3, 2,
 	}
 
-	if len(doc.Accessors) < 1 {
-		modeler.WriteIndices(doc, indices)
-	}
-
-	if len(doc.Accessors) < 2 {
-		modeler.WritePosition(doc, positions)
-	}
-
-	if len(doc.Accessors) < 3 {
-		modeler.WriteTextureCoord(doc, uvCoords)
-	}
-
 	if gltfDoc != nil && len(mat.Textures) == 0 {
 		return nil
 	}
@@ -1897,23 +1986,24 @@ func convertOpts(ctx *extractor.Context, imgOpts *ImageOptions, gltfDoc *gltf.Do
 		return err
 	}
 
-	// If we're writing a combined document and this material has no textures, skip it
-	if gltfDoc != nil {
-		if extras, ok := doc.Materials[matIdx].Extras.(map[string]uint32); ok {
-			if len(extras) == 0 {
-				return nil
-			}
-		} else {
-			// Couldn't convert extras to a map, so it doesn't have any entries?
-			return nil
-		}
+	// If we're writing a combined document and none of this material's
+	// textures made it in, skip it. (This used to check the extras against
+	// the wrong map type, which skipped every material in combined files.)
+	if gltfDoc != nil && !materialHasTexture(doc.Materials[matIdx]) {
+		return nil
 	}
 
+	// The preview quad gets its own accessors: in a combined document,
+	// accessors 0-2 belong to whatever was exported first.
+	indicesAcc := modeler.WriteIndices(doc, indices)
+	positionsAcc := modeler.WritePosition(doc, positions)
+	uvAcc := modeler.WriteTextureCoord(doc, uvCoords)
+
 	primitive := &gltf.Primitive{
-		Indices: gltf.Index(0),
+		Indices: gltf.Index(indicesAcc),
 		Attributes: map[string]uint32{
-			gltf.POSITION:   1,
-			gltf.TEXCOORD_0: 2,
+			gltf.POSITION:   positionsAcc,
+			gltf.TEXCOORD_0: uvAcc,
 			// gltf.JOINTS_0:   modeler.WriteJoints(doc, boneIndices),
 			// gltf.WEIGHTS_0:  modeler.WriteWeights(doc, boneWeights),
 		},
@@ -1955,6 +2045,25 @@ func convertOpts(ctx *extractor.Context, imgOpts *ImageOptions, gltfDoc *gltf.Do
 		}
 	}
 	return nil
+}
+
+// materialHasTexture reports whether m uses at least one texture, either
+// in a standard glTF slot or as a texture index in its extras.
+func materialHasTexture(m *gltf.Material) bool {
+	if m.NormalTexture != nil || m.OcclusionTexture != nil || m.EmissiveTexture != nil {
+		return true
+	}
+	if pbr := m.PBRMetallicRoughness; pbr != nil && (pbr.BaseColorTexture != nil || pbr.MetallicRoughnessTexture != nil) {
+		return true
+	}
+	if extras, ok := m.Extras.(map[string]any); ok {
+		for _, v := range extras {
+			if _, isTex := v.(uint32); isTex {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func GetImageOpts(ctx *extractor.Context) (*ImageOptions, error) {

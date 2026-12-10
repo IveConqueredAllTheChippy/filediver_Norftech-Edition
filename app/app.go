@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -1048,7 +1049,7 @@ func (a *App) ExtractFileCustom(ctx context.Context, id stingray.FileID, outDir 
 		return extrCtx.WithMaterialOverrides(materialOverrides)
 	})()
 
-	err := extr(extrCtx)
+	err := runExtractor(extr, extrCtx)
 	outFiles := getOutFiles()
 	if err != nil {
 		{
@@ -1068,4 +1069,16 @@ func (a *App) ExtractFileCustom(ctx context.Context, id stingray.FileID, outDir 
 	}
 
 	return outFiles, nil
+}
+
+// runExtractor runs extr and turns a panic into an error, so one broken
+// file fails on its own instead of ending a whole export batch (the GUI's
+// export loop only recovers once, around every file).
+func runExtractor(extr extractor.ExtractFunc, ctx *extractor.Context) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("extractor crashed: %v\n%s", r, debug.Stack())
+		}
+	}()
+	return extr(ctx)
 }

@@ -3,7 +3,6 @@ package extractor
 import (
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -187,11 +186,10 @@ func SaveDocument(ctx *Context, doc *gltf.Document, stingrayFormat, fileFormat s
 		if err != nil {
 			return err
 		}
-		out, err := os.Create(name)
-		if err != nil {
-			return err
-		}
 		folder := filepath.Dir(name)
+		// Buffer 0 goes into the glb's binary chunk. Any further buffer
+		// (one document past 4 GiB) becomes a .bin file next to it, which
+		// SaveBinary writes and a bare Encoder silently skipped.
 		for idx := range doc.Buffers {
 			if idx == 0 {
 				continue
@@ -204,10 +202,9 @@ func SaveDocument(ctx *Context, doc *gltf.Document, stingrayFormat, fileFormat s
 			if err != nil {
 				return err
 			}
-			doc.Buffers[idx].URI = uri
+			doc.Buffers[idx].URI = filepath.ToSlash(uri)
 		}
-		enc := gltf.NewEncoder(out)
-		if err := enc.Encode(doc); err != nil {
+		if err := gltf.SaveBinary(doc, name); err != nil {
 			return err
 		}
 	} else if fileFormat == "gltf" {
@@ -225,7 +222,7 @@ func SaveDocument(ctx *Context, doc *gltf.Document, stingrayFormat, fileFormat s
 			if err != nil {
 				return err
 			}
-			doc.Buffers[idx].URI = uri
+			doc.Buffers[idx].URI = filepath.ToSlash(uri)
 		}
 		if err := gltf.Save(doc, name); err != nil {
 			return err
@@ -239,6 +236,8 @@ func SaveDocument(ctx *Context, doc *gltf.Document, stingrayFormat, fileFormat s
 		if err != nil {
 			return err
 		}
+	} else {
+		return fmt.Errorf("unknown model file format %q", fileFormat)
 	}
 	return nil
 }

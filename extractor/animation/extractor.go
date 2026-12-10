@@ -260,24 +260,28 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 			positions = append(positions, translation)
 		}
 
-		positionTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
-		doc.Accessors[positionTimesAccessor].Min = []float32{0.0}
-		doc.Accessors[positionTimesAccessor].Max = []float32{animInfo.Header.AnimationLength}
-		positionsAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, positions)
+		// A bone with no position keys gets no channel: a zero-length accessor
+		// is not valid glTF.
+		if len(times) > 0 {
+			positionTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
+			doc.Accessors[positionTimesAccessor].Min = []float32{slices.Min(times)}
+			doc.Accessors[positionTimesAccessor].Max = []float32{slices.Max(times)}
+			positionsAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, positions)
 
-		positionSampler := &gltf.AnimationSampler{
-			Input:  positionTimesAccessor,
-			Output: positionsAccessor,
+			positionSampler := &gltf.AnimationSampler{
+				Input:  positionTimesAccessor,
+				Output: positionsAccessor,
+			}
+			positionChannel := &gltf.Channel{
+				Sampler: gltf.Index(uint32(len(samplers))),
+				Target: gltf.ChannelTarget{
+					Node: gltf.Index(targetNode),
+					Path: gltf.TRSTranslation,
+				},
+			}
+			samplers = append(samplers, positionSampler)
+			channels = append(channels, positionChannel)
 		}
-		positionChannel := &gltf.Channel{
-			Sampler: gltf.Index(uint32(len(samplers))),
-			Target: gltf.ChannelTarget{
-				Node: gltf.Index(targetNode),
-				Path: gltf.TRSTranslation,
-			},
-		}
-		samplers = append(samplers, positionSampler)
-		channels = append(channels, positionChannel)
 
 		times = make([]float32, 0)
 		rotations := make([][4]float32, 0)
@@ -298,24 +302,28 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 			rotations = append(rotations, data)
 		}
 
-		rotationTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
-		doc.Accessors[rotationTimesAccessor].Min = []float32{0.0}
-		doc.Accessors[rotationTimesAccessor].Max = []float32{animInfo.Header.AnimationLength}
-		rotationsAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, rotations)
+		// A bone with no rotation keys gets no channel: a zero-length accessor
+		// is not valid glTF.
+		if len(times) > 0 {
+			rotationTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
+			doc.Accessors[rotationTimesAccessor].Min = []float32{slices.Min(times)}
+			doc.Accessors[rotationTimesAccessor].Max = []float32{slices.Max(times)}
+			rotationsAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, rotations)
 
-		rotationSampler := &gltf.AnimationSampler{
-			Input:  rotationTimesAccessor,
-			Output: rotationsAccessor,
+			rotationSampler := &gltf.AnimationSampler{
+				Input:  rotationTimesAccessor,
+				Output: rotationsAccessor,
+			}
+			rotationChannel := &gltf.Channel{
+				Sampler: gltf.Index(uint32(len(samplers))),
+				Target: gltf.ChannelTarget{
+					Path: gltf.TRSRotation,
+					Node: gltf.Index(targetNode),
+				},
+			}
+			samplers = append(samplers, rotationSampler)
+			channels = append(channels, rotationChannel)
 		}
-		rotationChannel := &gltf.Channel{
-			Sampler: gltf.Index(uint32(len(samplers))),
-			Target: gltf.ChannelTarget{
-				Path: gltf.TRSRotation,
-				Node: gltf.Index(targetNode),
-			},
-		}
-		samplers = append(samplers, rotationSampler)
-		channels = append(channels, rotationChannel)
 
 		times = make([]float32, 0)
 		scales := make([][3]float32, 0)
@@ -324,24 +332,28 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 			scales = append(scales, scale.Vector)
 		}
 
-		scaleTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
-		doc.Accessors[scaleTimesAccessor].Min = []float32{0.0}
-		doc.Accessors[scaleTimesAccessor].Max = []float32{animInfo.Header.AnimationLength}
-		scalesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, scales)
+		// A bone with no scale keys gets no channel: a zero-length accessor
+		// is not valid glTF.
+		if len(times) > 0 {
+			scaleTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
+			doc.Accessors[scaleTimesAccessor].Min = []float32{slices.Min(times)}
+			doc.Accessors[scaleTimesAccessor].Max = []float32{slices.Max(times)}
+			scalesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, scales)
 
-		scaleSampler := &gltf.AnimationSampler{
-			Input:  scaleTimesAccessor,
-			Output: scalesAccessor,
+			scaleSampler := &gltf.AnimationSampler{
+				Input:  scaleTimesAccessor,
+				Output: scalesAccessor,
+			}
+			scaleChannel := &gltf.Channel{
+				Sampler: gltf.Index(uint32(len(samplers))),
+				Target: gltf.ChannelTarget{
+					Path: gltf.TRSScale,
+					Node: gltf.Index(targetNode),
+				},
+			}
+			samplers = append(samplers, scaleSampler)
+			channels = append(channels, scaleChannel)
 		}
-		scaleChannel := &gltf.Channel{
-			Sampler: gltf.Index(uint32(len(samplers))),
-			Target: gltf.ChannelTarget{
-				Path: gltf.TRSScale,
-				Node: gltf.Index(targetNode),
-			},
-		}
-		samplers = append(samplers, scaleSampler)
-		channels = append(channels, scaleChannel)
 	}
 
 	beats := make([]animation.Beat, 0)
