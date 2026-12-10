@@ -183,14 +183,20 @@ type UnitStats struct {
 	// vertices' box replaced by the vertices'); Extent is then the real size.
 	HeaderExtent float32
 	SizeMismatch bool
-	Err          error
+	// VertexChecked is true when MeasureUnit was asked for the size (needSize)
+	// and so checked the header boxes against the vertices. When false, Extent
+	// is the file's own figure and SizeMismatch is always false.
+	VertexChecked bool
+	Err           error
 }
 
 // MeasureUnit reads a unit's main data (and its geometry group's, if it has
 // one) and works out its [UnitStats]. It also reads the GPU data of the shown
 // meshes to check each header box against the real vertices (see
 // [oversizedAABBFix]); if that fails the header boxes are used as they are.
-func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThinHash func(stingray.ThinHash) string) (st UnitStats) {
+// With needSize false the GPU data is not read: triangle counts are exact,
+// sizes are the file's own figures.
+func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThinHash func(stingray.ThinHash) string, needSize bool) (st UnitStats) {
 	fileID := stingray.NewFileID(id, UNIT)
 	mainData, ok, err := getResource(fileID, stingray.DataMain)
 	if err != nil || !ok {
@@ -209,19 +215,22 @@ func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThi
 			st.Err = fmt.Errorf("meshes are in a geometry group the game does not ship")
 			return
 		}
-		meshInfos, layouts, gpuData, err = geometryGroupMeshInfos(getResource, info, fileID, true)
-		if err != nil {
+		meshInfos, layouts, gpuData, err = geometryGroupMeshInfos(getResource, info, fileID, needSize)
+		if err != nil && needSize {
 			// The figures need only the main data; measure without the vertex check.
 			gpuData = nil
 			meshInfos, _, _, err = geometryGroupMeshInfos(getResource, info, fileID, false)
-			if err != nil {
-				st.Err = err
-				return
-			}
 		}
-	} else if data, ok, err := getResource(fileID, stingray.DataGPU); err == nil && ok {
-		gpuData = data
+		if err != nil {
+			st.Err = err
+			return
+		}
+	} else if needSize {
+		if data, ok, err := getResource(fileID, stingray.DataGPU); err == nil && ok {
+			gpuData = data
+		}
 	}
+	st.VertexChecked = needSize
 	if len(meshInfos) == 0 {
 		if len(info.TerrainInfos) > 0 {
 			st.Err = fmt.Errorf("terrain unit, no mesh figures")
@@ -290,21 +299,27 @@ type boxAcc struct {
 }
 
 func (b *boxAcc) add(mat mgl32.Mat4, box [2]mgl32.Vec3) {
-	if !b.any {
-		b.lo = mgl32.Vec3{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
-		b.hi = b.lo.Mul(-1)
-		b.any = true
-	}
 	a, c := box[0], box[1]
 	for i := 0; i < 8; i++ {
 		v := mgl32.Vec3{pick(i&1 != 0, c[0], a[0]), pick(i&2 != 0, c[1], a[1]), pick(i&4 != 0, c[2], a[2])}
-		p := mat.Mul4x1(v.Vec4(1)).Vec3()
-		for k := 0; k < 3; k++ {
-			b.lo[k] = min(b.lo[k], p[k])
-			b.hi[k] = max(b.hi[k], p[k])
-		}
+		b.addPoint(mat.Mul4x1(v.Vec4(1)).Vec3())
 	}
 }
+
+// addPoint grows the box to hold p.
+func (b *boxAcc) addPoint(p mgl32.Vec3) {
+	if !b.any {
+		b.lo, b.hi, b.any = p, p, true
+		return
+	}
+	for k := 0; k < 3; k++ {
+		b.lo[k] = min(b.lo[k], p[k])
+		b.hi[k] = max(b.hi[k], p[k])
+	}
+}
+
+// box returns the collected box as {min, max}.
+func (b *boxAcc) box() [2]mgl32.Vec3 { return [2]mgl32.Vec3{b.lo, b.hi} }
 
 func (b *boxAcc) extent() float32 {
 	if !b.any {
@@ -329,15 +344,11 @@ func oversizedAABBFix(header [2]mgl32.Vec3, positions [][3]float32) (box [2]mgl3
 	if len(positions) == 0 {
 		return box, false
 	}
-	lo := mgl32.Vec3(positions[0])
-	hi := lo
-	for _, p := range positions[1:] {
-		for k := 0; k < 3; k++ {
-			lo[k] = min(lo[k], p[k])
-			hi[k] = max(hi[k], p[k])
-		}
+	var acc boxAcc
+	for _, p := range positions {
+		acc.addPoint(p)
 	}
-	box = [2]mgl32.Vec3{lo, hi}
+	box = acc.box()
 	return box, boxTooLarge(header, box)
 }
 
@@ -379,23 +390,15 @@ func vertexBox(gpu []byte, mi unit.MeshInfo, layouts []unit.MeshLayout) (box [2]
 		return box, false
 	}
 	f := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(gpu[at:])) }
+	var acc boxAcc
 	for _, g := range mi.Groups {
 		for i := uint32(0); i < g.NumVertices; i++ {
 			at := int(l.VertexOffset) + int(g.VertexOffset+i)*int(l.VertexStride) + posOff
 			if at < 0 || at+12 > len(gpu) {
 				return box, false
 			}
-			p := mgl32.Vec3{f(at), f(at + 4), f(at + 8)}
-			if !ok {
-				box = [2]mgl32.Vec3{p, p}
-				ok = true
-				continue
-			}
-			for k := 0; k < 3; k++ {
-				box[0][k] = min(box[0][k], p[k])
-				box[1][k] = max(box[1][k], p[k])
-			}
+			acc.addPoint(mgl32.Vec3{f(at), f(at + 4), f(at + 8)})
 		}
 	}
-	return box, ok
+	return acc.box(), acc.any
 }

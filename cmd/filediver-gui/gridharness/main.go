@@ -113,7 +113,7 @@ func main() {
 		start := time.Now()
 		n, bad := 0, 0
 		for _, id := range units {
-			st := previews.MeasureUnit(id, getResource, a.LookupThinHash)
+			st := previews.MeasureUnit(id, getResource, a.LookupThinHash, true)
 			if st.Err != nil {
 				continue
 			}
@@ -192,7 +192,7 @@ func main() {
 				}
 				counts[kind]++
 				measureStart := time.Now()
-				st := previews.MeasureUnit(id, getResource, a.LookupThinHash)
+				st := previews.MeasureUnit(id, getResource, a.LookupThinHash, true)
 				measureTime := time.Since(measureStart)
 				fmt.Printf("RESULT\t%v\t%v\t%v\t%v\t%v\t%v\t%.2f\t%v\theader %.2f mismatch=%v measure %v\n", id, kind, a.LookupHash(id), detail, st.Triangles, st.AllTriangles, st.Extent, st.Err, st.HeaderExtent, st.SizeMismatch, measureTime.Round(time.Millisecond))
 			}

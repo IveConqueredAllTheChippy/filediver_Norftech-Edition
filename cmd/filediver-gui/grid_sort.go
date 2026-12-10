@@ -62,6 +62,12 @@ var gridSortTips = [gridSortCount]string{
 		"Units whose file states a wrong size come first when sorted largest first; units without a mismatch sort last",
 }
 
+// needsSize is true for the keys that need the vertex-checked size, which
+// costs a read of each unit's GPU data.
+func (k gridSortKey) needsSize() bool {
+	return k == gridSortSize || k == gridSortSizeMismatch
+}
+
 func (k gridSortKey) needsStats() bool {
 	return k == gridSortTriangles || k == gridSortAllTriangles || k == gridSortSize || k == gridSortSizeMismatch
 }
@@ -112,12 +118,13 @@ func (a *guiApp) measureGridUnits(ids []stingray.Hash, budget time.Duration) {
 	if s.stats == nil {
 		s.stats = make(map[gridStatsKey]previews.UnitStats)
 	}
+	needSize := s.key.needsSize() || s.then.needsSize()
 	start := time.Now()
 	s.pending = 0
 	for _, id := range ids {
 		dd := a.gridSortDir(id)
 		k := gridStatsKey{dd, id}
-		if _, ok := s.stats[k]; ok {
+		if st, ok := s.stats[k]; ok && (st.VertexChecked || !needSize) {
 			continue
 		}
 		if time.Since(start) > budget {
@@ -134,7 +141,7 @@ func (a *guiApp) measureGridUnits(ids []stingray.Hash, budget time.Duration) {
 			}
 			return data, true, nil
 		}
-		s.stats[k] = previews.MeasureUnit(id, getResource, a.gameData.LookupThinHash)
+		s.stats[k] = previews.MeasureUnit(id, getResource, a.gameData.LookupThinHash, needSize)
 	}
 }
 
@@ -239,8 +246,10 @@ func (a *guiApp) gridFigures(id stingray.Hash) string {
 			parts = append(parts, "not measured: "+st.Err.Error())
 		} else {
 			parts = append(parts, fmt.Sprintf("%v triangles shown, %v in all LODs", st.Triangles, st.AllTriangles))
-			if st.Extent > 0 {
+			if st.Extent > 0 && st.VertexChecked {
 				parts = append(parts, fmt.Sprintf("size %.2f m", st.Extent))
+			} else if st.Extent > 0 {
+				parts = append(parts, fmt.Sprintf("size %.2f m (as the unit file states)", st.Extent))
 			}
 			if st.SizeMismatch {
 				parts = append(parts, fmt.Sprintf("the unit file says %.1f m (size mismatch: measured from the vertices)", st.HeaderExtent))

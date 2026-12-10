@@ -301,9 +301,8 @@ void main() {
     float decal_inside = (all(greaterThanEqual(decal_uvs, vec2(0.0))) && all(lessThanEqual(decal_uvs, vec2(1.0)))) ? 1.0 : 0.0;
     if (fd_decals_enabled != 0.0) {
         decal_sample = texture(decal_sheet, decal_uvs);
-        float temp = decal_inside;
         decal_wear_roughness = decal_wear * max(roughness * 2.0 - 1.0, 0.0);
-        decal_wear_roughness = clamp(decal_sample.w * temp - decal_wear_roughness, 0.0, 1.0);
+        decal_wear_roughness = clamp(decal_sample.w * decal_inside - decal_wear_roughness, 0.0, 1.0);
         float inv_decal_wear_roughness = 1.0 - decal_wear_roughness;
         
         decal_sample.xyz = decal_sample.xyz * decal_color_tint * decal_wear_roughness;

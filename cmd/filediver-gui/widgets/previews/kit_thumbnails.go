@@ -256,8 +256,7 @@ func (t *UnitThumbnails) RenderKit(kitID uint32, w, h, ss int, yaw, pitch float3
 func (t *UnitThumbnails) frameKit(hiddenBody stingray.Hash, aspect, widthFit float32) bool {
 	pv := t.pv
 	var pts []mgl32.Vec3
-	lo := mgl32.Vec3{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
-	hi := mgl32.Vec3{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}
+	var box boxAcc
 	units := 0
 	for _, body := range []string{"body_any", "body_male", "body_female"} {
 		bodyHash := stingray.Sum(body)
@@ -282,14 +281,12 @@ func (t *UnitThumbnails) frameKit(hiddenBody stingray.Hash, aspect, widthFit flo
 						continue
 					}
 					pts = append(pts, p)
-					for k := 0; k < 3; k++ {
-						lo[k] = min(lo[k], p[k])
-						hi[k] = max(hi[k], p[k])
-					}
+					box.addPoint(p)
 				}
 			}
 		}
 	}
+	lo, hi := box.lo, box.hi
 	if kitDebug {
 		fmt.Printf("[kit render] frame: %d units, %d points, box %v .. %v\n", units, len(pts), lo, hi)
 	}

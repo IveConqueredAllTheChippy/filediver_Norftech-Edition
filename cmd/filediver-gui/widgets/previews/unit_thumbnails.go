@@ -248,9 +248,7 @@ func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewS
 // sets the distance so the whole box fits. Returns false if nothing is visible.
 func (t *UnitThumbnails) frame() bool {
 	pv := t.pv
-	lo := mgl32.Vec3{math.MaxFloat32, math.MaxFloat32, math.MaxFloat32}
-	hi := mgl32.Vec3{-math.MaxFloat32, -math.MaxFloat32, -math.MaxFloat32}
-	any := false
+	var box boxAcc
 	for nodeName, node := range pv.nodes {
 		hash, ok := pv.getNodeUnitFileID(nodeName)
 		if !ok {
@@ -261,18 +259,14 @@ func (t *UnitThumbnails) frame() bool {
 				continue
 			}
 			for _, v := range pv.getAABBVertices(hash, name) {
-				p := node.matrix.Mul4(pv.aabbMat[hash][name]).Mul4x1(v.Vec4(1)).Vec3()
-				for k := 0; k < 3; k++ {
-					lo[k] = min(lo[k], p[k])
-					hi[k] = max(hi[k], p[k])
-				}
-				any = true
+				box.addPoint(node.matrix.Mul4(pv.aabbMat[hash][name]).Mul4x1(v.Vec4(1)).Vec3())
 			}
 		}
 	}
-	if !any {
+	if !box.any {
 		return false
 	}
+	lo, hi := box.lo, box.hi
 	center := lo.Add(hi).Mul(0.5)
 	radius := hi.Sub(lo).Len() / 2
 	if radius < 1e-4 {

@@ -18,9 +18,6 @@ import (
 // Opener opens a sealed table (package tablekey's Keys). The key never leaves the caller.
 type Opener = tablekey.Opener
 
-// ErrSealed is returned for a sealed table when no key is given.
-var ErrSealed = tablekey.ErrSealed
-
 // Build gives access to one game build's tables.
 type Build struct {
 	FS      fs.FS // the build's data directory
