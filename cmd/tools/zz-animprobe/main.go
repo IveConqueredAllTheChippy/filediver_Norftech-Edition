@@ -32,6 +32,7 @@ import (
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
+	"github.com/xypwn/filediver/stingray/bones"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	"github.com/xypwn/filediver/stingray/unit"
 )
@@ -119,7 +120,7 @@ func main() {
 		os.Stdout.Write(b)
 		return
 	}
-	src :=flag.String("src", `<store>`, "game data folder or archive store")
+	src := flag.String("src", `<store>`, "game data folder or archive store")
 	build := flag.String("build", "", "archived build")
 	scan := flag.Bool("scan", false, "decode every animation")
 	verbose := flag.Bool("v", false, "with -scan: print every clip")
@@ -128,6 +129,7 @@ func main() {
 	users := flag.String("users", "", "units playing this clip")
 	reuse := flag.String("reuse", "", "units sharing geometry, bones, state machine or a material with this unit")
 	bonesF := flag.String("bones", "", "dump this .bones file")
+	fitF := flag.String("fit", "", "unit,clip: compare the clip's first-key local positions with the unit's rest pose, bone by bone")
 	dupsF := flag.String("dups", "", "type[:name part]: files stored in more than one archive")
 	raw := flag.Bool("raw", false, "with -anim: list every entry")
 	flag.Parse()
@@ -154,6 +156,9 @@ func main() {
 		e.dups(stingray.Sum(t), sub)
 	case *bonesF != "":
 		e.bonesDump(e.parse(*bonesF))
+	case *fitF != "":
+		u, c, _ := strings.Cut(*fitF, ",")
+		e.fit(e.parse(u), e.parse(c))
 	default:
 		flag.Usage()
 	}
@@ -606,4 +611,71 @@ func (e *env) dump(h stingray.Hash, raw bool) {
 			fmt.Printf("  t=%.3f bone=%d %v/%#x %.4v\n", float32(en.Header.TimeMS())/1000, en.Header.Bone(), en.Header.Type(), uint16(en.Header.Kind), v)
 		}
 	}
+}
+
+// fit checks how a clip's bones line up with a unit: clip bone i is taken as
+// the unit's .bones entry i (as the player does), and the clip's initial local
+// position is compared with that unit bone's rest local translation. A clip
+// that matches the skeleton gives small distances for (nearly) every bone.
+func (e *env) fit(u, c stingray.Hash) {
+	ub, err := e.read(u, typeUnit)
+	if err != nil {
+		fmt.Println("unit:", err)
+		return
+	}
+	ui, err := unit.LoadInfo(bytes.NewReader(ub))
+	if err != nil {
+		fmt.Println("unit:", err)
+		return
+	}
+	bb, err := e.read(ui.BonesHash, typeBones)
+	if err != nil {
+		fmt.Println("bones:", err)
+		return
+	}
+	bi, err := bones.LoadBones(bytes.NewReader(bb))
+	if err != nil {
+		fmt.Println("bones:", err)
+		return
+	}
+	cb, err := e.read(c, typeAnim)
+	if err != nil {
+		fmt.Println("clip:", err)
+		return
+	}
+	a, err := animation.LoadAnimation(bytes.NewReader(cb))
+	if err != nil {
+		fmt.Println("clip:", err)
+		return
+	}
+	byName := map[stingray.ThinHash]int{}
+	for i, b := range ui.Bones {
+		byName[b.NameHash] = i
+	}
+	fmt.Printf("unit %v: %d nodes; bones %v: %d; clip %v: %d bones\n", e.name(u), len(ui.Bones), e.name(ui.BonesHash), len(bi.Hashes), e.name(c), a.Header.BoneCount)
+	good, bad, missing := 0, 0, 0
+	for i, t := range a.Header.InitialTransforms {
+		if i >= len(bi.Hashes) {
+			fmt.Printf("  clip bone %d: past the end of .bones\n", i)
+			missing++
+			continue
+		}
+		h := bi.Hashes[i]
+		ni, ok := byName[h]
+		if !ok {
+			fmt.Printf("  clip bone %d %s: not a unit node\n", i, bi.NameMap[h])
+			missing++
+			continue
+		}
+		d := t.Position().Sub(ui.Bones[ni].Transform.Translation).Len()
+		mark := ""
+		if d > 0.02 {
+			mark = "  <-- off"
+			bad++
+		} else {
+			good++
+		}
+		fmt.Printf("  clip bone %2d %-24s clip pos %.3v  rest %.3v  d=%.3f%s\n", i, bi.NameMap[h], t.Position(), ui.Bones[ni].Transform.Translation, d, mark)
+	}
+	fmt.Printf("# %d close, %d off by more than 2 cm, %d not found\n", good, bad, missing)
 }
