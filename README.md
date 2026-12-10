@@ -76,6 +76,10 @@ anti-cheat.
 - **Folder tree**: the file list as folders, like Windows Explorer: open only what you need, a path bar,
   arrow keys, and one "Unnamed files" folder (split by type) for files whose names nobody knows yet.
   Right-click a folder to export everything in it. "List" switches back to the flat list.
+- **Excel-like lists**: the Browser list, folder tree, diff list and cut list share one table: a funnel on
+  every column (sort, text contains, tick list of values, at least / at most for sizes), extra columns on
+  right-click (archives, hash, sizes, first/last build...), and an **export size** estimate per row and for
+  the selection that learns from your own exports. The Types/Archives filters open as drop-downs.
 
 ### Game builds and versions
 - **Game version archives**: open any archived game build straight from a deduplicated chunk store
@@ -85,7 +89,8 @@ anti-cheat.
   it (or any build you pick): added, removed and changed, each with its own filter, plus "Copy list".
   Click a row to preview it; removed files preview from the older build.
 - **Cut content browser**: lists assets that are gone from the newest build and previews them from the
-  first build that had them (preview only, no export).
+  first build that had them. Tick cut files and "Export ticked cut files" exports them from their own
+  builds into the output folder, and says where they went.
 - **Release-build support**: fixes so the 2024 release builds of the game load.
 
 ### Model Grid and Preview
@@ -112,6 +117,17 @@ anti-cheat.
 - **Kit batch renders**: render every customization kit to PNG (see `FILEDIVER_RENDER_KITS` below), and
   kit thumbnails in the GUI.
 
+### Viewport (Preview and grid tiles)
+- **Lighting presets**: Studio (default), Bright, Sunset, Dark or Classic, from the lightbulb button, with a
+  gradient background; optional **sky** behind the Preview, from the game's own sky pictures.
+- **See-through glass and effects**: glass, visors and windows blend at an adjustable opacity; water,
+  smoke and glowing effects blend or glow instead of covering the model.
+- **Energy shields** glow see-through in their own colour (Illuminate shields, the champion's hand shield,
+  the mothership dome, gates, the directional shield, Sting kits); a toggle hides them.
+- **Fewer white or broken models**: capes with correct UVs and colours, building colours and decals,
+  meshes the unit does not list (hellpod rigs), static parts of skeleton units, own-shader flesh (elite
+  cyborg), meshes without UVs, black models after the archive filter.
+
 ### Every file shows something
 - **Readable view for any file**: files without a preview of their own (particles, physics, shaders,
   fonts, Lua...) show a tree of the fields that can be read, the names and text found inside, and a hex
@@ -120,11 +136,18 @@ anti-cheat.
 - **Physics info**: actors, mass, shapes and vehicle values (engine, gears, brakes, wheels), read only.
 - **State machines** as a readable tree: states, clips, transitions, blend variables and events.
 - **Lua** exports as `.luac` for outside decompilers plus a readable listing; **plain PCM audio** plays.
+- **Video sound**: videos play with sound in sync (mute, volume, sound picker). Newer builds keep no
+  sound in their videos, so Filediver finds the matching sound in the game's cutscene sound banks by its
+  exact length.
+
+### Export fixes
+- glTF/glb: armour, vehicle and weapon colours baked into a base colour texture; valid files, large glb
+  files with their `.bin`, one failing file no longer ends a batch. A .blend export no longer hangs.
 
 ### Kit Assembler (Tools menu)
 - Click any part in Preview (or search) and it lists every assembly the part belongs to.
 - **Armour kits**: every armour kit with its passive bonus. Builds that seal their armour tables are
-  covered by kit data Filediver carries (91 sealed builds, 2024-03-06 .. 2026-12-08, ids and values only);
+  covered by kit data Filediver carries (92 sealed builds, 2024-03-06 .. 2026-12-08, ids and values only);
   kits missing from a table are put together from their packages.
 - **Mounted parts**: units that carry other units on named nodes (FRV guns, combat walker arms, turrets,
   Automaton and Illuminate weapons...). "Assemble in Preview" places each part on its parent's node with
@@ -140,6 +163,8 @@ anti-cheat.
   matching clip (the door opens while the diver climbs in).
 - Export a unit with the ticked clips plus diver dummies on its seats to glTF.
 - With an animation file open, it lists the units that play it and plays it on one of them.
+- Clips of the 8.0.0 builds play correctly (hashed float tracks, the 91-bone diver skeleton, skinning with
+  the skin's own bind pose: no more stretched "noodle" limbs), and Kit Assembler parts follow the clip.
 
 ### Game Stats (Tools menu)
 - The game's settings tables as a catalogue: stratagems, weapons, throwables, backpacks and other gear,
@@ -162,7 +187,9 @@ anti-cheat.
 ### Small tools (cmd/tools)
 - `hd2icons` exports icons; `kitdata-export` and `entitydata-export` make the plain kit and entity data
   for new builds; `entitydata-history` shows how entities changed across builds; `gamestats` makes the stats
-  history; `archive-check` and `addnames` as above; `inspect` prints the readable view of any files. Upstream's tools are listed in
+  history; `archive-check` and `addnames` as above; `inspect` prints the readable view of any files; `animcheck`
+checks every animation clip of one or more builds and `animnames` guesses the names of unnamed clips;
+`videoaudio` finds the sound of a video. Upstream's tools are listed in
   [cmd/tools/README.md](cmd/tools/README.md).
 
 ### Builds with sealed tables
