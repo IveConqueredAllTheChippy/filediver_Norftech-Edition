@@ -76,7 +76,7 @@ type unitPreviewObject struct {
 	hasVisibilityMasks int32
 
 	// fork: per group, glass drawn by drawSeeThrough (viewport_transparency.go)
-	seeThrough []bool
+	seeThrough []seeThroughKind
 }
 
 func (obj *unitPreviewObject) genObjects(numIbos int32) {
@@ -1278,9 +1278,9 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				}
 				material.SetOverride(override)
 				object.materials = append(object.materials, material)
-				seeThrough := isSeeThroughMaterial(name, mat, pv.lookupHash)
+				seeThrough := materialSeeThroughKind(name, materialID.Name, mat, pv.lookupHash)
 				object.seeThrough = append(object.seeThrough, seeThrough)
-				if seeThrough && viewportSeeThrough {
+				if seeThrough.active() {
 					material.SetShown(true)
 				}
 			}

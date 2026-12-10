@@ -432,6 +432,15 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 				a.showErrorPopup(err)
 			}
 		}
+		previews.SetViewportSeeThroughEffects(!a.preferences.ViewportSeeThroughNoFX)
+		previews.SetViewportGlassOpacity(a.preferences.ViewportGlassOpacity)
+		previews.OnViewportSeeThroughSettingsChanged = func(fx bool, opacity float32) {
+			a.preferences.ViewportSeeThroughNoFX = !fx
+			a.preferences.ViewportGlassOpacity = opacity
+			if err := a.preferences.Save(a.preferencesPath); err != nil {
+				a.showErrorPopup(err)
+			}
+		}
 	}
 
 	// Load extractor config
@@ -1838,9 +1847,7 @@ resolutions may cause low frame rates and poor responsiveness.`)
 		if previews.DrawViewportLookCombo("Viewport lighting") {
 			a.preferences.ViewportLighting = previews.CurrentViewportLook().Name
 		}
-		if imgui.Checkbox("See-through glass", &a.preferences.ViewportSeeThrough) {
-			previews.SetViewportSeeThrough(a.preferences.ViewportSeeThrough)
-		}
+		previews.DrawViewportSeeThroughCheckbox() // fork: saves through the OnViewportSeeThrough* hooks
 		if runtime.GOOS == "windows" {
 			// TODO(darwin): Add ffmpeg Linux builds so this can also be enabled on Linux
 			imgui.SetItemTooltip(fnt.I.Info + " The patched FFmpeg version's bink2 video support has bugs and produces video artifacts.")
@@ -1863,6 +1870,8 @@ resolutions may cause low frame rates and poor responsiveness.`)
 			a.preferences = a.defaultPreferences
 			previews.SetViewportLook(a.preferences.ViewportLighting)
 			previews.SetViewportSeeThrough(a.preferences.ViewportSeeThrough)
+			previews.SetViewportSeeThroughEffects(!a.preferences.ViewportSeeThroughNoFX)
+			previews.SetViewportGlassOpacity(a.preferences.ViewportGlassOpacity)
 		}
 		imgui.SetItemTooltip("Reset all preferences\nThis includes export output settings (but not extractor settings)")
 		imgui.EndDisabled()
