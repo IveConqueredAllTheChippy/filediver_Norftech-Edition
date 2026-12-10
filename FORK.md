@@ -166,6 +166,14 @@ Then upstream master was merged in, and on top of that:
    constants plus one fullscreen triangle, so frame time does not change. Empty-tile detection now
    reads the depth buffer instead of comparing against the grey. `gridharness -look <preset> -size <px>`
    renders with a preset (default Classic, which its EMPTY count needs).
+30. **accurate capes** (group A): The mesh loader skipped the two [4]float16 items that follow a
+   [4]float16 normal without reading them, so every later item of such a vertex (UVs, bone weights) was
+   read 8 bytes early; capes got scrambled UVs. They are the tangent (type 2) and bitangent (type 3);
+   they are now read into the mesh, which also gives capes a working tangent frame (before, only the
+   ambient light reached them, which looked brown) and fixes glTF export of these meshes. The cape
+   material draws with its own rule: the kit's id mask picks LUT row 0-3 by its R/G/B channels, alpha
+   cuts the outline, the inside uses row 4, and column 0 of the row is the colour (the armour
+   detail/decal path is skipped). `gridharness -kits <ids|type> -kitmax N` renders kit pictures offline.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

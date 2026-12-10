@@ -722,14 +722,26 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 					if item.Format != FormatVec4F16 {
 						return Mesh{}, fmt.Errorf("expected type 2 item to have format [4]float16, but got: %v", item.Format)
 					}
-					//fmt.Println(item.Format)
-					// TODO
+					// fork: type 2 is the tangent and type 3 the bitangent of a [4]float16
+					// normal (capes). Not reading them left the next items (UVs, bone
+					// weights) 8 bytes early, and the zero tangent frame left only ambient light.
+					v, err := readVec4F16(gpuR)
+					if err != nil {
+						return Mesh{}, err
+					}
+					setTangentItem(&mesh, item.Type, v)
 				case 3:
 					if item.Format != FormatVec4F16 {
 						return Mesh{}, fmt.Errorf("expected type 3 item to have format [4]float16, but got: %v", item.Format)
 					}
-					//fmt.Println(item.Format)
-					// TODO
+					// fork: type 2 is the tangent and type 3 the bitangent of a [4]float16
+					// normal (capes). Not reading them left the next items (UVs, bone
+					// weights) 8 bytes early, and the zero tangent frame left only ambient light.
+					v, err := readVec4F16(gpuR)
+					if err != nil {
+						return Mesh{}, err
+					}
+					setTangentItem(&mesh, item.Type, v)
 				case ItemUVCoords:
 					var val [2]float32
 					switch item.Format {
@@ -1481,5 +1493,26 @@ func (l *MeshLayout) FixLaunchBuildFormats() {
 	}
 	if changed && fixed.itemsSize() == int(fixed.VertexStride) {
 		*l = fixed
+	}
+}
+
+// fork: helpers for the [4]float16 tangent items.
+func readVec4F16(r io.Reader) (v mgl32.Vec4, err error) {
+	var p [4]uint16
+	if err = binary.Read(r, binary.LittleEndian, &p); err != nil {
+		return v, err
+	}
+	for i := range p {
+		v[i] = float16.Frombits(p[i]).Float32()
+	}
+	return v, nil
+}
+
+func setTangentItem(mesh *Mesh, typ MeshLayoutItemType, v mgl32.Vec4) {
+	switch {
+	case typ == 2 && len(mesh.Tangents) > 0:
+		mesh.Tangents[len(mesh.Tangents)-1] = v
+	case typ == 3 && len(mesh.Bitangents) > 0:
+		mesh.Bitangents[len(mesh.Bitangents)-1] = v.Vec3()
 	}
 }

@@ -13,14 +13,17 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
 	"image"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +33,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/imgui_wrapper"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
@@ -45,6 +49,8 @@ func main() {
 	measure := flag.Bool("measure", false, "no rendering: measure every unit (Model Grid size figures) and list size mismatches")
 	part := flag.String("part", "", "i/n: only the i-th of n equal slices of the unit list (0-based), for short-lived shells")
 	size := flag.Int("size", 0, "tile render size in pixels (default: the Model Grid's 192)")
+	kits := flag.String("kits", "", "render armour kits with the kit renderer: comma-separated kit ids, or a kit type (cape, helmet, body, ...) for all kits of that type; -out gets <id>.png")
+	kitMax := flag.Int("kitmax", 0, "with -kits <type>: at most this many kits")
 	look := flag.String("look", "Classic", "viewport lighting preset (Studio, Bright, Sunset, Dark, Classic). EMPTY detection needs Classic's flat grey")
 	flag.Parse()
 	previews.SetViewportLook(*look)
@@ -144,6 +150,10 @@ func main() {
 				if err != nil {
 					return err
 				}
+			}
+			if *kits != "" {
+				renderKits(th, *kits, *kitMax, *out)
+				os.Exit(0)
 			}
 			if *assemblies != "" {
 				all, err := previews.MountAssemblies(a.LookupHash, a.LookupThinHash)
@@ -250,4 +260,47 @@ func whitePct(pix []byte) int {
 		return 0
 	}
 	return w * 100 / n
+}
+
+// renderKits renders armour kits like the kit batch export (FILEDIVER_RENDER_KITS), same angles.
+func renderKits(th *previews.UnitThumbnails, sel string, maxN int, out string) {
+	want := map[uint32]bool{}
+	typ := ""
+	for _, s := range strings.Split(sel, ",") {
+		if v, err := strconv.ParseUint(strings.TrimSpace(s), 10, 32); err == nil {
+			want[uint32(v)] = true
+		} else {
+			typ = strings.ToLower(strings.TrimSpace(s))
+		}
+	}
+	all := th.Kits()
+	slices.SortFunc(all, func(x, y datalib.ArmorSet) int { return cmp.Compare(x.Id.Value, y.Id.Value) })
+	n := 0
+	for _, k := range all {
+		if !want[k.Id.Value] && (typ == "" || !strings.Contains(strings.ToLower(k.Type.String()), typ)) {
+			continue
+		}
+		if maxN > 0 && n >= maxN {
+			break
+		}
+		n++
+		size := 384
+		w, h := size, size*3/2
+		yaw, pitch := float32(math.Pi+0.45), float32(-0.08)
+		switch k.Type {
+		case datalib.KitHelmet:
+			h = size
+			yaw, pitch = float32(math.Pi+0.5), float32(-0.1)
+		case datalib.KitCape:
+			yaw, pitch = float32(0.4), float32(-0.05)
+		}
+		start := time.Now()
+		img, err := th.RenderKit(k.Id.Value, w, h, 2, yaw, pitch, false)
+		fmt.Printf("KIT\t%v\t%v\t%q\terr %v\t%v\n", k.Id.Value, k.Type, k.Name, err, time.Since(start).Round(time.Millisecond))
+		if err == nil && out != "" {
+			f, _ := os.Create(filepath.Join(out, fmt.Sprintf("%d.png", k.Id.Value)))
+			png.Encode(f, img)
+			f.Close()
+		}
+	}
 }
