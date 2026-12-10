@@ -109,7 +109,7 @@ func main() {
 		os.Stdout.Write(b)
 		return
 	}
-	src :=flag.String("src", `<data folder>`, "game data folder or archive store")
+	src :=flag.String("src", `<store>`, "game data folder or archive store")
 	build := flag.String("build", "", "archived build")
 	scan := flag.Bool("scan", false, "decode every animation")
 	verbose := flag.Bool("v", false, "with -scan: print every clip")
@@ -161,6 +161,7 @@ type Stats struct {
 	MaxTime     float32 // latest key time
 	Unsorted    int     // entries whose time goes back for the same bone/type
 	Problems    []string
+	Tail        string // what follows the decoded bytes, if anything
 }
 
 func Analyze(b []byte) Stats {
@@ -233,6 +234,8 @@ func Analyze(b []byte) Stats {
 	}
 	if s.Consumed != int64(len(b)) {
 		s.Problems = append(s.Problems, fmt.Sprintf("decoder stopped at %d of %d bytes", s.Consumed, len(b)))
+		s.Tail = describeTail(b, int(s.Consumed))
+		s.Problems = append(s.Problems, "tail: "+s.Tail)
 	}
 	if s.BadBone > 0 {
 		s.Problems = append(s.Problems, fmt.Sprintf("%d entries with bone >= %d", s.BadBone, h.BoneCount))
@@ -253,6 +256,30 @@ func Analyze(b []byte) Stats {
 		s.Problems = append(s.Problems, fmt.Sprintf("header size %d != file %d", s.HdrSize, len(b)))
 	}
 	return s
+}
+
+// describeTail says what follows the bytes the decoder read: a copy of the
+// clip (with the header size field, bytes 12..16, ignored), or something else.
+func describeTail(b []byte, n int) string {
+	t := b[n:]
+	if len(t) == n {
+		d := -1
+		for i := range t {
+			if i >= 12 && i < 16 {
+				continue
+			}
+			if t[i] != b[i] {
+				d = i
+				break
+			}
+		}
+		sz := binary.LittleEndian.Uint32(t[12:])
+		if d < 0 {
+			return fmt.Sprintf("copy of clip (copy size field %d)", sz)
+		}
+		return fmt.Sprintf("same length, differs from byte %d (copy size field %d)", d, sz)
+	}
+	return fmt.Sprintf("%d extra bytes, starts % x", len(t), t[:min(16, len(t))])
 }
 
 func absf(f float32) float32 { return float32(math.Abs(float64(f))) }
