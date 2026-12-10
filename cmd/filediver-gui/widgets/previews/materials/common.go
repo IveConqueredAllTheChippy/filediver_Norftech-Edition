@@ -301,8 +301,11 @@ type Texture struct {
 	slot             string
 	created          bool
 	loaded           bool
-	defaultColor     []byte
-	filter           uint32
+	// fork: acquired is set once this texture holds a reference in the texture cache;
+	// release gives back only a reference it holds (see release).
+	acquired     bool
+	defaultColor []byte
+	filter       uint32
 }
 
 func (texture *Texture) release(textureCache *glutils.TextureCache) {
@@ -310,7 +313,15 @@ func (texture *Texture) release(textureCache *glutils.TextureCache) {
 		gl.DeleteTextures(1, &texture.id)
 		return
 	}
-	textureCache.Release(texture.override, texture.target)
+	// fork: release only a reference this texture took. Releasing one it never acquired
+	// (a material reloaded before it was finalized, e.g. by the archive filter's LUT reapply)
+	// took a reference away from other materials; shared textures such as the IBL lookup
+	// then reached zero, were swept and came back empty: every model black until restart.
+	if !texture.acquired {
+		return
+	}
+	texture.acquired = false
+	textureCache.Release(texture.previousOverride, texture.target)
 }
 
 func NewTexture(name stingray.Hash, override stingray.FileID, target, filter uint32, slot string, created, loaded bool) Texture {

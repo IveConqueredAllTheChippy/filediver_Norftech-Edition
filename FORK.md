@@ -300,6 +300,12 @@ Then upstream master was merged in, and on top of that:
     unit, "Clear grid filters" shows it. The selected tile has an outline. A text box filters tiles by path,
     hash or armour label (all words, -word hides). With the grid focused, arrow keys, Page Up/Down and
     Home/End move the selection (and the Browser follows, as on a click).
+50. **no more black models after the archive filter** (upstream bug): texture references are counted
+    per texture, so a material reloaded before it was drawn (the archive filter's LUT reapply) can no
+    longer give back references it never took. Before, the shared IBL lookup and detail array could
+    drop to zero, get swept a minute later and come back empty: every model black until restart. Both
+    are now pinned in the cache, and a texture the cache re-creates is decoded again instead of being
+    uploaded empty. `go build -tags gridharness ./cmd/filediver-gui/gridharness/refcount` checks it.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
