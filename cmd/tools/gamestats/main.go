@@ -374,6 +374,9 @@ func main() {
 		}
 		rs := h.Relink()
 		fmt.Fprintf(os.Stderr, "relinked %d stats across layout changes (%d got their name back)\n", rs.Linked, rs.Renamed)
+		if *report != "" {
+			os.WriteFile(*report, []byte(strings.Join(rs.Links, "\n")+"\n"), 0o644)
+		}
 		fo, err := os.Create(*out)
 		if err != nil {
 			die(err)
