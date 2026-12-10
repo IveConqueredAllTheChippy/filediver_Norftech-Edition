@@ -48,6 +48,8 @@ type Blend struct {
 	Clips   []int     // indices into Info.VehicleClips
 	Weights []float32 // default weights (the state's own, or the first clip alone), one per clip
 	Formula []string  // the state's blend functions as text, if any
+	// Own is the state's weight formula over Info.Vars (nil: none, or not understood).
+	Own *BlendFormula
 }
 
 // Seat is a node of the vehicle a diver sits on.
@@ -64,6 +66,9 @@ type Info struct {
 	DiverClips   []Clip
 	Seats        []Seat
 	Blends       []Blend
+	// Vars are the animation variables of the unit's state machine (the blend formulas'
+	// inputs), with their defaults and the range the formulas look at.
+	Vars []BlendVar
 	// LooseClips are animations in the unit's animation(s) folder that its state machine
 	// does not link; filled by [FindLooseClips].
 	LooseClips []Clip
@@ -165,6 +170,14 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 	// the unit's own clips (from its state machine), with the state that plays each
 	if ui.StateMachine.Value != 0 {
 		if sm, err := loadSM(read, ui.StateMachine); err == nil {
+			for i, n := range sm.AnimationVariableNames {
+				v := BlendVar{Name: lookupThin(n)}
+				if i < len(sm.AnimationVariableValues) {
+					v.Default = sm.AnimationVariableValues[i]
+				}
+				v.Min, v.Max = v.Default, v.Default
+				info.Vars = append(info.Vars, v)
+			}
 			idx := map[stingray.Hash]int{}
 			for li, l := range sm.Layers {
 				for si, s := range l.States {
@@ -188,6 +201,11 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 							if t, err := f.MarshalText(); err == nil {
 								b.Formula = append(b.Formula, f.DriverType.String()+": "+string(t))
 							}
+						}
+						exprs := splitBlendFuncs(s.CustomBlendFuncDefinition)
+						b.Own = newBlendFormula(exprs, len(members))
+						if b.Own != nil {
+							widenRanges(info.Vars, b.Own.Weights)
 						}
 						info.Blends = append(info.Blends, b)
 					}

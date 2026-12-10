@@ -62,6 +62,8 @@ type animationsWin struct {
 	divFilter string
 	generic   bool
 	weights   map[int][]float32 // blend index -> weights
+	vars      []float32         // animation variable values the blend formulas read
+	manual    map[int]bool      // blend index -> weights set by hand although it has a formula
 	playing   int               // blend index playing, -1 none
 	noSeating bool              // diver clips play on a diver alone instead of seated
 
@@ -101,6 +103,7 @@ func (w *animationsWin) isBase(upv *previews.UnitPreviewState) bool {
 func (w *animationsWin) load(a *guiApp, h stingray.Hash) {
 	w.unit, w.loading, w.info, w.err = h, true, nil, nil
 	w.sel, w.diverSel, w.weights, w.playing = map[stingray.Hash]bool{}, map[[2]int]bool{}, map[int][]float32{}, -1
+	w.vars, w.manual = nil, map[int]bool{}
 	gd, dd := a.gameData, a.previewDataDir()
 	go func() {
 		info, err := vs.Inspect(dd.Read, gd.LookupHash, gd.LookupThinHash, h)
@@ -120,8 +123,16 @@ func (w *animationsWin) load(a *guiApp, h stingray.Hash) {
 		}
 		w.loading, w.info, w.err = false, info, err
 		if info != nil {
+			for _, v := range info.Vars {
+				w.vars = append(w.vars, v.Default)
+			}
 			for i, b := range info.Blends {
 				w.weights[i] = slices.Clone(b.Weights)
+				if b.Own != nil {
+					if ws, _, err := b.Own.Eval(w.vars); err == nil {
+						w.weights[i] = ws
+					}
+				}
 			}
 			for ci, c := range info.DiverClips {
 				if c.Group == "generic" {
@@ -417,7 +428,8 @@ func (a *guiApp) drawClipTable(w *animationsWin, id string, clips []vs.Clip, wit
 
 func (a *guiApp) drawBlends(w *animationsWin, info *vs.Info) {
 	imgui.PushTextWrapPos()
-	imgui.TextDisabled("A blend state mixes several clips (walk forward + walk left, idle low + idle high...). The game sets the weights from variables while it runs; here you set them by hand. The clips play in step (same phase).")
+	imgui.TextDisabled("A blend state mixes several clips (walk forward + walk left, idle low + idle high...). The game sets the weights from animation variables while it runs: " +
+		"where the state's own formula is understood, set the variables and the weights follow it (match / match_range as in Stingray's documentation); otherwise set the weights by hand. The clips play in step (same phase).")
 	imgui.PopTextWrapPos()
 	upv := a.preview.Unit()
 	for bi, b := range info.Blends {
@@ -429,8 +441,24 @@ func (a *guiApp) drawBlends(w *animationsWin, info *vs.Info) {
 			continue
 		}
 		imgui.PushIDInt(int32(bi))
-		if imgui.TreeNodeExStrV(fmt.Sprintf("%v (%d clips)", b.State, len(b.Clips)), 0) {
+		title := fmt.Sprintf("%v (%d clips)", b.State, len(b.Clips))
+		if b.Own != nil {
+			title += "  [formula]"
+		}
+		if imgui.TreeNodeExStrV(title, 0) {
 			ws := w.weights[bi]
+			useOwn := b.Own != nil && !w.manual[bi]
+			changed := false
+			speed := float32(1)
+			if useOwn {
+				changed = a.drawBlendVars(w, info, b)
+				if nw, sp, err := b.Own.Eval(w.vars); err == nil {
+					copy(ws, nw)
+					speed = sp
+				} else {
+					imutils.TextError(err)
+				}
+			}
 			if imgui.SmallButton(fnt.I.PlayArrow+" Play blend") && upv != nil {
 				hs := make([]stingray.Hash, len(b.Clips))
 				for k, ci := range b.Clips {
@@ -442,28 +470,71 @@ func (a *guiApp) drawBlends(w *animationsWin, info *vs.Info) {
 				}
 			}
 			imgui.SameLine()
-			if imgui.SmallButton("Reset weights") {
+			if b.Own != nil {
+				own := !w.manual[bi]
+				if imgui.Checkbox("Weights from the state's formula", &own) {
+					w.manual[bi] = !own
+					changed = true
+				}
+				imgui.SetItemTooltip("On: weights computed from the animation variables above, as the game does.\nOff: set each weight by hand.")
+				imgui.SameLine()
+			}
+			if !useOwn && imgui.SmallButton("Reset weights") {
 				copy(ws, b.Weights)
+				changed = true
 			}
 			if len(b.Formula) > 0 {
 				imgui.SameLine()
 				imgui.TextDisabled("(formula)")
 				imgui.SetItemTooltip(strings.ReplaceAll(strings.Join(b.Formula, "\n"), "%", "%%"))
 			}
-			changed := false
+			if useOwn && speed != 1 {
+				imgui.TextDisabled(fmt.Sprintf("The formula's playback speed: %.2fx (not applied; use the speed slider)", speed))
+			}
 			for k := range b.Clips {
 				imgui.SetNextItemWidth(imutils.S(120))
+				if useOwn {
+					imgui.ProgressBarV(ws[k], imgui.NewVec2(imutils.S(120), 0), fmt.Sprintf("%.2f", ws[k]))
+					imgui.SameLine()
+					imgui.TextUnformatted(names[k])
+					continue
+				}
 				if imgui.SliderFloatV(fmt.Sprintf("%v##w%d", names[k], k), &ws[k], 0, 1, "%.2f", 0) {
 					changed = true
 				}
 			}
-			if an := w.player(upv); changed && w.playing == bi && an != nil && an.Blending() {
+			if an := w.player(upv); (changed || useOwn) && w.playing == bi && an != nil && an.Blending() {
 				an.SetBlendWeights(ws)
 			}
 			imgui.TreePop()
 		}
 		imgui.PopID()
 	}
+}
+
+// drawBlendVars draws sliders for the animation variables blend b's formula reads.
+func (a *guiApp) drawBlendVars(w *animationsWin, info *vs.Info, b vs.Blend) (changed bool) {
+	for _, vi := range b.Own.Vars {
+		if vi >= len(info.Vars) || vi >= len(w.vars) {
+			continue
+		}
+		v := info.Vars[vi]
+		lo, hi := v.Min, v.Max
+		if hi <= lo {
+			lo, hi = lo-1, hi+1
+		}
+		imgui.SetNextItemWidth(imutils.S(200))
+		if imgui.SliderFloatV(fmt.Sprintf("%v##var%d", v.Name, vi), &w.vars[vi], lo, hi, "%.2f", 0) {
+			changed = true
+		}
+		imgui.SameLine()
+		if imgui.SmallButton(fmt.Sprintf("default##vd%d", vi)) {
+			w.vars[vi] = v.Default
+			changed = true
+		}
+		imgui.SetItemTooltip(fmt.Sprintf("The state machine's default: %.2f", v.Default))
+	}
+	return changed
 }
 
 func (a *guiApp) drawDiverClips(w *animationsWin, info *vs.Info) {
