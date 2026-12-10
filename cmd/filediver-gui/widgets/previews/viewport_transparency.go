@@ -297,7 +297,7 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 	gl.DepthMask(false)
 	for _, it := range items {
 		obj := pv.objects[it.fileID][it.mesh]
-		pv.updateBones(it.fileID, obj.matrix)
+		pv.updateBones(it.fileID, obj.matrix, obj.skinMap)
 		gl.BindVertexArray(obj.vao)
 		udims := pv.udimsFor(it.fileID)
 		for group, ibo := range obj.ibos {

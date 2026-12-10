@@ -254,7 +254,7 @@ type Bone struct {
 	LocalTransform mgl32.Mat4
 	TargetIndex    int
 	RestLocal      mgl32.Mat4 // fork: bind pose relative to the parent, for nodes no clip animates
-	InvBind        mgl32.Mat4 // fork: inverse of the pose the meshes were skinned in (skeleton map), else of the rest pose
+	InvRest        mgl32.Mat4 // fork: inverse of the rest pose (Matrix), for nodes the mesh's skeleton map does not bind
 }
 
 var speedOptions = []float32{
@@ -311,6 +311,7 @@ type AnimationPreview struct {
 	blend     *animBlend   // fork: clips of a blend state mixed by weight (animation_control.go)
 	globals   []mgl32.Mat4 // fork: each node's transform in unit space at the last Sample (seats)
 	globalsOK bool
+	skinBinds []map[uint32]mgl32.Mat4 // fork: per skeleton map, its bind matrices by node
 }
 
 func (a *AnimationPreview) resetMatrices() {
@@ -402,17 +403,12 @@ func (a *AnimationPreview) Clear() {
 func (a *AnimationPreview) LoadSkeleton(info *unit.Info, boneMap map[stingray.ThinHash]uint8) {
 	remapped := make([]Bone, len(info.Bones))
 	a.names = make(map[uint32]stingray.ThinHash)
-	skinBinds := info.SkinInverseBinds()
+	// fork: meshes skin with their skeleton map's bind matrices (see SampleMesh)
+	a.skinBinds = info.SkinBinds()
 	for i := range remapped {
 		remapped[i].Bone.Index = info.Bones[i].Index
 		remapped[i].Bone.Matrix = info.Bones[i].Matrix
-		// fork: bind with the pose the meshes were skinned in. From 2026-12-08 the diver's
-		// differs from its rest pose, and binding with the rest pose turned it into noodles.
-		if inv, ok := skinBinds[uint32(i)]; ok {
-			remapped[i].InvBind = inv
-		} else {
-			remapped[i].InvBind = info.Bones[i].Matrix.Inv()
-		}
+		remapped[i].InvRest = info.Bones[i].Matrix.Inv()
 		remapped[i].Bone.Transform = info.Bones[i].Transform
 		remapped[i].Bone.NameHash = info.Bones[i].NameHash
 		remapped[i].Bone.Children = slices.Clone(info.Bones[i].Children)
@@ -443,6 +439,20 @@ func (a *AnimationPreview) Update() {
 }
 
 func (a *AnimationPreview) Sample(hash stingray.Hash, offset mgl32.Mat4) []mgl32.Mat4 {
+	return a.SampleMesh(hash, offset, -1)
+}
+
+// SampleMesh is Sample for a mesh drawn with node matrix offset that uses skeleton map
+// skinMap (its header's SkeletonMapIdx; -1: none). fork: the map's bind matrices are in the
+// space of the mesh's own vertices, so a bound node's matrix is offset⁻¹ · pose · bind; a
+// node the map does not bind keeps the rest pose (offset⁻¹ · pose · rest⁻¹ · offset). From
+// 2026-12-08 the diver's mesh space and bind pose differ from its rest pose, and binding
+// with the rest pose turned it into noodles.
+func (a *AnimationPreview) SampleMesh(hash stingray.Hash, offset mgl32.Mat4, skinMap int) []mgl32.Mat4 {
+	var binds map[uint32]mgl32.Mat4
+	if skinMap >= 0 && skinMap < len(a.skinBinds) {
+		binds = a.skinBinds[skinMap]
+	}
 	if !a.Loaded() {
 		toReturn := make([]mgl32.Mat4, 0, 256)
 		for range 256 {
@@ -464,7 +474,12 @@ func (a *AnimationPreview) Sample(hash stingray.Hash, offset mgl32.Mat4) []mgl32
 		if idx < len(a.globals) {
 			a.globals[idx] = offset.Mul4(globalTransform)
 		}
-		boneMatrix := globalTransform.Mul4(curr.InvBind.Mul4(offset))
+		var boneMatrix mgl32.Mat4
+		if bind, ok := binds[uint32(idx)]; ok {
+			boneMatrix = globalTransform.Mul4(bind)
+		} else {
+			boneMatrix = globalTransform.Mul4(curr.InvRest.Mul4(offset))
+		}
 		if curr.TargetIndex != -1 {
 			a.boneMatrices[curr.TargetIndex] = boneMatrix
 		} else {

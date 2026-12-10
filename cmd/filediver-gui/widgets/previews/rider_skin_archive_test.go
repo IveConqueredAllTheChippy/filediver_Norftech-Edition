@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -116,6 +115,16 @@ func TestRiderSkinArchive(t *testing.T) {
 		meshes, err := unit.LoadMeshes(bytes.NewReader(gpu), info, meshInfos, layouts, boneMap, ids)
 		if err != nil {
 			t.Fatalf("%s: meshes: %v", b, err)
+		}
+		for _, k := range ids {
+			h := meshInfos[k].Header
+			ti := int(h.TransformIdx)
+			ident := ti < len(info.Bones) && info.Bones[ti].Matrix.ApproxEqualThreshold(mgl32.Ident4(), 1e-4)
+			t.Logf("  drawn mesh %d %s: node %d (%s, identity %v), map %d", k, lookupThin(h.MeshName), ti, lookupThin(info.Bones[min(ti, len(info.Bones)-1)].NameHash), ident, h.SkeletonMapIdx)
+		}
+		for _, m := range info.MeshInfos {
+			h := m.Header
+			t.Logf("  unit mesh %s: node %d, map %d", lookupThin(h.MeshName), h.TransformIdx, h.SkeletonMapIdx)
 		}
 		t.Logf("%s: diver %d nodes, .bones %d, %d meshes, %d diver clips for %s", b, len(info.Bones), len(bi.Hashes), len(meshes), len(vi.DiverClips), lookup(stingray.Sum(vehicle)))
 		for si, sm := range info.SkeletonMaps {
@@ -234,49 +243,38 @@ func TestRiderSkinArchive(t *testing.T) {
 			ap.LoadSkeleton(info, boneMap)
 			ap.Load(clip, stingray.NewFileID(c.Anim, ANIMATION))
 			ap.sampleTime = min(0.5, clip.Header.AnimationLength/2)
-			mats := ap.Sample(avID.Name, mgl32.Ident4())
-			p50, p99, worst := stretch(meshes, mats)
+			// as the GPU does: each mesh samples with its node's matrix as offset, and its
+			// vertices go through that matrix after skinning
+			meshNode := func(k uint32) mgl32.Mat4 {
+				if int(k) < len(meshInfos) && int(meshInfos[k].Header.TransformIdx) < len(info.Bones) {
+					return info.Bones[meshInfos[k].Header.TransformIdx].Matrix
+				}
+				return mgl32.Ident4()
+			}
+			p50, p99, worst := stretch(meshes, meshNode, func(k uint32, m mgl32.Mat4) []mgl32.Mat4 {
+				return ap.SampleMesh(avID.Name, m, int(meshInfos[k].Header.SkeletonMapIdx))
+			})
 			t.Logf("  %-60s clip bones %3d  edge stretch median %.2f  p99 %.2f  max %.1f", c.Label, clip.Header.BoneCount, p50, p99, worst)
 			// the preview binds with the skin's inverse bind matrices: before that the 2026-12-08
 			// diver reached p99 12-24 here (noodles); a sound pose stays near 1-3
 			if p99 > 4 {
 				t.Errorf("%s: seated diver is stretched (p99 %.2f)", c.Label, p99)
 			}
-			// the same, binding with the skeleton map's inverse bind matrices instead of the node rest pose
-			mats2 := slices.Clone(mats)
-			if len(info.SkeletonMaps) > 0 {
-				sm := info.SkeletonMaps[0]
-				for k, ni := range sm.BoneIndices {
-					if k >= len(sm.Matrices) || int(ni) >= len(ap.skeleton) || int(ni) >= len(ap.globals) {
-						continue
-					}
-					var inv mgl32.Mat4
-					for c := 0; c < 4; c++ {
-						for r := 0; r < 4; r++ {
-							inv[c*4+r] = sm.Matrices[k][c][r]
-						}
-					}
-					ti := ap.skeleton[ni].TargetIndex
-					if ti < 0 {
-						ti = int(ni)
-					}
-					mats2[ti] = ap.globals[ni].Mul4(inv)
-				}
-			}
-			q50, q99, worst2 := stretch(meshes, mats2)
-			t.Logf("  %-60s with skin bind matrices:  median %.2f  p99 %.2f  max %.1f", c.Label, q50, q99, worst2)
 		}
 	}
 }
 
-// stretch skins every mesh with mats (as object.vert does) and returns the median, 99th
-// percentile and largest ratio of a triangle edge's skinned length to its rest length.
-func stretch(meshes map[uint32]unit.Mesh, mats []mgl32.Mat4) (float64, float64, float64) {
+// stretch skins every mesh as object.vert does (sample gives the bone matrices for a mesh
+// node matrix) and returns the median, 99th percentile and largest ratio of a triangle
+// edge's skinned length to its length at rest.
+func stretch(meshes map[uint32]unit.Mesh, meshNode func(uint32) mgl32.Mat4, sample func(uint32, mgl32.Mat4) []mgl32.Mat4) (float64, float64, float64) {
 	var ratios []float64
-	for _, m := range meshes {
+	for k, m := range meshes {
 		if len(m.BoneIndices) == 0 || len(m.BoneWeights) != len(m.Positions) {
 			continue
 		}
+		node := meshNode(k)
+		mats := sample(k, node)
 		skinned := make([]mgl32.Vec3, len(m.Positions))
 		for i, p := range m.Positions {
 			v := mgl32.Vec3(p).Vec4(1)
@@ -292,7 +290,7 @@ func stretch(meshes map[uint32]unit.Mesh, mats []mgl32.Mat4) (float64, float64, 
 				}
 				s = s.Add(mats[bi].Mul4x1(v).Mul(w))
 			}
-			skinned[i] = s.Vec3()
+			skinned[i] = node.Mul4x1(s).Vec3()
 		}
 		for _, idx := range m.Indices {
 			for i := 0; i+2 < len(idx); i += 3 {
@@ -301,7 +299,7 @@ func stretch(meshes map[uint32]unit.Mesh, mats []mgl32.Mat4) (float64, float64, 
 					if int(a) >= len(m.Positions) || int(c) >= len(m.Positions) {
 						continue
 					}
-					rest := mgl32.Vec3(m.Positions[a]).Sub(mgl32.Vec3(m.Positions[c])).Len()
+					rest := node.Mul4x1(mgl32.Vec3(m.Positions[a]).Vec4(1)).Sub(node.Mul4x1(mgl32.Vec3(m.Positions[c]).Vec4(1))).Len()
 					if rest < 1e-4 {
 						continue
 					}

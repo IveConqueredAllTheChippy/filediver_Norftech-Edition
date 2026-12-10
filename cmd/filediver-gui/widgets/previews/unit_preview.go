@@ -68,6 +68,7 @@ type unitPreviewObject struct {
 	normalVis preview_mats.Material
 	matrix    mgl32.Mat4
 	name      stingray.Hash
+	skinMap   int // fork: the mesh's skeleton map (SkeletonMapIdx), -1 for none
 
 	numVertices        int32
 	numIndices         []int32
@@ -1228,6 +1229,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		object := unitPreviewObject{}
 		object.matrix = info.Bones[mesh.Info.Header.TransformIdx].Matrix
 		object.name = fileID.Name
+		object.skinMap = int(mesh.Info.Header.SkeletonMapIdx)
 		wireframe := preview_mats.NewWireframeMaterial()
 		err = wireframe.Generate()
 		if err != nil {
@@ -1777,6 +1779,7 @@ func (pv *UnitPreviewState) loadSpeedtree(speedtreeID stingray.FileID, mainData,
 	object := unitPreviewObject{}
 	object.name = speedtreeID.Name
 	object.matrix = mgl32.Ident4()
+	object.skinMap = -1
 	wireframe := preview_mats.NewSpeedtreeWireframeMaterial()
 	err = wireframe.Generate()
 	if err != nil {
@@ -2322,7 +2325,7 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 	for _, fileId := range sortedFileIds {
 		sortedMeshes := slices.Sorted(maps.Keys(pv.objects[fileId]))
 		for _, mesh := range sortedMeshes {
-			pv.updateBones(fileId, pv.objects[fileId][mesh].matrix)
+			pv.updateBones(fileId, pv.objects[fileId][mesh].matrix, pv.objects[fileId][mesh].skinMap)
 			list := pv.objectDrawList[fileId][mesh]
 			instanceCount := int32(len(list)) / (7 * 4)
 			object := pv.objects[fileId][mesh]
@@ -3485,7 +3488,7 @@ func (pv *UnitPreviewState) drawKeyframes() {
 	imgui.End()
 }
 
-func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat4) {
+func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat4, skinMap int) {
 	player := pv.animation
 	own := false
 	if r := pv.riderFor(fileID); r != nil {
@@ -3493,7 +3496,7 @@ func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat
 	} else if p := pv.partPlayer(fileID); p != nil && p != pv.animation {
 		player, own = p, true // fork: an assembly part has its own skeleton and clip
 	}
-	result := player.Sample(fileID.Name, matrix)
+	result := player.SampleMesh(fileID.Name, matrix, skinMap)
 	if result == nil {
 		return
 	}
