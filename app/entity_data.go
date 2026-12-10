@@ -86,7 +86,21 @@ func ReadEntityTables(dataFS fs.FS, keys *tablekey.Keys) (tl, ents []byte, err e
 
 // ExtractEntityTables parses tables from ReadEntityTables. It swaps datalib's tables for a
 // moment, so no other datalib parser may run at the same time (call it from the GUI thread).
+// When datalib's structs don't fit the build's layout, the tables are read through the
+// build's typelib instead (ExtractEntityDataByTypelib).
 func ExtractEntityTables(tl, ents []byte) (d *datalib.BuildEntityData, err error) {
+	d, err = extractEntityTablesDatalib(tl, ents)
+	if err == nil {
+		return d, nil
+	}
+	d, terr := ExtractEntityDataByTypelib(tl, ents)
+	if terr != nil {
+		return nil, fmt.Errorf("%w (read through the typelib: %v)", err, terr)
+	}
+	return d, nil
+}
+
+func extractEntityTablesDatalib(tl, ents []byte) (d *datalib.BuildEntityData, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			d, err = nil, fmt.Errorf("panic: %v", r)

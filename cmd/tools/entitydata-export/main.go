@@ -8,6 +8,7 @@
 // the key.
 //
 //	entitydata-export -out app/entitydata <build dir>...
+//	entitydata-export -out app/entitydata -store <archive> <build label>...
 //
 // Each build dir holds data/game/{generated_entities.dl_bin, dl_library.dl_typelib}; its
 // base name is used as the build name. Builds with the same entity data share one file.
@@ -31,13 +32,14 @@ import (
 func main() {
 	out := flag.String("out", "app/entitydata", "output folder")
 	withPlain := flag.Bool("with-plain", false, "also export plain (release) builds, e.g. to compare builds")
+	store := flag.String("store", "", "game version archive (chunk store): the arguments are then build labels, e.g. 2024-05-14, read from it without unpacking")
 	flag.Parse()
 	keys, err := tablekey.FromEnvOptional()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "key:", err)
 		os.Exit(1)
 	}
-	err = builddata.Export(builddata.Kind[datalib.BuildEntityData]{
+	kind := builddata.Kind[datalib.BuildEntityData]{
 		IndexName:  app.EntityDataIndexName,
 		FilePrefix: "entities-",
 		FileExt:    ".bin.gz",
@@ -58,7 +60,15 @@ func main() {
 		Summary: func(d *datalib.BuildEntityData) string {
 			return fmt.Sprintf("%d mounts, %d units, %d masks", len(d.Mounts), len(d.Units), len(d.Masks))
 		},
-	}, *out, flag.Args())
+	}
+	if *store != "" {
+		var srcs []builddata.Source
+		if srcs, err = builddata.StoreSources(*store, flag.Args()); err == nil {
+			err = builddata.ExportSources(kind, *out, srcs)
+		}
+	} else {
+		err = builddata.Export(kind, *out, flag.Args())
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

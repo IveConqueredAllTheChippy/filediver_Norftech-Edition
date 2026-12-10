@@ -106,7 +106,21 @@ func ExtractBuildKitData(dataFS fs.FS, keys *tablekey.Keys) (*datalib.KitData, e
 		return nil, err
 	}
 	pieceSize, passiveSize := buildTableSizes(dataFS, keys)
-	return extractKitDataTryingSizes(a, p, pieceSize, passiveSize)
+	d, err := extractKitDataTryingSizes(a, p, pieceSize, passiveSize)
+	if err == nil {
+		return d, nil
+	}
+	// a layout none of the known sizes fits (2024-05-14): read through the build's typelib
+	tl, terr := tablekey.ReadGameFile(dataFS, "dl_library.dl_typelib", keys)
+	if terr == nil {
+		var td *datalib.KitData
+		if td, terr = ExtractKitDataByTypelib(tl, a, p); terr == nil && plausibleKitData(td) {
+			return td, nil
+		} else if terr == nil {
+			terr = fmt.Errorf("implausible pieces")
+		}
+	}
+	return nil, fmt.Errorf("%w (read through the typelib: %v)", err, terr)
 }
 
 // extractKitDataTryingSizes extracts with the sizes the build's typelib gives and, if

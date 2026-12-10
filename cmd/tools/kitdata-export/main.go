@@ -7,6 +7,7 @@
 // extracted ids and values, never the tables or the key.
 //
 //	kitdata-export -out app/kitdata <build dir>...
+//	kitdata-export -out app/kitdata -store <archive> <build label>...
 //
 // Each build dir holds data/game/{generated_customization_armor_sets.dl_bin,
 // generated_customization_passive_bonuses.dl_bin, dl_library.dl_typelib}; its base name
@@ -28,13 +29,14 @@ import (
 
 func main() {
 	out := flag.String("out", "app/kitdata", "output folder")
+	store := flag.String("store", "", "game version archive (chunk store): the arguments are then build labels, e.g. 2024-05-14, read from it without unpacking")
 	flag.Parse()
 	keys, err := tablekey.FromEnvOptional()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "key:", err)
 		os.Exit(1)
 	}
-	err = builddata.Export(builddata.Kind[datalib.KitData]{
+	kind := builddata.Kind[datalib.KitData]{
 		IndexName:   app.KitDataIndexName,
 		FilePrefix:  "kits-",
 		FileExt:     ".json.gz",
@@ -47,7 +49,15 @@ func main() {
 		Summary: func(d *datalib.KitData) string {
 			return fmt.Sprintf("%d kits, %d passives", len(d.Kits), len(d.Passives))
 		},
-	}, *out, flag.Args())
+	}
+	if *store != "" {
+		var srcs []builddata.Source
+		if srcs, err = builddata.StoreSources(*store, flag.Args()); err == nil {
+			err = builddata.ExportSources(kind, *out, srcs)
+		}
+	} else {
+		err = builddata.Export(kind, *out, flag.Args())
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

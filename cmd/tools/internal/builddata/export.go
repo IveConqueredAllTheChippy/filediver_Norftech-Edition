@@ -15,6 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/xypwn/filediver/buildarchive"
 )
 
 // Kind describes one sort of build data.
@@ -39,6 +41,45 @@ type Kind[T any] struct {
 // data/game/...), writes the files into out and merges their entries into its index.
 // Builds that fail are reported on stderr and left out.
 func Export[T any](k Kind[T], out string, dirs []string) error {
+	dirs = append([]string(nil), dirs...)
+	sort.Strings(dirs)
+	var srcs []Source
+	for _, dir := range dirs {
+		srcs = append(srcs, Source{Name: filepath.Base(filepath.Clean(dir)), FS: os.DirFS(filepath.Join(dir, "data"))})
+	}
+	return ExportSources(k, out, srcs)
+}
+
+// Source is one build to export: its name and its data folder.
+type Source struct {
+	Name string
+	FS   fs.FS
+}
+
+// StoreSources opens builds of a game version archive (labels or unique starts of them,
+// e.g. 2024-05-14) as sources, read straight from the chunk store.
+func StoreSources(storeDir string, builds []string) ([]Source, error) {
+	s, err := buildarchive.Open(storeDir, 0)
+	if err != nil {
+		return nil, err
+	}
+	var out []Source
+	for _, want := range builds {
+		b, err := s.Find(want)
+		if err != nil {
+			return nil, err
+		}
+		fsys, err := b.DataFS()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Source{Name: b.Label(), FS: fsys})
+	}
+	return out, nil
+}
+
+// ExportSources is Export for sources that are not build folders (see StoreSources).
+func ExportSources[T any](k Kind[T], out string, srcs []Source) error {
 	idxPath := filepath.Join(out, k.IndexName)
 	idx := map[string]string{}
 	if b, err := os.ReadFile(idxPath); err == nil {
@@ -53,11 +94,8 @@ func Export[T any](k Kind[T], out string, dirs []string) error {
 	}
 	groups := map[[32]byte]*group{}
 	var order [][32]byte
-	dirs = append([]string(nil), dirs...)
-	sort.Strings(dirs)
-	for _, dir := range dirs {
-		build := filepath.Base(filepath.Clean(dir))
-		dataFS := os.DirFS(filepath.Join(dir, "data"))
+	for _, src := range srcs {
+		build, dataFS := src.Name, src.FS
 		if k.Skip != nil {
 			if skip, err := k.Skip(dataFS); err != nil || skip {
 				if err != nil {
