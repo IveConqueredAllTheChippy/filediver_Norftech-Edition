@@ -215,7 +215,7 @@ func (a *guiApp) ensureCutThumbs() bool {
 					return nil, false, nil
 				}
 				return data, err == nil, err
-			}, a.gameData.LookupThinHash)
+			}, a.gameData.LookupThinHash, true) // size measured now: the build may not stay open
 		}
 	}
 	t.Caption = a.cutGridCaption
