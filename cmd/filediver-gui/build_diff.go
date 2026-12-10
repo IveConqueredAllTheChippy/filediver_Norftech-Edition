@@ -156,6 +156,12 @@ type buildDiff struct {
 
 	selected, pending int
 	status            string
+
+	// fork item 51: table columns, filters and sort (diff_table.go); base are
+	// the rows the list's own search lets through, cells reads the rows.
+	tab   *listTable
+	base  []int
+	cells cellSource
 }
 
 // diffOldBuild is the build the browsed build is compared with (nil: none).
@@ -321,56 +327,112 @@ func (a *guiApp) drawBuildDiffList() {
 		d.status = fmt.Sprintf("%v Copied %v lines (tab separated)", fnt.I.ContentCopy, len(d.shown))
 	}
 	imgui.SetItemTooltip("Copy the lines shown (status, name, hash, type) to the clipboard")
-	if d.dirty {
+	imgui.SameLine()
+	if imgui.Button(fnt.I.FileExport + " Select shown for export") {
+		for _, i := range d.shown {
+			if r := &d.rows[i]; r.kind != diffRemoved {
+				a.filesSelectedForExport[r.id] = struct{}{}
+			}
+		}
+		a.allSelectedForExport = a.calcAllSelectedForExport()
+	}
+	imgui.SetItemTooltip("Tick every added and changed file shown for export (removed files are only in the older build)")
+	imgui.SameLine()
+	if imgui.Button("Deselect shown") {
+		for _, i := range d.shown {
+			delete(a.filesSelectedForExport, d.rows[i].id)
+		}
+		a.allSelectedForExport = a.calcAllSelectedForExport()
+	}
+	tab := a.diffTable()
+	d.cells = a.diffCells()
+	if d.dirty || tab.changed || tab.sortChanged {
 		d.filter()
 	}
 
 	if d.status != "" {
 		imutils.Textf("%v", d.status)
 	}
+	drawExportTotals(a.diffExportTotals(), "for export among this diff's files (also rows not shown)")
+	if tab.anyFilter() {
+		imgui.SameLine()
+		if imgui.SmallButton("Clear column filters") {
+			tab.clearFilters()
+		}
+	}
 
 	size := imgui.ContentRegionAvail()
 	size.Y -= imgui.TextLineHeightWithSpacing()
-	const tableFlags = imgui.TableFlagsResizable | imgui.TableFlagsBorders | imgui.TableFlagsScrollY | imgui.TableFlagsRowBg
-	if imgui.BeginTableV("##BuildDiff", 4, tableFlags, size, 0) {
-		imgui.TableSetupColumnV("Status", imgui.TableColumnFlagsWidthStretch, 0.7, 0)
-		imgui.TableSetupColumnV("Name", imgui.TableColumnFlagsWidthStretch, 4, 0)
-		imgui.TableSetupColumnV("Type", imgui.TableColumnFlagsWidthStretch, 1, 0)
-		imgui.TableSetupColumnV("Size", imgui.TableColumnFlagsWidthStretch, 1.2, 0)
-		imgui.TableSetupScrollFreeze(0, 1)
-		imgui.TableHeadersRow()
+	if tab.begin(size, d.cells, func() []int { return d.base }) {
 		clipper := imgui.NewListClipper()
 		clipper.Begin(int32(len(d.shown)))
+		scrollIdx := tab.scrollIndex(d.shown)
+		if scrollIdx >= 0 {
+			clipper.IncludeItemByIndex(int32(scrollIdx))
+		}
 		for clipper.Step() {
 			for i := clipper.DisplayStart(); i < clipper.DisplayEnd(); i++ {
 				ri := d.shown[i]
 				r := &d.rows[ri]
 				imgui.PushIDInt(int32(ri))
-				imgui.PushStyleColorVec4(imgui.ColText, r.kind.color())
+				imgui.TableNextRow()
 				imgui.TableNextColumn()
+				if r.kind == diffRemoved {
+					imgui.BeginDisabled()
+					off := false
+					imgui.Checkbox("##exp", &off)
+					imgui.EndDisabled()
+					if imgui.IsItemHoveredV(imgui.HoveredFlagsAllowWhenDisabled) {
+						imgui.SetTooltip("Removed files are only in " + d.madeOld + ": pick that build above to export it")
+					}
+				} else {
+					_, on := a.filesSelectedForExport[r.id]
+					if imgui.Checkbox("##exp", &on) {
+						a.toggleExport(r.id)
+					}
+					imgui.SetItemTooltip("Select for export (from " + d.madeNew + ")")
+				}
+				imgui.PushStyleColorVec4(imgui.ColText, r.kind.color())
+				imgui.TableSetColumnIndex(dcStatus)
 				sign := map[diffKind]string{diffAdded: "+ ", diffRemoved: "- ", diffChanged: "~ "}[r.kind]
 				if imgui.SelectableBoolV(sign+r.kind.String(), ri == d.selected || ri == d.pending,
 					imgui.SelectableFlagsSpanAllColumns, imgui.NewVec2(0, 0)) {
 					d.pending = ri
 					d.status = ""
 				}
+				if int(i) == scrollIdx {
+					imgui.SetScrollHereY()
+					tab.scrollToRow = -1
+				}
 				if imgui.IsItemClickedV(imgui.MouseButtonRight) {
 					imgui.SetClipboardText(r.id.Name.String())
 				}
 				hovered := imgui.IsItemHovered()
-				imgui.TableNextColumn()
-				label := r.name
-				if label == "" {
-					label = r.id.Name.String()
+				for c := dcName; c < len(diffListCols); c++ {
+					if !imgui.TableSetColumnIndex(int32(c)) {
+						continue
+					}
+					switch c {
+					case dcName:
+						label := d.cells.text(ri, dcName)
+						if r.armor != "" {
+							label += "  (" + r.armor + ")"
+						}
+						imgui.TextUnformatted(label)
+					case dcSize:
+						imgui.TextUnformatted(r.sizeText())
+					case dcExportSize:
+						imgui.TextUnformatted(a.exportCellText(r.typeName, r.rawSize()))
+					case dcOldSize:
+						if r.kind != diffAdded {
+							imgui.TextUnformatted(humanBytes(sumSizes(r.oldSizes)))
+						}
+					case dcChange:
+						imgui.TextUnformatted(signedBytes(a.diffNum(r, dcChange)))
+					default:
+						imgui.TextUnformatted(d.cells.text(ri, c))
+					}
 				}
-				if r.armor != "" {
-					label += "  (" + r.armor + ")"
-				}
-				imgui.TextUnformatted(label)
-				imgui.TableNextColumn()
-				imgui.TextUnformatted(r.typeName)
-				imgui.TableNextColumn()
-				imgui.TextUnformatted(r.sizeText())
 				imgui.PopStyleColor()
 				if hovered {
 					var t strings.Builder
@@ -468,6 +530,7 @@ func (a *guiApp) diffMakeRows(entries []diffEntry) {
 func (d *buildDiff) filter() {
 	d.dirty = false
 	d.shown = d.shown[:0]
+	defer d.applyTable()
 	q := parseQuery(d.query)
 	hidden := [3]bool{d.hideAdded, d.hideRemoved, d.hideC}
 	for i, r := range d.rows {
@@ -479,6 +542,25 @@ func (d *buildDiff) filter() {
 		}
 		d.shown = append(d.shown, i)
 	}
+}
+
+// applyTable applies the table's column filters and sort to shown.
+func (d *buildDiff) applyTable() {
+	d.base = append(d.base[:0], d.shown...)
+	if d.tab == nil || d.cells.text == nil {
+		return
+	}
+	d.tab.changed, d.tab.sortChanged = false, false
+	d.tab.baseGen++
+	n := 0
+	for _, i := range d.shown {
+		if d.tab.passes(i, d.cells, -1) {
+			d.shown[n] = i
+			n++
+		}
+	}
+	d.shown = d.shown[:n]
+	d.tab.sortRows(d.shown, d.cells)
 }
 
 // listText is the shown rows as tab separated text.
@@ -573,6 +655,7 @@ func (a *guiApp) diffReady() bool {
 // diffGridIDs are the units among the rows the diff list shows, in its order.
 func (a *guiApp) diffGridIDs(out []stingray.Hash) []stingray.Hash {
 	d := &a.diff
+	d.cells = a.diffCells()
 	if d.dirty {
 		d.filter()
 	}
@@ -592,6 +675,7 @@ func (a *guiApp) diffGridClicked(id stingray.Hash) {
 		if r := &d.rows[i]; r.id.Type == unitTypeHash && r.id.Name == id {
 			d.pending = i
 			d.status = ""
+			a.diffTable().scrollToRow = i // fork item 52: show it in the list
 			return
 		}
 	}

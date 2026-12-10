@@ -6,11 +6,11 @@ package main
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -101,13 +101,20 @@ func browserTableSize(linesBelow int) {
 	imgui.SetNextWindowSize(size)
 }
 
-const browserTableFlags = imgui.TableFlagsResizable | imgui.TableFlagsBorders | imgui.TableFlagsScrollY | imgui.TableFlagsRowBg
+// Folder tree table (fork item 51: fixed-width columns, so a double-click on a
+// column border fits it, plus the size columns; the list has its own table).
+const browserTableFlags = imgui.TableFlagsResizable | imgui.TableFlagsReorderable | imgui.TableFlagsHideable |
+	imgui.TableFlagsBorders | imgui.TableFlagsScrollX | imgui.TableFlagsScrollY | imgui.TableFlagsRowBg | imgui.TableFlagsSizingFixedFit
+
+const browserTreeColumns = 5
 
 func setupBrowserTableColumns() {
-	imgui.TableSetupColumnV(fnt.I.FileExport, imgui.TableColumnFlagsWidthFixed|imgui.TableColumnFlagsNoResize, imgui.FrameHeight(), 0)
-	imgui.TableSetupColumnV("Name", imgui.TableColumnFlagsWidthStretch, 3, 0)
-	imgui.TableSetupColumnV("Type", imgui.TableColumnFlagsWidthStretch, 1, 0)
-	imgui.TableSetupScrollFreeze(0, 1)
+	imgui.TableSetupColumnV(fnt.I.FileExport, imgui.TableColumnFlagsWidthFixed|imgui.TableColumnFlagsNoResize|imgui.TableColumnFlagsNoHide, imgui.FrameHeight(), 0)
+	imgui.TableSetupColumnV("Name", imgui.TableColumnFlagsWidthFixed|imgui.TableColumnFlagsNoHide, imutils.S(460), 0)
+	imgui.TableSetupColumnV("Type", imgui.TableColumnFlagsWidthFixed, imutils.S(110), 0)
+	imgui.TableSetupColumnV("Size", imgui.TableColumnFlagsWidthFixed, imutils.S(80), 0)
+	imgui.TableSetupColumnV("Export size", imgui.TableColumnFlagsWidthFixed, imutils.S(90), 0)
+	imgui.TableSetupScrollFreeze(1, 1)
 	imgui.TableHeadersRow()
 }
 
@@ -132,6 +139,7 @@ func (a *guiApp) drawBrowserFileRow(row int32, id stingray.FileID, label string,
 	// Kind of hacky way to not add to checkbox's tooltip
 	ttExport := false
 
+	imgui.TableNextRow() // fork: rows no longer end in the last column
 	imgui.TableNextColumn()
 	imgui.PushItemFlag(imgui.ItemFlagsNoNav, true)
 	_, export := a.filesSelectedForExport[id]
@@ -224,41 +232,16 @@ func (a *guiApp) drawBrowserFileRow(row int32, id stingray.FileID, label string,
 		imgui.SetTooltip(text.String())
 	}
 	imgui.TableNextColumn()
-	imgui.TextUnformatted(a.gameData.LookupHash(id.Type))
+	typ := a.gameData.LookupHash(id.Type)
+	imgui.TextUnformatted(typ)
+	if imgui.TableGetColumnCount() > bcExportSize { // fork item 51: sizes (list and tree)
+		raw := sumSizes(fileParts(a.gameData.DataDir, id))
+		if imgui.TableSetColumnIndex(bcSize) {
+			imgui.TextUnformatted(humanBytes(raw))
+		}
+		if imgui.TableSetColumnIndex(bcExportSize) {
+			imgui.TextUnformatted(a.exportCellText(typ, raw))
+		}
+	}
 	return picked
-}
-
-// drawBrowserList is the original flat list of every result.
-func (a *guiApp) drawBrowserList(newActiveFileID *stingray.FileID) {
-	browserTableSize(1)
-	if !imgui.BeginTableV("##Game Files", 3, browserTableFlags, imgui.NewVec2(0, 0), 0) {
-		return
-	}
-	setupBrowserTableColumns()
-	ids := a.gameData.SortedSearchResultFileIDs
-	clipper := imgui.NewListClipper()
-	clipper.Begin(int32(len(ids)))
-	if a.scrollToSelectedFile {
-		if i := slices.Index(ids, *newActiveFileID); i != -1 {
-			clipper.IncludeItemByIndex(int32(i))
-		}
-	}
-	for clipper.Step() {
-		for row := clipper.DisplayStart(); row < clipper.DisplayEnd(); row++ {
-			id := ids[row]
-			active := id == *newActiveFileID
-			picked := a.drawBrowserFileRow(row, id, a.gameData.LookupHash(id.Name), 0, active)
-			if picked || (a.scrollToSelectedFile && active) {
-				*newActiveFileID = id
-				if a.scrollToSelectedFile {
-					imgui.SetScrollHereY()
-					// BUG: When using nav (tab/arrow keys) to navigate after
-					// a scrollToNewActiveFileID frame, the nav thinks it's at
-					// the last item that was manually selected, not the one
-					// that was automatically scrolled to.
-				}
-			}
-		}
-	}
-	imgui.EndTable()
 }

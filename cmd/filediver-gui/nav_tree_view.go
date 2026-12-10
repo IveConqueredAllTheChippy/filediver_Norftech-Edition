@@ -223,7 +223,7 @@ func (a *guiApp) drawBrowserTree(newActiveFileID *stingray.FileID) {
 	t.drawNavBreadcrumb(a, *newActiveFileID)
 
 	browserTableSize(1)
-	if !imgui.BeginTableV("##Game Files Tree", 3, browserTableFlags, imgui.NewVec2(0, 0), 0) {
+	if !imgui.BeginTableV("##Game Files Tree", browserTreeColumns, browserTableFlags, imgui.NewVec2(0, 0), 0) {
 		return
 	}
 	setupBrowserTableColumns()

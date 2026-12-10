@@ -306,6 +306,20 @@ Then upstream master was merged in, and on top of that:
     drop to zero, get swept a minute later and come back empty: every model black until restart. Both
     are now pinned in the cache, and a texture the cache re-creates is decoded again instead of being
     uploaded empty. `go build -tags gridharness ./cmd/filediver-gui/gridharness/refcount` checks it.
+51. **Excel-like lists with export sizes**: the Browser list and folder tree, the build diff list and
+    the cut content list share one table: every column header has a funnel (sort A-Z/Z-A, text
+    contains, tick list of values with right-click "only this value", at least/at most for sizes),
+    double-click a column border to fit it, right-click a header to show more columns (archives, hash,
+    armour piece, named, main/stream/GPU sizes, old size, found by, first/last build...). Each list has
+    an "Export size" column and a line "Items selected: N | Export size: ~X | Game data: Y". The
+    estimate learns from your own exports (export-sizes.json next to preferences.json, per type and
+    format); before that it shows the game data size with a ~. Clicking a grid tile scrolls the diff or
+    cut list to that row (the Browser already followed).
+52. **export cut content**: the cut list has tick boxes, "Tick shown"/"Untick shown" and "Export ticked
+    cut files", which opens each file's first archived build in turn and exports into the normal output
+    folder, with a progress bar and Cancel.
+53. **inline Types/Archives filters**: the filter buttons open a drop-down under the button instead of a
+    separate window.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

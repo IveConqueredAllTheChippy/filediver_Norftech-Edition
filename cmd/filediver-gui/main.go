@@ -181,6 +181,9 @@ type guiApp struct {
 	selectedArchives        map[stingray.Hash]struct{}
 	scrollToSelectedFile    bool
 	navTree                 *navTreeState    // Browser folder tree (nav_tree_view.go)
+	browserTab              *browserTable    // Browser list table (browser_table.go)
+	cutExp                  cutExport        // export of ticked cut files (cut_table.go)
+	exportSizes             exportSizes      // export size estimate (export_size.go)
 	browserSel              browserSelection // what the Browser picked, for other windows
 	historyStack            []stingray.FileID
 	historyStackIndex       int
@@ -419,6 +422,8 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		if err := a.preferences.Load(a.preferencesPath); err != nil {
 			return fmt.Errorf("loading preferences: %w", err)
 		}
+		// fork item 51: what earlier exports wrote, for the export size estimate
+		a.exportSizes.load(filepath.Join(filepath.Dir(a.preferencesPath), "export-sizes.json"))
 		state.GUIScale = a.preferences.GUIScale
 		state.FrameRate = a.preferences.TargetFPS
 		// fork: viewport lighting preset, also picked from the preview toolbar
@@ -628,9 +633,8 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 		imgui.End()
 	}
 
+	a.cutExportStep() // fork item 51: export of ticked cut files, build by build
 	a.drawBrowserWindow()
-	a.drawTypeFilterWindow()
-	a.drawArchiveFilterWindow()
 	a.drawExportWindow()
 	a.drawExtractorConfigWindow()
 	a.drawLogWindow()
@@ -855,6 +859,7 @@ func (a *guiApp) drawBrowserWindow() {
 				if a.gameDataLoad.Err == nil {
 					if a.gameData == nil {
 						a.gameData = a.gameDataLoad.Result
+						a.gameData.OnFileExported = a.exportSizes.record // fork item 51
 						a.versions.gameDataLoaded(a.gameData, func(err error) { a.logger.Errorf("%v", err) })
 						a.reloadPreview()
 						types := make(map[stingray.Hash]struct{})
@@ -1039,8 +1044,10 @@ func (a *guiApp) drawBrowserWindow() {
 			}
 			imgui.SameLine()
 			widgets.FilterListButton("Types", &a.isTypeFilterOpen, a.selectedGameFileTypes)
+			a.drawTypeFilterWindow() // fork: a drop-down now, not a window
 			imgui.SameLine()
 			widgets.FilterListButton("Archives", &a.isArchiveFilterOpen, a.selectedArchives)
+			a.drawArchiveFilterWindow()
 
 			imgui.BeginDisabledV(len(a.gameData.SortedSearchResultFileIDs) == 0)
 			imgui.PushItemFlag(imgui.ItemFlags(imgui.ItemFlagsMixedValue),
@@ -1066,6 +1073,10 @@ func (a *guiApp) drawBrowserWindow() {
 				}
 			}
 			a.drawBrowserViewToggle()
+			// fork item 51: column filters, selection totals
+			a.browserSyncColumns()
+			drawExportTotals(a.browserSelectionTotals(), "for export (in this build, also files not shown)")
+			a.browserFilterNote()
 			if a.preferences.BrowserView == browserViewList {
 				a.drawBrowserList(&newActiveFileID)
 			} else {
@@ -1107,8 +1118,8 @@ func (a *guiApp) drawTypeFilterWindow() {
 		}
 		return strings.Join(items, " ")
 	}
-	imgui.SetNextWindowSizeV(imutils.SVec2(250, 500), imgui.CondOnce)
-	if widgets.FilterListWindow("Type Filter",
+	imgui.SetNextWindowSizeV(imutils.SVec2(320, 500), imgui.CondAlways)
+	if widgets.FilterListWindow("Types",
 		&a.isTypeFilterOpen,
 		"Search Types",
 		&a.gameFileTypeSearchQuery,
@@ -1132,8 +1143,8 @@ func (a *guiApp) drawTypeFilterWindow() {
 }
 
 func (a *guiApp) drawArchiveFilterWindow() {
-	imgui.SetNextWindowSizeV(imutils.SVec2(250, 500), imgui.CondOnce)
-	if widgets.FilterListWindow("Archive Filter",
+	imgui.SetNextWindowSizeV(imutils.SVec2(480, 520), imgui.CondAlways)
+	if widgets.FilterListWindow("Archives",
 		&a.isArchiveFilterOpen,
 		"Search Archives",
 		&a.archiveIDSearchQuery,
@@ -1285,6 +1296,9 @@ func (a *guiApp) drawExportWindow() {
 			imgui.PopID()
 		} else {
 			if a.gameDataExport.Done {
+				if err := a.exportSizes.saveIfDirty(); err != nil {
+					a.logger.Errorf("Saving export sizes: %v", err)
+				}
 				if !a.gameDataExport.Canceled && a.preferences.ExportNotifyWhenDone {
 					pluralS := ""
 					if a.gameDataExport.NumFiles != 1 {

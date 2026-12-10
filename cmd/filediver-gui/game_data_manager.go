@@ -57,6 +57,16 @@ type GameData struct {
 
 	AssetOverridesDirty bool
 	ColorGrading        stingray.FileID
+
+	// fork item 51: SearchBase is the search result before the Browser's column
+	// filters (same order); ColumnPass (may be nil) keeps a file of it.
+	// SortedSearchResultFileIDs is SearchBase without the files ColumnPass drops.
+	SearchBase []stingray.FileID
+	ColumnPass func(i int, id stingray.FileID) bool
+
+	// OnFileExported (may be nil) is told, from the export goroutine, what each
+	// exported file wrote, for the export size estimate.
+	OnFileExported func(typ, format string, raw int64, outPaths []string)
 }
 
 func NewGameData(a *app.App) *GameData {
@@ -166,6 +176,24 @@ func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Ha
 	slices.SortFunc(gd.SortedSearchResultFileIDs, func(a, b stingray.FileID) int {
 		return strings.Compare(gd.KnownFileNames[a], gd.KnownFileNames[b])
 	})
+	gd.SearchBase = append(gd.SearchBase[:0], gd.SortedSearchResultFileIDs...)
+	gd.applyColumnPass()
+}
+
+// ReapplyColumns makes SortedSearchResultFileIDs again from SearchBase after
+// the column filters changed (no new search).
+func (gd *GameData) ReapplyColumns() {
+	gd.SearchGen++
+	gd.applyColumnPass()
+}
+
+func (gd *GameData) applyColumnPass() {
+	gd.SortedSearchResultFileIDs = gd.SortedSearchResultFileIDs[:0]
+	for i, id := range gd.SearchBase {
+		if gd.ColumnPass == nil || gd.ColumnPass(i, id) {
+			gd.SortedSearchResultFileIDs = append(gd.SortedSearchResultFileIDs, id)
+		}
+	}
 }
 
 func (gd *GameData) UpdateAssetOverrides(planetName string, city bool) {
@@ -232,6 +260,8 @@ func (gd *GameData) GoExport(extractCtx context.Context, files []stingray.FileID
 			return
 		}
 
+		typeFormats := appconfig.GetTypeFormats(cfg)
+
 		if cfg.Video.Format == "mp4" {
 			for _, fileID := range files {
 				if fileID.Type == stingray.Sum("bk2") {
@@ -258,7 +288,11 @@ func (gd *GameData) GoExport(extractCtx context.Context, files []stingray.FileID
 			if doc, ok := documents[gd.LookupHash(fileID.Type)]; ok {
 				gltfDoc = doc
 			}
-			_, err := gd.ExtractFile(extractCtx, fileID, outDir, cfg, runner, gltfDoc, archiveIDs, printer, statusf)
+			outPaths, err := gd.ExtractFile(extractCtx, fileID, outDir, cfg, runner, gltfDoc, archiveIDs, printer, statusf)
+			if err == nil && gd.OnFileExported != nil && !cfg.Unit.SingleFile {
+				typ := gd.LookupHash(fileID.Type)
+				gd.OnFileExported(typ, typeFormats[typ], sumSizes(partSizes(gd.DataDir.Files[fileID])), outPaths)
+			}
 			if err != nil {
 				if canceled := handleErr(err); canceled {
 					break
