@@ -128,7 +128,7 @@ func pathSize(p string) int64 {
 	return n
 }
 
-// formatOf is the export format the current extractor config picks for a type ("" = none).
+// exportFormatOf is the export format the current extractor config picks for a type ("" = none).
 func (a *guiApp) exportFormatOf(typ string) string {
 	e := &a.exportSizes
 	if !e.have || e.cfg != a.extractorConfig {
@@ -180,6 +180,23 @@ func (t *exportTotals) add(a *guiApp, typ string, raw int64) {
 	}
 }
 
+// exportTotalsCache keeps a list's export totals (summing them can take a
+// pass over a few hundred thousand files): made again when key (the
+// selection's and the list's sizes) changes, else at most twice a second.
+type exportTotalsCache struct {
+	t   exportTotals
+	key [2]int
+	at  float64
+	ok  bool
+}
+
+func (c *exportTotalsCache) get(key [2]int, sum func() exportTotals) exportTotals {
+	if !c.ok || key != c.key || imgui.Time()-c.at > 0.5 {
+		c.t, c.key, c.at, c.ok = sum(), key, imgui.Time(), true
+	}
+	return c.t
+}
+
 // drawExportTotals draws "Items selected: N | Export size: X" for a list.
 func drawExportTotals(t exportTotals, what string) {
 	est := humanBytes(t.est)
@@ -198,7 +215,7 @@ func drawExportTotals(t exportTotals, what string) {
 	imgui.SetItemTooltip(tip)
 }
 
-// sizeCellText is the text of an export size cell.
+// exportCellText is the text of an export size cell ("~" when not measured yet).
 func (a *guiApp) exportCellText(typ string, raw int64) string {
 	est, measured := a.estimateExport(typ, raw)
 	if !measured {

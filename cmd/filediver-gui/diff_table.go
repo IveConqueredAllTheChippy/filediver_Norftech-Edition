@@ -118,17 +118,20 @@ func (a *guiApp) diffTable() *listTable {
 
 // diffExportTotals sums the diff rows selected for export.
 func (a *guiApp) diffExportTotals() exportTotals {
-	var t exportTotals
-	for i := range a.diff.rows {
-		r := &a.diff.rows[i]
-		if r.kind == diffRemoved {
-			continue
+	d := &a.diff
+	return d.totals.get([2]int{len(a.filesSelectedForExport), len(d.rows)}, func() exportTotals {
+		var t exportTotals
+		for i := range d.rows {
+			r := &d.rows[i]
+			if r.kind == diffRemoved {
+				continue
+			}
+			if _, ok := a.filesSelectedForExport[r.id]; ok {
+				t.add(a, r.typeName, r.rawSize())
+			}
 		}
-		if _, ok := a.filesSelectedForExport[r.id]; ok {
-			t.add(a, r.typeName, r.rawSize())
-		}
-	}
-	return t
+		return t
+	})
 }
 
 func signedBytes(n int64) string {

@@ -48,30 +48,135 @@ func (a *guiApp) drawModelGridWindow() {
 	imgui.End()
 }
 
+// gridSrcKey is what the live grid's units (before the tab split) are made from.
+type gridSrcKey struct {
+	gd        *GameData
+	searchGen uint64
+	inDiff    bool
+	diffGen   uint64
+	oldDir    *stingray.DataDir
+}
+
+// gridScanKey is the state of one probe scan.
+type gridScanKey struct {
+	dd       *stingray.DataDir
+	progress int
+}
+
+// gridSplitKey is everything the tab split (counts, open tab's units,
+// pending) depends on, besides the source units.
+type gridSplitKey struct {
+	srcGen    uint64
+	cur       gridTab
+	noViewWhy string
+	largeMin  float32
+	pieces    [numGridTabs]bool
+	asmFor    *GameData
+	scans     [maxGridProbeScans]gridScanKey
+	renders   uint64 // tiles the model grid rendered (a failed one goes to No view)
+	cached    int    // tiles in its cache (cleared, evicted or marked)
+}
+
+type gridSplitCache struct {
+	srcKey  gridSrcKey
+	srcOK   bool
+	key     gridSplitKey
+	ok      bool
+	out     []stingray.Hash // units of the open tab
+	pending int
+	renders uint64 // bumped by the model grid's BeforeRender
+}
+
+// liveGridSource makes st.src (the units of the Browser's results or of the
+// build diff rows shown) again when its inputs changed.
+func (a *guiApp) liveGridSource(inDiff bool) {
+	st := &a.gridTabs
+	c := &st.split
+	k := gridSrcKey{gd: a.gameData, searchGen: a.gameData.SearchGen, inDiff: inDiff}
+	if inDiff {
+		a.diffGridSync()
+		k.diffGen, k.oldDir = a.diff.shownGen, a.diff.oldDir
+	}
+	if c.srcOK && c.srcKey == k {
+		return
+	}
+	c.srcKey, c.srcOK = k, true
+	st.srcGen++
+	if inDiff {
+		st.src = a.diffGridIDs(st.src[:0])
+		return
+	}
+	st.src = st.src[:0]
+	for _, id := range a.gameData.SortedSearchResultFileIDs {
+		if id.Type == unitTypeHash {
+			st.src = append(st.src, id.Name)
+		}
+	}
+}
+
+// liveGridSplit splits st.src into tabs (counts, the open tab's units,
+// pending) when anything it depends on changed; the result is in st.split.
+func (a *guiApp) liveGridSplit() {
+	st := &a.gridTabs
+	c := &st.split
+	a.gridTabsEnsureAssembled() // may drop tabOf: asmFor is in the key
+	k := gridSplitKey{
+		srcGen: st.srcGen, cur: st.cur, noViewWhy: st.noViewWhy, largeMin: st.largeMin,
+		pieces: st.pieces, asmFor: st.asmFor, renders: c.renders, cached: a.modelGrid.NumCached(),
+	}
+	for i, s := range st.scans {
+		if i < len(k.scans) {
+			s.mu.Lock()
+			k.scans[i] = gridScanKey{s.dd, s.progress}
+			s.mu.Unlock()
+		}
+	}
+	if c.ok && c.key == k && st.tabOf != nil {
+		return
+	}
+	c.key, c.ok = k, true
+	c.out = append(c.out[:0], st.src...)
+	c.out, c.pending = a.splitGridTabs(c.out)
+}
+
+// liveGridBeforeRender runs before the model grid renders a tile.
+func (a *guiApp) liveGridBeforeRender(id stingray.Hash) {
+	a.gridTabs.split.renders++ // its result can move it to No view
+	a.diffGridBeforeRender(id)
+}
+
+// liveGridCanRender marks the drawn tiles the probe already knows show
+// nothing as "no view" (once: then they are in the cache), so they are
+// never loaded.
+func (a *guiApp) liveGridCanRender(id stingray.Hash) bool {
+	if a.gameData == nil {
+		return true
+	}
+	if p, ok := a.gridProbe(id, nil); ok && p.NoView != "" {
+		a.modelGrid.MarkNoView(id, p.NoView)
+		return false
+	}
+	return true
+}
+
 // drawLiveModelGrid draws the grid of the browsed build's units (or of the build diff).
 func (a *guiApp) drawLiveModelGrid() {
 	g := a.modelGrid
+	st := &a.gridTabs
 	// Units from the Browser's current result list (or build diff), in the same order.
-	a.modelGridIDs = a.modelGridIDs[:0]
 	inDiff := a.diffReady()
+	a.liveGridSource(inDiff)
 	if inDiff {
-		a.modelGridIDs = a.diffGridIDs(a.modelGridIDs)
-		imutils.Textf("%v models in the diff from %v to %v (%v rendered)", len(a.modelGridIDs), a.diff.madeOld, a.diff.madeNew, g.NumCached())
+		imutils.Textf("%v models in the diff from %v to %v (%v rendered)", len(st.src), a.diff.madeOld, a.diff.madeNew, g.NumCached())
 	} else {
-		for _, id := range a.gameData.SortedSearchResultFileIDs {
-			if id.Type == unitTypeHash {
-				a.modelGridIDs = append(a.modelGridIDs, id.Name)
-			}
-		}
-		imutils.Textf("%v models match the Browser filter (%v rendered)", len(a.modelGridIDs), g.NumCached())
+		imutils.Textf("%v models match the Browser filter (%v rendered)", len(st.src), g.NumCached())
 	}
 	// fork: tabs (grid_tabs.go). The tab bar shows last frame's counts.
-	st := &a.gridTabs
-	st.src = append(st.src[:0], a.modelGridIDs...)
 	allUnits := !inDiff && len(st.src) == a.gameData.unitCount()
 	a.drawGridTabBar(st.src)
-	var pending int
-	a.modelGridIDs, pending = a.splitGridTabs(a.modelGridIDs)
+	a.liveGridSplit()
+	pending := st.split.pending
+	a.modelGridIDs = append(a.modelGridIDs[:0], st.split.out...)
 	if pending > 0 {
 		imgui.TextDisabled(fmt.Sprintf("Sorting units into tabs (reading unit files): %v still to read; they appear as they are sorted", pending))
 	}
@@ -134,8 +239,9 @@ func (a *guiApp) drawCutModelGrid() {
 	cg := &a.cutG
 	a.modelGridIDs = a.cutGridIDs(a.modelGridIDs[:0])
 	all := len(a.modelGridIDs)
-	a.drawCutGridControls(a.modelGridIDs)
-	a.cutGridStep(a.modelGridIDs)
+	builds := a.cutGridBuilds(a.modelGridIDs)
+	a.drawCutGridControls(a.modelGridIDs, builds)
+	a.cutGridStep(builds)
 	if cg.thumbs == nil {
 		imgui.PushTextWrapPos()
 		imgui.TextUnformatted("Cut units are not rendered until you ask: each comes from the first build that had it, " +

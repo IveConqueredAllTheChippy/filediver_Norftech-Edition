@@ -152,6 +152,8 @@ type buildDiff struct {
 	namedOnly                     bool
 	hideAdded, hideRemoved, hideC bool
 	shown                         []int
+	shownGen                      uint64 // bumped when shown is made again
+	totals                        exportTotalsCache
 	dirty                         bool
 
 	selected, pending int
@@ -546,21 +548,8 @@ func (d *buildDiff) filter() {
 
 // applyTable applies the table's column filters and sort to shown.
 func (d *buildDiff) applyTable() {
-	d.base = append(d.base[:0], d.shown...)
-	if d.tab == nil || d.cells.text == nil {
-		return
-	}
-	d.tab.changed, d.tab.sortChanged = false, false
-	d.tab.baseGen++
-	n := 0
-	for _, i := range d.shown {
-		if d.tab.passes(i, d.cells, -1) {
-			d.shown[n] = i
-			n++
-		}
-	}
-	d.shown = d.shown[:n]
-	d.tab.sortRows(d.shown, d.cells)
+	d.shownGen++
+	d.shown = d.tab.apply(d.shown, &d.base, d.cells)
 }
 
 // listText is the shown rows as tab separated text.
@@ -655,16 +644,23 @@ func (a *guiApp) diffReady() bool {
 // diffGridIDs are the units among the rows the diff list shows, in its order.
 func (a *guiApp) diffGridIDs(out []stingray.Hash) []stingray.Hash {
 	d := &a.diff
-	d.cells = a.diffCells()
-	if d.dirty {
-		d.filter()
-	}
+	a.diffGridSync()
 	for _, i := range d.shown {
 		if r := &d.rows[i]; r.id.Type == unitTypeHash {
 			out = append(out, r.id.Name)
 		}
 	}
 	return out
+}
+
+// diffGridSync makes the diff's shown rows again if its switches changed
+// (the grid can show the diff while the diff list is not drawn).
+func (a *guiApp) diffGridSync() {
+	d := &a.diff
+	d.cells = a.diffCells()
+	if d.dirty {
+		d.filter()
+	}
 }
 
 // diffGridClicked selects (and previews) the diff row of a unit clicked in

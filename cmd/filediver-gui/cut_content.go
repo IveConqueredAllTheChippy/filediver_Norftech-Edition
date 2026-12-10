@@ -82,6 +82,7 @@ type cutContent struct {
 	base      []int
 	cells     cellSource
 	exportSel map[stingray.FileID]bool
+	totals    exportTotalsCache // of the ticked files
 }
 
 // loadCutContent reads a cut-content.tsv file, or the built-in list when

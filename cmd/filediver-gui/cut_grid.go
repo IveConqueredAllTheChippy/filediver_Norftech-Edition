@@ -65,9 +65,12 @@ type cutGrid struct {
 	stats   map[stingray.Hash]previews.UnitStats
 
 	// Animated units, filled per build in the background.
+	// animCtx is the fill's: resetFill cancels it, so a scan of an old fill
+	// never writes into the new one's maps.
 	animMu     sync.Mutex
 	animated   map[stingray.Hash]bool
 	animDone   map[string]bool
+	animCtx    context.Context
 	animCancel context.CancelFunc
 }
 
@@ -111,8 +114,8 @@ func (g *cutGrid) resetFill() {
 	g.stats = map[stingray.Hash]previews.UnitStats{}
 	if g.animCancel != nil {
 		g.animCancel()
-		g.animCancel = nil
 	}
+	g.animCtx, g.animCancel = nil, nil
 	g.animMu.Lock()
 	g.animated, g.animDone = map[stingray.Hash]bool{}, map[string]bool{}
 	g.animMu.Unlock()
@@ -153,14 +156,15 @@ func (a *guiApp) cutGridBuilds(ids []stingray.Hash) []string {
 		}
 	}
 	builds := slices.Collect(maps.Keys(seen))
-	order := func(label string) int {
+	order := make(map[string]int, len(builds))
+	for _, label := range builds {
+		order[label] = 1 << 30
 		if b, err := a.versions.store.Find(label); err == nil && b.Label() == label {
-			return b.Index()
+			order[label] = b.Index()
 		}
-		return 1 << 30
 	}
 	slices.SortFunc(builds, func(x, y string) int {
-		if c := order(x) - order(y); c != 0 {
+		if c := order[x] - order[y]; c != 0 {
 			return c
 		}
 		return strings.Compare(x, y)
@@ -181,14 +185,7 @@ func (a *guiApp) ensureCutThumbs() bool {
 			if dd == nil {
 				return nil, false, nil
 			}
-			data, err := dd.Read(id, typ)
-			if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
-				return nil, false, nil
-			}
-			if err != nil {
-				return nil, false, err
-			}
-			return data, true, nil
+			return readFrom(dd, id, typ)
 		},
 		func(id stingray.FileID) stingray.FileID { return id }, // no asset overrides for old builds
 		common.ExtractorArmorParameters{
@@ -209,14 +206,7 @@ func (a *guiApp) ensureCutThumbs() bool {
 	}
 	t.BeforeRender = func(id stingray.Hash) {
 		if _, ok := g.stats[id]; !ok && g.curDir != nil {
-			dd := g.curDir
-			g.stats[id] = previews.MeasureUnit(id, func(fid stingray.FileID, typ stingray.DataType) ([]byte, bool, error) {
-				data, err := dd.Read(fid, typ)
-				if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
-					return nil, false, nil
-				}
-				return data, err == nil, err
-			}, a.gameData.LookupThinHash, true) // size measured now: the build may not stay open
+			g.stats[id] = previews.MeasureUnit(id, ddReader(g.curDir), a.gameData.LookupThinHash, true) // size measured now: the build may not stay open
 		}
 	}
 	t.Caption = a.cutGridCaption
@@ -279,13 +269,13 @@ func baseName(p string) string {
 // cutGridStep moves the fill on by one step per frame: opens the next
 // build the shown units need, queues its units for rendering, and closes
 // it once they are all rendered.
-func (a *guiApp) cutGridStep(ids []stingray.Hash) {
+// builds is cutGridBuilds of the shown units.
+func (a *guiApp) cutGridStep(builds []string) {
 	g := &a.cutG
 	t := g.thumbs
 	if !g.started || t == nil {
 		return
 	}
-	builds := a.cutGridBuilds(ids)
 	if g.cur != "" && g.curDir != nil {
 		// Done when every unit of the build is rendered.
 		left := 0
@@ -355,14 +345,10 @@ func (a *guiApp) cutGridScanAnimated(label string, dd *stingray.DataDir) {
 		return
 	}
 	units := slices.Clone(g.byBuild[label])
-	ctx, cancel := context.WithCancel(a.ctx)
-	prev := g.animCancel
-	g.animCancel = func() {
-		if prev != nil {
-			prev()
-		}
-		cancel()
+	if g.animCtx == nil {
+		g.animCtx, g.animCancel = context.WithCancel(a.ctx)
 	}
+	ctx := g.animCtx
 	go func() {
 		found := animatedUnits(ctx, dd, units, nil)
 		if ctx.Err() != nil {
@@ -370,6 +356,9 @@ func (a *guiApp) cutGridScanAnimated(label string, dd *stingray.DataDir) {
 		}
 		g.animMu.Lock()
 		defer g.animMu.Unlock()
+		if ctx.Err() != nil {
+			return // the fill was reset meanwhile: these maps are the new fill's
+		}
 		for id := range found {
 			g.animated[id] = true
 		}
@@ -390,10 +379,10 @@ func (a *guiApp) cutGridAnimated(id stingray.Hash) (animated, known bool) {
 	return g.animated[id], g.animDone[r.first]
 }
 
-// drawCutGridControls draws the start/pause button and the fill status.
-func (a *guiApp) drawCutGridControls(ids []stingray.Hash) {
+// drawCutGridControls draws the start/pause button and the fill status
+// (builds: cutGridBuilds of ids).
+func (a *guiApp) drawCutGridControls(ids []stingray.Hash, builds []string) {
 	g := &a.cutG
-	builds := a.cutGridBuilds(ids)
 	done, failed := 0, 0
 	for _, b := range builds {
 		switch g.state[b] {

@@ -57,9 +57,8 @@ type browserTable struct {
 	shown  []int  // indexes into GameData.SearchBase, in the list's order
 	gen    uint64 // GameData.SearchGen shown was made for
 	forGD  *GameData
-	totals exportTotals
-	totAt  float64
-	totLen int
+	totals exportTotalsCache
+	ident  []int // 0, 1, 2, ...: the filter popup's base rows
 }
 
 func (a *guiApp) browserTableState() *browserTable {
@@ -191,14 +190,13 @@ func (a *guiApp) browserMakeShown() {
 // browserSelectionTotals sums the files selected for export (at most twice a second).
 func (a *guiApp) browserSelectionTotals() exportTotals {
 	bt := a.browserTableState()
-	if len(a.filesSelectedForExport) != bt.totLen || imgui.Time()-bt.totAt > 0.5 {
+	return bt.totals.get([2]int{len(a.filesSelectedForExport)}, func() exportTotals {
 		var t exportTotals
 		for id := range a.filesSelectedForExport {
 			t.add(a, a.gameData.LookupHash(id.Type), sumSizes(fileParts(a.gameData.DataDir, id)))
 		}
-		bt.totals, bt.totLen, bt.totAt = t, len(a.filesSelectedForExport), imgui.Time()
-	}
-	return bt.totals
+		return t
+	})
 }
 
 // drawBrowserList is the flat list of every result, as a table.
@@ -208,15 +206,14 @@ func (a *guiApp) drawBrowserList(newActiveFileID *stingray.FileID) {
 	gd := a.gameData
 	src := a.browserCells()
 
-	browserTableSize(1)
 	size := imgui.ContentRegionAvail()
 	size.Y -= imgui.TextLineHeightWithSpacing()
 	base := func() []int {
-		b := make([]int, len(gd.SearchBase))
-		for i := range b {
-			b[i] = i
+		// every row of SearchBase: 0, 1, 2, ... (kept, the Browser can have 300k rows)
+		for i := len(bt.ident); i < len(gd.SearchBase); i++ {
+			bt.ident = append(bt.ident, i)
 		}
-		return b
+		return bt.ident[:len(gd.SearchBase)]
 	}
 	if !bt.t.begin(imgui.NewVec2(0, size.Y), src, base) {
 		return
@@ -235,7 +232,7 @@ func (a *guiApp) drawBrowserList(newActiveFileID *stingray.FileID) {
 			bi := bt.shown[row]
 			id := gd.SearchBase[bi]
 			active := id == *newActiveFileID
-			picked := a.drawBrowserFileRow(row, id, gd.LookupHash(id.Name), 0, active)
+			picked := a.drawBrowserFileRow(row, id, gd.LookupHash(id.Name), 0, active, bcSize, bcExportSize)
 			for c := bcArchive; c < len(browserListCols); c++ {
 				if !imgui.TableSetColumnIndex(int32(c)) {
 					continue

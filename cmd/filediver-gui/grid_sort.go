@@ -115,11 +115,7 @@ func (a *guiApp) gridFileSize(id stingray.Hash) int64 {
 	if len(infos) == 0 {
 		return -1
 	}
-	var n int64
-	for _, l := range infos[0].Files {
-		n += int64(l.Size)
-	}
-	return n
+	return sumSizes(partSizes(infos))
 }
 
 // measureGridUnits measures unmeasured units of ids for at most budget.
@@ -150,17 +146,7 @@ func (a *guiApp) measureGridUnits(ids []stingray.Hash, budget time.Duration) {
 			s.pending++
 			continue
 		}
-		getResource := func(fid stingray.FileID, typ stingray.DataType) ([]byte, bool, error) {
-			data, err := dd.Read(fid, typ)
-			if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
-				return nil, false, nil
-			}
-			if err != nil {
-				return nil, false, err
-			}
-			return data, true, nil
-		}
-		s.stats[k] = previews.MeasureUnit(id, getResource, a.gameData.LookupThinHash, needSize)
+		s.stats[k] = previews.MeasureUnit(id, ddReader(dd), a.gameData.LookupThinHash, needSize)
 	}
 }
 

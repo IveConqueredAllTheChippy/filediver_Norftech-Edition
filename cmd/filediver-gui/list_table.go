@@ -153,6 +153,29 @@ func (t *listTable) passes(row int, src cellSource, skip int) bool {
 	return true
 }
 
+// apply keeps base as a copy of shown (the rows the list's own search lets
+// through), then drops the rows the column filters hide and sorts the rest.
+// It returns the new shown (shown's own array). t may be nil, and nothing but
+// the copy is done when the cells are not set yet.
+func (t *listTable) apply(shown []int, base *[]int, cells cellSource) []int {
+	*base = append((*base)[:0], shown...)
+	if t == nil || cells.text == nil {
+		return shown
+	}
+	t.changed, t.sortChanged = false, false
+	t.baseGen++
+	n := 0
+	for _, i := range shown {
+		if t.passes(i, cells, -1) {
+			shown[n] = i
+			n++
+		}
+	}
+	shown = shown[:n]
+	t.sortRows(shown, cells)
+	return shown
+}
+
 // sortRows sorts rows (stable) by the sorted column; nothing to do when the
 // list's own order is wanted. The keys are read once per row (the Browser can
 // have 300k rows).
@@ -482,9 +505,10 @@ func (t *listTable) drawValueList(c int, src cellSource, base func() []int) {
 	imgui.EndChild()
 }
 
-// scrollRowIntoView brings row (an index in rows, the list's full list) into
-// view if it is among shown. Call it inside the clipper loop setup: it
-// returns the position in shown to include, or -1.
+// scrollIndex is the position in shown of the row to bring into view
+// (scrollToRow, an index in the list's full rows), or -1 when there is none
+// or it is not shown (then the request is dropped). Call it when setting up
+// the clipper and include that position.
 func (t *listTable) scrollIndex(shown []int) int {
 	if t.scrollToRow < 0 {
 		return -1
