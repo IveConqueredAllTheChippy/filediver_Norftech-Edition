@@ -128,6 +128,7 @@ func main() {
 	users := flag.String("users", "", "units playing this clip")
 	reuse := flag.String("reuse", "", "units sharing geometry, bones, state machine or a material with this unit")
 	bonesF := flag.String("bones", "", "dump this .bones file")
+	dupsF := flag.String("dups", "", "type[:name part]: files stored in more than one archive")
 	raw := flag.Bool("raw", false, "with -anim: list every entry")
 	flag.Parse()
 	e, err := Open(*src, *build)
@@ -148,6 +149,9 @@ func main() {
 		e.users(e.parse(*users))
 	case *reuse != "":
 		e.reuse(e.parse(*reuse))
+	case *dupsF != "":
+		t, sub, _ := strings.Cut(*dupsF, ":")
+		e.dups(stingray.Sum(t), sub)
 	case *bonesF != "":
 		e.bonesDump(e.parse(*bonesF))
 	default:
@@ -435,6 +439,32 @@ func (e *env) users(clip stingray.Hash) {
 			fmt.Printf("%v\tbones=%d sm=%v\n", e.name(id.Name), len(ui.Bones), e.name(ui.StateMachine))
 		}
 	}
+}
+
+// dups lists files of the given type stored in more than one archive, and
+// whether the copies differ (the reader always takes the first).
+func (e *env) dups(typ stingray.Hash, sub string) {
+	n, differ := 0, 0
+	for id, fs := range e.dd.Files {
+		if id.Type != typ || len(fs) < 2 || !strings.Contains(e.name(id.Name), sub) {
+			continue
+		}
+		n++
+		var sums []string
+		same := true
+		for i, f := range fs {
+			fi := f.Files[stingray.DataMain]
+			sums = append(sums, fmt.Sprintf("%v@%d+%d", f.ArchiveID, fi.Offset, fi.Size))
+			if i > 0 && fi.Size != fs[0].Files[stingray.DataMain].Size {
+				same = false
+			}
+		}
+		if !same {
+			differ++
+		}
+		fmt.Printf("%v\tcopies=%d sizes-differ=%v\t%s\n", e.name(id.Name), len(fs), !same, strings.Join(sums, " "))
+	}
+	fmt.Printf("# %d files in more than one archive, %d with different sizes\n", n, differ)
 }
 
 // bonesDump prints a .bones file: its counts, the float/int arrays and the names in order.
