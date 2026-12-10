@@ -2399,6 +2399,12 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 					if err := object.materials[group].SetUniform("udimShown[0]", 64, pv.udimsFor(fileId)); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 						panic(err)
 					}
+					// fork: materials share their shader program, so a flag set once at load
+					// was overwritten by the next unit loaded (a seated diver turned the
+					// walker's masks off and its damage and cable pieces showed).
+					if err := object.materials[group].SetUniform("hasVisibilityMasks", 1, &object.hasVisibilityMasks); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+						panic(err)
+					}
 				}
 				gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
 				gl.DrawElementsInstanced(gl.TRIANGLES, object.numIndices[group], object.indexType[group], nil, instanceCount)
