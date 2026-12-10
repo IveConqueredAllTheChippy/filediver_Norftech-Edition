@@ -371,6 +371,31 @@ Then upstream master was merged in, and on top of that:
     part to its vehicle). A click on a kit or vehicle tile opens it in the Kit Assembler. Mesh choice: item 58;
     No view reasons: item 57. Assembly tiles are framed on every part (they showed only the turret). `gridharness -classify` prints every unit's tab
     reason (`CLASSIFY_MESHES=1` lists meshes and LOD groups).
+61. **animation clips with hashed float tracks**: extended entries of subtype 7 (a float key on a track
+    named by hash: the track index sits in the bone field) stopped the decoder, so clips that have them
+    (e.g. cha_warrior_big task_scavenge_01_enter/_exit) did not load. They now decode, and the JSON export
+    lists them as `{hash_track, value}`. Every clip is stored twice in the file (the copy's size field is 0);
+    that is how the game stores them in every build since launch, not damage.
+62. **skinning with the skin's own bind pose**: meshes now skin with their skeleton map's inverse bind
+    matrices, which are in the space of the mesh's own vertices, instead of the inverse rest pose of the
+    nodes. In 2026-12-08 the diver (avatar_helldiver, now 91 bones) moved its body mesh node off identity
+    and binds 18 nodes in another pose, so a seated diver (combat walker, other vehicles) turned into
+    "noodles". Each preview mesh samples with its own map (`SampleMesh`); the glTF export writes unit-space
+    inverse binds (`unit.Info.SkinInverseBinds`). Nodes a map does not bind keep the rest pose.
+63. **units without materials, and skinned wireframes**: a unit whose meshes map no material at all (the
+    drilling charge, 23 units in 2026-12-08) draws with the fallback material instead of a wireframe only,
+    and the wireframe follows the playing clip (the wireframe shader skins like the object shader).
+64. **animation checks and names** (cmd/tools): `animcheck` decodes every clip of one or more archived builds
+    and lists decode errors, trailing bytes, bad sizes and lengths, bones out of range, keys past the end
+    (timestamp markers may lie there), unsorted keys, bad rotations and non-finite values, and compares
+    with a baseline run (`-baseline`): the regression check for decoder changes. `animnames` tries
+    candidate folder and clip names against unnamed clips, exact 64-bit hash matches only (7 names added).
+    `zz-animprobe` is the probe used for the investigation (`-skin` tells unit- from mesh-space binds).
+65. **gridharness clips**: `gridharness -assemblies <entity> -clip <animation path> -at <seconds>` renders a
+    Kit Assembler assembly with a clip on its base, the camera framed on the rest pose, to check offline that
+    parts follow the body. Opt-in archive tests: `FD_ARCHIVE=<store> FD_BUILDS=<labels>` runs
+    `TestRiderSkinArchive` (seated diver stretch) and `TestAssemblyFollowArchive` (`FD_ASSEMBLY`, default
+    combat_walker: the body keeps its size and every arm socket stays on it through each clip).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
