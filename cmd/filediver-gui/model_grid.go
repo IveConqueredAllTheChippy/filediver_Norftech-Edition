@@ -149,6 +149,7 @@ func (a *guiApp) drawCutModelGrid() {
 			if i, ok := cg.rowOf[id]; ok {
 				a.cut.pending = i // previewed from its first build by the cut list
 				a.cut.status = ""
+				a.cutTable().scrollToRow = i // fork item 52: show it in the list
 			}
 			if double {
 				imgui.SetWindowFocusStr(fnt.I.Preview + " Preview")

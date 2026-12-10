@@ -208,6 +208,8 @@ func (ml *MaterialManager) GenerateIBLLookup(size int32) {
 	var iblPlaneVAO, iblPlaneVBO, iblPlaneIBO uint32
 	iblID := stingray.NewFileID(stingray.Sum("generated_ibl_lut"), stingray.Sum("texture"))
 	iblLut, _ := ml.textureCache.Acquire(iblID, gl.TEXTURE_2D)
+	// fork: generated here, it cannot be loaded again: never sweep it
+	ml.textureCache.Pin(iblID, gl.TEXTURE_2D)
 
 	gl.BindTexture(gl.TEXTURE_2D, iblLut)
 	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RG16F, size, size, 0, gl.RG, gl.FLOAT, nil)
@@ -399,6 +401,8 @@ func (ml *MaterialManager) uploadMaterialDetailer(data textureData) {
 	}
 	detailerId := stingray.NewFileID(data.Name, stingray.Sum("texture"))
 	textureId, _ := ml.textureCache.Acquire(detailerId, data.Targets[0])
+	// fork: shared by every armour material and ~110 MB to decode again: never sweep it
+	ml.textureCache.Pin(detailerId, data.Targets[0])
 	texture := Texture{
 		id:       textureId,
 		override: detailerId,
@@ -669,16 +673,23 @@ func (ml *MaterialManager) FinalizeMaterialTextures(material Material) error {
 			gl.TexImage2D(texture.target, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(texture.defaultColor))
 			gl.BindTexture(texture.target, 0)
 			gl.ProgramUniform1i(material.Program(), uniform, int32(idx))
+			// fork: mark it done, or every later finalize made (and leaked) another one
+			material.Textures()[idx].previousOverride = texture.override
 			continue
 		} else if !texture.loaded {
+			if texture.acquired {
+				// fork: the override changed without a release: give back the old reference
+				material.Textures()[idx].release(ml.textureCache)
+			}
 			id, created := ml.textureCache.Acquire(texture.override, texture.target)
 			material.Textures()[idx].id = id
 			material.Textures()[idx].created = created
 			material.Textures()[idx].previousOverride = texture.override
+			material.Textures()[idx].acquired = true
 			var err error
 			if material.Textures()[idx].created {
 				setupTexture(id, texture.target, int32(texture.filter))
-				err = uploadStingrayTexture(id, texture.target, ml.textureData[texture.name])
+				err = uploadStingrayTexture(id, texture.target, ml.textureDataForUpload(texture.name))
 			}
 			if err != nil {
 				ml.textureCache.Delete(texture.override, texture.target)
@@ -688,6 +699,29 @@ func (ml *MaterialManager) FinalizeMaterialTextures(material Material) error {
 		gl.ProgramUniform1i(material.Program(), uniform, int32(idx))
 	}
 	return nil
+}
+
+// textureDataForUpload returns the decoded texture for a texture the cache has just (re)created.
+// fork: the decoded data can be missing even though a load was recorded: a texture that was
+// still cached when it was asked for never got decoded ("already cached"), and after
+// ClearTextureData the entry only names the slot. Once the cache swept that texture and a
+// material asked for it again, the empty data was uploaded as a 0x0 texture, which samples
+// black, and the "already loading" check kept it that way until restart. Decode it now.
+func (ml *MaterialManager) textureDataForUpload(name stingray.Hash) textureData {
+	ml.textureDataMutex.Lock()
+	data, ok := ml.textureData[name]
+	ml.textureDataMutex.Unlock()
+	if ok && (len(data.Data) > 0 || data.Buffer != 0) {
+		return data
+	}
+	if ml.textureData == nil {
+		ml.textureData = make(map[stingray.Hash]textureData)
+	}
+	ml.getTextureLoaderFunc(name)()
+	ml.textureDataMutex.Lock()
+	data = ml.textureData[name]
+	ml.textureDataMutex.Unlock()
+	return data
 }
 
 func (ml *MaterialManager) Wait() {

@@ -75,6 +75,13 @@ type cutContent struct {
 	selected int // row shown in the preview (-1: none)
 	pending  int // row waiting for its build to open (-1: none)
 	status   string
+
+	// fork item 51: table (cut_table.go), its base rows and cells, and the
+	// files ticked for export.
+	tab       *listTable
+	base      []int
+	cells     cellSource
+	exportSel map[stingray.FileID]bool
 }
 
 // loadCutContent reads a cut-content.tsv file, or the built-in list when
@@ -204,6 +211,7 @@ func (c *cutContent) load(path string) {
 func (c *cutContent) filter() {
 	c.dirty = false
 	c.shown = c.shown[:0]
+	defer c.applyTable()
 	q := parseQuery(c.query)
 	for i, r := range c.rows {
 		text := r.searchText
@@ -303,37 +311,54 @@ func (a *guiApp) drawCutContentList() {
 	if imgui.Checkbox("Named only", &c.namedOnly) {
 		c.dirty = true
 	}
-	if c.dirty {
+	tab := a.cutTable()
+	c.cells = a.cutCells()
+	if c.dirty || tab.changed || tab.sortChanged {
 		c.filter()
 	}
 
 	if c.status != "" {
 		imutils.Textf("%v", c.status)
 	}
+	a.drawCutExportBar()
+	drawExportTotals(a.cutExportTotals(), "cut files ticked for export (also rows not shown)")
+	if tab.anyFilter() {
+		imgui.SameLine()
+		if imgui.SmallButton("Clear column filters") {
+			tab.clearFilters()
+		}
+	}
 
 	size := imgui.ContentRegionAvail()
 	size.Y -= imgui.TextLineHeightWithSpacing()
-	const tableFlags = imgui.TableFlagsResizable | imgui.TableFlagsBorders | imgui.TableFlagsScrollY | imgui.TableFlagsRowBg
-	if imgui.BeginTableV("##CutContent", 5, tableFlags, size, 0) {
-		imgui.TableSetupColumnV("Name", imgui.TableColumnFlagsWidthStretch, 4, 0)
-		imgui.TableSetupColumnV("Type", imgui.TableColumnFlagsWidthStretch, 1, 0)
-		imgui.TableSetupColumnV("First build", imgui.TableColumnFlagsWidthStretch, 1.2, 0)
-		imgui.TableSetupColumnV("Last build", imgui.TableColumnFlagsWidthStretch, 1.2, 0)
-		imgui.TableSetupColumnV("Builds", imgui.TableColumnFlagsWidthStretch, 0.5, 0)
-		imgui.TableSetupScrollFreeze(0, 1)
-		imgui.TableHeadersRow()
+	if tab.begin(size, c.cells, func() []int { return c.base }) {
 		clipper := imgui.NewListClipper()
 		clipper.Begin(int32(len(c.shown)))
+		scrollIdx := tab.scrollIndex(c.shown)
+		if scrollIdx >= 0 {
+			clipper.IncludeItemByIndex(int32(scrollIdx))
+		}
 		for clipper.Step() {
 			for i := clipper.DisplayStart(); i < clipper.DisplayEnd(); i++ {
 				ri := c.shown[i]
 				r := &c.rows[ri]
 				imgui.PushIDInt(int32(ri))
+				imgui.TableNextRow()
 				imgui.TableNextColumn()
-				label := r.name
-				if label == "" {
-					label = r.id.Name.String()
+				on := c.exportSel[r.id]
+				if imgui.Checkbox("##exp", &on) {
+					if c.exportSel == nil {
+						c.exportSel = map[stingray.FileID]bool{}
+					}
+					if on {
+						c.exportSel[r.id] = true
+					} else {
+						delete(c.exportSel, r.id)
+					}
 				}
+				imgui.SetItemTooltip("Tick for export (from " + r.first + ")")
+				imgui.TableSetColumnIndex(ccName)
+				label := c.cells.text(ri, ccName)
 				armor := c.armorLabel(*r)
 				if armor != "" {
 					label += "  (" + armor + ")"
@@ -342,6 +367,10 @@ func (a *guiApp) drawCutContentList() {
 					imgui.SelectableFlagsSpanAllColumns, imgui.NewVec2(0, 0)) {
 					c.pending = ri
 					c.status = ""
+				}
+				if int(i) == scrollIdx {
+					imgui.SetScrollHereY()
+					tab.scrollToRow = -1
 				}
 				if imgui.IsItemClickedV(imgui.MouseButtonRight) {
 					imgui.SetClipboardText(r.id.Name.String())
@@ -366,14 +395,19 @@ func (a *guiApp) drawCutContentList() {
 					fmt.Fprintf(&t, "%v Right-click to copy the name hash", fnt.I.ContentCopy)
 					imgui.SetTooltip(t.String())
 				}
-				imgui.TableNextColumn()
-				imgui.TextUnformatted(r.typeName)
-				imgui.TableNextColumn()
-				imgui.TextUnformatted(r.first)
-				imgui.TableNextColumn()
-				imgui.TextUnformatted(r.last)
-				imgui.TableNextColumn()
-				imgui.TextUnformatted(strconv.Itoa(r.builds))
+				for col := ccType; col < len(cutListCols); col++ {
+					if !imgui.TableSetColumnIndex(int32(col)) {
+						continue
+					}
+					switch col {
+					case ccSize:
+						imgui.TextUnformatted(humanBytes(r.size))
+					case ccExportSize:
+						imgui.TextUnformatted(a.exportCellText(r.typeName, r.size))
+					default:
+						imgui.TextUnformatted(c.cells.text(ri, col))
+					}
+				}
 				imgui.PopID()
 			}
 		}

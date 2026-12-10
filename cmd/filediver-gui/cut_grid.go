@@ -130,6 +130,7 @@ func (a *guiApp) cutGridRow(id stingray.Hash) (*cutRow, bool) {
 // cutGridIDs appends the cut units among the rows the cut list shows, in its order.
 func (a *guiApp) cutGridIDs(out []stingray.Hash) []stingray.Hash {
 	c := &a.cut
+	c.cells = a.cutCells()
 	if c.dirty {
 		c.filter()
 	}

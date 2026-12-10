@@ -17,6 +17,19 @@ type TextureCacheEntry struct {
 type TextureCache struct {
 	cache              map[stingray.Hash]map[uint32]TextureCacheEntry
 	maxUnusedResidency time.Duration
+	// fork: textures the sweep never deletes (generated or shared by every material)
+	pinned map[stingray.Hash]map[uint32]bool
+}
+
+// Pin keeps a texture out of Sweep (Delete and DeleteAll still remove it).
+func (t *TextureCache) Pin(fileId stingray.FileID, target uint32) {
+	if t.pinned == nil {
+		t.pinned = make(map[stingray.Hash]map[uint32]bool)
+	}
+	if t.pinned[fileId.Name] == nil {
+		t.pinned[fileId.Name] = make(map[uint32]bool)
+	}
+	t.pinned[fileId.Name][target] = true
 }
 
 func NewTextureCache(maxDuration time.Duration) *TextureCache {
@@ -134,6 +147,11 @@ func (t *TextureCache) DeleteAll() {
 }
 
 func (t *TextureCache) Sweep() {
+	t.SweepOlderThan(t.maxUnusedResidency)
+}
+
+// SweepOlderThan deletes unreferenced, unpinned textures unused for at least maxUnused.
+func (t *TextureCache) SweepOlderThan(maxUnused time.Duration) {
 	if t.cache == nil {
 		return
 	}
@@ -141,16 +159,25 @@ func (t *TextureCache) Sweep() {
 	sweepTime := time.Now()
 	for hash, targets := range t.cache {
 		for target, entry := range targets {
-			if entry.references > 0 {
+			if entry.references > 0 || t.pinned[hash][target] {
 				continue
 			}
 			entryDuration := sweepTime.Sub(entry.lastUsed)
 			fmt.Printf("[cache] Unused texture %v (%v) in residency for %.2fs\n", hash.String(), GLTarget(target).String(), entryDuration.Seconds())
-			if entryDuration >= t.maxUnusedResidency {
+			if entryDuration >= maxUnused {
 				t.Delete(stingray.NewFileID(hash, TEXTURE), target)
 			}
 		}
 	}
 	sweepDuration := time.Since(sweepTime)
 	fmt.Printf("[cache] Sweep completed in %vms\n", sweepDuration.Milliseconds())
+}
+
+// References reports the reference count of a cached texture (tests and diagnostics).
+func (t *TextureCache) References(fileId stingray.FileID, target uint32) (refs uint32, ok bool) {
+	if t.cache == nil {
+		return 0, false
+	}
+	entry, ok := t.cache[fileId.Name][target]
+	return entry.references, ok
 }

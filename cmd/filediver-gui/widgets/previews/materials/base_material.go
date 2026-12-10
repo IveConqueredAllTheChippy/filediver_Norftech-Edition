@@ -101,8 +101,8 @@ func (mat *BaseMaterial) Delete(textureCache *glutils.TextureCache) {
 }
 
 func (mat *BaseMaterial) ReleaseTextures(textureCache *glutils.TextureCache) {
-	for _, texture := range mat.textures {
-		texture.release(textureCache)
+	for i := range mat.textures {
+		mat.textures[i].release(textureCache)
 	}
 	mat.textures = make([]Texture, 0)
 }
