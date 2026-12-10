@@ -48,6 +48,7 @@ type GameData struct {
 	ArmorPartShort            map[stingray.Hash]string   // short form, for thumbnails
 	armorLabelText            map[stingray.FileID]string // lower-case, for the search
 	SortedSearchResultFileIDs []stingray.FileID
+	unitCountCache            int // unitCount() + 1, 0 = not counted
 	// SearchGen counts changes of SortedSearchResultFileIDs (the slice is reused in
 	// place), so views built from it (the folder tree) know when to build again.
 	SearchGen uint64
@@ -399,4 +400,18 @@ func foundNames() []string {
 		return nil
 	}
 	return nameguess.FoundNames(nameGuessJobsDir)
+}
+
+// unitCount is the number of unit files in the browsed build (cached).
+func (gd *GameData) unitCount() int {
+	if gd.unitCountCache == 0 {
+		n := 0
+		for id := range gd.DataDir.Files {
+			if id.Type == unitTypeHash {
+				n++
+			}
+		}
+		gd.unitCountCache = n + 1
+	}
+	return gd.unitCountCache - 1
 }

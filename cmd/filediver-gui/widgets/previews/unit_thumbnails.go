@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	datalib "github.com/xypwn/filediver/datalibrary"
+	"image"
 	"math"
 	"path"
 	"runtime/debug"
@@ -74,6 +75,15 @@ type UnitThumbnails struct {
 	// view, after the visible ones (e.g. every unit of a build while that
 	// build is open). Rendered ones are dropped from it.
 	Prefetch []stingray.Hash
+
+	// fork: tiles that are not single units (grid tabs, tile_sources.go).
+	// TileImage, if set, makes a tile's picture (e.g. an armour kit); TileLoad,
+	// if set and it returns a loader, puts the tile's scene together (e.g. a
+	// vehicle with its mounted parts). Otherwise the tile is the unit id.
+	TileImage func(id stingray.Hash) (*image.NRGBA, error)
+	TileLoad  func(id stingray.Hash) func(pv *UnitPreviewState) error
+	// TooltipTitle, if set, replaces the "path\nhash=" first lines of a tile's tooltip.
+	TooltipTitle func(id stingray.Hash) string
 
 	// fork: scroll-to and keyboard moves (grid_follow in the GUI).
 	scrollTo    stingray.Hash
@@ -291,17 +301,40 @@ func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewS
 func (t *UnitThumbnails) frame() bool {
 	pv := t.pv
 	var box boxAcc
+	// fork: every unit hanging directly on a node, placed by the node's whole
+	// parent chain (an assembly's base node holds its unit and the child part
+	// nodes; framing only nodes with a single child left the hull out).
+	world := func(name stingray.Hash) mgl32.Mat4 {
+		m := mgl32.Ident4()
+		for i := 0; i < 32; i++ {
+			n, ok := pv.nodes[name]
+			if !ok {
+				break
+			}
+			m = n.matrix.Mul4(m)
+			if n.parent == (stingray.Hash{}) || n.parent == name {
+				break
+			}
+			name = n.parent
+		}
+		return m
+	}
 	for nodeName, node := range pv.nodes {
-		hash, ok := pv.getNodeUnitFileID(nodeName)
-		if !ok {
+		if !node.shown {
 			continue
 		}
-		for name := range pv.objects[hash] {
-			if shown, ok := pv.objectsShown[hash][name]; ok && !shown {
+		for _, hash := range node.children {
+			if _, ok := pv.objects[hash]; !ok {
 				continue
 			}
-			for _, v := range pv.getAABBVertices(hash, name) {
-				box.addPoint(node.matrix.Mul4(pv.aabbMat[hash][name]).Mul4x1(v.Vec4(1)).Vec3())
+			m := world(nodeName)
+			for name := range pv.objects[hash] {
+				if shown, ok := pv.objectsShown[hash][name]; ok && !shown {
+					continue
+				}
+				for _, v := range pv.getAABBVertices(hash, name) {
+					box.addPoint(m.Mul4(pv.aabbMat[hash][name]).Mul4x1(v.Vec4(1)).Vec3())
+				}
 			}
 		}
 	}
@@ -334,7 +367,7 @@ func (t *UnitThumbnails) Update() {
 		if t.BeforeRender != nil {
 			t.BeforeRender(id)
 		}
-		th := t.render(id)
+		th := t.renderTile(id)
 		if th.err != nil {
 			fmt.Printf("[model grid] %v: %v\n", t.lookupHash(id), th.err)
 		}
@@ -508,6 +541,9 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 						clicked, doubleClicked, ok = id, true, true
 					}
 					tip := t.lookupHash(id) + "\nhash=" + id.String()
+					if t.TooltipTitle != nil {
+						tip = t.TooltipTitle(id)
+					}
 					if t.Caption != nil {
 						if _, extra := t.Caption(id); extra != "" {
 							tip += "\n" + extra

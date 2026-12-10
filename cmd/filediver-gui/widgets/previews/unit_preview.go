@@ -428,7 +428,7 @@ var vistaMeshes = map[stingray.ThinHash]string{
 }
 
 func (pv *UnitPreviewState) loadMeshes(info *unit.Info, meshInfos []unit.MeshInfo, meshLayouts []unit.MeshLayout, gpuData []byte) (map[string]unit.Mesh, map[string]bool, error) {
-	minLods, shownDefault, err := pickUnitMeshes(meshInfos, pv.lookupThinHash)
+	minLods, shownDefault, err := pickUnitMeshes(info, meshInfos, pv.lookupThinHash)
 	if err != nil {
 		return nil, nil, err
 	}

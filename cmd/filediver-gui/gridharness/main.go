@@ -46,6 +46,8 @@ func main() {
 	only := flag.String("only", "", "comma-separated unit hashes (default: all units)")
 	assemblies := flag.String("assemblies", "", "comma-separated entity paths: render their Kit Assembler assemblies instead")
 	light := flag.Bool("light", false, "archive only: open just the data folder and hash names (no armour kits)")
+	classify := flag.Bool("classify", false, "no rendering: probe every unit (Model Grid tabs: level / no view reason / figures) and print CLASS rows")
+	match := flag.String("match", "", "only units whose name contains this text")
 	measure := flag.Bool("measure", false, "no rendering: measure every unit (Model Grid size figures) and list size mismatches")
 	part := flag.String("part", "", "i/n: only the i-th of n equal slices of the unit list (0-based), for short-lived shells")
 	size := flag.Int("size", 0, "tile render size in pixels (default: the Model Grid's 192)")
@@ -109,6 +111,9 @@ func main() {
 		slices.SortFunc(units, stingray.Hash.Cmp)
 	}
 
+	if *match != "" {
+		units = slices.DeleteFunc(units, func(h stingray.Hash) bool { return !strings.Contains(a.LookupHash(h), *match) })
+	}
 	if *part != "" {
 		var i, n int
 		if _, err := fmt.Sscanf(*part, "%d/%d", &i, &n); err != nil || n <= 0 || i < 0 || i >= n {
@@ -126,6 +131,28 @@ func main() {
 			return nil, false, err
 		}
 		return data, true, nil
+	}
+	if *classify {
+		start := time.Now()
+		counts := map[string]int{}
+		pr := previews.UnitProber{GetResource: getResource, LookupThinHash: a.LookupThinHash}
+		for _, id := range units {
+			p := pr.Probe(id)
+			key := p.NoView
+			if key == "" {
+				key = "draws"
+				if p.Terrain {
+					key = "terrain"
+				}
+			}
+			counts[key]++
+			fmt.Printf("CLASS\t%v\t%v\t%v\t%v\t%q\n", id, a.LookupHash(id), key, p, p.Detail)
+			if os.Getenv("CLASSIFY_MESHES") != "" {
+				fmt.Print(previews.DescribeUnitMeshes(id, getResource, a.LookupThinHash))
+			}
+		}
+		fmt.Printf("CLASSIFIED\t%d units\t%v\t%v\n", len(units), counts, time.Since(start).Round(time.Millisecond))
+		os.Exit(0)
 	}
 	if *measure {
 		start := time.Now()

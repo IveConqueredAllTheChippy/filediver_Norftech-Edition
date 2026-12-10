@@ -71,6 +71,8 @@ type kitAssemblerWindow struct {
 	src          *asmSource
 	unitHits     []stingray.Hash // single units matching the search
 	unitHitsMore int
+
+	searchPending bool // search w.query once the indexes are built (Model Grid tile click)
 }
 
 func (w *kitAssemblerWindow) setAsmMatches(idx []int) {
@@ -294,6 +296,10 @@ func (a *guiApp) drawKitAssemblerWindow() {
 	}
 	if !srcReady {
 		return
+	}
+	if w.searchPending {
+		w.searchPending = false
+		w.search(gd)
 	}
 
 	// ---- input: the piece in Preview, or a search
