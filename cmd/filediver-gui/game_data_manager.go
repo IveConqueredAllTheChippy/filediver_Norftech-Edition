@@ -48,6 +48,9 @@ type GameData struct {
 	ArmorPartShort            map[stingray.Hash]string   // short form, for thumbnails
 	armorLabelText            map[stingray.FileID]string // lower-case, for the search
 	SortedSearchResultFileIDs []stingray.FileID
+	// SearchGen counts changes of SortedSearchResultFileIDs (the slice is reused in
+	// place), so views built from it (the folder tree) know when to build again.
+	SearchGen uint64
 
 	FilterExpr    *app.FilterExprProgram
 	FilterExprErr error
@@ -91,6 +94,7 @@ func NewGameData(a *app.App) *GameData {
 }
 
 func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Hash]struct{}, allowedArchives map[stingray.Hash]struct{}) {
+	gd.SearchGen++
 	gd.FilterExpr, gd.FilterExprErr = nil, nil
 	if idx := strings.Index(query, "?"); idx != -1 {
 		exprStr := query[idx+1:]
