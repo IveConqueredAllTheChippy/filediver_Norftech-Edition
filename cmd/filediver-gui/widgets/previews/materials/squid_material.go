@@ -25,6 +25,24 @@ var squidFleshShaderSources = []string{
 var squidFleshMaterials = []stingray.Hash{
 	stingray.Sum("content/art_shared/base_shaders/m_illuminate_flesh"),
 	stingray.Sum("content/art_shared/base_shaders/m_illuminate_flesh_double_sided"),
+	// fork (FORK.md 70): the Elite cyborgs' skin shader (rusher, female elite): same
+	// flesh textures (index_emissive, lut_color, nar), drew white without this.
+	stingray.Sum("content/fac_cyborgs/cha_cyborg_elite/materials/cyborg_elite_body_bullet"),
+}
+
+// hasFleshTextures says whether a material carries the flesh shader's three textures
+// (fork, FORK.md 70): the last check before the fallback shader, for flesh shaders
+// whose name is not known.
+func hasFleshTextures(mat *material.Material) bool {
+	if mat == nil {
+		return false
+	}
+	for _, slot := range []string{"index_emissive", "lut_color", "nar"} {
+		if _, ok := mat.Textures[stingray.Sum(slot).Thin()]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 var squidMasterMaterials = []stingray.Hash{

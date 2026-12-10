@@ -225,20 +225,14 @@ func probeGeometryGroup(getResource common.GetResourceFunc, info *unit.Info, fil
 	}
 	meshInfos := make([]unit.MeshInfo, 0, len(geoInfo.MeshHeaders))
 	for idx, header := range geoInfo.MeshHeaders {
-		var aabb unit.AABB
-		var transformIdx uint32
-		for _, mi := range info.MeshInfos {
-			if mi.Header.MeshName == geoInfo.MeshNames[idx] {
-				aabb, transformIdx = mi.Header.AABB, mi.Header.AABBTransformIndex
-				break
-			}
-		}
+		aabb, aabbIdx, transformIdx := geoMeshPlacement(info, geoInfo.MeshNames[idx])
 		meshInfos = append(meshInfos, unit.MeshInfo{
 			Groups: header.Groups,
 			Header: unit.MeshHeader{
 				MeshName:           geoInfo.MeshNames[idx],
 				AABB:               aabb,
-				AABBTransformIndex: transformIdx,
+				AABBTransformIndex: aabbIdx,
+				TransformIdx:       transformIdx,
 				MeshType:           unit.MeshTypeUnknown01,
 				LayoutIdx:          int32(header.MeshLayoutIndex),
 			},
