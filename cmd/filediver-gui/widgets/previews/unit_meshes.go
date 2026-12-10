@@ -183,14 +183,20 @@ type UnitStats struct {
 	// vertices' box replaced by the vertices'); Extent is then the real size.
 	HeaderExtent float32
 	SizeMismatch bool
-	Err          error
+	// VertexChecked is true when MeasureUnit was asked for the size (needSize)
+	// and so checked the header boxes against the vertices. When false, Extent
+	// is the file's own figure and SizeMismatch is always false.
+	VertexChecked bool
+	Err           error
 }
 
 // MeasureUnit reads a unit's main data (and its geometry group's, if it has
 // one) and works out its [UnitStats]. It also reads the GPU data of the shown
 // meshes to check each header box against the real vertices (see
 // [oversizedAABBFix]); if that fails the header boxes are used as they are.
-func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThinHash func(stingray.ThinHash) string) (st UnitStats) {
+// With needSize false the GPU data is not read: triangle counts are exact,
+// sizes are the file's own figures.
+func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThinHash func(stingray.ThinHash) string, needSize bool) (st UnitStats) {
 	fileID := stingray.NewFileID(id, UNIT)
 	mainData, ok, err := getResource(fileID, stingray.DataMain)
 	if err != nil || !ok {
@@ -209,19 +215,22 @@ func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThi
 			st.Err = fmt.Errorf("meshes are in a geometry group the game does not ship")
 			return
 		}
-		meshInfos, layouts, gpuData, err = geometryGroupMeshInfos(getResource, info, fileID, true)
-		if err != nil {
+		meshInfos, layouts, gpuData, err = geometryGroupMeshInfos(getResource, info, fileID, needSize)
+		if err != nil && needSize {
 			// The figures need only the main data; measure without the vertex check.
 			gpuData = nil
 			meshInfos, _, _, err = geometryGroupMeshInfos(getResource, info, fileID, false)
-			if err != nil {
-				st.Err = err
-				return
-			}
 		}
-	} else if data, ok, err := getResource(fileID, stingray.DataGPU); err == nil && ok {
-		gpuData = data
+		if err != nil {
+			st.Err = err
+			return
+		}
+	} else if needSize {
+		if data, ok, err := getResource(fileID, stingray.DataGPU); err == nil && ok {
+			gpuData = data
+		}
 	}
+	st.VertexChecked = needSize
 	if len(meshInfos) == 0 {
 		if len(info.TerrainInfos) > 0 {
 			st.Err = fmt.Errorf("terrain unit, no mesh figures")
