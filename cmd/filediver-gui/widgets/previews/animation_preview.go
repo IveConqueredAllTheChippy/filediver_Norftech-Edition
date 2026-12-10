@@ -418,7 +418,6 @@ func (a *AnimationPreview) LoadSkeleton(info *unit.Info, boneMap map[stingray.Th
 			a.names[uint32(remapped[i].Index)] = remapped[i].NameHash
 			remapped[i].TargetIndex = -1
 		}
-		fmt.Printf("%v (%v):\ntarget %v\n%v\n %v\n\n", a.lookupThinHash(remapped[i].Bone.NameHash), i, remapped[i].TargetIndex, remapped[i].Matrix, remapped[i].Children)
 	}
 	a.skeleton = remapped
 }
@@ -490,7 +489,6 @@ func (a *AnimationPreview) Load(info *animation.Animation, name stingray.FileID)
 		a.sampleTime = 0.0
 	}
 	a.additive = false
-	fmt.Printf("Loading %v initial transforms\n", len(info.Header.InitialTransforms))
 	for idx, keyframe := range info.Header.InitialTransforms {
 		a.translations[uint32(idx)] = translationChannel{
 			idx: 0,
@@ -518,7 +516,6 @@ func (a *AnimationPreview) Load(info *animation.Animation, name stingray.FileID)
 		}
 	}
 
-	fmt.Printf("Loading %v entries\n", len(info.Entries))
 	for _, keyframe := range info.Entries {
 		translationChannel, _ := a.translations[uint32(keyframe.Header.Bone())]
 		rotationChannel, _ := a.rotations[uint32(keyframe.Header.Bone())]
