@@ -14,6 +14,7 @@ import (
 	"math"
 	"path"
 	"runtime/debug"
+	"slices"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.3-core/gl"
@@ -71,6 +72,22 @@ type UnitThumbnails struct {
 	// view, after the visible ones (e.g. every unit of a build while that
 	// build is open). Rendered ones are dropped from it.
 	Prefetch []stingray.Hash
+
+	// fork: scroll-to and keyboard moves (grid_follow in the GUI).
+	scrollTo    stingray.Hash
+	scrollToSet bool
+	flashID     stingray.Hash
+	flashUntil  float64
+}
+
+// ScrollTo scrolls the grid to id on the next Draw, if id is among the
+// tiles drawn, and outlines it for a moment when flash is set. A tile that
+// is already fully in view is not scrolled to.
+func (t *UnitThumbnails) ScrollTo(id stingray.Hash, flash bool) {
+	t.scrollTo, t.scrollToSet = id, true
+	if flash {
+		t.flashID, t.flashUntil = id, imgui.Time()+1.5
+	}
 }
 
 func NewUnitThumbnails(
@@ -366,6 +383,61 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 	}
 	rows := (len(ids) + cols - 1) / cols
 
+	// fork: arrow keys move the selection while the grid has focus
+	// (Left/Right one tile, Up/Down one row, Page Up/Down one screen, Home/End).
+	if imgui.IsWindowFocused() && len(ids) > 0 && !imgui.CurrentIO().WantTextInput() {
+		page := int(imgui.WindowHeight()/cellH) * cols
+		if page < cols {
+			page = cols
+		}
+		step, jump := 0, -1
+		switch {
+		case imgui.IsKeyPressedBool(imgui.KeyRightArrow):
+			step = 1
+		case imgui.IsKeyPressedBool(imgui.KeyLeftArrow):
+			step = -1
+		case imgui.IsKeyPressedBool(imgui.KeyDownArrow):
+			step = cols
+		case imgui.IsKeyPressedBool(imgui.KeyUpArrow):
+			step = -cols
+		case imgui.IsKeyPressedBool(imgui.KeyPageDown):
+			step = page
+		case imgui.IsKeyPressedBool(imgui.KeyPageUp):
+			step = -page
+		case imgui.IsKeyPressedBool(imgui.KeyHome):
+			jump = 0
+		case imgui.IsKeyPressedBool(imgui.KeyEnd):
+			jump = len(ids) - 1
+		}
+		if step != 0 || jump >= 0 {
+			i := slices.Index(ids, active)
+			n := jump
+			if jump < 0 {
+				if i < 0 {
+					n = 0
+				} else {
+					n = max(0, min(len(ids)-1, i+step))
+				}
+			}
+			if n != i {
+				clicked, ok = ids[n], true
+				t.ScrollTo(ids[n], false)
+			}
+		}
+	}
+	if t.scrollToSet {
+		t.scrollToSet = false
+		if i := slices.Index(ids, t.scrollTo); i >= 0 {
+			top := float32(i/cols) * cellH
+			view := imgui.WindowHeight()
+			cur := imgui.ScrollY()
+			if top < cur || top+cellH > cur+view {
+				imgui.SetScrollYFloat(max(0, top-(view-cellH)/2))
+			}
+		}
+	}
+	flashing := imgui.Time() < t.flashUntil
+
 	clipper := imgui.NewListClipper()
 	defer clipper.Destroy()
 	clipper.BeginV(int32(rows), cellH)
@@ -404,6 +476,19 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 				}
 				if isActive {
 					imgui.PopStyleColor()
+				}
+				// fork: outline the selected tile, and flash the one just followed to.
+				if isActive || (flashing && id == t.flashID) {
+					col := style.Colors()[imgui.ColCheckMark]
+					thick := float32(2)
+					if flashing && id == t.flashID {
+						// pulse a few times
+						if int((t.flashUntil-imgui.Time())*6)%2 == 0 {
+							col = imgui.NewVec4(1, 0.85, 0.2, 1)
+						}
+						thick = 4
+					}
+					imgui.WindowDrawList().AddRectV(imgui.ItemRectMin(), imgui.ItemRectMax(), imgui.ColorU32Vec4(col), style.FrameRounding(), thick*scale, 0)
 				}
 				if pressed {
 					clicked, ok = id, true

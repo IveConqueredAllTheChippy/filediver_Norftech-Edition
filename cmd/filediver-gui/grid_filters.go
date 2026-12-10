@@ -18,6 +18,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/AllenDang/cimgui-go/imgui"
@@ -38,6 +39,10 @@ type gridFilters struct {
 	namedOnly     bool
 	hideNoPreview bool
 	armor         int
+	text          string // tile text filter (grid_follow.go)
+
+	textFor   *GameData                // game data textCache belongs to
+	textCache map[stingray.Hash]string // unit -> lower-case searched text
 
 	scans []*gridAnimScan // most recent last; at most maxGridAnimScans
 
@@ -59,7 +64,7 @@ type gridAnimScan struct {
 }
 
 func (f *gridFilters) active() bool {
-	return f.animatedOnly || f.namedOnly || f.hideNoPreview || f.armor != gridArmorAll
+	return f.animatedOnly || f.namedOnly || f.hideNoPreview || f.armor != gridArmorAll || strings.TrimSpace(f.text) != ""
 }
 
 // gridAnimScanOf is the animation scan of dd's units, started on first use.
@@ -153,8 +158,13 @@ func (a *guiApp) filterGridIDs(ids []stingray.Hash, cut bool, failed func(stingr
 		return ids
 	}
 	unknown := 0
+	terms := parseQuery(f.text)
+	hasText := len(terms.include)+len(terms.exclude) > 0
 	out := ids[:0]
 	for _, id := range ids {
+		if hasText && !terms.match(a.gridTextOf(id, cut)) {
+			continue
+		}
 		if f.namedOnly && !a.gridNamed(id, cut) {
 			continue
 		}

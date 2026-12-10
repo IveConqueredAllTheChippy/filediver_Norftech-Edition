@@ -63,21 +63,28 @@ func (a *guiApp) drawLiveModelGrid() {
 		}
 		imutils.Textf("%v models match the Browser filter (%v rendered)", len(a.modelGridIDs), g.NumCached())
 	}
+	inSource := a.gridSourceSet(a.modelGridIDs)
 	a.modelGridIDs = a.filterGridIDs(a.modelGridIDs, false, func(id stingray.Hash) bool {
 		_, failed := g.State(id)
 		return failed
 	})
 	a.sortGridIDs(a.modelGridIDs)
+	a.drawGridFollowBar()
 	a.drawGridFilterControls(inDiff)
 	a.drawGridSortControls()
 	a.drawGridViewControls(g, g.ClearCache)
 	a.drawGridFilterStatus()
+	source := "in the Browser's current results"
+	if inDiff {
+		source = "among the diff rows shown"
+	}
+	activeName := a.gridFollowStep(g, a.modelGridIDs, inSource, source)
 
 	if len(a.modelGridIDs) == 0 {
 		imgui.PushTextWrapPos()
 		switch {
 		case a.gridFilter.active() && a.gridFilter.total > 0:
-			imgui.TextUnformatted("The filter checkboxes above hide every unit.")
+			imgui.TextUnformatted("The grid's filters above hide every unit.")
 		case inDiff:
 			imgui.TextUnformatted("No unit files among the diff rows shown.")
 		default:
@@ -85,11 +92,6 @@ func (a *guiApp) drawLiveModelGrid() {
 		}
 		imgui.PopTextWrapPos()
 	} else {
-		active := a.preview.ActiveID()
-		var activeName stingray.Hash
-		if active.Type == unitTypeHash {
-			activeName = active.Name
-		}
 		if id, double, ok := g.Draw(a.modelGridIDs, activeName, imutils.GlobalScale); ok {
 			if inDiff {
 				a.diffGridClicked(id)
@@ -122,29 +124,27 @@ func (a *guiApp) drawCutModelGrid() {
 		return
 	}
 	g := cg.thumbs
+	inSource := a.gridSourceSet(a.modelGridIDs)
 	a.modelGridIDs = a.filterGridIDs(a.modelGridIDs, true, func(id stingray.Hash) bool {
 		_, failed := g.State(id)
 		return failed
 	})
 	a.sortGridIDs(a.modelGridIDs)
+	a.drawGridFollowBar()
 	a.drawGridFilterControls(false)
 	a.drawGridSortControls()
 	a.drawGridViewControls(g, cg.resetFill)
 	a.drawGridFilterStatus()
+	activeName := a.gridFollowStep(g, a.modelGridIDs, inSource, "in the cut list shown")
 	if len(a.modelGridIDs) == 0 {
 		imgui.PushTextWrapPos()
 		if all > 0 {
-			imgui.TextUnformatted("The filter checkboxes above hide every cut unit.")
+			imgui.TextUnformatted("The grid's filters above hide every cut unit.")
 		} else {
 			imgui.TextUnformatted("No unit files among the cut list's rows shown.")
 		}
 		imgui.PopTextWrapPos()
 	} else {
-		active := a.preview.ActiveID()
-		var activeName stingray.Hash
-		if active.Type == unitTypeHash {
-			activeName = active.Name
-		}
 		if id, double, ok := g.Draw(a.modelGridIDs, activeName, imutils.GlobalScale); ok {
 			if i, ok := cg.rowOf[id]; ok {
 				a.cut.pending = i // previewed from its first build by the cut list

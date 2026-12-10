@@ -293,6 +293,13 @@ Then upstream master was merged in, and on top of that:
     open/close all inside, select all inside for export, show only that folder, or copy its path. A file
     picked elsewhere (Model Grid, history, links) opens its folders and scrolls to it. One selection hook,
     `selectBrowserFile`, now serves both views and counts changes in `browserSel` for other windows.
+49. **Model Grid follows the selection, tile text filter, keyboard moves**: "Follow selected" (on by
+    default) scrolls the grid to the tile of the file selected anywhere (Browser list, diff list, cut list)
+    and flashes it; it watches the file open in Preview, not a list widget. A .bones / .physics / ... file
+    follows the unit of the same name. "Find selected" does it once; when the grid's own filters hide the
+    unit, "Clear grid filters" shows it. The selected tile has an outline. A text box filters tiles by path,
+    hash or armour label (all words, -word hides). With the grid focused, arrow keys, Page Up/Down and
+    Home/End move the selection (and the Browser follows, as on a click).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

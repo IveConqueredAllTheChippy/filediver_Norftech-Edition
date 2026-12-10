@@ -155,7 +155,8 @@ type guiApp struct {
 	gridSort        gridSort
 	gridReadOld     *stingray.DataDir // build the model grid reads the unit being rendered from (nil: the browsed build)
 	gridFilter      gridFilters
-	cutG            cutGrid // cut units in the model grid
+	gridFol         gridFollow // Model Grid "Follow selected" (grid_follow.go)
+	cutG            cutGrid    // cut units in the model grid
 
 	animations         animationsWin
 	isAnimationsOpen   bool
@@ -269,6 +270,7 @@ func newGUIApp(showErrorPopup func(error)) *guiApp {
 		unitTestIdx:                0,
 		unitTestErrors:             make(map[stingray.Hash]error),
 		isModelGridOpen:            true,
+		gridFol:                    gridFollow{on: true},
 		isAnimationsOpen:           true,
 		isKitAssemblerOpen:         true,
 	}
