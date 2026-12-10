@@ -12,6 +12,7 @@ import (
 	"path"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
@@ -29,10 +30,13 @@ type asmEdit struct {
 	related map[int]bool
 	offset  map[int][2][3]float32 // related index -> offset, rotation
 	skin    int                   // index into the matching skins; -1 = none
+	// keepUnplaced shows parts whose attach node is missing at their parent's origin
+	// (else they are hidden)
+	keepUnplaced bool
 }
 
 func (e *asmEdit) reset(asmIdx int) {
-	*e = asmEdit{forAsm: asmIdx, choice: map[int]int{}, related: map[int]bool{}, offset: map[int][2][3]float32{}}
+	*e = asmEdit{forAsm: asmIdx, choice: map[int]int{}, related: map[int]bool{}, offset: map[int][2][3]float32{}, keepUnplaced: e.keepUnplaced}
 }
 
 // skinsFor lists the vehicle skins made for the assembly's entity.
@@ -67,6 +71,9 @@ func (e *asmEdit) effectiveParts(asm previews.MountAssembly) (parts []previews.A
 		}
 		relIndex[k] = len(parts)
 		parts = append(parts, p)
+	}
+	for i := range parts {
+		parts[i].KeepUnplaced = e.keepUnplaced
 	}
 	return
 }
@@ -188,6 +195,10 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 	}
 	if len(asm.Related) > 0 {
 		imgui.TextDisabled("Related parts (same folder, attached by the game at run time, not by data):")
+		imgui.SetItemTooltip("The data does not say where these go. Filediver looks for an attach node of the base named\n" +
+			"like the part (oilrig_tank -> attach_tanks). Without one the part is hidden, unless\n" +
+			"\"Show unplaced parts at origin\" is ticked. Some are only kept in the same folder\n" +
+			"(e.g. the Bastion's tank_turret_autocannon reuses the GATER turret unit).")
 		for k, r := range asm.Related {
 			on := ed.related[k]
 			if imgui.Checkbox(path.Base(gd.LookupHash(r.Entity))+"##rel"+strconv.Itoa(k), &on) {
@@ -216,6 +227,11 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 		}
 	}
 
+	if imgui.Checkbox("Show unplaced parts at origin##asmkeep", &ed.keepUnplaced) {
+		reassemble = true
+	}
+	imgui.SetItemTooltip("Parts whose attach node is not on their parent are hidden. Tick to show them at the\nparent's origin instead, to place them by hand with the offsets.")
+
 	parts, _ := ed.effectiveParts(asm)
 	var skin *datalib.UnitSkinOverride
 	if ed.skin >= 0 {
@@ -224,18 +240,29 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 	shown := a.preview.ActiveID() == stingray.NewFileID(asm.Entity, previews.AssemblyTypeHash)
 	if imgui.Button(fnt.I.Preview+" Assemble in Preview##asm") || (reassemble && shown) {
 		res := a.showAssembly(w, asm.Entity, asm.Name, parts, skin)
-		loaded, unplaced := 0, 0
-		for i := range parts {
+		loaded := 0
+		var unplaced, guessed []string
+		for i, p := range parts {
 			if res.Loaded[i] {
 				loaded++
 			}
 			if !res.NodeFound[i] {
-				unplaced++
+				unplaced = append(unplaced, path.Base(gd.LookupHash(p.Unit)))
+			}
+			if res.GuessedNode[i] != "" {
+				guessed = append(guessed, path.Base(gd.LookupHash(p.Unit))+" on "+res.GuessedNode[i])
 			}
 		}
 		w.asmStatus = fmt.Sprintf("Assembled %v of %v parts (Tree View lists them)", loaded, len(parts))
-		if unplaced > 0 {
-			w.asmStatus += fmt.Sprintf("; %v attach nodes not found, those parts sit at their parent's origin", unplaced)
+		if len(guessed) > 0 {
+			w.asmStatus += "; placed by name: " + strings.Join(guessed, ", ")
+		}
+		if len(unplaced) > 0 {
+			if ed.keepUnplaced {
+				w.asmStatus += "; no attach node on the parent, shown at its origin: " + strings.Join(unplaced, ", ")
+			} else {
+				w.asmStatus += "; no attach node on the parent, hidden: " + strings.Join(unplaced, ", ")
+			}
 		}
 		if res.FirstError != nil {
 			w.asmStatus += fmt.Sprintf(". First problem: %v", res.FirstError)

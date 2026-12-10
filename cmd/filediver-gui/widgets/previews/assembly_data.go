@@ -182,8 +182,12 @@ func MountAssembliesOf(d *datalib.BuildEntityData, has func(stingray.FileID) boo
 				seen[e] = true
 				ac := attachables[e]
 				u := unitOf(e)
+				var hints []string
+				if ac.OffsetNode.Value == 0 {
+					hints = relatedNodeHints(lookupHash(e), asm.Name)
+				}
 				asm.Related = append(asm.Related, RelatedPart{Entity: e, Part: AssemblyPart{Unit: u, Parent: 0,
-					AttachNode: ac.OffsetNode, Offset: ac.Offset, RotationOffset: ac.RotationOffset,
+					AttachNode: ac.OffsetNode, Offset: ac.Offset, RotationOffset: ac.RotationOffset, NodeHints: hints,
 					Label: "related: " + path.Base(lookupHash(u)), MaterialSwaps: swaps(e)}})
 			}
 		}
@@ -223,4 +227,23 @@ func MountAssembliesOf(d *datalib.BuildEntityData, has func(stingray.FileID) boo
 		}
 	}
 	return list, nil
+}
+
+// relatedNodeHints gives the words of a related entity's name that are not the base's
+// (oilrig_tank on oil_rig: oilrig is the base, tank is left), to find the node the game
+// attaches it to from scripts (attach_tanks). Never nil, so a part without words is not
+// placed at the origin either.
+func relatedNodeHints(entity, base string) []string {
+	baseName := strings.ToLower(path.Base(base))
+	skip := map[string]bool{strings.ReplaceAll(baseName, "_", ""): true}
+	for _, w := range strings.Split(baseName, "_") {
+		skip[w] = true
+	}
+	hints := []string{}
+	for _, w := range strings.Split(strings.ToLower(path.Base(entity)), "_") {
+		if w != "" && !skip[w] && (len(w) > 1 && !strings.ContainsAny(w[:1], "0123456789")) {
+			hints = append(hints, w)
+		}
+	}
+	return hints
 }

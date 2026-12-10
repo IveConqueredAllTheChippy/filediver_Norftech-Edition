@@ -208,6 +208,9 @@ type UnitPreviewState struct {
 	// for a unit that is not the one the mask selector controls.
 	unitMasks map[stingray.FileID]unitMaskState
 	unitUdims map[stingray.FileID]*[64]int32
+	// entityData (fork, may be nil or return nil) gives the entity data of the build the
+	// preview reads from when it is not the browsed one, for that build's visibility masks.
+	entityData func() *datalib.BuildEntityData
 	// Kit Assembler: per-unit material swaps (slot -> material; slot 0 = every slot) and the
 	// vehicle skin applied to every unit of the scene.
 	materialSwaps      map[stingray.FileID]map[stingray.ThinHash]stingray.Hash
@@ -1473,14 +1476,9 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		pv.udimNames[i] = ""
 	}
 	pv.numUdims = 1
-	visibilityMasks, err := datalib.ParseVisibilityMasks()
+	visibilityMask, ok, err := pv.visibilityMaskOf(fileID.Name)
 	if err != nil {
 		return err
-	}
-	visibilityMask, ok := visibilityMasks[fileID.Name]
-	if !ok {
-		entityHash := datalib.UnitsToEntities(fileID.Name)
-		visibilityMask, ok = visibilityMasks[entityHash]
 	}
 	if ok {
 		for name := range pv.objects[fileID] {
@@ -3509,4 +3507,54 @@ func (pv *UnitPreviewState) loadAnimation(fileName stingray.Hash) error {
 	}
 	pv.animation.Load(info, stingray.NewFileID(fileName, ANIMATION))
 	return nil
+}
+
+// visibilityMaskOf finds the visibility masks of a unit: from the build the preview reads
+// (entityData), else the opened build's. The masks belong to the unit's entity, which
+// mostly has the unit's own path.
+func (pv *UnitPreviewState) visibilityMaskOf(unitHash stingray.Hash) (datalib.VisibilityMaskComponent, bool, error) {
+	if pv.entityData != nil {
+		if d := pv.entityData(); d != nil {
+			return buildVisibilityMask(d, unitHash)
+		}
+	}
+	visibilityMasks, err := datalib.ParseVisibilityMasks()
+	if err != nil {
+		return datalib.VisibilityMaskComponent{}, false, err
+	}
+	visibilityMask, ok := visibilityMasks[unitHash]
+	if !ok {
+		visibilityMask, ok = visibilityMasks[datalib.UnitsToEntities(unitHash)]
+	}
+	return visibilityMask, ok, nil
+}
+
+// buildVisibilityMask is visibilityMaskOf for one build's entity data: the entity with the
+// unit's path, else the first entity (by hash) using the unit that has masks.
+func buildVisibilityMask(d *datalib.BuildEntityData, unitHash stingray.Hash) (datalib.VisibilityMaskComponent, bool, error) {
+	if m, ok := d.Masks[unitHash]; ok {
+		return m, true, nil
+	}
+	var best stingray.Hash
+	found := false
+	for e, u := range d.Units {
+		if u.UnitPath != unitHash {
+			continue
+		}
+		if _, ok := d.Masks[e]; ok && (!found || e.Value < best.Value) {
+			best, found = e, true
+		}
+	}
+	if !found {
+		return datalib.VisibilityMaskComponent{}, false, nil
+	}
+	return d.Masks[best], true, nil
+}
+
+// SetEntityData sets where the preview gets another build's entity data (see entityData).
+func (pv *UnitPreviewState) SetEntityData(f func() *datalib.BuildEntityData) { pv.entityData = f }
+
+// SetEntityData sets where the unit preview gets another build's entity data.
+func (pv *AutoPreview) SetEntityData(f func() *datalib.BuildEntityData) {
+	pv.previews.unit.SetEntityData(f)
 }

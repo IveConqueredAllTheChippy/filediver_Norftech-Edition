@@ -10,6 +10,8 @@ package previews
 import (
 	"bytes"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
 
@@ -31,9 +33,44 @@ type AssemblyPart struct {
 	// Offset (metres) and RotationOffset (degrees, XYZ) on top of the attach node, as an
 	// attachable entity's settings give them.
 	Offset, RotationOffset mgl32.Vec3
+	// NodeHints (non-nil), for a part the data gives no attach node (a related part the game attaches
+	// from scripts), are words to look for in the parent's attach_* node names, e.g. "tank"
+	// finds the oil rig's attach_tanks. No match: the part is not placed (see KeepUnplaced).
+	NodeHints []string
+	// KeepUnplaced shows the part at its parent's origin when its attach node is missing
+	// (else it is hidden), so it can be placed by hand with the offsets.
+	KeepUnplaced bool
 }
 
-// partMatrix is the part's placement relative to its parent unit.
+// hintNode finds the node of the parent whose name starts with attach and fits the hint
+// words best (plural s ignored): most hint words in it, fewest other words, then by name.
+func hintNode(bones map[stingray.ThinHash]mgl32.Mat4, hints []string, lookup func(stingray.ThinHash) string) (stingray.ThinHash, string, bool) {
+	var best stingray.ThinHash
+	bestName, bestScore := "", 0
+	for h := range bones {
+		name := strings.ToLower(lookup(h))
+		if !strings.HasPrefix(name, "attach_") {
+			continue
+		}
+		hit, other := 0, 0
+		for _, w := range strings.Split(name, "_")[1:] {
+			if slices.ContainsFunc(hints, func(hint string) bool { return strings.TrimSuffix(w, "s") == strings.TrimSuffix(hint, "s") }) {
+				hit++
+			} else {
+				other++
+			}
+		}
+		if hit == 0 {
+			continue
+		}
+		score := 100*hit - other
+		if bestName == "" || score > bestScore || (score == bestScore && name < bestName) {
+			best, bestName, bestScore = h, name, score
+		}
+	}
+	return best, bestName, bestName != ""
+}
+
 func partMatrix(node mgl32.Mat4, p AssemblyPart) mgl32.Mat4 {
 	r := p.RotationOffset
 	rot := mgl32.HomogRotate3DZ(mgl32.DegToRad(r[2])).Mul4(mgl32.HomogRotate3DY(mgl32.DegToRad(r[1]))).Mul4(mgl32.HomogRotate3DX(mgl32.DegToRad(r[0])))
@@ -50,9 +87,13 @@ var AssemblyTypeHash = stingray.Sum("kit_assembly")
 
 // AssemblyResult says what happened to each part (same order as the parts).
 type AssemblyResult struct {
-	Loaded     []bool
-	NodeFound  []bool // false: the attach node was not found on the parent, placed at its origin
-	FirstError error
+	Loaded    []bool
+	NodeFound []bool // false: the attach node was not found on the parent
+	// Hidden: the node was not found and the part is not shown (KeepUnplaced off)
+	Hidden []bool
+	// GuessedNode: node picked by NodeHints ("" when none)
+	GuessedNode []string
+	FirstError  error
 }
 
 // LoadAssembly loads the parts and places each on its parent's attach node.
@@ -76,7 +117,8 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 	pv.enableAnimation = true
 	pv.asm = &assemblyAnim{parts: parts, units: make([]stingray.FileID, len(parts)), nodes: make([]stingray.Hash, len(parts)),
 		offsets: make([][2]mgl32.Vec3, len(parts)), players: map[stingray.FileID]*AnimationPreview{}, forced: map[stingray.FileID]bool{}}
-	res := AssemblyResult{Loaded: make([]bool, len(parts)), NodeFound: make([]bool, len(parts))}
+	res := AssemblyResult{Loaded: make([]bool, len(parts)), NodeFound: make([]bool, len(parts)),
+		Hidden: make([]bool, len(parts)), GuessedNode: make([]string, len(parts))}
 	bones := make([]map[stingray.ThinHash]mgl32.Mat4, len(parts))
 	nodeIDs := make([]stingray.FileID, len(parts))
 	for i, p := range parts {
@@ -113,13 +155,21 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 			res.Loaded[i] = true
 		}
 		node := mgl32.Ident4()
-		res.NodeFound[i] = p.Parent < 0 || p.AttachNode.Value == 0
+		res.NodeFound[i] = p.Parent < 0 || (p.AttachNode.Value == 0 && p.NodeHints == nil)
 		if p.Parent >= 0 && p.Parent < i && p.AttachNode.Value != 0 {
 			if m, ok := bones[p.Parent][p.AttachNode]; ok {
 				node = m
 				res.NodeFound[i] = true
 			}
+		} else if p.Parent >= 0 && p.Parent < i && p.NodeHints != nil {
+			if h, name, ok := hintNode(bones[p.Parent], p.NodeHints, pv.lookupThinHash); ok {
+				node = bones[p.Parent][h]
+				res.NodeFound[i] = true
+				res.GuessedNode[i] = name
+			}
 		}
+		shown := res.NodeFound[i] || p.KeepUnplaced
+		res.Hidden[i] = !shown
 		pv.assemblyNodeBase[i] = node
 		matrix := partMatrix(node, p)
 		children := []stingray.FileID{}
@@ -130,7 +180,10 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 		if label == "" {
 			label = pv.lookupHash(p.Unit)
 		}
-		pv.nodes[nodeIDs[i].Name] = unitPreviewNode{name: label, shown: true, matrix: matrix, children: children}
+		if !shown {
+			label += "  (no attach node on its parent: hidden)"
+		}
+		pv.nodes[nodeIDs[i].Name] = unitPreviewNode{name: label, shown: shown, matrix: matrix, children: children}
 	}
 	// hang every part below its parent (parents come first)
 	var tops []stingray.FileID
