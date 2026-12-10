@@ -55,7 +55,9 @@ func main() {
 	glass := flag.Bool("glass", false, "turn on the see-through glass pass")
 	glassFX := flag.Bool("glassfx", true, "with -glass: blend effect materials (water, smoke, glow) too")
 	glassOpacity := flag.Float64("glassopacity", 0, "with -glass: glass opacity 0.05-0.95 (0 = default 0.35)")
+	masks := flag.String("masks", "", "visibility-mask tiles to draw: all, or comma-separated tile numbers (default: the unit's defaults)")
 	flag.Parse()
+	previews.SetHarnessMasks(*masks)
 	previews.SetViewportLook(*look)
 	previews.SetViewportSeeThrough(*glass)
 	previews.SetViewportSeeThroughEffects(*glassFX)
@@ -187,7 +189,11 @@ func main() {
 			for k := 0; k < 4 && next < len(units); k++ {
 				id := units[next]
 				next++
+				fb := previews.MaskListFallbacks()
 				pix, size, err := th.HarnessRender(id)
+				if previews.MaskListFallbacks() != fb {
+					fmt.Printf("MASKFIT\t%v\t%v\n", id, a.LookupHash(id))
+				}
 				kind, detail := "drawn", ""
 				if err != nil {
 					kind, detail = "no preview", err.Error()
@@ -203,6 +209,12 @@ func main() {
 						png.Encode(f, img)
 						f.Close()
 					}
+				}
+				if os.Getenv("HARNESS_MESHES") != "" {
+					fmt.Print(th.HarnessMeshList(id))
+				}
+				if os.Getenv("HARNESS_UDIMS") != "" {
+					fmt.Print(th.HarnessUDIMs(id))
 				}
 				if os.Getenv("HARNESS_MATS") != "" {
 					fmt.Print(th.HarnessMaterials(id))

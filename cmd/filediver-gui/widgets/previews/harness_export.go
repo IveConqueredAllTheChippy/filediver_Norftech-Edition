@@ -7,9 +7,16 @@
 package previews
 
 import (
+	"bytes"
 	"fmt"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/unit"
 )
 
 // HarnessRender renders one Model Grid tile and returns its RGBA pixels
@@ -62,9 +69,21 @@ func (t *UnitThumbnails) HarnessDescribe(id stingray.Hash) string {
 	}
 	ok := t.frame()
 	s += fmt.Sprintf("frame=%v modelPos=%v dist=%v nodes=%d\n", ok, pv.modelPos, pv.viewDistance, len(pv.nodes))
+	for i := 0; i < int(pv.numUdims); i++ {
+		s += fmt.Sprintf("  mask %d %q default=%v\n", i, pv.udimNames[i], pv.udimsShownDefault[i])
+	}
 	for fid, objs := range pv.objects {
 		for name, o := range objs {
 			s += fmt.Sprintf("  %v %q shown=%v aabb=%v nIdx=%v\n", fid.Name, name, pv.objectsShown[fid][name], pv.aabb[fid][name], o.numIndices)
+			if ps := pv.meshPositions[fid][name]; len(ps) > 0 {
+				lo, hi := ps[0], ps[0]
+				for _, p := range ps {
+					for k := 0; k < 3; k++ {
+						lo[k], hi[k] = min(lo[k], p[k]), max(hi[k], p[k])
+					}
+				}
+				s += fmt.Sprintf("     vertex box %v %v, aabbMat=%v, objMat=%v\n", lo, hi, pv.aabbMat[fid][name], o.matrix)
+			}
 			for gi, m := range o.materials {
 				s += fmt.Sprintf("     mat %d use=%v %T\n", gi, m.Use(), m)
 			}
@@ -114,5 +133,103 @@ func (t *UnitThumbnails) HarnessMaterials(id stingray.Hash) string {
 		}
 	}
 	pv.Clear()
+	return s
+}
+
+// HarnessUDIMs counts the triangles of each mesh per UV tile (the
+// visibility-mask index the geometry shader uses) and says whether the
+// default mask set shows that tile (debug aid).
+func (t *UnitThumbnails) HarnessUDIMs(id stingray.Hash) string {
+	pv := t.pv
+	mainData, _, _ := t.getResource(stingray.NewFileID(id, UNIT), stingray.DataMain)
+	gpuData, _, _ := t.getResource(stingray.NewFileID(id, UNIT), stingray.DataGPU)
+	pv.Clear()
+	if err := pv.LoadUnit(id, mainData, gpuData, nil); err != nil {
+		return err.Error()
+	}
+	defer pv.Clear()
+	info, err := unit.LoadInfo(bytes.NewReader(mainData))
+	if err != nil || len(info.MeshInfos) == 0 || info.GeometryGroup.Value != 0 {
+		return fmt.Sprintf("  udims: skipped (%v)\n", err)
+	}
+	meshes, _, err := pv.loadMeshes(info, info.MeshInfos, info.MeshLayouts, gpuData)
+	if err != nil {
+		return err.Error()
+	}
+	s := ""
+	for name, m := range meshes {
+		if len(m.UVCoords) == 0 {
+			s += fmt.Sprintf("  udims %q: no UVs\n", name)
+			continue
+		}
+		uv := m.UVCoords[0]
+		tile := func(i uint32) int {
+			u, v := uv[i][0], uv[i][1]
+			x := math.Floor(math.Min(math.Max(float64(u), 0), 31.999))
+			y := math.Floor(math.Min(math.Max(0.99-float64(v), 0), 1))
+			return int(x + 32*y)
+		}
+		counts := map[int]int{}
+		for _, grp := range m.Indices {
+			for i := 0; i+2 < len(grp); i += 3 {
+				counts[min(tile(grp[i]), tile(grp[i+1]), tile(grp[i+2]))]++
+			}
+		}
+		keys := make([]int, 0, len(counts))
+		for k := range counts {
+			keys = append(keys, k)
+		}
+		sort.Ints(keys)
+		s += fmt.Sprintf("  udims %q:", name)
+		for _, k := range keys {
+			shown := k < 64 && pv.udimsShownDefault[k]
+			s += fmt.Sprintf(" %d(%s)=%d/%v", k, pv.udimNames[min(k, 63)], counts[k], shown)
+		}
+		s += "\n"
+	}
+	return s
+}
+
+// SetHarnessMasks sets which visibility-mask tiles the next tiles draw:
+// "all", or a comma-separated list of tile numbers. "" keeps the defaults.
+func SetHarnessMasks(spec string) {
+	if spec == "" {
+		harnessMaskHook = nil
+		return
+	}
+	harnessMaskHook = func(sel *[64]bool) {
+		for i := range sel {
+			sel[i] = spec == "all"
+		}
+		if spec == "all" {
+			return
+		}
+		for _, f := range strings.Split(spec, ",") {
+			if n, err := strconv.Atoi(strings.TrimSpace(f)); err == nil && n >= 0 && n < 64 {
+				sel[n] = true
+			}
+		}
+	}
+}
+
+// MaskListFallbacks returns how many loads so far replaced a mask list that
+// did not fit the mesh (visibility_mask_fit.go).
+func MaskListFallbacks() int { return maskListFallbacks }
+
+// HarnessMeshList lists every mesh of a unit: name, type, triangles (debug aid).
+func (t *UnitThumbnails) HarnessMeshList(id stingray.Hash) string {
+	mainData, _, _ := t.getResource(stingray.NewFileID(id, UNIT), stingray.DataMain)
+	info, err := unit.LoadInfo(bytes.NewReader(mainData))
+	if err != nil {
+		return err.Error() + "\n"
+	}
+	s := fmt.Sprintf("  geometry group %v, %d meshes\n", info.GeometryGroup, len(info.MeshInfos))
+	for i, mi := range info.MeshInfos {
+		n := 0
+		for _, g := range mi.Groups {
+			n += int(g.NumIndices) / 3
+		}
+		s += fmt.Sprintf("  mesh %d %q type=%v tris=%d\n", i, t.pv.lookupThinHash(mi.Header.MeshName), mi.Header.MeshType, n)
+	}
 	return s
 }

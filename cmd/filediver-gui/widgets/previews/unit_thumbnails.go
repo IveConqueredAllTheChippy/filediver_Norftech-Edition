@@ -29,7 +29,8 @@ type unitThumb struct {
 	tex       uint32
 	ref       imgui.TextureRef
 	err       error
-	wireframe bool // materials drew nothing; the tile is a wireframe
+	wireframe bool       // materials drew nothing; the tile is a wireframe
+	noView    NoViewKind // fork: why there is no picture, once worked out (no_view.go)
 }
 
 type UnitThumbnails struct {
@@ -249,6 +250,9 @@ func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewS
 	// udimsShown while drawing its settings panel, which the grid never
 	// draws. Without this every unit with visibility masks (vehicles,
 	// Chargers, the oil rig...) had all its triangles hidden: an empty tile.
+	if harnessMaskHook != nil {
+		harnessMaskHook(&pv.udimsSelected)
+	}
 	pv.applyDefaultVisibilityMasks()
 	// Loading can leave a GL error flag set (e.g. a texture format the
 	// driver refuses). Material.Use checks glGetError after binding each
@@ -470,7 +474,12 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 				case rendered:
 					// Units with no drawable mesh (markers, triggers, empty
 					// LODs) or ones that fail to load.
-					pressed = imgui.ButtonV("no preview##thumb", imgui.NewVec2(tile+2*style.FramePadding().X, tile+2*style.FramePadding().Y))
+					// fork: say why (no_view.go).
+					label := "no preview"
+					if kind, _ := t.NoView(id); kind != NoViewNone {
+						label = "no view\n(" + kind.String() + ")"
+					}
+					pressed = imgui.ButtonV(label+"##thumb", imgui.NewVec2(tile+2*style.FramePadding().X, tile+2*style.FramePadding().Y))
 				default:
 					t.pending = append(t.pending, id)
 					pressed = imgui.ButtonV("...##thumb", imgui.NewVec2(tile+2*style.FramePadding().X, tile+2*style.FramePadding().Y))
@@ -602,6 +611,10 @@ func showHiddenMaterialsIfNothingElse(pv *UnitPreviewState) {
 // HarnessRenderSize, when set before NewUnitThumbnails, overrides the tile
 // render size (fork: gridharness -size). Zero keeps the Model Grid's size.
 var HarnessRenderSize int32
+
+// harnessMaskHook, when set (gridharness only), edits the visibility-mask
+// selection before a tile is drawn.
+var harnessMaskHook func(sel *[64]bool)
 
 func (t *UnitThumbnails) drewSomething() bool {
 	// fork: look at the depth buffer, not the colour: the viewport background

@@ -1219,9 +1219,10 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			continue
 		}
 		if len(mesh.UVCoords) == 0 || len(mesh.UVCoords[0]) == 0 {
-			// gui logger warning probably
-			fmt.Printf("mesh %v contains no UV coordinates\n", name)
-			continue
+			// fork: flat-coloured meshes (level markers, editor gizmos: the
+			// weapon spawner markers, cache_loot_marker...) have no UVs. They
+			// were skipped, so the unit had nothing to draw. Give them UV 0,0.
+			mesh.UVCoords = [][][2]float32{make([][2]float32, len(mesh.Positions))}
 		}
 
 		object := unitPreviewObject{}
@@ -1502,6 +1503,20 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			pv.udimsShownDefault[info.Index] = info.StartHidden == 0
 			name := pv.lookupThinHash(info.Name)
 			pv.udimNames[info.Index] = name
+		}
+		// fork: a mask list written for another mesh (the staff guy's decoy)
+		// hid the arms and legs; see visibility_mask_fit.go.
+		var shownMeshes []unit.Mesh
+		for name, mesh := range meshes {
+			if shown, ok := pv.objectsShown[fileID][name]; ok && !shown {
+				continue
+			}
+			shownMeshes = append(shownMeshes, mesh)
+		}
+		names := pv.udimNames[:pv.numUdims]
+		if len(shownMeshes) > 0 && !maskListFits(meshTileCounts(shownMeshes), names, pv.udimsShownDefault[:pv.numUdims]) {
+			intactMaskDefaults(names, pv.udimsShownDefault[:pv.numUdims])
+			maskListFallbacks++
 		}
 	}
 	pv.udimsSelected = pv.udimsShownDefault
