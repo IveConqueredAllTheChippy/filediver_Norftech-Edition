@@ -197,9 +197,12 @@ func (w *kitAssemblerWindow) search(gd *GameData) {
 	w.setMatches(gd, archives, "search")
 	w.setAsmMatches(w.mounted.search(gd, q))
 	w.searchUnits(gd, q)
-	if w.otherBuild() || len(w.asmMatches) > 0 || len(w.unitHits) > 0 && len(w.matches) == 0 {
+	switch {
+	case w.otherBuild(): // the armour tab shows the browsed build's kits
 		w.selectTab = 2
-	} else {
+	case len(w.matches) == 0 && len(w.unitHits) > 0:
+		w.selectTab = 2
+	default:
 		w.pickTab()
 	}
 }
@@ -315,6 +318,7 @@ func (a *guiApp) drawKitAssemblerWindow() {
 	if w.followPreview && active != w.lastActive {
 		w.lastActive = active
 		if active.Type == unitTypeHash {
+			w.unitHits = nil
 			w.setMatches(gd, w.byPiece[active.Name], "piece "+gd.LookupHash(active.Name))
 			w.setAsmMatches(slices.Clone(w.mounted.byUnit[active.Name]))
 			w.pickTab()
