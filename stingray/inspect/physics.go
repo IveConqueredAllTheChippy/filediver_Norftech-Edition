@@ -40,8 +40,18 @@ func decodePhysics(main []byte, lk Lookup) ([]*Node, error) {
 	if v, err := b.u32(16); err == nil {
 		hdr.Add(NO(16, "size field", fmt.Sprint(v)))
 	}
+	if b.ok(0x20, 24) {
+		// The end of the source name, as text (upstream's NameEnd).
+		end := bytes.IndexByte(main[0x20:0x38], 0)
+		if end < 0 {
+			end = 24
+		}
+		if s := string(main[0x20 : 0x20+end]); s != "" && isPrintable([]byte(s)) {
+			hdr.Add(NO(0x20, "name ending", s))
+		}
+	}
 	for i, label := range []string{"pointer list offset", "first section offset", "second section offset"} {
-		off := 0x40 + 4*i
+		off := 0x4c + 4*i
 		if v, err := b.u32(off); err == nil {
 			hdr.Add(NO(off, label, fmt.Sprintf("0x%x", v)))
 		}

@@ -23,6 +23,7 @@ import (
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
 	"github.com/xypwn/filediver/stingray/entity"
+	"github.com/xypwn/filediver/stingray/inspect"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
 	"github.com/xypwn/filediver/stingray/shading_environment"
 	"github.com/xypwn/filediver/stingray/state_machine"
@@ -49,6 +50,7 @@ const (
 	AutoPreviewPackage
 	AutoPreviewStateMachine
 	AutoPreviewAnimation
+	AutoPreviewInspect
 )
 
 type AutoPreview struct {
@@ -66,7 +68,12 @@ type AutoPreview struct {
 		font         *FontPreview
 		stateMachine *StateMachinePreview
 		animation    *AnimationPreview
+		inspect      *InspectPreview
 	}
+
+	// inspectBack is the preview type to return to when the inspect view was
+	// opened by hand (ShowInspect) for a file that has its own preview.
+	inspectBack AutoPreviewType
 
 	hashes               map[stingray.Hash]string
 	lookupHash           func(h stingray.Hash) string
@@ -128,7 +135,9 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 	pv.previews.xaml = NewXamlPreview()
 	pv.previews.font = NewFontPreview()
 	pv.previews.stateMachine = NewStateMachinePreview(cfg, pv.lookupHash, pv.lookupThinHash)
+	pv.previews.stateMachine.SetMode(ReadableTree)
 	pv.previews.animation = NewAnimationPreview(pv.lookupHash, pv.lookupThinHash, AnimationPreviewOnly)
+	pv.previews.inspect = NewInspectPreview()
 	return pv, nil
 }
 
@@ -167,6 +176,15 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 
 	pv.activeID = fileID
 	pv.err = nil
+	pv.inspectBack = AutoPreviewEmpty
+	pv.previews.inspect.Clear()
+	defer func() {
+		// Never just an error: whatever a failed preview could not show,
+		// show what can be read from the file.
+		if pv.err != nil && !pv.previews.inspect.Loaded() {
+			pv.loadInspect(fileID)
+		}
+	}()
 
 	var data [3][]byte
 	// Fills data with the files of the according
@@ -449,9 +467,44 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			return
 		}
 	default:
-		pv.activeType = AutoPreviewEmpty
+		pv.activeType = AutoPreviewInspect
+		pv.loadInspect(fileID)
 	}
 	pv.loadMs = uint32(time.Since(loadStart).Milliseconds())
+}
+
+// loadInspect reads every data part of the file into the inspect view.
+func (pv *AutoPreview) loadInspect(fileID stingray.FileID) {
+	var data [3][]byte
+	for _, typ := range []stingray.DataType{stingray.DataMain, stingray.DataStream, stingray.DataGPU} {
+		b, exists, err := pv.getResourceGenerator(false)(fileID, typ)
+		if err == nil && exists {
+			data[typ] = b
+		}
+	}
+	lk := inspect.Lookup{
+		Hash: func(h stingray.Hash) (string, bool) { s, ok := pv.hashes[h]; return s, ok },
+		Thin: func(h stingray.ThinHash) (string, bool) { s, ok := pv.thinhashes[h]; return s, ok },
+	}
+	pv.previews.inspect.Load(inspect.Inspect(fileID, pv.lookupHash(fileID.Type), data, lk), data)
+}
+
+// CanShowInspect tells whether ShowInspect would switch to the inspect view.
+func (pv *AutoPreview) CanShowInspect() bool {
+	return pv.activeID != (stingray.FileID{}) && pv.activeType != AutoPreviewInspect && pv.activeID.Type != ArmorSetTypeHash && pv.err == nil
+}
+
+// ShowInspect shows the bytes, names and text of the current file instead of
+// its own preview, with a button back.
+func (pv *AutoPreview) ShowInspect() {
+	if !pv.CanShowInspect() {
+		return
+	}
+	if !pv.previews.inspect.Loaded() {
+		pv.loadInspect(pv.activeID)
+	}
+	pv.inspectBack = pv.activeType
+	pv.activeType = AutoPreviewInspect
 }
 
 // Unit gives the unit preview state.
@@ -502,6 +555,10 @@ func (pv *AutoPreview) SetDebug(debug bool) {
 func (pv *AutoPreview) Draw(name string) bool {
 	if pv.err != nil {
 		imutils.TextError(pv.err)
+		if pv.previews.inspect.Loaded() {
+			imgui.SeparatorText("What can be read anyway")
+			pv.previews.inspect.Draw(name)
+		}
 		return true
 	}
 	rootPos := imgui.CursorPos()
@@ -531,6 +588,15 @@ func (pv *AutoPreview) Draw(name string) bool {
 		pv.previews.stateMachine.Draw(name)
 	case AutoPreviewAnimation:
 		pv.previews.animation.Draw(name)
+	case AutoPreviewInspect:
+		if pv.inspectBack != AutoPreviewEmpty {
+			if imgui.SmallButton("< Back to the preview") {
+				pv.activeType = pv.inspectBack
+				pv.inspectBack = AutoPreviewEmpty
+				return true
+			}
+		}
+		pv.previews.inspect.Draw(name)
 	default:
 		panic("unhandled case")
 	}

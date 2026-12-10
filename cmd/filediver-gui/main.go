@@ -1541,6 +1541,12 @@ func (a *guiApp) drawPreviewWindow(state *imgui_wrapper.State) {
 func (a *guiApp) drawMetadataWindow() {
 	if imgui.Begin(fnt.I.Tag + " Metadata") {
 		if a.gameData != nil && a.preview != nil && a.preview.ActiveID() != (stingray.FileID{}) {
+			if a.preview.CanShowInspect() {
+				if imgui.SmallButton(fnt.I.Search + " Inspect bytes") {
+					a.preview.ShowInspect()
+				}
+				imgui.SetItemTooltip("Show the readable fields, names, text and hex of this file instead of its preview")
+			}
 			widgets.FileMetadata(a.gameData.Metadata[a.preview.ActiveID()], a.gameData.LookupHash, a.gameData.LookupThinHash)
 		} else {
 			imgui.PushTextWrapPos()
