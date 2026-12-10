@@ -275,6 +275,13 @@ Then upstream master was merged in, and on top of that:
 46. **Lua export**: lua files (Lua 5.1 bytecode) export as `.luac` (the bare chunk, ready for unluac or
     luadec) plus a `.lua.txt` listing of every function: constants, locals, upvalues and a disassembly
     with constants filled in. The preview shows the same listing.
+47. **Model Grid follows the selection, tile text filter, keyboard moves**: "Follow selected" (on by
+    default) scrolls the grid to the tile of the file selected anywhere (Browser list, diff list, cut list)
+    and flashes it; it watches the file open in Preview, not a list widget. A .bones / .physics / ... file
+    follows the unit of the same name. "Find selected" does it once; when the grid's own filters hide the
+    unit, "Clear grid filters" shows it. The selected tile has an outline. A text box filters tiles by path,
+    hash or armour label (all words, -word hides). With the grid focused, arrow keys, Page Up/Down and
+    Home/End move the selection (and the Browser follows, as on a click).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
