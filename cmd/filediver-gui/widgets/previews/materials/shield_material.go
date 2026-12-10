@@ -25,11 +25,58 @@ var shieldBaseMaterials = []stingray.Hash{
 	stingray.Sum("content/effects/base_shaders/energy_shield_base_illuminate"),
 	stingray.Sum("content/effects/base_shaders/energy_shield_simple_impact_base"),
 	stingray.Sum("content/effects/base_shaders/unique/shield_ring_base"),
+	// Unnamed bases (FORK.md 74): Illuminate champion's hand shield and the mothership
+	// objective's dome. Their names are not known yet, so they are listed by hash.
+	stingray.Hash{Value: 0x96821140586f7799}, // il_champion_shield
+	stingray.Hash{Value: 0xc33873bcad89d5ae}, // il_mothership_shield
 }
+
+// shieldIDSetting is a setting only the game's shield shaders carry; it catches shield
+// bases this list has no name or hash for yet (FORK.md 74).
+var shieldIDSetting = stingray.Sum("shield_id").Thin()
 
 // IsShieldMaterial says whether a material is drawn by one of the game's shield shaders.
 func IsShieldMaterial(mat *material.Material) bool {
-	return mat != nil && slices.Contains(shieldBaseMaterials, mat.BaseMaterial)
+	if mat == nil {
+		return false
+	}
+	if slices.Contains(shieldBaseMaterials, mat.BaseMaterial) {
+		return true
+	}
+	_, ok := mat.Settings[shieldIDSetting]
+	return ok
+}
+
+// shieldAliases fill the slots shield.frag reads from the names some shield shaders use
+// instead (the champion shield has color_01 and texture_map_01, not color and noise_map_01).
+var shieldAliases = []struct{ want, have string }{
+	{"color", "color_01"},
+	{"color_mult", "color_mult_01"},
+}
+
+var shieldTextureAliases = []struct{ want, have string }{
+	{"noise_map_01", "texture_map_01"},
+}
+
+func aliasShieldSlots(mat *material.Material) {
+	for _, a := range shieldAliases {
+		want, have := stingray.Sum(a.want).Thin(), stingray.Sum(a.have).Thin()
+		if _, ok := mat.Settings[want]; ok {
+			continue
+		}
+		if v, ok := mat.Settings[have]; ok {
+			mat.Settings[want] = v
+		}
+	}
+	for _, a := range shieldTextureAliases {
+		want, have := stingray.Sum(a.want).Thin(), stingray.Sum(a.have).Thin()
+		if _, ok := mat.Textures[want]; ok {
+			continue
+		}
+		if v, ok := mat.Textures[have]; ok {
+			mat.Textures[want] = v
+		}
+	}
 }
 
 var shieldTextureNames = []string{
@@ -69,6 +116,7 @@ func (mat *ShieldMaterial) Generate() error {
 var _ Material = &ShieldMaterial{}
 
 func (ml *MaterialManager) updateShieldMaterial(material *ShieldMaterial, mat *material.Material) {
+	aliasShieldSlots(mat)
 	ml.setupMaterialCommon(shieldTextureNames, material, mat)
 	ml.HandleGlobalBlocks(material.BaseMaterial)
 }

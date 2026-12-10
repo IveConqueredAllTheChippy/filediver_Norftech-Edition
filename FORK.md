@@ -446,6 +446,11 @@ Then upstream master was merged in, and on top of that:
     and `--video-format bk2` cover `bik` too (raw .bik export was impossible), and without FFmpeg the CLI falls
     back to raw video and wav audio (it set an invalid format). `cmd/tools/videoaudio` reports videos, length
     matches and Wwise event-name checks for a build, and `-find` runs the preview's search.
+74. **more energy shields**: two shield shaders with no known name (the Illuminate champion's hand shield
+    `il_champion_shield` and the mothership objective's dome `il_mothership_shield`) drew plain white; they now
+    use the shield glow of item 71. Any material that carries the shield-only `shield_id` setting is also taken
+    as a shield, so renamed shield shaders in later builds still glow. Shield shaders that name their slots
+    `color_01` / `texture_map_01` instead of `color` / `noise_map_01` (the champion shield) are read too.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
