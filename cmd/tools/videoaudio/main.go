@@ -142,6 +142,9 @@ func run(gameDir, build, outDir string, tol float64) error {
 			return err
 		}
 	}
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return err
+	}
 	if findMode {
 		return runFind(dd, videos, nameOf, outDir)
 	}
