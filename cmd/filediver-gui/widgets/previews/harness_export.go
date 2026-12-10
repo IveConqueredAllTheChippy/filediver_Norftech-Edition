@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/go-gl/gl/v4.3-core/gl"
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
 )
@@ -27,6 +28,30 @@ func (t *UnitThumbnails) HarnessRender(id stingray.Hash) (pix []byte, size int, 
 
 // HarnessRenderAssembly renders an assembly (Kit Assembler) like a Model Grid tile.
 func (t *UnitThumbnails) HarnessRenderAssembly(id stingray.Hash, parts []AssemblyPart) (pix []byte, size int, res AssemblyResult, err error) {
+	th := t.renderWith(id, func(pv *UnitPreviewState) error {
+		res = pv.LoadAssembly(id, "assembly", parts, nil)
+		return nil
+	})
+	pix, size, err = t.harnessPixels(th)
+	return
+}
+
+// HarnessRenderAssemblyClip renders an assembly with clip played on its base, paused at
+// at seconds. prime samples the base before the frame, like the interactive preview's
+// earlier frames do; without it the frame shows what a first frame shows.
+func (t *UnitThumbnails) HarnessRenderAssemblyClip(id stingray.Hash, parts []AssemblyPart, clip stingray.Hash, at float32, prime bool) (pix []byte, size int, res AssemblyResult, err error) {
+	// the camera is framed on the rest pose; the clip starts after that
+	harnessAfterFrame = func(pv *UnitPreviewState) {
+		if err := pv.PlayAnimation(clip); err != nil {
+			return
+		}
+		pv.animation.sampleTime = at
+		pv.animation.play = false
+		if prime {
+			pv.animation.Sample(parts[0].Unit, mgl32.Ident4())
+		}
+	}
+	defer func() { harnessAfterFrame = nil }()
 	th := t.renderWith(id, func(pv *UnitPreviewState) error {
 		res = pv.LoadAssembly(id, "assembly", parts, nil)
 		return nil

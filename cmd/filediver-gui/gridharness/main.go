@@ -58,6 +58,9 @@ func main() {
 	glassFX := flag.Bool("glassfx", true, "with -glass: blend effect materials (water, smoke, glow) too")
 	glassOpacity := flag.Float64("glassopacity", 0, "with -glass: glass opacity 0.05-0.95 (0 = default 0.35)")
 	masks := flag.String("masks", "", "visibility-mask tiles to draw: all, or comma-separated tile numbers (default: the unit's defaults)")
+	clip := flag.String("clip", "", "with -assemblies: play this clip (path) on the base")
+	clipAt := flag.Float64("at", 0, "with -clip: seconds into the clip")
+	prime := flag.Bool("prime", true, "with -clip: sample the base before the frame (as later frames of the preview do)")
 	flag.Parse()
 	previews.SetHarnessMasks(*masks)
 	previews.SetViewportLook(*look)
@@ -202,7 +205,14 @@ func main() {
 						continue
 					}
 					asm := all[i]
-					pix, size, res, err := th.HarnessRenderAssembly(asm.Entity, asm.Parts)
+					var pix []byte
+					var size int
+					var res previews.AssemblyResult
+					if *clip != "" {
+						pix, size, res, err = th.HarnessRenderAssemblyClip(asm.Entity, asm.Parts, stingray.Sum(*clip), float32(*clipAt), *prime)
+					} else {
+						pix, size, res, err = th.HarnessRenderAssembly(asm.Entity, asm.Parts)
+					}
 					fmt.Printf("ASSEMBLY\t%v\t%d parts\tloaded %v\tnode found %v\terr %v\trender err %v\t%d px\n", name, len(asm.Parts), res.Loaded, res.NodeFound, res.FirstError, err, nonBackground(pix))
 					if err == nil && *out != "" {
 						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}

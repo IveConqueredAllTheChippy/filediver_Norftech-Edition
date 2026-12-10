@@ -256,6 +256,9 @@ func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewS
 		return
 	}
 	pv.animTime = -1
+	if harnessAfterFrame != nil {
+		harnessAfterFrame(pv)
+	}
 	// The interactive preview copies the visibility-mask selection into
 	// udimsShown while drawing its settings panel, which the grid never
 	// draws. Without this every unit with visibility masks (vehicles,
@@ -651,6 +654,10 @@ var HarnessRenderSize int32
 // harnessMaskHook, when set (gridharness only), edits the visibility-mask
 // selection before a tile is drawn.
 var harnessMaskHook func(sel *[64]bool)
+
+// harnessAfterFrame, when set (gridharness only), runs once the camera is framed, before
+// the tile is drawn (e.g. to pose the unit without moving the camera).
+var harnessAfterFrame func(pv *UnitPreviewState)
 
 func (t *UnitThumbnails) drewSomething() bool {
 	// fork: look at the depth buffer, not the colour: the viewport background
