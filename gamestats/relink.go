@@ -6,6 +6,7 @@ package gamestats
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -260,7 +261,9 @@ func sameLeaf(o, n []string) bool {
 // extendByParents carries the parent renames that matched pairs prove (field_0 under
 // WeaponDataComponent is recoil_info) over to the other stats under the same parent, whose
 // values alone were too uniform to tell them apart: with the parent renamed, a stat whose
-// remaining key is the same as an ended stat's is that stat.
+// remaining key is the same as an ended stat's is that stat. A stat under a renamed parent
+// that continues no ended stat is linked all the same, to the renamed key, so it gets its
+// parent's name back (the shipped history depends on this).
 func extendByParents(pairs []linkPair, old, new map[string]column) []linkPair {
 	prefix := map[string]string{}
 	bad := map[string]bool{}
@@ -385,6 +388,32 @@ func (h *History) Relink() RelinkStats {
 		}
 		return hp.Key
 	}
+	// parent[i]: prop i's item and the normalised parent of its raw key, which tells
+	// whether its struct changed layout. unnamed lists, in ascending order, the props whose
+	// raw key may hold a "field_" segment (isUnnamed tells which still do). Both are kept in
+	// step with raw, so the per-build pass need not split every key again.
+	parent := make([]string, len(h.Props))
+	isUnnamed := make([]bool, len(h.Props))
+	inUnnamed := make([]bool, len(h.Props))
+	var unnamed []int
+	refresh := func(i int) {
+		for len(parent) <= i {
+			parent, isUnnamed, inUnnamed = append(parent, ""), append(isUnnamed, false), append(inUnnamed, false)
+		}
+		hp := h.Props[i]
+		rk := rawKey(hp)
+		ns, _ := splitKey(rk)
+		parent[i] = hp.Item + "\x1f" + strings.Join(ns[:len(ns)-1], ".")
+		isUnnamed[i] = strings.Contains(rk, "field_")
+		if isUnnamed[i] && !inUnnamed[i] {
+			inUnnamed[i] = true
+			at, _ := slices.BinarySearch(unnamed, i)
+			unnamed = slices.Insert(unnamed, at, i)
+		}
+	}
+	for i := range h.Props {
+		refresh(i)
+	}
 	for b := 1; b < len(h.Builds); b++ {
 		if len(begins[b]) == 0 && len(ends[b]) == 0 {
 			continue
@@ -417,23 +446,15 @@ func (h *History) Relink() RelinkStats {
 		changed := map[string]bool{}
 		for _, list := range [][]int{ends[b], begins[b]} {
 			for _, i := range list {
-				ns, _ := splitKey(rawKey(h.Props[i]))
-				changed[h.Props[i].Item+"\x1f"+strings.Join(ns[:len(ns)-1], ".")] = true
+				changed[parent[i]] = true
 			}
 		}
-		for i := range h.Props {
-			if i >= len(dead) || dead[i] {
+		var split []int // props appended below, indexed after the pass
+		for _, i := range unnamed {
+			if dead[i] || !isUnnamed[i] || !changed[parent[i]] {
 				continue
 			}
 			hp := h.Props[i]
-			rk := rawKey(hp)
-			if !strings.Contains(rk, "field_") {
-				continue
-			}
-			ns, _ := splitKey(rk)
-			if !changed[hp.Item+"\x1f"+strings.Join(ns[:len(ns)-1], ".")] {
-				continue
-			}
 			_, okB := h.valueBefore(i, b)
 			_, okA := h.valueFrom(i, b)
 			if !okB || !okA {
@@ -465,6 +486,10 @@ func (h *History) Relink() RelinkStats {
 			dead = append(dead, false)
 			ends[b] = append(ends[b], len(h.Props)-1)
 			begins[b] = append(begins[b], i)
+			split = append(split, len(h.Props)-1)
+		}
+		for _, i := range split {
+			refresh(i)
 		}
 		for _, i := range ends[b] {
 			if dead[i] {
@@ -492,6 +517,7 @@ func (h *History) Relink() RelinkStats {
 				key, renamed := joinKey(os, ns, refOf[ni].idx)
 				if key != np.Key {
 					raw[np] = rawInfo{np.Key, np.Label, np.Comment, np.Guessed}
+					refresh(ni)
 				}
 				oi, hasOld := oldProp[pr.o][ik]
 				if hasOld {
