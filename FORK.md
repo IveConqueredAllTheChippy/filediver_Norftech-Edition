@@ -368,7 +368,8 @@ Then upstream master was merged in, and on top of that:
     collision/shadow meshes, meshes without positions/normals, dev geometry group, or the render error).
     Which tab a unit belongs to comes from a background read of the unit files (`previews.ProbeUnit`), no
     rendering. Follow selected switches to the tab of the selected file (an armour piece to its kit, a vehicle
-    part to its vehicle). A click on a kit or vehicle tile opens it in the Kit Assembler. Mesh choice: item 58;
+    part to its vehicle). A click on a kit or vehicle tile opens it in the Kit Assembler; a kit tile also lists
+    the sets that share a piece with it, so the Kit Assembler's set dropdown shows (the clicked kit picked). Mesh choice: item 58;
     No view reasons: item 57. Assembly tiles are framed on every part (they showed only the turret). `gridharness -classify` prints every unit's tab
     reason (`CLASSIFY_MESHES=1` lists meshes and LOD groups).
 

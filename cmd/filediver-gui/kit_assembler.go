@@ -73,6 +73,9 @@ type kitAssemblerWindow struct {
 	unitHitsMore int
 
 	searchPending bool // search w.query once the indexes are built (Model Grid tile click)
+	// sharedSets (Model Grid kit tile click): a kit id search also lists every set that
+	// shares a piece with the kit, so the set dropdown shows as for a shared piece
+	sharedSets bool
 }
 
 func (w *kitAssemblerWindow) setAsmMatches(idx []int) {
@@ -182,10 +185,34 @@ func (w *kitAssemblerWindow) search(gd *GameData) {
 		}
 		archives = append(archives, w.byPiece[h]...)
 	} else if n, err := strconv.ParseUint(q, 10, 32); err == nil {
+		var keep uint32 // kit or set id of the clicked kit, to select it in the dropdown
 		for a, kit := range gd.ArmorSets {
 			if uint64(kit.Id.Value) == n || uint64(kit.SetId) == n {
 				archives = append(archives, a)
+				keep = kit.SetId
+				if keep == 0 {
+					keep = kit.Id.Value
+				}
 			}
+		}
+		if w.sharedSets {
+			w.sharedSets = false
+			own := len(archives)
+			for _, a := range archives[:own] {
+				for unit := range gd.ArmorSets[a].UnitMetadata {
+					archives = append(archives, w.byPiece[unit]...)
+				}
+			}
+			w.setMatches(gd, archives, "kit "+q+" and the sets sharing its pieces")
+			for i, g := range w.matches {
+				if id := g.setID; id == keep || (id == 0 && g.kits[0].Id.Value == keep) {
+					w.selectedSet = i
+				}
+			}
+			w.setAsmMatches(w.mounted.search(gd, q))
+			w.searchUnits(gd, q)
+			w.pickTab()
+			return
 		}
 	} else if strings.Contains(q, "/") {
 		archives = append(archives, w.byPiece[stingray.Sum(q)]...)
@@ -384,7 +411,11 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 
 	// ---- which set (a shared mesh belongs to several)
 	if len(w.matches) > 1 {
-		imutils.Textf("%v sets use this (shared mesh; the unique pieces below tell sets apart):", len(w.matches))
+		if strings.HasPrefix(w.matchFrom, "kit ") {
+			imutils.Textf("%v sets: the kit you clicked and the sets sharing a piece with it:", len(w.matches))
+		} else {
+			imutils.Textf("%v sets use this (shared mesh; the unique pieces below tell sets apart):", len(w.matches))
+		}
 		names := make([]string, len(w.matches))
 		for i, g := range w.matches {
 			names[i] = fmt.Sprintf("%v  (set %v)", g.name, g.setID)
