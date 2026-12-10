@@ -131,10 +131,11 @@ func AssemblyTile(id stingray.Hash, name string, parts []AssemblyPart, skin *dat
 
 // MarkNoView records a unit as a "no preview" tile with this reason without
 // loading it (the grid already knows from ProbeUnit that it shows nothing).
+// Markers hold no texture, so they stay out of the eviction order: they
+// neither push rendered tiles out nor get evicted and marked again.
 func (t *UnitThumbnails) MarkNoView(id stingray.Hash, reason string) {
 	if _, ok := t.cache[id]; ok {
 		return
 	}
 	t.cache[id] = &unitThumb{err: errors.New(reason), noView: reason}
-	t.order = append(t.order, id)
 }
