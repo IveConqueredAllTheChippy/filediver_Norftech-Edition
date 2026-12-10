@@ -253,6 +253,32 @@ Then upstream master was merged in, and on top of that:
     way is better for the owner; armour passives are read from their in-game description. Stats
     not in the table get a grey arrow (changed, no verdict) instead of a guess.
 
+29. **plain PCM audio**: the few Wwise streams stored as plain PCM (6 in 8.0.0) play in Preview and
+    convert to WAV/MP3/OGG/AAC like the Vorbis ones, instead of failing with "unsupported audio codec".
+30. **every file shows something readable**: types without a preview of their own (particles, physics,
+    shader libraries, fonts, Wwise links, ragdoll and IK profiles, Lua...) open in a readable view with
+    four tabs: *Readable* (a tree of fields with their offsets), *Names* (64-bit and thin hashes inside
+    the file that resolve to known names), *Text* (embedded strings) and *Hex*. Clicking an offset jumps
+    to it in the hex view; "Copy report" copies it all as text. A preview that fails shows the same view
+    under its error, and "Inspect bytes" in the Metadata window opens it for any file. Known formats
+    found inside a file are listed: Havok tagfiles (SDK version, sections, Havok class and field names),
+    DirectX shader bytecode (stage, shader model, chunks), Lua bytecode, RIFF/Wwise, Bink, DDS, PNG.
+    Package `stingray/inspect`; `cmd/tools/inspect` prints the same report offline and checks the readers
+    on a whole build (`-summary`).
+31. **physics info (read only)**: physics files read as header and name ending, blocks, actors (name,
+    template, node, flags, mass, shapes with material, filter and position) and vehicle values (chassis
+    mass and centre of mass, engine top rpm and peak torque, gear ratios, brake torques, wheel records),
+    from the hub's layout notes. Every value is checked for sense and the view says where the layout does
+    not fit; nothing is guessed silently. Export writes the raw data plus a `.physics.txt` report.
+    Editing physics is left to the hub's vehicle tools.
+32. **state machine tree**: the state machine preview gains a "Readable tree" mode (the default): per
+    layer every state with its type, loop/additive, clips (with pick chances or blend positions),
+    transitions ("on <event>: go to <state>, blend 0.2s, after the clip ends"), end events, driving
+    variables, custom blend expressions, masks; plus all variables with defaults and all events.
+33. **Lua export**: lua files (Lua 5.1 bytecode) export as `.luac` (the bare chunk, ready for unluac or
+    luadec) plus a `.lua.txt` listing of every function: constants, locals, upvalues and a disassembly
+    with constants filled in. The preview shows the same listing.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

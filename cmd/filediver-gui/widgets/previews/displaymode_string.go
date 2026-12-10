@@ -11,11 +11,12 @@ func _() {
 	_ = x[AnimationList-0]
 	_ = x[States-1]
 	_ = x[AnimationSelector-2]
+	_ = x[ReadableTree-3]
 }
 
-const _DisplayMode_name = "AnimationListStatesAnimationSelector"
+const _DisplayMode_name = "AnimationListStatesAnimationSelectorReadableTree"
 
-var _DisplayMode_index = [...]uint8{0, 13, 19, 36}
+var _DisplayMode_index = [...]uint8{0, 13, 19, 36, 48}
 
 func (i DisplayMode) String() string {
 	idx := int(i) - 0

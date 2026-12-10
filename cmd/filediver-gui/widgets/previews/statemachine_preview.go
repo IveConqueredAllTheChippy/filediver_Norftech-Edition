@@ -15,6 +15,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/textutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/inspect"
 	"github.com/xypwn/filediver/stingray/state_machine"
 )
 
@@ -24,6 +25,7 @@ const (
 	AnimationList DisplayMode = iota
 	States
 	AnimationSelector
+	ReadableTree
 )
 
 //go:generate go run golang.org/x/tools/cmd/stringer -type=DisplayMode
@@ -50,6 +52,8 @@ type StateMachinePreview struct {
 	lookupHash     func(stingray.Hash) string
 	lookupThinHash func(stingray.ThinHash) string
 	cfg            *appconfig.Config
+
+	tree *InspectPreview // readable tree of the whole state machine
 }
 
 func NewStateMachinePreview(cfg *appconfig.Config, lookupHash func(stingray.Hash) string, lookupThinHash func(stingray.ThinHash) string) *StateMachinePreview {
@@ -350,6 +354,8 @@ func (pv *StateMachinePreview) Draw(name string) {
 		imgui.RadioButtonIntPtr("Animation file list", (*int32)(&pv.displayMode), int32(AnimationList))
 		imgui.SameLine()
 		imgui.RadioButtonIntPtr("State simulation", (*int32)(&pv.displayMode), int32(States))
+		imgui.SameLine()
+		imgui.RadioButtonIntPtr("Readable tree", (*int32)(&pv.displayMode), int32(ReadableTree))
 	}
 
 	if pv.StateMachine == nil {
@@ -362,6 +368,8 @@ func (pv *StateMachinePreview) Draw(name string) {
 		pv.drawList()
 	case States:
 		pv.drawStates()
+	case ReadableTree:
+		pv.drawReadableTree()
 	}
 }
 
@@ -401,6 +409,7 @@ func (pv *StateMachinePreview) Reset() {
 
 func (pv *StateMachinePreview) Clear() {
 	pv.StateMachine = nil
+	pv.tree = nil
 	pv.allFiles = make([]stingray.Hash, 0)
 	pv.shownFiles = make([]stingray.Hash, 0)
 	pv.exportFiles = make(map[stingray.Hash]struct{})
@@ -427,6 +436,19 @@ func (pv *StateMachinePreview) Load(data *state_machine.StateMachine, name sting
 		}
 	}
 	pv.updateShownFiles()
+}
+
+func (pv *StateMachinePreview) drawReadableTree() {
+	if pv.tree == nil {
+		lk := inspect.Lookup{
+			Hash: func(h stingray.Hash) (string, bool) { s := pv.lookupHash(h); return s, s != h.String() },
+			Thin: func(h stingray.ThinHash) (string, bool) { s := pv.lookupThinHash(h); return s, s != h.String() },
+		}
+		pv.tree = NewInspectPreview()
+		pv.tree.Load(&inspect.Report{Readable: inspect.StateMachineNodes(pv.StateMachine, lk)}, [3][]byte{})
+	}
+	imgui.TextUnformatted("Right-click a line to copy it.")
+	pv.tree.drawTree()
 }
 
 func (pv *StateMachinePreview) SetMode(mode DisplayMode) {
