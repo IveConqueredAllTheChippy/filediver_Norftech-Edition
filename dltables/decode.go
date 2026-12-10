@@ -141,10 +141,14 @@ func (d *Decoder) typeName(h uint32) string {
 	return fmt.Sprintf("%08x", h)
 }
 
-// MemberName returns m's name, or field_<offset> when unknown.
+// MemberName returns m's name, or field_<offset> when unknown (field_<offset>_bit<n> for
+// a bitfield flag: all flags of one word share the offset).
 func MemberName(m *Member) string {
 	if m.Name != "" {
 		return m.Name
+	}
+	if m.Atom == AtomBitfield {
+		return fmt.Sprintf("field_%x_bit%d", m.Offset, m.BitOffset)
 	}
 	return fmt.Sprintf("field_%x", m.Offset)
 }

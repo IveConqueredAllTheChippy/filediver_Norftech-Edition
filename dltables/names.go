@@ -48,12 +48,17 @@ func (ns *Names) Add(tl *Typelib, label string) {
 
 // sameShape: members agree on everything but names.
 // Inline arrays may change length between builds (e.g. how many entities have a component).
+// Bitfield flags may move to other bits when a flag is added before them, so their bit
+// position is not part of the shape (their order still is, through the LCS).
 func sameShape(a, b *Member) bool {
 	if a.Atom != b.Atom || a.Storage != b.Storage || a.TypeID != b.TypeID {
 		return false
 	}
-	if a.Atom == AtomInlineArray {
+	switch a.Atom {
+	case AtomInlineArray:
 		return true
+	case AtomBitfield:
+		return a.Bits == b.Bits
 	}
 	return a.Size == b.Size && a.ArrayLen == b.ArrayLen
 }
@@ -111,6 +116,18 @@ func (ns *Names) Apply(tl *Typelib) (guessed map[uint32]map[int]bool, exact, car
 				g[p[0]] = true
 			}
 		}
+		// Members the patch moved out of order (bools packed together, say) do not fit the
+		// LCS. Pair what is left where shape and name length leave one choice each way.
+		used := map[int]bool{}
+		for _, p := range pairs {
+			used[p[1]] = true
+		}
+		for _, p := range pairUnique(t.Members, src.Members, used) {
+			t.Members[p[0]].Name = src.Members[p[1]].Name
+			t.Members[p[0]].Comment = src.Members[p[1]].Comment
+			g[p[0]] = true
+			pairs = append(pairs, p)
+		}
 		carried += len(pairs)
 		unnamed += len(t.Members) - len(pairs)
 		if len(g) > 0 {
@@ -140,6 +157,49 @@ func (ns *Names) Apply(tl *Typelib) (guessed map[uint32]map[int]bool, exact, car
 		}
 	}
 	return
+}
+
+// pairUnique pairs the unnamed members of a with the unused members of b that have the same
+// shape (offsets aside) and whose name has the stripped name's length, where that group
+// holds exactly one member on each side.
+func pairUnique(a, b []Member, used map[int]bool) [][2]int {
+	type key struct {
+		atom    Atom
+		storage Storage
+		typeID  uint32
+		size    uint32
+		n       int
+	}
+	keyOf := func(m *Member, nameLen int) key {
+		k := key{m.Atom, m.Storage, m.TypeID, m.Size, nameLen}
+		switch m.Atom {
+		case AtomInlineArray:
+			k.size = 0
+		case AtomBitfield:
+			k.size = uint32(m.Bits)
+		}
+		return k
+	}
+	as, bs := map[key][]int{}, map[key][]int{}
+	for i := range a {
+		if a[i].Name == "" && a[i].NameLen > 0 {
+			k := keyOf(&a[i], a[i].NameLen)
+			as[k] = append(as[k], i)
+		}
+	}
+	for j := range b {
+		if !used[j] && b[j].Name != "" {
+			k := keyOf(&b[j], len(b[j].Name))
+			bs[k] = append(bs[k], j)
+		}
+	}
+	var out [][2]int
+	for k, ai := range as {
+		if bj := bs[k]; len(ai) == 1 && len(bj) == 1 {
+			out = append(out, [2]int{ai[0], bj[0]})
+		}
+	}
+	return out
 }
 
 // lcs returns index pairs (i in a, j in b) of a longest common subsequence.
