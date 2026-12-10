@@ -14,9 +14,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/xypwn/filediver/stingray/unit"
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/unit"
 )
 
 // HarnessRender renders one Model Grid tile and returns its RGBA pixels
