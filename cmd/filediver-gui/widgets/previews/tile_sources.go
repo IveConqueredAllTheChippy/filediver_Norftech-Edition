@@ -25,12 +25,16 @@ func (t *UnitThumbnails) renderTile(id stingray.Hash) *unitThumb {
 	if t.TileImage != nil {
 		// (nil, nil): not a picture tile, render it as a scene below
 		if img, err := t.TileImage(id); img != nil || err != nil {
-			return t.thumbFromImage(img, err)
+			th := t.thumbFromImage(img, err)
+			th.notUnit = true
+			return th
 		}
 	}
 	if t.TileLoad != nil {
 		if load := t.TileLoad(id); load != nil {
-			return t.renderWith(id, load)
+			th := t.renderWith(id, load)
+			th.notUnit = true
+			return th
 		}
 	}
 	return t.render(id)

@@ -82,6 +82,11 @@ func (t *UnitThumbnails) NoView(id stingray.Hash) (reason, detail string) {
 		// "no visible meshes" also covers units with no meshes at all and
 		// meshes in a geometry group the game does not ship: it tells them apart.
 		th.noView = noViewFromError(th.err.Error())
+		// Only a tile rendered as one unit is a unit to probe: a kit or an
+		// assembly id is not, and probing it would replace the real reason.
+		if th.notUnit {
+			return th.noView, th.err.Error()
+		}
 		if p := ProbeUnit(id, t.getResource, t.pv.lookupThinHash); p.NoView != "" {
 			th.noView = p.NoView
 		}

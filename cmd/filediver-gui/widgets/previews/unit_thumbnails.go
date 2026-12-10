@@ -32,6 +32,7 @@ type unitThumb struct {
 	err       error
 	wireframe bool   // materials drew nothing; the tile is a wireframe
 	noView    string // fork: why there is no picture (a NoView* reason), once worked out (no_view.go)
+	notUnit   bool   // made by TileImage / TileLoad (a kit or an assembly), not one unit
 }
 
 type UnitThumbnails struct {
@@ -658,8 +659,6 @@ func showHiddenMaterialsIfNothingElse(pv *UnitPreviewState) {
 	}
 }
 
-// drewSomething reports whether the thumbnail framebuffer holds any pixel
-// other than the clear colour (0.2 grey).
 // HarnessRenderSize, when set before NewUnitThumbnails, overrides the tile
 // render size (fork: gridharness -size). Zero keeps the Model Grid's size.
 var HarnessRenderSize int32
@@ -680,10 +679,12 @@ var harnessRedraw func(pv *UnitPreviewState) bool
 var harnessAfterRedraw func(pv *UnitPreviewState)
 var harnessTex uint32
 
+// drewSomething reports whether a mesh drew into the thumbnail framebuffer: whether
+// any depth value is nearer than the far plane. Fork: it looks at depth, not colour,
+// because the viewport background can be a gradient (viewport_lighting.go), so
+// "differs from the clear colour" no longer means "a mesh drew here"; the background
+// never writes depth.
 func (t *UnitThumbnails) drewSomething() bool {
-	// fork: look at the depth buffer, not the colour: the viewport background
-	// can be a gradient (viewport_lighting.go), so "differs from the clear
-	// colour" no longer means "a mesh drew here". The background never writes depth.
 	n := int(t.renderSize)
 	if len(t.depthBuf) != n*n {
 		t.depthBuf = make([]float32, n*n)
