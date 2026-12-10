@@ -117,32 +117,21 @@ func (a *guiApp) cutTable() *listTable {
 
 // applyTable applies the table's column filters and sort to shown.
 func (c *cutContent) applyTable() {
-	c.base = append(c.base[:0], c.shown...)
-	if c.tab == nil || c.cells.text == nil {
-		return
-	}
-	c.tab.changed, c.tab.sortChanged = false, false
-	c.tab.baseGen++
-	n := 0
-	for _, i := range c.shown {
-		if c.tab.passes(i, c.cells, -1) {
-			c.shown[n] = i
-			n++
-		}
-	}
-	c.shown = c.shown[:n]
-	c.tab.sortRows(c.shown, c.cells)
+	c.shown = c.tab.apply(c.shown, &c.base, c.cells)
 }
 
 func (a *guiApp) cutExportTotals() exportTotals {
-	var t exportTotals
-	for i := range a.cut.rows {
-		r := &a.cut.rows[i]
-		if a.cut.exportSel[r.id] {
-			t.add(a, r.typeName, r.size)
+	c := &a.cut
+	return c.totals.get([2]int{len(c.exportSel), len(c.rows)}, func() exportTotals {
+		var t exportTotals
+		for i := range c.rows {
+			r := &c.rows[i]
+			if c.exportSel[r.id] {
+				t.add(a, r.typeName, r.size)
+			}
 		}
-	}
-	return t
+		return t
+	})
 }
 
 // cutExport exports the ticked cut files, one build after another.
@@ -269,14 +258,15 @@ func (a *guiApp) cutExportStep() {
 		e.curFrom = g.build + " (opening)"
 		return
 	}
-	gd := a.gameData
+	// Always a copy: the export hook set below must not replace the live
+	// GameData's hook, which Browser exports use at the same time.
+	cp := *a.gameData
+	gd := &cp
 	if dd != nil {
 		// the same app, reading this build's files
 		app := *a.gameData.App
 		app.DataDir = dd
-		cp := *a.gameData
-		cp.App = &app
-		gd = &cp
+		gd.App = &app
 	}
 	outDir, paths := a.preferences.ExportOutputDir, e.paths
 	gd.OnFileExported = func(typ, format string, raw int64, outPaths []string) {

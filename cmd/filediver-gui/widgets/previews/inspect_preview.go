@@ -111,11 +111,9 @@ func (pv *InspectPreview) Draw(name string) {
 	imgui.PushIDStr(name)
 	defer imgui.PopID()
 
-	head := r.Type
+	head := "No viewer for " + r.Type + " yet: showing everything readable"
 	if r.Decoder != "" {
 		head = "Read as " + r.Decoder
-	} else {
-		head = "No viewer for " + r.Type + " yet: showing everything readable"
 	}
 	imgui.TextUnformatted(head)
 	imgui.SameLine()
@@ -236,6 +234,7 @@ func (pv *InspectPreview) drawNode(n *inspect.Node, depth int) {
 			}
 		}
 		clipper.End()
+		clipper.Destroy()
 	} else {
 		for i, c := range n.Children {
 			imgui.PushIDInt(int32(i))
@@ -298,6 +297,7 @@ func (pv *InspectPreview) drawFound(names bool) {
 		}
 	}
 	clipper.End()
+	clipper.Destroy()
 	imgui.EndTable()
 }
 
@@ -381,5 +381,6 @@ func (pv *InspectPreview) drawHex() {
 		}
 	}
 	clipper.End()
+	clipper.Destroy()
 	imgui.EndTable()
 }

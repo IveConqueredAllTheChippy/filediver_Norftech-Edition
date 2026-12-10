@@ -44,6 +44,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/xypwn/filediver/nameguess"
@@ -193,6 +194,9 @@ func loadWorld32(dataDir string, w *world, j *nameguess.Job, groups []nameguess.
 		for _, s := range w.tableStr {
 			try(s)
 		}
+		// wwise-names.txt (optional, one name per line) sits next to the jobs folder, i.e. in
+		// <filediver data>/nameguess/ by default: event names found elsewhere (by hand, from
+		// other tools) that every Wwise job tries as known names. dataDir is <jobs>/<job>/data.
 		for _, l := range nameguess.ReadLines(filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(dataDir))), "wwise-names.txt")) {
 			try(l)
 		}
@@ -444,7 +448,7 @@ type ctxState struct {
 	Chance  float64 // expected chance matches so far
 }
 
-// runContexts works through the contexts on the CPU. It returns true when stopped.
+// runContexts works through the contexts on the CPU, o.threads at a time. It returns true when stopped.
 func (jr *jobRun) runContexts(w *world, w3 *world32, o *options) (bool, error) {
 	runDir := filepath.Join(jr.dir, "run-contexts")
 	os.MkdirAll(runDir, 0777)
@@ -489,52 +493,102 @@ func (jr *jobRun) runContexts(w *world, w3 *world32, o *options) (bool, error) {
 	for _, c := range w3.contexts {
 		jr.status.Targets += len(c.targets)
 	}
+	// The contexts are many small searches: a pool of o.threads workers searches them, each
+	// with a single-threaded backend, and the results are taken in context order, so the
+	// found lists and the resume point are the same as one context after the other.
+	type ctxHit struct {
+		name, label, phase string
+	}
+	type ctxResult struct {
+		cand      float64
+		phaseCand map[string]float64
+		hits      []ctxHit
+	}
+	search := func(c *ctx32) *ctxResult {
+		r := &ctxResult{phaseCand: map[string]float64{}}
+		js := jobsOf(c)
+		for _, j := range js {
+			r.cand += float64(j.total())
+			r.phaseCand[j.phase] += float64(j.total())
+		}
+		cpu := &cpuBackend{t: newTargetSet(c.targets), threads: 1, mode: w3.mode}
+		for _, j := range js {
+			hits, _ := cpu.run(j, 0, j.total())
+			for _, i := range hits {
+				r.hits = append(r.hits, ctxHit{j.name(i), j.label, j.phase})
+			}
+		}
+		return r
+	}
+	threads := max(1, o.threads)
+	results := make([]chan *ctxResult, len(w3.contexts))
+	for ci := range results {
+		results[ci] = make(chan *ctxResult, 1)
+	}
+	todo := make(chan int)
+	ahead := make(chan struct{}, 2*threads) // contexts searched but not yet taken
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	defer func() { close(done); wg.Wait() }()
+	go func() {
+		defer close(todo)
+		for ci := st.Context; ci < len(w3.contexts); ci++ {
+			select {
+			case ahead <- struct{}{}:
+			case <-done:
+				return
+			}
+			select {
+			case todo <- ci:
+			case <-done:
+				return
+			}
+		}
+	}()
+	for t := 0; t < threads; t++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for ci := range todo {
+				results[ci] <- search(w3.contexts[ci])
+			}
+		}()
+	}
 	lastSave, lastCtl := time.Now(), time.Now()
 	t0 := time.Now()
 	for ci := st.Context; ci < len(w3.contexts); ci++ {
 		c := w3.contexts[ci]
-		js := jobsOf(c)
-		var cand float64
-		phaseCand := map[string]float64{}
-		for _, j := range js {
-			cand += float64(j.total())
-			phaseCand[j.phase] += float64(j.total())
-		}
+		res := <-results[ci]
+		<-ahead
+		cand, phaseCand := res.cand, res.phaseCand
 		chance := cand * float64(len(c.targets)) / 4294967296.0
-		cpu := &cpuBackend{t: newTargetSet(c.targets), threads: o.threads, mode: w3.mode}
-		for _, j := range js {
-			total := j.total()
-			for first := uint64(0); first < total; first += 50_000_000 {
-				hits, _ := cpu.run(j, first, 50_000_000)
-				for _, i := range hits {
-					name := j.name(i)
-					h := hashOf(w3.mode, []byte(name))
-					if found[h] {
-						continue
-					}
-					found[h] = true
-					// how many chance matches the search that found it expects
-					pc := phaseCand[j.phase] * float64(len(c.targets)) / 4294967296.0
-					tier := "C"
-					if pc < 0.02 {
-						tier = "B"
-					}
-					if w3.mode == modeFNV && w3.unknownThin[murmur([]byte(name))>>32] {
-						tier = "A"
-					}
-					fmt.Fprintf(foundF, "%s\t%08x\t%s\t%s\t%s (%s)\t%.4f\n", tier, h, name, c.label, j.label, j.phase, pc)
-					foundF.Sync()
-					jr.logf("FOUND %s [tier %s, %s] %08x = %s (from %s)", nm, tier, c.label, h, name, j.label)
-					if tier != "C" {
-						fmt.Fprintln(jr.thinF, name)
-						jr.thinF.Sync()
-					}
-					jr.status.FoundOther++
-					jr.status.Recent = append(jr.status.Recent, tier+" "+name)
-					if len(jr.status.Recent) > 12 {
-						jr.status.Recent = jr.status.Recent[len(jr.status.Recent)-12:]
-					}
-				}
+		for _, hit := range res.hits {
+			name := hit.name
+			h := hashOf(w3.mode, []byte(name))
+			if found[h] {
+				continue
+			}
+			found[h] = true
+			// how many chance matches the search that found it expects
+			pc := phaseCand[hit.phase] * float64(len(c.targets)) / 4294967296.0
+			tier := "C"
+			if pc < 0.02 {
+				tier = "B"
+			}
+			if w3.mode == modeFNV && w3.unknownThin[murmur([]byte(name))>>32] {
+				tier = "A"
+			}
+			fmt.Fprintf(foundF, "%s\t%08x\t%s\t%s\t%s (%s)\t%.4f\n", tier, h, name, c.label, hit.label, hit.phase, pc)
+			foundF.Sync()
+			jr.logf("FOUND %s [tier %s, %s] %08x = %s (from %s)", nm, tier, c.label, h, name, hit.label)
+			if tier != "C" {
+				fmt.Fprintln(jr.thinF, name)
+				jr.thinF.Sync()
+			}
+			jr.status.FoundOther++
+			jr.status.Recent = append(jr.status.Recent, tier+" "+name)
+			if len(jr.status.Recent) > 12 {
+				jr.status.Recent = jr.status.Recent[len(jr.status.Recent)-12:]
 			}
 		}
 		st.Guesses += cand

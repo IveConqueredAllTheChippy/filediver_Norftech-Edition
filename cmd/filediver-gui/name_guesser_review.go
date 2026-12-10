@@ -42,6 +42,7 @@ type foundRow struct {
 	note  string
 	ticks bool
 	sent  bool
+	low   string // lower-case name, kind, job and hash, for the filter
 }
 
 type nameReview struct {
@@ -51,10 +52,22 @@ type nameReview struct {
 	filter  string
 	repo    string
 	lastOut string
-	mu      sync.Mutex
-	running bool
 	outMsg  string
 	saved   string
+
+	// rows of the filter (shown), for filter and rowsGen
+	shown     []int
+	shownFor  string
+	shownGen  uint64
+	rowsGen   uint64
+	shownOK   bool
+	firstRead bool // the first read has come in
+
+	mu      sync.Mutex // guards the fields below
+	running bool
+	reading bool       // readFoundRows runs in the background
+	loaded  []foundRow // its result, not taken yet
+	gotRead bool
 }
 
 // readFoundRows reads the hits of every job: run-*/found.txt (file mode and the wide Wwise
@@ -79,6 +92,7 @@ func readFoundRows(jobsDir, sentDir string) []foundRow {
 		seen[r.hash+r.name] = true
 		r.sent = sent[r.name]
 		r.ticks = r.sure && !r.sent
+		r.low = strings.ToLower(r.name + "\x00" + r.kind + "\x00" + r.from)
 		rows = append(rows, r)
 	}
 	for _, d := range nameguess.ListJobs(jobsDir) {
@@ -208,40 +222,26 @@ func (a *guiApp) drawNameReview() {
 	}
 	if !r.open || time.Since(r.read) > 30*time.Second {
 		r.open, r.read = true, time.Now()
-		ticked := map[string]bool{}
-		for _, x := range r.rows {
-			if x.ticks {
-				ticked[x.hash+x.name] = true
-			}
-		}
-		old := len(r.rows)
-		r.rows = readFoundRows(a.nameGuessJobsDir(), sentDir)
-		if old > 0 { // keep the user's ticks across re-reads
-			for i := range r.rows {
-				r.rows[i].ticks = ticked[r.rows[i].hash+r.rows[i].name]
-			}
-		}
+		r.startRead(a.nameGuessJobsDir(), sentDir)
 		if r.repo == "" {
 			r.repo = a.nameGuesser.settings.SourceDir
 		}
 	}
+	r.takeRead()
 	imutils.Textcf(grey, "Look over every name before it goes into hashes/. Ticked at first: file and package names and\nthin/Wwise names of tiers A and B. Tier C and \"other\" hits may be chance matches: tick them only\nwhen they make sense. Names already saved for addnames are marked \"sent\".")
 	imgui.SetNextItemWidth(imutils.S(260))
 	imgui.InputTextWithHint("##revfilter", "filter", &r.filter, 0, nil)
 	imgui.SameLine()
+	shown := r.shownRows()
 	if imgui.Button("Tick shown") {
-		for i := range r.rows {
-			if r.matches(i) {
-				r.rows[i].ticks = true
-			}
+		for _, i := range shown {
+			r.rows[i].ticks = true
 		}
 	}
 	imgui.SameLine()
 	if imgui.Button("Untick shown") {
-		for i := range r.rows {
-			if r.matches(i) {
-				r.rows[i].ticks = false
-			}
+		for _, i := range shown {
+			r.rows[i].ticks = false
 		}
 	}
 	imgui.SameLine()
@@ -263,29 +263,31 @@ func (a *guiApp) drawNameReview() {
 		imgui.TableSetupColumnV("Found from", imgui.TableColumnFlagsWidthStretch, 2, 0)
 		imgui.TableSetupColumnV("Job", imgui.TableColumnFlagsWidthStretch, 1, 0)
 		imgui.TableHeadersRow()
-		for i := range r.rows {
-			if !r.matches(i) {
-				continue
+		clipper := imgui.NewListClipper()
+		clipper.Begin(int32(len(shown)))
+		for clipper.Step() {
+			for k := clipper.DisplayStart(); k < clipper.DisplayEnd(); k++ {
+				i := shown[k]
+				x := &r.rows[i]
+				imgui.TableNextRow()
+				imgui.TableNextColumn()
+				imgui.PushIDInt(int32(i))
+				imgui.Checkbox("##t", &x.ticks)
+				imgui.PopID()
+				imgui.TableNextColumn()
+				kind := x.kind
+				if x.sent {
+					kind += " (sent)"
+				}
+				imgui.TextUnformatted(kind)
+				imgui.TableNextColumn()
+				imgui.TextUnformatted(x.name)
+				imgui.SetItemTooltip(x.hash)
+				imgui.TableNextColumn()
+				imutils.Textcf(grey, "%v", x.note)
+				imgui.TableNextColumn()
+				imutils.Textcf(grey, "%v", x.from)
 			}
-			x := &r.rows[i]
-			imgui.TableNextRow()
-			imgui.TableNextColumn()
-			imgui.PushIDInt(int32(i))
-			imgui.Checkbox("##t", &x.ticks)
-			imgui.PopID()
-			imgui.TableNextColumn()
-			k := x.kind
-			if x.sent {
-				k += " (sent)"
-			}
-			imgui.TextUnformatted(k)
-			imgui.TableNextColumn()
-			imgui.TextUnformatted(x.name)
-			imgui.SetItemTooltip(x.hash)
-			imgui.TableNextColumn()
-			imutils.Textcf(grey, "%v", x.note)
-			imgui.TableNextColumn()
-			imutils.Textcf(grey, "%v", x.from)
 		}
 		imgui.EndTable()
 	}
@@ -357,11 +359,65 @@ func (a *guiApp) drawNameReview() {
 	}
 }
 
-func (r *nameReview) matches(i int) bool {
-	if r.filter == "" {
-		return true
+// startRead reads the found names in the background (they are in many files).
+func (r *nameReview) startRead(jobsDir, sentDir string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.reading {
+		return
 	}
+	r.reading = true
+	go func() {
+		rows := readFoundRows(jobsDir, sentDir)
+		r.mu.Lock()
+		r.loaded, r.gotRead, r.reading = rows, true, false
+		r.mu.Unlock()
+	}()
+}
+
+// takeRead puts a finished read in rows. A name keeps the user's tick; a
+// name new to the list is ticked when it is a sure hit; a name already
+// saved for addnames is never ticked.
+func (r *nameReview) takeRead() {
+	r.mu.Lock()
+	rows, got := r.loaded, r.gotRead
+	r.loaded, r.gotRead = nil, false
+	r.mu.Unlock()
+	if !got {
+		return
+	}
+	if r.firstRead { // keep the user's ticks across re-reads
+		ticked := make(map[string]bool, len(r.rows))
+		listed := make(map[string]bool, len(r.rows))
+		for _, x := range r.rows {
+			listed[x.hash+x.name] = true
+			ticked[x.hash+x.name] = x.ticks
+		}
+		for i := range rows {
+			x := &rows[i]
+			k := x.hash + x.name
+			x.ticks = !x.sent && (ticked[k] || (!listed[k] && x.sure))
+		}
+	}
+	r.rows, r.firstRead = rows, true
+	r.rowsGen++
+}
+
+// shownRows lists the rows the filter lets through (made again when the
+// filter or the rows changed).
+func (r *nameReview) shownRows() []int {
+	if r.shownOK && r.shownFor == r.filter && r.shownGen == r.rowsGen {
+		return r.shown
+	}
+	r.shownOK, r.shownFor, r.shownGen = true, r.filter, r.rowsGen
+	r.shown = r.shown[:0]
 	f := strings.ToLower(r.filter)
-	x := &r.rows[i]
-	return strings.Contains(x.name, f) || strings.Contains(strings.ToLower(x.kind), f) || strings.Contains(x.from, f) || x.hash == strings.TrimPrefix(f, "0x")
+	hash := strings.TrimPrefix(f, "0x")
+	for i := range r.rows {
+		x := &r.rows[i]
+		if f == "" || strings.Contains(x.low, f) || strings.ToLower(x.hash) == hash {
+			r.shown = append(r.shown, i)
+		}
+	}
+	return r.shown
 }

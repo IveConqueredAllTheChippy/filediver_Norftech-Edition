@@ -25,12 +25,16 @@ func (t *UnitThumbnails) renderTile(id stingray.Hash) *unitThumb {
 	if t.TileImage != nil {
 		// (nil, nil): not a picture tile, render it as a scene below
 		if img, err := t.TileImage(id); img != nil || err != nil {
-			return t.thumbFromImage(img, err)
+			th := t.thumbFromImage(img, err)
+			th.notUnit = true
+			return th
 		}
 	}
 	if t.TileLoad != nil {
 		if load := t.TileLoad(id); load != nil {
-			return t.renderWith(id, load)
+			th := t.renderWith(id, load)
+			th.notUnit = true
+			return th
 		}
 	}
 	return t.render(id)
@@ -131,10 +135,11 @@ func AssemblyTile(id stingray.Hash, name string, parts []AssemblyPart, skin *dat
 
 // MarkNoView records a unit as a "no preview" tile with this reason without
 // loading it (the grid already knows from ProbeUnit that it shows nothing).
+// Markers hold no texture, so they stay out of the eviction order: they
+// neither push rendered tiles out nor get evicted and marked again.
 func (t *UnitThumbnails) MarkNoView(id stingray.Hash, reason string) {
 	if _, ok := t.cache[id]; ok {
 		return
 	}
 	t.cache[id] = &unitThumb{err: errors.New(reason), noView: reason}
-	t.order = append(t.order, id)
 }

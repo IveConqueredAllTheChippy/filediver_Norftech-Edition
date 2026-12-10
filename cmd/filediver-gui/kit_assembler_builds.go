@@ -178,27 +178,39 @@ func asmSourceLoad(src *asmSource) {
 	source := ""
 	fsys, err := src.build.DataFS()
 	if err == nil {
-		keys, kerr := tablekey.FromEnvOptional()
-		if kerr != nil {
-			keys = nil
-		}
-		tl, ents, err = app.ReadEntityTables(fsys, keys)
-		switch {
-		case err == nil:
-			source = "its own tables"
-		case errors.Is(err, tablekey.ErrSealed):
-			data, err = app.EmbeddedEntityData(fsys)
-			if data != nil {
-				source = "the built-in data for build " + data.Build
-			}
-		}
-		if errors.Is(err, fs.ErrNotExist) {
-			err = nil
-		}
+		tl, ents, data, source, err = loadEntityTables(fsys)
 	}
 	src.mu.Lock()
 	src.tl, src.ents, src.data, src.source, src.err, src.loaded = tl, ents, data, source, err, true
 	src.mu.Unlock()
+}
+
+// loadEntityTables reads a build's entity tables, raw (parse them on the GUI
+// thread: datalib swaps globals), or when they are sealed and no key file is
+// set, the entity data built into Filediver for that build. source says which
+// one was found. A build without the tables is no error (all nil).
+func loadEntityTables(fsys fs.FS) (tl, ents []byte, data *datalib.BuildEntityData, source string, err error) {
+	keys, kerr := tablekey.FromEnvOptional()
+	if kerr != nil {
+		keys = nil
+	}
+	tl, ents, err = app.ReadEntityTables(fsys, keys)
+	switch {
+	case err == nil:
+		source = "its own tables"
+	case errors.Is(err, tablekey.ErrSealed):
+		data, err = app.EmbeddedEntityData(fsys)
+		if data != nil {
+			source = "the built-in data for build " + data.Build
+		}
+	}
+	if err != nil {
+		tl, ents = nil, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil
+	}
+	return tl, ents, data, source, err
 }
 
 // buildMounted (re)builds the mounted-part assemblies of the build the Kit Assembler reads.

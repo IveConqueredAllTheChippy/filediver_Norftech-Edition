@@ -253,7 +253,7 @@ func (a *guiApp) drawBrowserTree(newActiveFileID *stingray.FileID) {
 			indent := float32(r.depth) * indentW
 			if !r.folder {
 				active := r.file == *newActiveFileID && !t.folderFocus
-				picked := a.drawBrowserFileRow(row, r.file, a.navFileLabel(r.file), indent+imgui.FrameHeight(), active)
+				picked := a.drawBrowserFileRow(row, r.file, a.navFileLabel(r.file), indent+imgui.FrameHeight(), active, btSize, btExportSize)
 				if picked {
 					*newActiveFileID = r.file
 					t.lastActive = r.file

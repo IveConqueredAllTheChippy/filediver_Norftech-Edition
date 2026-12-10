@@ -105,12 +105,6 @@ func (sky *SkyBackground) Draw(ml *MaterialManager, choice SkyChoice, view mgl32
 	if choice.Texture == "" || ml == nil || !sky.init() || !sky.texture(ml, stingray.Sum(choice.Texture)) {
 		return false
 	}
-	var prevProgram, prevVAO int32
-	gl.GetIntegerv(gl.CURRENT_PROGRAM, &prevProgram)
-	gl.GetIntegerv(gl.VERTEX_ARRAY_BINDING, &prevVAO)
-	depthTest := gl.IsEnabled(gl.DEPTH_TEST)
-	gl.Disable(gl.DEPTH_TEST)
-	gl.DepthMask(false)
 	gl.UseProgram(sky.program)
 	invRot := view.Mat3().Transpose()
 	gl.UniformMatrix3fv(sky.locInvView, 1, false, &invRot[0])
@@ -124,23 +118,8 @@ func (sky *SkyBackground) Draw(ml *MaterialManager, choice SkyChoice, view mgl32
 	gl.ActiveTexture(gl.TEXTURE0)
 	gl.BindTexture(gl.TEXTURE_2D, sky.tex)
 	gl.Uniform1i(sky.locSky, 0)
-	gl.BindVertexArray(sky.vao)
-	gl.DrawArrays(gl.TRIANGLES, 0, 3)
+	drawFullscreenTriangle(sky.vao)
 	gl.BindTexture(gl.TEXTURE_2D, 0)
-	if prevVAO != 0 && gl.IsVertexArray(uint32(prevVAO)) {
-		gl.BindVertexArray(uint32(prevVAO))
-	} else {
-		gl.BindVertexArray(0)
-	}
-	if prevProgram != 0 && gl.IsProgram(uint32(prevProgram)) {
-		gl.UseProgram(uint32(prevProgram))
-	} else {
-		gl.UseProgram(0)
-	}
-	gl.DepthMask(true)
-	if depthTest {
-		gl.Enable(gl.DEPTH_TEST)
-	}
 	return true
 }
 

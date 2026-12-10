@@ -50,34 +50,11 @@ func (bg *ViewportBackground) Draw(top, bottom [3]float32, vignette float32) boo
 	if !bg.init() {
 		return false
 	}
-	// Restore the program and VAO afterwards: materials skip glUseProgram when
-	// they think their (shared) program is still bound.
-	var prevProgram, prevVAO int32
-	gl.GetIntegerv(gl.CURRENT_PROGRAM, &prevProgram)
-	gl.GetIntegerv(gl.VERTEX_ARRAY_BINDING, &prevVAO)
-	depthTest := gl.IsEnabled(gl.DEPTH_TEST)
-	gl.Disable(gl.DEPTH_TEST)
-	gl.DepthMask(false)
 	gl.UseProgram(bg.program)
 	gl.Uniform3f(bg.locTop, top[0], top[1], top[2])
 	gl.Uniform3f(bg.locBot, bottom[0], bottom[1], bottom[2])
 	gl.Uniform1f(bg.locVig, vignette)
-	gl.BindVertexArray(bg.vao)
-	gl.DrawArrays(gl.TRIANGLES, 0, 3)
-	if prevVAO != 0 && gl.IsVertexArray(uint32(prevVAO)) {
-		gl.BindVertexArray(uint32(prevVAO))
-	} else {
-		gl.BindVertexArray(0)
-	}
-	if prevProgram != 0 && gl.IsProgram(uint32(prevProgram)) {
-		gl.UseProgram(uint32(prevProgram))
-	} else {
-		gl.UseProgram(0) // it was deleted while bound; drawing ours freed it
-	}
-	gl.DepthMask(true)
-	if depthTest {
-		gl.Enable(gl.DEPTH_TEST)
-	}
+	drawFullscreenTriangle(bg.vao)
 	return true
 }
 
@@ -87,4 +64,21 @@ func (bg *ViewportBackground) Delete() {
 		gl.DeleteVertexArrays(1, &bg.vao)
 		bg.program, bg.vao = 0, 0
 	}
+}
+
+// drawFullscreenTriangle draws one triangle covering the bound framebuffer with the
+// program in use (its uniforms already set) and vao, with no depth test and no depth
+// writes. It then leaves the state the scene draws after it expect: depth test on,
+// depth writes on, no program and no vertex array bound. (Materials bind their own
+// program in Use and drawLists binds each mesh's vertex array, so there is nothing
+// else to put back.)
+func drawFullscreenTriangle(vao uint32) {
+	gl.Disable(gl.DEPTH_TEST)
+	gl.DepthMask(false)
+	gl.BindVertexArray(vao)
+	gl.DrawArrays(gl.TRIANGLES, 0, 3)
+	gl.BindVertexArray(0)
+	gl.UseProgram(0)
+	gl.DepthMask(true)
+	gl.Enable(gl.DEPTH_TEST)
 }

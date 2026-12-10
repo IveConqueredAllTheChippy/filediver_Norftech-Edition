@@ -108,10 +108,7 @@ func pickNamedMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.Thi
 		// an empty "no preview" tile. These helper meshes are real shapes, only coarser.
 		best, bestTris := "", -1
 		for object, idx := range picks {
-			tris := 0
-			for _, g := range meshInfos[idx].Groups {
-				tris += int(g.NumIndices) / 3
-			}
+			tris := meshTriangles(meshInfos[idx])
 			if tris > bestTris || (tris == bestTris && object < best) {
 				best, bestTris = object, tris
 			}
@@ -197,17 +194,11 @@ func pickUnitMeshes(info *unit.Info, meshInfos []unit.MeshInfo, lookupThinHash f
 		// No names at all: keep the single largest mesh unless the LOD set is
 		// more detailed (on 8.0.0 it is for craters, ruins, stalactites; a few
 		// adboards and rubble have a larger mesh outside their best LOD entry).
-		tris := func(i int) (n int) {
-			for _, g := range meshInfos[i].Groups {
-				n += int(g.NumIndices) / 3
-			}
-			return
-		}
 		lod := 0
 		for _, i := range added {
-			lod += tris(i)
+			lod += meshTriangles(meshInfos[i])
 		}
-		if lod < tris(idx) {
+		if lod < meshTriangles(meshInfos[idx]) {
 			return
 		}
 	}
@@ -250,6 +241,7 @@ func largestNamedTriangles(meshInfos []unit.MeshInfo, picks map[string]int) int 
 	return n
 }
 
+// meshTriangles is the triangle count of a mesh (all its groups).
 func meshTriangles(info unit.MeshInfo) int {
 	n := 0
 	for _, g := range info.Groups {
@@ -293,6 +285,22 @@ func geometryGroupMeshInfos(getResource common.GetResourceFunc, info *unit.Info,
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("%v.geometry_group does not contain %v.unit", info.GeometryGroup.String(), fileID)
 	}
+	meshInfos := geoUnitMeshInfos(info, geoInfo)
+	if !needGPU {
+		return meshInfos, geoGroup.MeshLayouts, nil, nil
+	}
+	geoGPU, exists, err := getResource(geoID, stingray.DataGPU)
+	if !exists {
+		return nil, nil, nil, fmt.Errorf("%v.geometry_group missing gpu data", info.GeometryGroup.String())
+	} else if err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to load %v.geometry_group gpu data: %v", info.GeometryGroup.String(), err)
+	}
+	return meshInfos, geoGroup.MeshLayouts, geoGPU, nil
+}
+
+// geoUnitMeshInfos builds the unit's mesh infos from its entry in a geometry group,
+// placing each mesh by geoMeshPlacement.
+func geoUnitMeshInfos(info *unit.Info, geoInfo geometrygroup.MeshInfo) []unit.MeshInfo {
 	meshInfos := make([]unit.MeshInfo, 0, len(geoInfo.MeshHeaders))
 	for idx, header := range geoInfo.MeshHeaders {
 		meshName := geoInfo.MeshNames[idx]
@@ -310,16 +318,7 @@ func geometryGroupMeshInfos(getResource common.GetResourceFunc, info *unit.Info,
 			Materials: header.Materials,
 		})
 	}
-	if !needGPU {
-		return meshInfos, geoGroup.MeshLayouts, nil, nil
-	}
-	geoGPU, exists, err := getResource(geoID, stingray.DataGPU)
-	if !exists {
-		return nil, nil, nil, fmt.Errorf("%v.geometry_group missing gpu data", info.GeometryGroup.String())
-	} else if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to load %v.geometry_group gpu data: %v", info.GeometryGroup.String(), err)
-	}
-	return meshInfos, geoGroup.MeshLayouts, geoGPU, nil
+	return meshInfos
 }
 
 // geoMeshPlacement returns the box and bones of a geometry-group mesh. Most units also
@@ -443,9 +442,7 @@ func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThi
 		return
 	}
 	for _, mi := range meshInfos {
-		for _, g := range mi.Groups {
-			st.AllTriangles += int(g.NumIndices) / 3
-		}
+		st.AllTriangles += meshTriangles(mi)
 	}
 	picks, shown, err := pickUnitMeshes(info, meshInfos, lookupThinHash)
 	if err != nil {
@@ -467,9 +464,7 @@ func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThi
 	var real, header boxAcc
 	for _, idx := range toLoad {
 		mi := meshInfos[idx]
-		for _, g := range mi.Groups {
-			st.Triangles += int(g.NumIndices) / 3
-		}
+		st.Triangles += meshTriangles(mi)
 		hb := [2]mgl32.Vec3{mi.Header.AABB.Min, mi.Header.AABB.Max}
 		if hb[0] == hb[1] {
 			// fork (FORK.md 69): a geometry-group mesh the unit does not list has no box;

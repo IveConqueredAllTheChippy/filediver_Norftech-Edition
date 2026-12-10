@@ -21,6 +21,7 @@ import (
 	"crypto/sha1"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -96,7 +97,7 @@ func loadNames(path string) *dltables.Names {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: gamestats names|layout|dump|cat|cats|merge|relink|devpack [flags]")
+		fmt.Fprintln(os.Stderr, "usage: gamestats names|layout|dump|cat|cats|merge|devpack [flags]")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -109,8 +110,8 @@ func main() {
 	out := fl.String("out", "", "output file")
 	workers := fl.Int("workers", 3, "cats: builds read at once")
 	budget := fl.Int("budget", 0, "cats: stop after this many seconds (0 = no limit)")
-	in := fl.String("in", "", "merge: folder of per-build catalogues")
-	report := fl.String("report", "", "relink: write the joined key pairs to this file")
+	in := fl.String("in", "", "merge: folder of per-build catalogues (<build>.cat.gz, as cats writes them to its -out)")
+	report := fl.String("report", "", "merge: write the stats joined across layout changes to this file")
 	stringsTSV := fl.String("strings", "", "strings-en.tsv of a developer pack (cat with -game)")
 	fl.Parse(os.Args[2:])
 	typeNames := dltables.TypeNameList(hashes.DLTypeNames)
@@ -153,11 +154,15 @@ func main() {
 			if err != nil {
 				die(err)
 			}
-			defer f.Close()
 			w = f
 		}
 		if err := ns.Write(w); err != nil {
 			die(err)
+		}
+		if w != os.Stdout {
+			if err := w.Close(); err != nil {
+				die(err)
+			}
 		}
 	case "layout":
 		// Print every type's members (offset, size, name; "" = unnamed) as the names apply to -build.
@@ -258,7 +263,9 @@ func main() {
 		ns := loadNames(*namesPath)
 		h64, h32 := hashNames()
 		res := dltables.Resolver{Hash64: func(h uint64) string { return h64[h] }, Hash32: func(h uint32) string { return h32[h] }}
-		os.MkdirAll(*out, 0o755)
+		if err := os.MkdirAll(*out, 0o755); err != nil {
+			die(err)
+		}
 		start := time.Now()
 		// Text ids are hashes of the string keys, so they stay the same across builds: one
 		// English map from the newest and the oldest build (union) names every build.
@@ -274,13 +281,28 @@ func main() {
 			}
 			lm = map[uint32]string{}
 			defer func() {
-				if fo, err := os.Create(cache); err == nil {
+				// a cache only: written whole or not at all, a failure is reported, not fatal
+				err := func() error {
+					fo, err := os.Create(cache + ".tmp")
+					if err != nil {
+						return err
+					}
 					bw := bufio.NewWriter(fo)
 					for id, t := range lm {
 						fmt.Fprintf(bw, "%d\t%s\n", id, strings.NewReplacer("\t", " ", "\n", " ", "\r", "").Replace(t))
 					}
-					bw.Flush()
-					fo.Close()
+					if err := bw.Flush(); err != nil {
+						fo.Close()
+						return err
+					}
+					if err := fo.Close(); err != nil {
+						return err
+					}
+					return os.Rename(cache+".tmp", cache)
+				}()
+				if err != nil {
+					os.Remove(cache + ".tmp")
+					fmt.Fprintln(os.Stderr, "strings cache:", err)
 				}
 			}()
 			for _, bd := range []*buildarchive.Build{s.Builds[len(s.Builds)-1], s.Builds[0]} {
@@ -330,16 +352,15 @@ func main() {
 					return
 				}
 				tmp := name + ".tmp"
-				fo, err := os.Create(tmp)
+				err = writeGzip(tmp, gzip.DefaultCompression, func(w io.Writer) error { return gamestats.WriteCatalogue(w, c) })
+				if err == nil {
+					err = os.Rename(tmp, name)
+				}
 				if err != nil {
-					fmt.Fprintln(os.Stderr, err)
+					os.Remove(tmp)
+					fmt.Fprintln(os.Stderr, bd.Label(), err)
 					return
 				}
-				zw := gzip.NewWriter(fo)
-				gamestats.WriteCatalogue(zw, c)
-				zw.Close()
-				fo.Close()
-				os.Rename(tmp, name)
 				fmt.Fprintf(os.Stderr, "%s: %d items, names exact %d carried %d unnamed %d, %v\n", bd.Label(), len(c.Items), b.Exact, b.Carried, b.Unnamed, time.Since(t0).Round(time.Second))
 			}(bd)
 		}
@@ -375,51 +396,14 @@ func main() {
 		rs := h.Relink()
 		fmt.Fprintf(os.Stderr, "relinked %d stats across layout changes (%d got their name back)\n", rs.Linked, rs.Renamed)
 		if *report != "" {
-			os.WriteFile(*report, []byte(strings.Join(rs.Links, "\n")+"\n"), 0o644)
+			if err := os.WriteFile(*report, []byte(strings.Join(rs.Links, "\n")+"\n"), 0o644); err != nil {
+				die(err)
+			}
 		}
-		fo, err := os.Create(*out)
-		if err != nil {
+		if err := writeGzip(*out, gzip.BestCompression, h.Write); err != nil {
 			die(err)
 		}
-		zw, _ := gzip.NewWriterLevel(fo, gzip.BestCompression)
-		if err := h.Write(zw); err != nil {
-			die(err)
-		}
-		zw.Close()
-		fo.Close()
 		fmt.Fprintf(os.Stderr, "%d builds, %d items, %d props\n", len(h.Builds), len(h.Items), len(h.Props))
-	case "relink":
-		// Join stats across layout changes in an existing history (-in file, -out file); merge
-		// already does this.
-		fi, err := os.Open(*in)
-		if err != nil {
-			die(err)
-		}
-		zr, err := gzip.NewReader(fi)
-		if err != nil {
-			die(err)
-		}
-		h, err := gamestats.ReadHistory(zr)
-		fi.Close()
-		if err != nil {
-			die(err)
-		}
-		before := len(h.Props)
-		rs := h.Relink()
-		fo, err := os.Create(*out)
-		if err != nil {
-			die(err)
-		}
-		zw, _ := gzip.NewWriterLevel(fo, gzip.BestCompression)
-		if err := h.Write(zw); err != nil {
-			die(err)
-		}
-		zw.Close()
-		fo.Close()
-		fmt.Fprintf(os.Stderr, "relinked %d stats (%d got their name back), %d -> %d props\n", rs.Linked, rs.Renamed, before, len(h.Props))
-		if *report != "" {
-			os.WriteFile(*report, []byte(strings.Join(rs.Links, "\n")+"\n"), 0o644)
-		}
 	case "devpack":
 		// Developer pack of an UNSEALED build only: its plaintext tables and English strings.
 		s := openStore(*storeDir)
@@ -427,7 +411,9 @@ func main() {
 		if *out == "" {
 			die(fmt.Errorf("-out is needed"))
 		}
-		os.MkdirAll(filepath.Join(*out, "game"), 0o755)
+		if err := os.MkdirAll(filepath.Join(*out, "game"), 0o755); err != nil {
+			die(err)
+		}
 		ents, err := fs.ReadDir(f, "game")
 		if err != nil {
 			die(err)
@@ -438,7 +424,9 @@ func main() {
 				fmt.Fprintln(os.Stderr, "skipped (sealed or unreadable):", e.Name())
 				continue
 			}
-			os.WriteFile(filepath.Join(*out, "game", e.Name()), raw, 0o644)
+			if err := os.WriteFile(filepath.Join(*out, "game", e.Name()), raw, 0o644); err != nil {
+				die(err)
+			}
 		}
 		dd, _, err := app.OpenArchivedDataDir(context.Background(), *storeDir, label, nil)
 		if err != nil {
@@ -453,10 +441,37 @@ func main() {
 		for id, t := range lm {
 			fmt.Fprintf(bw, "%d\t%s\n", id, strings.NewReplacer("\t", " ", "\n", "\\n", "\r", "").Replace(t))
 		}
-		bw.Flush()
-		sf.Close()
+		if err := bw.Flush(); err != nil {
+			die(err)
+		}
+		if err := sf.Close(); err != nil {
+			die(err)
+		}
 		fmt.Fprintln(os.Stderr, label, len(lm), "strings")
 	default:
 		die(fmt.Errorf("unknown command %q", cmd))
 	}
+}
+
+// writeGzip writes a gzip file through write, and reports any error of the write, the gzip
+// stream or the file.
+func writeGzip(path string, level int, write func(io.Writer) error) error {
+	fo, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	zw, err := gzip.NewWriterLevel(fo, level)
+	if err != nil {
+		fo.Close()
+		return err
+	}
+	if err := write(zw); err != nil {
+		fo.Close()
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		fo.Close()
+		return err
+	}
+	return fo.Close()
 }

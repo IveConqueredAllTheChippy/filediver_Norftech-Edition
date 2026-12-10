@@ -382,11 +382,7 @@ func (t *UnitThumbnails) HarnessMeshList(id stingray.Hash) string {
 	}
 	s := fmt.Sprintf("  geometry group %v, %d meshes\n", info.GeometryGroup, len(info.MeshInfos))
 	for i, mi := range info.MeshInfos {
-		n := 0
-		for _, g := range mi.Groups {
-			n += int(g.NumIndices) / 3
-		}
-		s += fmt.Sprintf("  mesh %d %q type=%v tris=%d\n", i, t.pv.lookupThinHash(mi.Header.MeshName), mi.Header.MeshType, n)
+		s += fmt.Sprintf("  mesh %d %q type=%v tris=%d\n", i, t.pv.lookupThinHash(mi.Header.MeshName), mi.Header.MeshType, meshTriangles(mi))
 	}
 	return s
 }

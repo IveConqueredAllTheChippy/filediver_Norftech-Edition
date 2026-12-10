@@ -14,6 +14,8 @@
 // and identifier-like script strings (lua resources).
 //
 //	animnames -store <archive> -build 2026-12-08 -out anim-names.tsv
+//
+// -store defaults to the FD_ARCHIVE environment variable.
 package main
 
 import (
@@ -49,22 +51,23 @@ type found struct {
 }
 
 func main() {
-	store := flag.String("store", `<store>`, "game version archive")
+	store := flag.String("store", os.Getenv("FD_ARCHIVE"), "game version archive, game folder or data folder (default $FD_ARCHIVE)")
 	build := flag.String("build", "", "archived build (default newest)")
 	out := flag.String("out", "anim-names.tsv", "output TSV")
 	wide := flag.Bool("wide", false, "also try animation sub-folders, every known name's leaf and every thin-hash string (slower)")
 	flag.Parse()
+	if *store == "" {
+		flag.Usage()
+		os.Exit(2)
+	}
 
 	ctx := context.Background()
-	dd, _, err := app.OpenArchivedDataDir(ctx, *store, *build, nil)
+	dd, _, err := app.OpenDataSource(ctx, *store, *build)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	known := map[stingray.Hash]string{}
-	for _, s := range hashes.ParseHashes(hashes.Hashes) {
-		known[stingray.Sum(s)] = s
-	}
+	known := hashes.NameMap()
 	// the clips without a name
 	unknown := map[stingray.Hash]bool{}
 	nAnim := 0

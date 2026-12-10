@@ -12,14 +12,12 @@ package main
 // other.
 
 import (
-	"errors"
 	"sync"
 
 	"github.com/xypwn/filediver/app"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
-	"github.com/xypwn/filediver/tablekey"
 )
 
 type dirEntityData struct {
@@ -62,19 +60,7 @@ func (a *guiApp) entityDataFor(dd *stingray.DataDir) *datalib.BuildEntityData {
 		c.byDir[dd] = e
 		changed := c.changed
 		go func() {
-			var tl, ents []byte
-			var data *datalib.BuildEntityData
-			keys, kerr := tablekey.FromEnvOptional()
-			if kerr != nil {
-				keys = nil
-			}
-			tl, ents, err := app.ReadEntityTables(dd.FS, keys)
-			if errors.Is(err, tablekey.ErrSealed) {
-				data, _ = app.EmbeddedEntityData(dd.FS)
-			}
-			if err != nil {
-				tl, ents = nil, nil
-			}
+			tl, ents, data, _, _ := loadEntityTables(dd.FS) // errors: no data for this build
 			e.mu.Lock()
 			e.tl, e.ents, e.data, e.loaded = tl, ents, data, true
 			e.mu.Unlock()

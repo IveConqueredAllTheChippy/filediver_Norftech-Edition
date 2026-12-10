@@ -28,6 +28,7 @@ func TestSeeThroughKindOf(t *testing.T) {
 		{"fx", "", "content/effects/base_shaders/unlit_additive_flipbook", seeThroughAdditive},
 		{"fx", "", "content/effects/base_shaders/unique/illuminate_mesh_additive_fresnel", seeThroughAdditive},
 		{"fx", "", "content/effects/base_shaders/unlit_additive_flipbook_hologram", seeThroughAdditive},
+		{"screen", "content/effects/materials/hologram/holo_map", "0x1234", seeThroughAdditive},
 		{"body", "content/props/water_tower_01", "content/art_shared/base_shaders/base", seeThroughNone},
 		{"body", "", "content/art_shared/base_shaders/base", seeThroughNone},
 		{"body", "", "0x9fc2c6b713891a3b", seeThroughNone},
@@ -84,5 +85,29 @@ func TestGlassOpacityClamp(t *testing.T) {
 		if ViewportGlassOpacity() != want {
 			t.Errorf("SetViewportGlassOpacity(%v) -> %v, want %v", in, ViewportGlassOpacity(), want)
 		}
+	}
+}
+
+// A unit loaded while Energy shields is already off must start with its shields hidden:
+// syncSeeThrough only runs when a toggle changes, so the load has to get it right itself.
+func TestSeeThroughShownAtLoad(t *testing.T) {
+	defer func(on, fx, sh bool) {
+		viewportSeeThrough, viewportSeeThroughFX, viewportShields = on, fx, sh
+	}(viewportSeeThrough, viewportSeeThroughFX, viewportShields)
+	SetViewportSeeThrough(false)
+	SetViewportShields(false)
+	if seeThroughShield.shownAtLoad(true) {
+		t.Error("shields off: a shield group starts shown (it would draw opaque)")
+	}
+	if seeThroughGlass.shownAtLoad(false) || !seeThroughGlass.shownAtLoad(true) {
+		t.Error("pass off: glass keeps its slot-name visibility")
+	}
+	SetViewportShields(true)
+	if !seeThroughShield.shownAtLoad(false) {
+		t.Error("shields on: a shield group starts hidden")
+	}
+	SetViewportSeeThrough(true)
+	if !seeThroughGlass.shownAtLoad(false) {
+		t.Error("pass on: a hidden \"transparent\" slot stays hidden")
 	}
 }

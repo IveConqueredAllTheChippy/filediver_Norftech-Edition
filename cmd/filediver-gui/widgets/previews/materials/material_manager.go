@@ -58,6 +58,7 @@ var globalBlockNames = []string{
 	"TriplanarBlock",
 	"LightingBlock",
 	"BoneMatricesBlock",
+	"StudioLightBlock",
 }
 
 type MaterialManager struct {
@@ -173,12 +174,39 @@ func (ml *MaterialManager) HandleGlobalBlocks(material *BaseMaterial) {
 					existing.SetDefault("animate", []uint32{0})
 					existing.Set("bones[0]", matrices)
 					existing.SetDefault("bones[0]", matrices)
+				case "StudioLightBlock":
+					existing.setStudioLights(mgl32.Ident4())
 				}
 			} else if existing.ubo != material.uniformBlocks[idx].ubo {
 				gl.DeleteBuffers(1, &material.uniformBlocks[idx].ubo)
 			}
 			material.uniformBlocks[idx] = existing
 		}
+	}
+}
+
+// Studio light rig directions in view space (x right, y up, z towards the viewer): the
+// key light from the front-left, a fill from the right, a rim from behind.
+var (
+	studioKeyDir  = mgl32.Vec3{-0.55, 0.60, 0.60}.Normalize()
+	studioFillDir = mgl32.Vec3{0.75, 0.10, 0.45}.Normalize()
+	studioRimDir  = mgl32.Vec3{0.25, 0.55, -0.80}.Normalize()
+)
+
+// setStudioLights sets the rig's world-space directions for a camera with this view
+// matrix (see shaders/studio_lights.glsl).
+func (block *UniformBlock) setStudioLights(view mgl32.Mat4) {
+	camToWorld := view.Mat3().Transpose()
+	block.Set("key_dir", camToWorld.Mul3x1(studioKeyDir))
+	block.Set("fill_dir", camToWorld.Mul3x1(studioFillDir))
+	block.Set("rim_dir", camToWorld.Mul3x1(studioRimDir))
+}
+
+// SetStudioLightView points the studio light rig for this frame's camera: once per frame
+// on the CPU instead of in every vertex.
+func (ml *MaterialManager) SetStudioLightView(view mgl32.Mat4) {
+	if block, ok := ml.globalBlocks["StudioLightBlock"]; ok {
+		block.setStudioLights(view)
 	}
 }
 
@@ -714,9 +742,16 @@ func (ml *MaterialManager) textureDataForUpload(name stingray.Hash) textureData 
 	if ok && (len(data.Data) > 0 || data.Buffer != 0) {
 		return data
 	}
+	ml.textureDataMutex.Lock()
 	if ml.textureData == nil {
 		ml.textureData = make(map[stingray.Hash]textureData)
 	}
+	ml.textureDataMutex.Unlock()
+	texName := name.String()
+	if ml.lookupHash != nil {
+		texName = ml.lookupHash(name)
+	}
+	fmt.Printf("[info] texture %v has no data to upload (cleared or never loaded): decoding it now, on the render thread\n", texName)
 	ml.getTextureLoaderFunc(name)()
 	ml.textureDataMutex.Lock()
 	data = ml.textureData[name]

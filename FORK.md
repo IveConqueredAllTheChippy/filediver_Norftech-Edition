@@ -323,7 +323,8 @@ Then upstream master was merged in, and on top of that:
     longer give back references it never took. Before, the shared IBL lookup and detail array could
     drop to zero, get swept a minute later and come back empty: every model black until restart. Both
     are now pinned in the cache, and a texture the cache re-creates is decoded again instead of being
-    uploaded empty. `go build -tags gridharness ./cmd/filediver-gui/gridharness/refcount` checks it.
+    uploaded empty. `go run -tags gridharness ./cmd/filediver-gui/gridharness/refcount` checks it (needs a
+    display; exits 1 on a wrong count).
 53. **Excel-like lists with export sizes**: the Browser list and folder tree, the build diff list and
     the cut content list share one table: every column header has a funnel (sort A-Z/Z-A, text
     contains, tick list of values with right-click "only this value", at least/at most for sizes),
@@ -393,7 +394,6 @@ Then upstream master was merged in, and on top of that:
     (timestamp markers may lie there), unsorted keys, bad rotations and non-finite values, and compares
     with a baseline run (`-baseline`): the regression check for decoder changes. `animnames` tries
     candidate folder and clip names against unnamed clips, exact 64-bit hash matches only (7 names added).
-    `zz-animprobe` is the probe used for the investigation (`-skin` tells unit- from mesh-space binds).
 65. **gridharness clips**: `gridharness -assemblies <entity> -clip <animation path> -at <seconds>` renders a
     Kit Assembler assembly with a clip on its base, the camera framed on the rest pose, to check offline that
     parts follow the body. Opt-in archive tests: `FD_ARCHIVE=<store> FD_BUILDS=<labels>` runs

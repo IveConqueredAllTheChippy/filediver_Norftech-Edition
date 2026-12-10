@@ -96,7 +96,16 @@ type gridTabsState struct {
 	tabOf      map[stingray.Hash]gridTab
 	tabOfFor   *GameData
 	tabOfLarge float32
-	src        []stingray.Hash // the grid's units before the split (this frame)
+	src        []stingray.Hash // the grid's units before the split
+	srcGen     uint64          // bumped when src is made again
+	split      gridSplitCache
+
+	// gridAssembledIDs: set of src (for srcGen) and the parsed tile filter
+	inSrc    map[stingray.Hash]bool
+	inSrcGen uint64
+	terms    queryTerms
+	termsFor string
+	termsOK  bool
 
 	// assembled tabs: one renderer for kits and vehicles, made when first opened
 	asm       *previews.UnitThumbnails
@@ -112,6 +121,8 @@ type gridTabsState struct {
 	asmIDs    []stingray.Hash
 	asmScroll stingray.Hash // tile to scroll to once drawn
 	asmActive stingray.Hash
+
+	nArmourKits, nCapeKits int // armour + helmet kits, cape kits (of kits)
 }
 
 func (st *gridTabsState) init() {
@@ -174,13 +185,7 @@ func (a *guiApp) gridProbeScanOf(dd *stingray.DataDir, first []stingray.Hash) *g
 	lookupThin := a.gameData.LookupThinHash
 	go func() {
 		pr := previews.UnitProber{
-			GetResource: func(id stingray.FileID, typ stingray.DataType) ([]byte, bool, error) {
-				data, err := dd.Read(id, typ)
-				if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
-					return nil, false, nil
-				}
-				return data, err == nil, err
-			},
+			GetResource:    ddReader(dd),
 			LookupThinHash: lookupThin,
 		}
 		batch := make(map[stingray.Hash]previews.UnitProbe, 64)
@@ -283,21 +288,16 @@ func (a *guiApp) splitGridTabs(ids []stingray.Hash) (out []stingray.Hash, pendin
 			continue
 		}
 		st.counts[t]++
-		if t == gridTabNoView && t == st.cur {
-			if p, ok := a.gridProbe(id, nil); ok && p.NoView != "" {
-				a.modelGrid.MarkNoView(id, p.NoView) // no need to load it to find that out
-			}
-		}
 		if t == st.cur && (st.noViewWhy == "" || t != gridTabNoView || a.gridNoViewWhy(id) == st.noViewWhy) {
 			out = append(out, id)
 		}
 	}
 	// assembled tabs count their kits / vehicles in the build
 	if !st.pieces[gridTabArmour] {
-		st.counts[gridTabArmour] = len(st.kitsOf(datalib.KitArmor)) + len(st.kitsOf(datalib.KitHelmet))
+		st.counts[gridTabArmour] = st.nArmourKits
 	}
 	if !st.pieces[gridTabCapes] {
-		st.counts[gridTabCapes] = len(st.kitsOf(datalib.KitCape))
+		st.counts[gridTabCapes] = st.nCapeKits
 	}
 	if !st.pieces[gridTabVehicles] {
 		st.counts[gridTabVehicles] = len(st.vehicles)
@@ -446,18 +446,21 @@ func (a *guiApp) gridTabsFollow(sourceIDs []stingray.Hash) {
 	if active == st.lastActive && !f.force {
 		return
 	}
-	st.lastActive = active
 	if !f.on && !f.force {
+		st.lastActive = active
 		return
 	}
 	sel, _ := a.gridSelected(sourceIDs)
 	if sel == (stingray.Hash{}) {
+		st.lastActive = active
 		return
 	}
 	t := a.gridTabOfUnit(sel, nil)
 	if t == gridTabPending {
+		// not known yet: try again next frame (lastActive stays old)
 		return
 	}
+	st.lastActive = active
 	if t.assembled(st) {
 		a.gridTabsEnsureAssembled()
 		var target stingray.Hash
@@ -488,15 +491,8 @@ func (a *guiApp) gridTabsFollow(sourceIDs []stingray.Hash) {
 
 // ---- assembled tabs
 
-func (st *gridTabsState) kitsOf(kind datalib.CustomizationKitType) []datalib.ArmorSet {
-	var out []datalib.ArmorSet
-	for _, k := range st.kits {
-		if k.Type == kind {
-			out = append(out, k)
-		}
-	}
-	return out
-}
+// mediumCapeUnit is the unit of cape kits (a kit lists it as the zero hash).
+var mediumCapeUnit = stingray.Sum("content/fac_helldivers/capes/medium_cape")
 
 // gridTabsEnsureAssembled builds the kit and vehicle lists of the browsed build.
 func (a *guiApp) gridTabsEnsureAssembled() {
@@ -509,7 +505,7 @@ func (a *guiApp) gridTabsEnsureAssembled() {
 	st.kits = st.kits[:0]
 	st.kitByID = map[uint32]datalib.ArmorSet{}
 	st.kitOfUnit = map[stingray.Hash][]uint32{}
-	capeUnit := stingray.Sum("content/fac_helldivers/capes/medium_cape")
+	st.nArmourKits, st.nCapeKits = 0, 0
 	for _, k := range gd.ArmorSets {
 		switch k.Type {
 		case datalib.KitArmor, datalib.KitHelmet, datalib.KitCape:
@@ -519,7 +515,7 @@ func (a *guiApp) gridTabsEnsureAssembled() {
 		present := false
 		for u := range k.UnitMetadata {
 			if u == (stingray.Hash{}) {
-				u = capeUnit
+				u = mediumCapeUnit
 			}
 			_, ok := gd.DataDir.Files[stingray.NewFileID(u, unitTypeHash)]
 			present = present || ok
@@ -528,10 +524,15 @@ func (a *guiApp) gridTabsEnsureAssembled() {
 			continue // none of its pieces is in this build
 		}
 		st.kits = append(st.kits, k)
+		if k.Type == datalib.KitCape {
+			st.nCapeKits++
+		} else {
+			st.nArmourKits++
+		}
 		st.kitByID[k.Id.Value] = k
 		for u := range k.UnitMetadata {
 			if u == (stingray.Hash{}) {
-				u = capeUnit
+				u = mediumCapeUnit
 			}
 			st.kitOfUnit[u] = append(st.kitOfUnit[u], k.Id.Value)
 		}
@@ -637,11 +638,18 @@ func (a *guiApp) gridAsmThumbs() *previews.UnitThumbnails {
 // every unit), narrowed by the tile text filter.
 func (a *guiApp) gridAssembledIDs(t gridTab, units []stingray.Hash, all bool) []stingray.Hash {
 	st := &a.gridTabs
-	inSrc := make(map[stingray.Hash]bool, len(units))
-	for _, u := range units {
-		inSrc[u] = true
+	if st.inSrc == nil || st.inSrcGen != st.srcGen {
+		st.inSrc = make(map[stingray.Hash]bool, len(units))
+		for _, u := range units {
+			st.inSrc[u] = true
+		}
+		st.inSrcGen = st.srcGen
 	}
-	terms := parseQuery(a.gridFilter.text)
+	inSrc := st.inSrc
+	if !st.termsOK || st.termsFor != a.gridFilter.text {
+		st.terms, st.termsFor, st.termsOK = parseQuery(a.gridFilter.text), a.gridFilter.text, true
+	}
+	terms := st.terms
 	hasText := len(terms.include)+len(terms.exclude) > 0
 	out := st.asmIDs[:0]
 	switch t {
@@ -657,7 +665,7 @@ func (a *guiApp) gridAssembledIDs(t gridTab, units []stingray.Hash, all bool) []
 			hit := all
 			for u := range k.UnitMetadata {
 				if u == (stingray.Hash{}) {
-					u = stingray.Sum("content/fac_helldivers/capes/medium_cape")
+					u = mediumCapeUnit
 				}
 				hit = hit || inSrc[u]
 			}

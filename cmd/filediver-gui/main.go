@@ -502,14 +502,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 	a.applyPendingBuildSwitch()
 	a.entityDataArrived()
 	if a.gameData != nil && a.preview == nil {
-		getOverride := func(fileId stingray.FileID) stingray.FileID {
-			if a.gameData != nil && a.gameData.AssetOverrides != nil && *a.gameData.AssetOverrides != nil {
-				if val, contains := (*a.gameData.AssetOverrides)[fileId]; contains {
-					return val
-				}
-			}
-			return fileId
-		}
+		getOverride := a.assetOverride
 		var err error
 		a.preview, err = previews.NewAutoPreview(
 			a.otoCtx, &a.extractorConfig, a.audioSampleRate,
@@ -521,14 +514,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 					if allowOverride {
 						id = override
 					}
-					data, err = a.previewDataDir().Read(id, typ)
-					if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
-						return nil, false, nil
-					}
-					if err != nil {
-						return nil, false, err
-					}
-					return data, true, nil
+					return readFrom(a.previewDataDir(), id, typ)
 				}
 			},
 			getOverride,
@@ -552,7 +538,8 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 		a.modelGrid, a.modelGridErr = a.newGridThumbnails()
 		if a.modelGrid != nil {
 			a.modelGrid.SetEntityData(func() *datalib.BuildEntityData { return a.entityDataFor(a.gridReadOld) })
-			a.modelGrid.BeforeRender = a.diffGridBeforeRender
+			a.modelGrid.BeforeRender = a.liveGridBeforeRender
+			a.modelGrid.CanRender = a.liveGridCanRender
 			a.modelGrid.Caption = func(id stingray.Hash) (string, string) {
 				if a.gameData == nil {
 					return "", ""
@@ -585,15 +572,38 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 
 // newGridThumbnails makes a Model Grid renderer reading the browsed build
 // (or a removed unit's older build while a.gridReadOld is set).
-func (a *guiApp) newGridThumbnails() (*previews.UnitThumbnails, error) {
-	getOverride := func(fileId stingray.FileID) stingray.FileID {
-		if a.gameData != nil && a.gameData.AssetOverrides != nil && *a.gameData.AssetOverrides != nil {
-			if val, contains := (*a.gameData.AssetOverrides)[fileId]; contains {
-				return val
-			}
+// assetOverride is the file the planet's asset overrides put in place of fileID.
+func (a *guiApp) assetOverride(fileID stingray.FileID) stingray.FileID {
+	if a.gameData != nil && a.gameData.AssetOverrides != nil && *a.gameData.AssetOverrides != nil {
+		if val, contains := (*a.gameData.AssetOverrides)[fileID]; contains {
+			return val
 		}
-		return fileId
 	}
+	return fileID
+}
+
+// readFrom reads a part of a file of dd the way the previews read: a missing
+// file or part is no error (exists false).
+func readFrom(dd *stingray.DataDir, id stingray.FileID, typ stingray.DataType) (data []byte, exists bool, err error) {
+	data, err = dd.Read(id, typ)
+	if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return data, true, nil
+}
+
+// ddReader is readFrom on dd.
+func ddReader(dd *stingray.DataDir) func(id stingray.FileID, typ stingray.DataType) ([]byte, bool, error) {
+	return func(id stingray.FileID, typ stingray.DataType) ([]byte, bool, error) {
+		return readFrom(dd, id, typ)
+	}
+}
+
+func (a *guiApp) newGridThumbnails() (*previews.UnitThumbnails, error) {
+	getOverride := a.assetOverride
 	return previews.NewUnitThumbnails(
 		func(id stingray.FileID, typ stingray.DataType) (data []byte, exists bool, err error) {
 			id = getOverride(id)
@@ -601,14 +611,7 @@ func (a *guiApp) newGridThumbnails() (*previews.UnitThumbnails, error) {
 			if a.gridReadOld != nil {
 				dd = a.gridReadOld // a removed unit of the build diff
 			}
-			data, err = dd.Read(id, typ)
-			if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
-				return nil, false, nil
-			}
-			if err != nil {
-				return nil, false, err
-			}
-			return data, true, nil
+			return readFrom(dd, id, typ)
 		},
 		getOverride,
 		preview_common.ExtractorArmorParameters{

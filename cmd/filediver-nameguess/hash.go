@@ -108,12 +108,17 @@ func fnv1(b []byte) uint64 {
 }
 
 // hashOf hashes a candidate the way the mode compares it.
-func hashOf(mode int, b []byte) uint64 {
+func hashOf(mode int, b []byte) uint64 { return hashFunc(mode)(b) }
+
+func thinMurmur(b []byte) uint64 { return murmur(b) >> 32 }
+
+// hashFunc returns the hash a mode compares candidates by, so a loop can pick it once.
+func hashFunc(mode int) func([]byte) uint64 {
 	switch mode {
 	case modeThin:
-		return murmur(b) >> 32
+		return thinMurmur
 	case modeFNV:
-		return fnv1(b)
+		return fnv1
 	}
-	return murmur(b)
+	return murmur
 }

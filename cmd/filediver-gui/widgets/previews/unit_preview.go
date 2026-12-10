@@ -260,6 +260,11 @@ type UnitPreviewState struct {
 	sky               preview_mats.SkyBackground // fork: sky background (FORK.md 72)
 	skyAllowed        bool                       // fork: the interactive viewport, not Model Grid tiles
 	seeThroughDraws   int                        // fork: see-through draw calls in the last frame (they write no depth)
+	// fork: meshes with see-through groups active (rebuilt by syncSeeThrough when stale)
+	// and the per-frame sort buffer of drawSeeThrough
+	seeThroughMeshes []seeThroughItem
+	seeThroughStale  bool
+	seeThroughItems  []seeThroughItem
 
 	armorSets                map[stingray.Hash]datalib.ArmorSet
 	selectedCamo             enum.CamouflageType
@@ -600,6 +605,7 @@ func (pv *UnitPreviewState) removeRenderedObject(nodeId stingray.Hash) {
 		}
 		pv.skeletons[hash].deleteObjects(pv.ml)
 		delete(pv.objects, hash)
+		pv.seeThroughStale = true
 		delete(pv.boundingBoxes, hash)
 		delete(pv.skeletons, hash)
 		delete(pv.objectsShown, hash)
@@ -1217,6 +1223,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		}
 	}
 	pv.objects[fileID] = make(map[string]unitPreviewObject)
+	pv.seeThroughStale = true
 	pv.meshPositions[fileID] = make(map[string][][3]float32)
 	pv.meshNormals[fileID] = make(map[string][][3]float32)
 	pv.aabb[fileID] = make(map[string][2]mgl32.Vec3)
@@ -1269,6 +1276,9 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		if err != nil {
 			return err
 		}
+		// Share the viewport's BoneMatricesBlock so the wireframe follows the playing clip;
+		// this also frees the private block Generate made (it was never deleted).
+		pv.ml.HandleGlobalBlocks(wireframe.BaseMaterial)
 		object.wireframe = wireframe
 
 		normalVis := preview_mats.NewNormalVisMaterial()
@@ -1328,8 +1338,8 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				object.materials = append(object.materials, material)
 				seeThrough := materialSeeThroughKind(name, materialID.Name, mat, pv.lookupHash)
 				object.seeThrough = append(object.seeThrough, seeThrough)
-				if seeThrough.active() {
-					material.SetShown(true)
+				if seeThrough != seeThroughNone {
+					material.SetShown(seeThrough.shownAtLoad(materialShown(name)))
 				}
 			}
 		}
@@ -1455,6 +1465,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		pv.meshNormals[fileID][name] = mesh.Normals
 
 		pv.objects[fileID][name] = object
+		pv.seeThroughStale = true
 
 		// Upload bounding box data
 		{
@@ -2375,22 +2386,10 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 				if !object.wireframe.Use() {
 					continue
 				}
-				if err := object.wireframe.SetUniform("model", 1, model); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-					panic(err)
-				}
-				if err := object.wireframe.SetUniform("view", 1, view); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-					panic(err)
-				}
-				if err := object.wireframe.SetUniform("projection", 1, projection); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+				if err := setMaterialUniforms(object.wireframe, model, view, projection, viewPosition, pv.udimsFor(fileId), &object.hasVisibilityMasks); err != nil {
 					panic(err)
 				}
 				if err := object.wireframe.SetUniform("color", 1, pv.wireframeColor); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-					panic(err)
-				}
-				if err := object.wireframe.SetUniform("hasVisibilityMasks", 1, &object.hasVisibilityMasks); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-					panic(err)
-				}
-				if err := object.wireframe.SetUniform("udimShown[0]", 64, pv.udimsFor(fileId)); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 					panic(err)
 				}
 			}
@@ -2405,25 +2404,7 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 					if !object.materials[group].Use() {
 						continue
 					}
-					if err := object.materials[group].SetUniform("model", 1, model); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-						panic(err)
-					}
-					if err := object.materials[group].SetUniform("view", 1, view); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-						panic(err)
-					}
-					if err := object.materials[group].SetUniform("projection", 1, projection); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-						panic(err)
-					}
-					if err := object.materials[group].SetUniform("viewPosition", 1, viewPosition); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-						panic(err)
-					}
-					if err := object.materials[group].SetUniform("udimShown[0]", 64, pv.udimsFor(fileId)); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-						panic(err)
-					}
-					// fork: materials share their shader program, so a flag set once at load
-					// was overwritten by the next unit loaded (a seated diver turned the
-					// walker's masks off and its damage and cable pieces showed).
-					if err := object.materials[group].SetUniform("hasVisibilityMasks", 1, &object.hasVisibilityMasks); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+					if err := setMaterialUniforms(object.materials[group], model, view, projection, viewPosition, pv.udimsFor(fileId), &object.hasVisibilityMasks); err != nil {
 						panic(err)
 					}
 				}
@@ -2646,6 +2627,7 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 	pv.updateAssembly() // fork: assembly parts follow their (animated) attach nodes
 	pv.updateRiders()   // fork: seated divers follow their seats
 	modelPos, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, true)
+	pv.ml.SetStudioLightView(view) // fork: studio light rig follows the camera
 	translation := mgl32.Translate3D(modelPos.Vec3().Elem())
 	sceneModel := pv.model.Mul4(translation)
 	if pv.skyAllowed && viewportSkyIdx > 0 {

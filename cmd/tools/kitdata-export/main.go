@@ -50,15 +50,7 @@ func main() {
 			return fmt.Sprintf("%d kits, %d passives", len(d.Kits), len(d.Passives))
 		},
 	}
-	if *store != "" {
-		var srcs []builddata.Source
-		if srcs, err = builddata.StoreSources(*store, flag.Args()); err == nil {
-			err = builddata.ExportSources(kind, *out, srcs)
-		}
-	} else {
-		err = builddata.Export(kind, *out, flag.Args())
-	}
-	if err != nil {
+	if err := builddata.ExportArgs(kind, *out, *store, flag.Args()); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

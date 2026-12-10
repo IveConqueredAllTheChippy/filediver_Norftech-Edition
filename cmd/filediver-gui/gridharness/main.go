@@ -66,6 +66,12 @@ func main() {
 	noSeat := flag.Bool("noseat", false, "with -rider: play the unit's clip only, no diver")
 	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
 	flag.Parse()
+	if *out != "" {
+		if err := os.MkdirAll(*out, 0o777); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 	previews.SetHarnessMasks(*masks)
 	previews.SetViewportLook(*look)
 	previews.SetViewportSeeThrough(*glass)
@@ -77,18 +83,12 @@ func main() {
 	var err error
 	if *light {
 		// Only the data folder and the hash names: fast enough for short-lived shells.
-		dd, _, err := app.OpenArchivedDataDir(context.Background(), *dir, *build, func(int, int) {})
+		dd, _, err := app.OpenDataSource(context.Background(), *dir, *build)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		a = &app.App{DataDir: dd, Hashes: map[stingray.Hash]string{}, ThinHashes: map[stingray.ThinHash]string{}}
-		for _, h := range hashes.ParseHashes(hashes.Hashes) {
-			a.Hashes[stingray.Sum(h)] = h
-		}
-		for _, h := range hashes.ParseHashes(hashes.ThinHashes) {
-			a.ThinHashes[stingray.Sum(h).Thin()] = h
-		}
+		a = &app.App{DataDir: dd, Hashes: hashes.NameMap(), ThinHashes: hashes.ThinNameMap()}
 	} else {
 		a, _, err = app.OpenGameSource(context.Background(), *dir, *build,
 			hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes),
@@ -240,9 +240,7 @@ func main() {
 							continue
 						}
 						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
-						f, _ := os.Create(filepath.Join(*out, strings.ReplaceAll(*riderOn, "/", "_")+"-"+name+".png"))
-						png.Encode(f, img)
-						f.Close()
+						mustWritePNG(filepath.Join(*out, strings.ReplaceAll(*riderOn, "/", "_")+"-"+name+".png"), img)
 					}
 				}
 				os.Exit(0)
@@ -270,9 +268,7 @@ func main() {
 					fmt.Printf("ASSEMBLY\t%v\t%d parts\tloaded %v\tnode found %v\terr %v\trender err %v\t%d px\n", name, len(asm.Parts), res.Loaded, res.NodeFound, res.FirstError, err, nonBackground(pix))
 					if err == nil && *out != "" {
 						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
-						f, _ := os.Create(filepath.Join(*out, strings.ReplaceAll(name, "/", "_")+".png"))
-						png.Encode(f, img)
-						f.Close()
+						mustWritePNG(filepath.Join(*out, strings.ReplaceAll(name, "/", "_")+".png"), img)
 					}
 				}
 				os.Exit(0)
@@ -296,9 +292,7 @@ func main() {
 					detail = fmt.Sprintf("%d px white %d%%", n, whitePct(pix))
 					if *out != "" {
 						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
-						f, _ := os.Create(filepath.Join(*out, id.String()+".png"))
-						png.Encode(f, img)
-						f.Close()
+						mustWritePNG(filepath.Join(*out, id.String()+".png"), img)
 					}
 				}
 				if os.Getenv("HARNESS_MESHES") != "" {
@@ -407,9 +401,26 @@ func renderKits(th *previews.UnitThumbnails, sel string, maxN int, out string) {
 		img, err := th.RenderKit(k.Id.Value, w, h, 2, yaw, pitch, false)
 		fmt.Printf("KIT\t%v\t%v\t%q\terr %v\t%v\n", k.Id.Value, k.Type, k.Name, err, time.Since(start).Round(time.Millisecond))
 		if err == nil && out != "" {
-			f, _ := os.Create(filepath.Join(out, fmt.Sprintf("%d.png", k.Id.Value)))
-			png.Encode(f, img)
-			f.Close()
+			mustWritePNG(filepath.Join(out, fmt.Sprintf("%d.png", k.Id.Value)), img)
 		}
+	}
+}
+
+// mustWritePNG writes img as a PNG file; a failure ends the harness, since -out was asked for.
+func mustWritePNG(path string, img image.Image) {
+	err := func() error {
+		f, err := os.Create(path)
+		if err != nil {
+			return err
+		}
+		if err := png.Encode(f, img); err != nil {
+			f.Close()
+			return err
+		}
+		return f.Close()
+	}()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "writing", path+":", err)
+		os.Exit(1)
 	}
 }

@@ -284,8 +284,15 @@ func (ml *MaterialManager) isHologramMaterial(id stingray.Hash, mat *material.Ma
 	if ml.lookupHash == nil {
 		return false
 	}
-	if strings.Contains(ml.lookupHash(id), "/hologram/") {
+	if IsHologramName(ml.lookupHash(id)) {
 		return true
 	}
-	return mat != nil && mat.BaseMaterial.Value != 0 && strings.Contains(ml.lookupHash(mat.BaseMaterial), "/hologram/")
+	return mat != nil && mat.BaseMaterial.Value != 0 && IsHologramName(ml.lookupHash(mat.BaseMaterial))
+}
+
+// IsHologramName says whether a material or base shader name is a hologram effect
+// shader's. It is the one test for both the hologram tint (isHologramMaterial) and the
+// see-through pass, which adds holograms on top of the scene, so the two always agree.
+func IsHologramName(name string) bool {
+	return strings.Contains(strings.ToLower(name), "hologram")
 }

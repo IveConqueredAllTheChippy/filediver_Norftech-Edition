@@ -397,6 +397,7 @@ func (a *AnimationPreview) Clear() {
 	a.additive = false
 	a.play = false
 	a.blend = nil
+	a.skinBinds = nil // fork: the next unit's meshes must not skin with this one's binds
 	a.resetMatrices()
 }
 

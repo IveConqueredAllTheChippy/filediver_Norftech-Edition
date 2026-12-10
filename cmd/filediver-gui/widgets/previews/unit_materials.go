@@ -12,13 +12,20 @@ import "github.com/xypwn/filediver/stingray/unit"
 func unitMapsNoMaterial(info *unit.Info) bool {
 	for _, m := range info.MeshInfos {
 		for _, g := range m.Groups {
-			if int(g.MaterialIdx) >= len(m.Materials) {
-				continue
-			}
-			if _, ok := info.Materials[m.Materials[g.MaterialIdx]]; ok {
+			if groupMaterialMapped(info, m, g) {
 				return false
 			}
 		}
 	}
 	return true
+}
+
+// groupMaterialMapped reports whether mesh group g of m has a material slot that
+// the unit maps to a material file.
+func groupMaterialMapped(info *unit.Info, m unit.MeshInfo, g unit.MeshGroup) bool {
+	if int(g.MaterialIdx) >= len(m.Materials) {
+		return false
+	}
+	_, ok := info.Materials[m.Materials[g.MaterialIdx]]
+	return ok
 }

@@ -150,12 +150,10 @@ func probeUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThinH
 			}
 			box.add(m, hb)
 		}
+		p.Triangles += meshTriangles(mi)
 		for _, g := range mi.Groups {
-			p.Triangles += int(g.NumIndices) / 3
-			if int(g.MaterialIdx) < len(mi.Materials) {
-				if _, ok := info.Materials[mi.Materials[g.MaterialIdx]]; ok {
-					anyMat = true
-				}
+			if groupMaterialMapped(info, mi, g) {
+				anyMat = true
 			}
 		}
 	}
@@ -178,12 +176,8 @@ func layoutDrawable(mi unit.MeshInfo, layouts []unit.MeshLayout) bool {
 	if mi.Header.LayoutIdx < 0 || int(mi.Header.LayoutIdx) >= len(layouts) {
 		return false
 	}
-	tris := 0
-	for _, g := range mi.Groups {
-		tris += int(g.NumIndices) / 3
-	}
 	l := layouts[mi.Header.LayoutIdx]
-	if tris == 0 || l.NumVertices == 0 {
+	if meshTriangles(mi) == 0 || l.NumVertices == 0 {
 		return false
 	}
 	var pos, nrm bool
@@ -223,23 +217,7 @@ func probeGeometryGroup(getResource common.GetResourceFunc, info *unit.Info, fil
 	if !ok {
 		return nil, nil, fmt.Errorf("%v.geometry_group does not contain %v.unit", info.GeometryGroup.String(), fileID)
 	}
-	meshInfos := make([]unit.MeshInfo, 0, len(geoInfo.MeshHeaders))
-	for idx, header := range geoInfo.MeshHeaders {
-		aabb, aabbIdx, transformIdx := geoMeshPlacement(info, geoInfo.MeshNames[idx])
-		meshInfos = append(meshInfos, unit.MeshInfo{
-			Groups: header.Groups,
-			Header: unit.MeshHeader{
-				MeshName:           geoInfo.MeshNames[idx],
-				AABB:               aabb,
-				AABBTransformIndex: aabbIdx,
-				TransformIdx:       transformIdx,
-				MeshType:           unit.MeshTypeUnknown01,
-				LayoutIdx:          int32(header.MeshLayoutIndex),
-			},
-			Materials: header.Materials,
-		})
-	}
-	return meshInfos, gg.MeshLayouts, nil
+	return geoUnitMeshInfos(info, geoInfo), gg.MeshLayouts, nil
 }
 
 func (p UnitProbe) String() string {
@@ -266,12 +244,8 @@ func DescribeUnitMeshes(id stingray.Hash, getResource common.GetResourceFunc, lo
 		fmt.Fprintf(&b, "  geometry group %v\n", info.GeometryGroup)
 	}
 	for i, mi := range meshInfos {
-		tris := 0
-		for _, g := range mi.Groups {
-			tris += int(g.NumIndices) / 3
-		}
 		fmt.Fprintf(&b, "  mesh %d %q type=%v tris=%d transform=%d aabbIdx=%d drawable=%v\n", i, lookupThinHash(mi.Header.MeshName),
-			mi.Header.MeshType, tris, mi.Header.TransformIdx, mi.Header.AABBTransformIndex, layoutDrawable(mi, layouts))
+			mi.Header.MeshType, meshTriangles(mi), mi.Header.TransformIdx, mi.Header.AABBTransformIndex, layoutDrawable(mi, layouts))
 	}
 	for i, g := range info.LODGroups {
 		fmt.Fprintf(&b, "  lodgroup %d hash=%v:", i, lookupThinHash(g.Header.UnkHash00))

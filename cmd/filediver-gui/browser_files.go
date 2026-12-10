@@ -106,7 +106,13 @@ func browserTableSize(linesBelow int) {
 const browserTableFlags = imgui.TableFlagsResizable | imgui.TableFlagsReorderable | imgui.TableFlagsHideable |
 	imgui.TableFlagsBorders | imgui.TableFlagsScrollX | imgui.TableFlagsScrollY | imgui.TableFlagsRowBg | imgui.TableFlagsSizingFixedFit
 
-const browserTreeColumns = 5
+// Folder tree columns after the export checkbox, name and type (the list
+// has its own, bcExport...).
+const (
+	btSize = iota + 3
+	btExportSize
+	browserTreeColumns
+)
 
 func setupBrowserTableColumns() {
 	imgui.TableSetupColumnV(fnt.I.FileExport, imgui.TableColumnFlagsWidthFixed|imgui.TableColumnFlagsNoResize|imgui.TableColumnFlagsNoHide, imgui.FrameHeight(), 0)
@@ -128,11 +134,13 @@ func (a *guiApp) toggleExport(id stingray.FileID) {
 	a.allSelectedForExport = a.calcAllSelectedForExport()
 }
 
-// drawBrowserFileRow draws the three cells of one file row: export checkbox, name, type.
-// label is the name cell's text (the armour label is added here), indent moves it right
-// (tree depth), active marks the picked file. It returns true when the row was picked
-// with the mouse or keys.
-func (a *guiApp) drawBrowserFileRow(row int32, id stingray.FileID, label string, indent float32, active bool) bool {
+// drawBrowserFileRow draws the first cells of one file row: export checkbox, name and
+// type (the first three columns of both tables), then game data size and export size
+// in the columns sizeCol and exportCol (the table's own indexes). label is the name
+// cell's text (the armour label is added here), indent moves it right (tree depth),
+// active marks the picked file. It returns true when the row was picked with the mouse
+// or keys.
+func (a *guiApp) drawBrowserFileRow(row int32, id stingray.FileID, label string, indent float32, active bool, sizeCol, exportCol int) bool {
 	imgui.PushIDStr(id.Name.String() + id.Type.String())
 	defer imgui.PopID()
 
@@ -234,14 +242,13 @@ func (a *guiApp) drawBrowserFileRow(row int32, id stingray.FileID, label string,
 	imgui.TableNextColumn()
 	typ := a.gameData.LookupHash(id.Type)
 	imgui.TextUnformatted(typ)
-	if imgui.TableGetColumnCount() > bcExportSize { // fork item 53: sizes (list and tree)
-		raw := sumSizes(fileParts(a.gameData.DataDir, id))
-		if imgui.TableSetColumnIndex(bcSize) {
-			imgui.TextUnformatted(humanBytes(raw))
-		}
-		if imgui.TableSetColumnIndex(bcExportSize) {
-			imgui.TextUnformatted(a.exportCellText(typ, raw))
-		}
+	// fork item 53: sizes (list and tree)
+	raw := sumSizes(fileParts(a.gameData.DataDir, id))
+	if imgui.TableSetColumnIndex(int32(sizeCol)) {
+		imgui.TextUnformatted(humanBytes(raw))
+	}
+	if imgui.TableSetColumnIndex(int32(exportCol)) {
+		imgui.TextUnformatted(a.exportCellText(typ, raw))
 	}
 	return picked
 }

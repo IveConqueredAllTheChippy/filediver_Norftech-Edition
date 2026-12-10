@@ -50,6 +50,19 @@ func Export[T any](k Kind[T], out string, dirs []string) error {
 	return ExportSources(k, out, srcs)
 }
 
+// ExportArgs is what the export commands do with their arguments: with a game version
+// archive (store) they are build labels read from it, else build folders (see Export).
+func ExportArgs[T any](k Kind[T], out, store string, args []string) error {
+	if store == "" {
+		return Export(k, out, args)
+	}
+	srcs, err := StoreSources(store, args)
+	if err != nil {
+		return err
+	}
+	return ExportSources(k, out, srcs)
+}
+
 // Source is one build to export: its name and its data folder.
 type Source struct {
 	Name string

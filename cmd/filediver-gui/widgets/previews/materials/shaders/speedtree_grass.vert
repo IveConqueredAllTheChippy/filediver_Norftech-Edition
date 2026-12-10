@@ -1,5 +1,7 @@
 #version 430 core
 
+#include "studio_lights.glsl"
+
 layout(location = 0) in vec4 inPositionU;
 layout(location = 1) in vec4 grassOffsetAOV;
 layout(location = 2) in uvec4 packedNormalTangentWindParams;
@@ -54,12 +56,10 @@ void main() {
         fragTangentViewPosition     = itbn * viewPosition;
         fragTangentFragmentPosition = itbn * fragPosition;
 
-        // fork: fixed studio light rig (key, fill, rim), set relative to the camera so
-        // the model is always lit from the front-left; plus world up for the sky/ground ambient.
-        mat3 camToWorld = transpose(mat3(view));
-        fragTangentKeyDir  = itbn * (camToWorld * normalize(vec3(-0.55, 0.60, 0.60)));
-        fragTangentFillDir = itbn * (camToWorld * normalize(vec3(0.75, 0.10, 0.45)));
-        fragTangentRimDir  = itbn * (camToWorld * normalize(vec3(0.25, 0.55, -0.80)));
+        // fork: studio light rig (studio_lights.glsl); plus world up for the sky/ground ambient.
+        fragTangentKeyDir  = itbn * key_dir;
+        fragTangentFillDir = itbn * fill_dir;
+        fragTangentRimDir  = itbn * rim_dir;
         fragTangentUpDir   = itbn * vec3(0.0, 1.0, 0.0);
     }
 }

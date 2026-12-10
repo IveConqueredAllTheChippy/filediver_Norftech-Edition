@@ -198,13 +198,21 @@ func learnPkgModel(w *world) *pkgModel {
 		if len(files) > pkgLearnCap {
 			files = files[:pkgLearnCap]
 		}
-		names := map[string]bool{}
+		// neighbour names, sorted so the learned counts (and so the job lists and their
+		// positions, which a resume relies on) are the same on every run; on a tie the
+		// first name in this order wins
+		nameSet := map[string]bool{}
 		for _, f := range files {
-			names[f.name] = true
+			nameSet[f.name] = true
 		}
 		if s, ok := w.knownName[a]; ok {
-			names[s] = true
+			nameSet[s] = true
 		}
+		names := make([]string, 0, len(nameSet))
+		for s := range nameSet {
+			names = append(names, s)
+		}
+		sort.Strings(names)
 		done := map[string]bool{} // name+type counted once
 		for _, f := range files {
 			key := fmt.Sprintf("%s\x00%x", f.name, f.t)
@@ -214,7 +222,7 @@ func learnPkgModel(w *world) *pkgModel {
 			done[key] = true
 			df, lf := splitPath(f.name)
 			best, bestRel, bestPre, bestSuf := -1, "", "", ""
-			for s := range names {
+			for _, s := range names {
 				if s == f.name {
 					continue
 				}
@@ -256,7 +264,7 @@ func learnPkgModel(w *world) *pkgModel {
 		}
 		return out
 	}
-	for t := range nC {
+	for t := range nC { // each type on its own: order does not matter
 		m.rels[t] = top(relC[t], 16, 3, "")
 		m.pre[t] = toList("pkg-prefix", top(preC[t], 8, 3, ""))
 		m.suf[t] = toList("pkg-ending", top(sufC[t], 80, 2, ""))
@@ -273,7 +281,12 @@ func (m *pkgModel) describe(typeName func(uint64) string) string {
 	for t := range m.n {
 		ts = append(ts, t)
 	}
-	sort.Slice(ts, func(i, k int) bool { return m.n[ts[i]] > m.n[ts[k]] })
+	sort.Slice(ts, func(i, k int) bool {
+		if m.n[ts[i]] != m.n[ts[k]] {
+			return m.n[ts[i]] > m.n[ts[k]]
+		}
+		return ts[i] < ts[k]
+	})
 	str := func(l *list) string {
 		var s []string
 		for _, it := range l.items {
@@ -444,9 +457,7 @@ func (k *knowledge) pkg(emit func(*job) bool) {
 			}
 			// swap: each named file with two of the package's words changed or inserted
 			wn := append([]string{}, c.words...)
-			for _, n := range []string{"01", "02", "03", "1", "2", "3"} {
-				wn = append(wn, n)
-			}
+			wn = append(wn, "01", "02", "03", "1", "2", "3")
 			wnl := toList("pkg-words-num", wn)
 			wnl.static = false
 			if !twoOf(c.seeds, "pkg", wnl, wnl, emit) {

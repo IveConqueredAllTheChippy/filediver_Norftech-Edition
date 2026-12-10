@@ -25,7 +25,6 @@ import (
 
 	"github.com/gobwas/glob"
 	"github.com/xypwn/filediver/app"
-	"github.com/xypwn/filediver/buildarchive"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/inspect"
@@ -45,30 +44,14 @@ func main() {
 		os.Exit(2)
 	}
 
-	var dd *stingray.DataDir
-	var err error
-	if buildarchive.IsStore(*gameDir) {
-		dd, _, err = app.OpenArchivedDataDir(context.Background(), *gameDir, *build, nil)
-	} else {
-		dir := *gameDir
-		if _, e := os.Stat(filepath.Join(dir, "data")); e == nil {
-			dir = filepath.Join(dir, "data")
-		}
-		dd, err = stingray.OpenDataDir(context.Background(), dir, nil)
-	}
+	dd, _, err := app.OpenDataSource(context.Background(), *gameDir, *build)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
-	names := map[stingray.Hash]string{}
-	thin := map[stingray.ThinHash]string{}
-	for _, h := range hashes.ParseHashes(hashes.Hashes) {
-		names[stingray.Sum(h)] = h
-	}
-	for _, h := range hashes.ParseHashes(hashes.ThinHashes) {
-		thin[stingray.Sum(h).Thin()] = h
-	}
+	names := hashes.NameMap()
+	thin := hashes.ThinNameMap()
 	lk := inspect.Lookup{
 		Hash: func(h stingray.Hash) (string, bool) { s, ok := names[h]; return s, ok },
 		Thin: func(h stingray.ThinHash) (string, bool) { s, ok := thin[h]; return s, ok },
