@@ -22,6 +22,8 @@ import (
 	"flag"
 	"fmt"
 	"math"
+
+	"github.com/go-gl/mathgl/mgl32"
 	"os"
 	"slices"
 	"sort"
@@ -734,6 +736,43 @@ func (e *env) skinCheck(u stingray.Hash) {
 		fmt.Printf("  skinned node %d %s (%v) is not in .bones: its index %d clashes with .bones bone %d\n", ni, e.thinName(ui.Bones[ni].NameHash), ui.Bones[ni].NameHash, ni, ni)
 	}
 	fmt.Printf("# %d skinned nodes missing from .bones\n", len(missing))
+
+	// bind spaces: does a map's matrix equal the inverse rest pose of its node in unit
+	// space (A), or that times the mesh node's rest pose (B: mesh space)?
+	maxAbs := func(m mgl32.Mat4) float32 {
+		w := float32(0)
+		for _, x := range m {
+			w = max(w, float32(math.Abs(float64(x))))
+		}
+		return w
+	}
+	for mi, m := range ui.MeshInfos {
+		si := int(m.Header.SkeletonMapIdx)
+		ti := int(m.Header.TransformIdx)
+		if si < 0 || si >= len(ui.SkeletonMaps) || ti >= len(ui.Bones) {
+			continue
+		}
+		sm := ui.SkeletonMaps[si]
+		mesh := ui.Bones[ti].Matrix
+		fitA, fitB, n := 0, 0, 0
+		for k, ni := range sm.BoneIndices {
+			if k >= len(sm.Matrices) || int(ni) >= len(ui.Bones) {
+				continue
+			}
+			c := sm.Matrices[k]
+			inv := mgl32.Mat4FromCols(c[0], c[1], c[2], c[3])
+			rest := ui.Bones[ni].Matrix
+			n++
+			if maxAbs(inv.Mul4(rest).Sub(mgl32.Ident4())) < 1e-3 {
+				fitA++
+			}
+			if maxAbs(inv.Mul4(mesh.Inv()).Mul4(rest).Sub(mgl32.Ident4())) < 1e-3 {
+				fitB++
+			}
+		}
+		fmt.Printf("  mesh %d %s: node %d %s, map %d: %d entries, unit-space fit %d, mesh-space fit %d, mesh node is identity %v\n",
+			mi, e.thinName(m.Header.MeshName), ti, e.thinName(ui.Bones[ti].NameHash), si, n, fitA, fitB, maxAbs(mesh.Sub(mgl32.Ident4())) < 1e-4)
+	}
 }
 
 // meshes lists a unit's meshes: name, type, node, skeleton map, layout,
