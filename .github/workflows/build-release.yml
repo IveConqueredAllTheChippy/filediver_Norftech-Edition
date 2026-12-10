@@ -42,6 +42,9 @@ jobs:
       uses: softprops/action-gh-release@v3
       if: startsWith(github.ref, 'refs/tags/')
       with:
+        # Keep assets that were uploaded by hand (for example locally built, checked exes):
+        # an asset with the same name is left alone instead of being deleted and rebuilt.
+        overwrite_files: false
         files: |
           filediver-gui/filediver-gui-linux
           filediver-cli-linux.zip
@@ -87,6 +90,9 @@ jobs:
       uses: softprops/action-gh-release@v3
       if: startsWith(github.ref, 'refs/tags/')
       with:
+        # Keep assets that were uploaded by hand (for example locally built, checked exes):
+        # an asset with the same name is left alone instead of being deleted and rebuilt.
+        overwrite_files: false
         files: |
           filediver-gui/filediver-gui-windows.exe
           filediver-cli-windows.zip
@@ -118,6 +124,9 @@ jobs:
       uses: softprops/action-gh-release@v3
       if: startsWith(github.ref, 'refs/tags/')
       with:
+        # Keep assets that were uploaded by hand (for example locally built, checked exes):
+        # an asset with the same name is left alone instead of being deleted and rebuilt.
+        overwrite_files: false
         files: scripts-dist-windows.zip
 
   release-scripts-dist-linux:
@@ -146,4 +155,7 @@ jobs:
       uses: softprops/action-gh-release@v3
       if: startsWith(github.ref, 'refs/tags/')
       with:
+        # Keep assets that were uploaded by hand (for example locally built, checked exes):
+        # an asset with the same name is left alone instead of being deleted and rebuilt.
+        overwrite_files: false
         files: scripts-dist-linux.tar.xz
