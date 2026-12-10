@@ -4,7 +4,7 @@
 
 package main
 
-// Draws the Browser's folder tree (fork item 47). Model: nav_tree.go.
+// Draws the Browser's folder tree (fork item 48). Model: nav_tree.go.
 
 import (
 	"fmt"

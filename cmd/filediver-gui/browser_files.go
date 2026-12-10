@@ -1,6 +1,6 @@
 package main
 
-// Browser file rows shared by the flat list and the folder tree (fork item 47), and the
+// Browser file rows shared by the flat list and the folder tree (fork item 48), and the
 // one place where the Browser's picked file changes (selectBrowserFile). The row and list
 // code moved here from main.go's drawBrowserWindow (upstream code, same licence as main.go).
 

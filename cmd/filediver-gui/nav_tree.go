@@ -4,7 +4,7 @@
 
 package main
 
-// Folder tree for the Browser (fork item 47): the flat file list as an Explorer / regedit
+// Folder tree for the Browser (fork item 48): the flat file list as an Explorer / regedit
 // style tree. Folders come from the known asset paths ("content/fac_helldivers/capes/x"),
 // built again whenever the Browser's results change. Files without a known name go into
 // one catch-all folder, split by file type. This file holds the model only (no imgui), so
