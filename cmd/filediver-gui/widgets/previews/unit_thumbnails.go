@@ -37,7 +37,7 @@ type UnitThumbnails struct {
 
 	renderSize int32
 	fbo, rbo   uint32
-	readBuf    []byte // pixels read back to spot an empty picture
+	depthBuf   []float32 // depth read back to spot an empty picture
 
 	cache map[stingray.Hash]*unitThumb
 	order []stingray.Hash // render order, oldest first; used for eviction
@@ -87,6 +87,9 @@ func NewUnitThumbnails(
 		ShowLabels:  true,
 		Yaw:         0.7,
 		Pitch:       -0.35,
+	}
+	if HarnessRenderSize > 0 { // fork: gridharness -size
+		t.renderSize = HarnessRenderSize
 	}
 	gl.GenFramebuffers(1, &t.fbo)
 	gl.GenRenderbuffers(1, &t.rbo)
@@ -475,20 +478,24 @@ func showHiddenMaterialsIfNothingElse(pv *UnitPreviewState) {
 
 // drewSomething reports whether the thumbnail framebuffer holds any pixel
 // other than the clear colour (0.2 grey).
+// HarnessRenderSize, when set before NewUnitThumbnails, overrides the tile
+// render size (fork: gridharness -size). Zero keeps the Model Grid's size.
+var HarnessRenderSize int32
+
 func (t *UnitThumbnails) drewSomething() bool {
+	// fork: look at the depth buffer, not the colour: the viewport background
+	// can be a gradient (viewport_lighting.go), so "differs from the clear
+	// colour" no longer means "a mesh drew here". The background never writes depth.
 	n := int(t.renderSize)
-	if len(t.readBuf) != n*n*4 {
-		t.readBuf = make([]byte, n*n*4)
+	if len(t.depthBuf) != n*n {
+		t.depthBuf = make([]float32, n*n)
 	}
 	gl.BindFramebuffer(gl.FRAMEBUFFER, t.fbo)
-	gl.PixelStorei(gl.PACK_ALIGNMENT, 1)
-	gl.ReadPixels(0, 0, t.renderSize, t.renderSize, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(t.readBuf))
-	const bg = 51
-	for i := 0; i+3 < len(t.readBuf); i += 4 {
-		for _, v := range t.readBuf[i : i+3] {
-			if d := int(v) - bg; d > 3 || d < -3 {
-				return true
-			}
+	gl.PixelStorei(gl.PACK_ALIGNMENT, 4)
+	gl.ReadPixels(0, 0, t.renderSize, t.renderSize, gl.DEPTH_COMPONENT, gl.FLOAT, gl.Ptr(t.depthBuf))
+	for _, z := range t.depthBuf {
+		if z < 1 {
+			return true
 		}
 	}
 	return false

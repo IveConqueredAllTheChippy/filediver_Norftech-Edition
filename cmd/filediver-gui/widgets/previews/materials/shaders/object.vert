@@ -30,6 +30,10 @@ out VertexOutput
     vec3 fragTangentLightPosition; // tangent meaning in tangent space
     vec3 fragTangentViewPosition;
     vec3 fragTangentFragmentPosition;
+    vec3 fragTangentKeyDir;
+    vec3 fragTangentFillDir;
+    vec3 fragTangentRimDir;
+    vec3 fragTangentUpDir;
     mat3 dbg_fragTBN;
     mat3 dbg_fragITBN;
     mat4 instanceModel;
@@ -54,13 +58,20 @@ const mat4 stingrayToGL = mat4(
 void main() {
     instanceModel = stingrayToGL * instModel;
     vec4 position;
+    bool skinned = animate != 0;
     mat3 normalMatrix;
-    if (animate != 0) {
+    if (skinned) {
         position = bones[indices.x] * vec4(inPosition, 1.0) * weights.x
             + bones[indices.y] * vec4(inPosition, 1.0) * weights.y
             + bones[indices.z] * vec4(inPosition, 1.0) * weights.z
             + bones[indices.w] * vec4(inPosition, 1.0) * weights.w;
-    } else {
+    }
+    if (skinned && abs(position.w - 1.0) > 0.01) {
+        // fork: bones without a matrix (all zero, or no weights) skin the vertex to the origin,
+        // which made static parts of skeleton units vanish (playground monkey bars)
+        skinned = false;
+    }
+    if (!skinned) {
         position = vec4(inPosition, 1.0);
     }
     boneOutX = bones[indices.x][0];
@@ -79,7 +90,7 @@ void main() {
         vec3 boneTangent = inTangent.xyz;
         vec3 boneNormal = inNormal;
         vec3 boneBitangent = inBitangent;
-        if (animate != 0) {
+        if (skinned) {
             boneTangent = normalize((bones[indices.x] * vec4(boneTangent, 0.0) * weights.x
                 + bones[indices.y] * vec4(boneTangent, 0.0) * weights.y
                 + bones[indices.z] * vec4(boneTangent, 0.0) * weights.z
@@ -110,5 +121,13 @@ void main() {
         fragTangentLightPosition    = itbn * lightPosition;
         fragTangentViewPosition     = itbn * viewPosition;
         fragTangentFragmentPosition = itbn * fragPosition;
+
+        // fork: fixed studio light rig (key, fill, rim), set relative to the camera so
+        // the model is always lit from the front-left; plus world up for the sky/ground ambient.
+        mat3 camToWorld = transpose(mat3(view));
+        fragTangentKeyDir  = itbn * (camToWorld * normalize(vec3(-0.55, 0.60, 0.60)));
+        fragTangentFillDir = itbn * (camToWorld * normalize(vec3(0.75, 0.10, 0.45)));
+        fragTangentRimDir  = itbn * (camToWorld * normalize(vec3(0.25, 0.55, -0.80)));
+        fragTangentUpDir   = itbn * vec3(0.0, 1.0, 0.0);
     }
 }

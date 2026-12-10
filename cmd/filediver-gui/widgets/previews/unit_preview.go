@@ -74,6 +74,9 @@ type unitPreviewObject struct {
 	numInstances       int32
 	indexType          []uint32
 	hasVisibilityMasks int32
+
+	// fork: per group, glass drawn by drawSeeThrough (viewport_transparency.go)
+	seeThrough []bool
 }
 
 func (obj *unitPreviewObject) genObjects(numIbos int32) {
@@ -231,6 +234,12 @@ type UnitPreviewState struct {
 	autoZoomEnabled           bool
 	doAutoZoomNextFrame       bool
 
+	// fork: viewport lighting preset state (viewport_lighting.go)
+	lookVersion       int
+	lookBlock         *preview_mats.UniformBlock
+	background        preview_mats.ViewportBackground
+	seeThroughVersion int
+
 	armorSets                map[stingray.Hash]datalib.ArmorSet
 	selectedCamo             enum.CamouflageType
 	selectedSet              int64
@@ -305,6 +314,7 @@ func NewUnitPreview(
 
 func (pv *UnitPreviewState) Delete() {
 	pv.fb.Delete()
+	pv.background.Delete()
 	for hash := range pv.objects {
 		for name := range pv.objects[hash] {
 			pv.objects[hash][name].deleteObjects(pv.ml)
@@ -1238,6 +1248,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			}
 			armorInfo := pv.getArmorInfo(object.name)
 			object.materials = make([]preview_mats.Material, 0, len(mesh.Indices))
+			object.seeThrough = object.seeThrough[:0]
 			for group := range mesh.Info.Groups {
 				idx := mesh.Info.Groups[group].MaterialIdx
 				matID := mesh.Info.Materials[idx]
@@ -1265,6 +1276,11 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				}
 				material.SetOverride(override)
 				object.materials = append(object.materials, material)
+				seeThrough := isSeeThroughMaterial(name, mat, pv.lookupHash)
+				object.seeThrough = append(object.seeThrough, seeThrough)
+				if seeThrough && viewportSeeThrough {
+					material.SetShown(true)
+				}
 			}
 		}
 
@@ -2325,6 +2341,9 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 				}
 			}
 			for group, ibo := range object.ibos {
+				if !pv.showWireframe && object.isSeeThroughGroup(group) {
+					continue // fork: drawn blended by drawSeeThrough
+				}
 				if !pv.showWireframe {
 					if group >= len(object.materials) {
 						continue
@@ -2580,8 +2599,7 @@ func (pv *UnitPreviewState) getDrawNodeRecursiveFunc(drawCallback func(stingray.
 // renderScene draws the loaded scene into the currently bound framebuffer.
 // Shared by the interactive preview and the model grid thumbnails.
 func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
-	gl.ClearColor(0.2, 0.2, 0.2, 1)
-	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+	pv.applyViewportLook() // fork: clears with the preset background
 
 	pv.updateRiders() // fork: seated divers follow their seats
 	modelPos, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, true)
@@ -2591,8 +2609,12 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 	drawNode := pv.getDrawNodeRecursiveFunc(pv.drawObject, sceneModel)
 	drawNodeBoundingBox := pv.getDrawNodeRecursiveFunc(pv.drawBoundingBox, mgl32.Mat4{})
 	drawNodeSkeletons := pv.getDrawNodeRecursiveFunc(pv.drawSkeleton, mgl32.Mat4{})
+	pv.syncSeeThrough() // fork: see-through glass
 	drawNode(pv.root, pv.rootHash)
 	pv.drawLists(size, sceneModel, view, projection, viewPosition)
+	if !pv.showWireframe {
+		pv.drawSeeThrough(sceneModel, view, projection, viewPosition)
+	}
 	if pv.visualizeNormals {
 		pv.drawListsNormalVis(size, sceneModel, view, projection)
 	}
@@ -3002,6 +3024,8 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 
 		imgui.EndPopup()
 	}
+	imgui.SameLine()
+	DrawViewportLookButton() // fork: lighting and background presets
 	imgui.SameLine()
 	if imgui.Checkbox(fnt.I.AllOut+" Auto-zoom", &pv.autoZoomEnabled) && pv.autoZoomEnabled {
 		pv.doAutoZoomNextFrame = true

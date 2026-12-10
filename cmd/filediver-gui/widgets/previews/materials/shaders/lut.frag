@@ -43,6 +43,9 @@ layout(shared, binding = 0) uniform LutSettingsBlock {
     float decal_channel_selection;
     float use_decal_rgb_channels;
     float underlying_normal_behind_decal_opacity;
+    // fork: capes. The id mask is the kit's decal_scalar_fields: R/G/B pick LUT rows 1-3
+    // over the base row 0, A is the cape outline, back faces use row 4.
+    bool cape_mask;
 };
 
 vec3 rowColors[8] = {
@@ -56,7 +59,23 @@ vec3 rowColors[8] = {
     {1, 1, 1},
 };
 
+uint getCapeLutRow() {
+    vec4 m = texture(id_masks_array, vec3(fragUV0, 0.0));
+    if (m.a < 0.5) {
+        discard;
+    }
+    uint row = 0;
+    if (m.r >= 0.5) row = 1;
+    if (m.g >= 0.5) row = 2;
+    if (m.b >= 0.5) row = 3;
+    if (gl_FrontFacing) row = 4;
+    return min(row, uint(textureSize(material_lut, 0).y - 1));
+}
+
 uint getMaterialLutRow() {
+    if (cape_mask) {
+        return getCapeLutRow();
+    }
     mat4 identity = mat4(1.0);
     uint id_masks_len = textureSize(id_masks_array, 0).z;
     uint id_mask_layer = 0;
@@ -93,6 +112,14 @@ void main() {
     float base_data_roughness = base_data_sample.w;
 
     uint material_lut_row = getMaterialLutRow();
+    if (cape_mask) {
+        // fork: capes use column 0 of their LUT row as the colour (display values, as the
+        // game's cape mod guides use it); the armour detail/camo path darkened them to brown.
+        vec4 cape_color = vec4(texelFetch(material_lut, ivec2(0, material_lut_row), 0).rgb, 1.0);
+        float cape_roughness = clamp(texelFetch(material_lut, ivec2(10, material_lut_row), 0).x, 0.35, 1.0);
+        fragColor = calculateLighting(cape_color, cape_roughness, 0.0, 0.0, base_data_sample.z, normal, 1.0, 1.0);
+        return;
+    }
 
     vec4 base_color = texelFetch(material_lut, ivec2(0, material_lut_row), 0);
     vec4 detail_layer = texelFetch(material_lut, ivec2(1, material_lut_row), 0);
@@ -233,8 +260,8 @@ void main() {
         camo_mix = 1.0;
     }
 
-    // pattern mask
-    if (base_color.w != 3.0) {
+    // pattern mask (fork: not on capes)
+    if (base_color.w != 3.0 && !cape_mask) {
         vec4 pattern_color = texelFetch(pattern_lut, ivec2(0, 0), 0);
         if (pattern_color.w != -1.0) {
             int depth = textureSize(pattern_masks_array, 0).z;

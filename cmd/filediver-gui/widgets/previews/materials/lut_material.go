@@ -75,6 +75,12 @@ func (ml *MaterialManager) updateLutMaterial(material *LutMaterial, mat *materia
 		mat.Textures[stingray.Sum("pattern_lut").Thin()] = stingray.Hash{Value: 0xcf0cc31b981786c9}
 	}
 
+	// fork: capes (see lut.frag getCapeLutRow)
+	capeMask := uint32(0)
+	if _, contains := originalTextures[stingray.Sum("cape_lut").Thin()]; contains {
+		capeMask = 1
+	}
+
 	transparentLut := int32(0)
 	if mat.BaseMaterial.Value == 0x8e7efcdf45ac19cf {
 		transparentLut = 1
@@ -91,11 +97,17 @@ func (ml *MaterialManager) updateLutMaterial(material *LutMaterial, mat *materia
 			val, contains := originalTextures[stingray.Sum("decal_sheet").Thin()]
 			hasValue := val.Value != 0x0
 			useDecals := uint32(0)
-			if contains || hasValue {
+			if (contains || hasValue) && capeMask == 0 {
+				// fork: a cape's decal_sheet is the emblem atlas for its cape_lut icon
+				// layers, not an armour decal; drawn as one it browned the whole cape.
 				useDecals = 1
 			}
 			block.Set("use_decals", &useDecals)
 			block.SetDefault("use_decals", &useDecals)
+		}
+		if _, contains := block.uniformOffsets["cape_mask"]; contains {
+			block.Set("cape_mask", &capeMask)
+			block.SetDefault("cape_mask", &capeMask)
 		}
 		if _, contains := block.uniformOffsets["transparent_lut"]; contains {
 			block.Set("transparent_lut", &transparentLut)

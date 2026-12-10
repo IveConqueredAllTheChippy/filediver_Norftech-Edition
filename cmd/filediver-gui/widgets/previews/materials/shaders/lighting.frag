@@ -4,12 +4,24 @@
 in vec3 fragTangentLightPosition; // tangent meaning in tangent space
 in vec3 fragTangentViewPosition;
 in vec3 fragTangentFragmentPosition;
+// fork: studio light rig directions, tangent space (see object.vert)
+in vec3 fragTangentKeyDir;
+in vec3 fragTangentFillDir;
+in vec3 fragTangentRimDir;
+in vec3 fragTangentUpDir;
 
 uniform sampler2D ibl_brdf_lut;
 
 layout(shared, binding = 10) uniform LightingBlock {
     vec3 ambient_color;
     vec3 light_color;
+    // fork: studio lighting (viewport presets). When off, the classic camera light above is used.
+    bool studio_lighting;
+    vec3 key_color;
+    vec3 fill_color;
+    vec3 rim_color;
+    vec3 sky_color;
+    vec3 ground_color;
 };
 
 float reconstructNormalZ(vec2 xy) {
@@ -67,8 +79,8 @@ vec3 gamma(vec3 color, float value) {
     return exp2(log2(color) * vec3(value));
 }
 
-// Normal is expected to be in tangent space
-vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
+// Upstream lighting: one light at the camera.
+vec4 calculateLightingClassic(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
     vec3 ambient = ambient_color * ambient_occlusion;
     vec3 lightDirection = normalize(fragTangentLightPosition - fragTangentFragmentPosition);
     vec3 diffuse = max(dot(normal, lightDirection), 0) * light_color;
@@ -106,6 +118,57 @@ vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float s
     base_color.g *= saturation;
     base_color.rgb = hsv2rgb(base_color.rgb);
     // adjust contrast
+    base_color.rgb = (base_color.rgb - 0.5) * contrast + 0.5;
+
+    return vec4(diffuseLight * mix(base_color.rgb, vec3(0.0), metallic) + reflectedLight, 1.0);
+}
+
+// fork: sky/ground ambient for a tangent-space direction.
+vec3 hemisphereAmbient(vec3 dir) {
+    float up = dot(dir, normalize(fragTangentUpDir)) * 0.5 + 0.5;
+    return mix(ground_color, sky_color, clamp(up, 0.0, 1.0));
+}
+
+// fork: one directional light, same Blinn model as the classic path.
+void addDirectionalLight(vec3 lightDirection, vec3 color, vec3 normal, vec3 viewDirection, vec3 specularColor, vec3 fresnelAmbient, float k, inout vec3 diffuseLight, inout vec3 reflectedLight) {
+    vec3 halfwayDirection = normalize(lightDirection + viewDirection);
+    float NdH = max(dot(normal, halfwayDirection), 0.001);
+    float HdV = max(dot(halfwayDirection, viewDirection), 0.001);
+    float NdL = max(dot(normal, lightDirection), 0.0);
+    vec3 specularFresnel = mix(specularColor, fresnelAmbient, pow(1.01 - HdV, 5.0));
+    reflectedLight += min(1.0, 3.0 * 0.0398 * k) * pow(NdH, min(10000.0, k)) * specularFresnel * NdL * color;
+    diffuseLight += (vec3(1.0) - specularFresnel) * (1.0 / 3.1415926) * NdL * color;
+}
+
+// Normal is expected to be in tangent space
+vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
+    if (!studio_lighting) {
+        return calculateLightingClassic(base_color, roughness, metallic, specular, ambient_occlusion, normal, saturation, contrast);
+    }
+    vec3 viewDirection = normalize(fragTangentViewPosition - fragTangentFragmentPosition);
+    vec3 specularColor = mix(vec3(max(specular, 0.04)), base_color.rgb, metallic);
+    float NdV = max(dot(normal, viewDirection), 0.001);
+    float k = 1.999 / (roughness * roughness);
+
+    vec3 ambient = hemisphereAmbient(normal) * ambient_occlusion;
+    vec3 diffuseLight = vec3(0.0);
+    vec3 reflectedLight = vec3(0.0);
+    addDirectionalLight(normalize(fragTangentKeyDir), key_color, normal, viewDirection, specularColor, ambient, k, diffuseLight, reflectedLight);
+    addDirectionalLight(normalize(fragTangentFillDir), fill_color, normal, viewDirection, specularColor, ambient, k, diffuseLight, reflectedLight);
+    // rim: strongest on edges seen side-on
+    float rimEdge = 0.35 + 0.65 * pow(1.0 - NdV, 2.0);
+    addDirectionalLight(normalize(fragTangentRimDir), rim_color * rimEdge, normal, viewDirection, specularColor, ambient, k, diffuseLight, reflectedLight);
+
+    // ibl lighting, with the reflection picking up sky or ground
+    vec3 reflectAmbient = hemisphereAmbient(reflect(-viewDirection, normal)) * ambient_occlusion;
+    vec2 brdf = texture(ibl_brdf_lut, vec2(NdV, roughness)).xy;
+    vec3 iblspec = min(vec3(0.99), mix(specularColor, vec3(1.0), pow(1.01 - NdV, 5.0))) * brdf.x + brdf.y;
+    reflectedLight += iblspec * reflectAmbient;
+    diffuseLight += ambient * (1.0 / 3.1415926);
+
+    base_color.rgb = rgb2hsv(base_color.rgb);
+    base_color.g *= saturation;
+    base_color.rgb = hsv2rgb(base_color.rgb);
     base_color.rgb = (base_color.rgb - 0.5) * contrast + 0.5;
 
     return vec4(diffuseLight * mix(base_color.rgb, vec3(0.0), metallic) + reflectedLight, 1.0);

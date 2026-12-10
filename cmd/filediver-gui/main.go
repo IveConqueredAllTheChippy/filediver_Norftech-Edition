@@ -397,6 +397,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 	{
 		a.defaultPreferences = Preferences{
 			AutoCheckForUpdates:            true,
+			ViewportLighting:               "Studio",
 			PreviewVideoVerticalResolution: 720,
 			ExportOutputDir:                filepath.Join(xdg.UserDirs.Download, "filediver_exports"),
 			ExportNotifyWhenDone:           true,
@@ -411,6 +412,21 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		}
 		state.GUIScale = a.preferences.GUIScale
 		state.FrameRate = a.preferences.TargetFPS
+		// fork: viewport lighting preset, also picked from the preview toolbar
+		previews.SetViewportLook(a.preferences.ViewportLighting)
+		previews.OnViewportLookChanged = func(name string) {
+			a.preferences.ViewportLighting = name
+			if err := a.preferences.Save(a.preferencesPath); err != nil {
+				a.showErrorPopup(err)
+			}
+		}
+		previews.SetViewportSeeThrough(a.preferences.ViewportSeeThrough)
+		previews.OnViewportSeeThroughChanged = func(on bool) {
+			a.preferences.ViewportSeeThrough = on
+			if err := a.preferences.Save(a.preferencesPath); err != nil {
+				a.showErrorPopup(err)
+			}
+		}
 	}
 
 	// Load extractor config
@@ -1808,6 +1824,12 @@ func (a *guiApp) drawPreferencesPopup(state *imgui_wrapper.State) {
 		imgui.SetItemTooltip(fnt.I.Info + ` The preview player isn't very well optimized, so higher
 resolutions may cause low frame rates and poor responsiveness.`)
 		imgui.Checkbox("Check for updates on start", &a.preferences.AutoCheckForUpdates)
+		if previews.DrawViewportLookCombo("Viewport lighting") {
+			a.preferences.ViewportLighting = previews.CurrentViewportLook().Name
+		}
+		if imgui.Checkbox("See-through glass", &a.preferences.ViewportSeeThrough) {
+			previews.SetViewportSeeThrough(a.preferences.ViewportSeeThrough)
+		}
 		if runtime.GOOS == "windows" {
 			// TODO(darwin): Add ffmpeg Linux builds so this can also be enabled on Linux
 			imgui.SetItemTooltip(fnt.I.Info + " The patched FFmpeg version's bink2 video support has bugs and produces video artifacts.")
@@ -1828,6 +1850,8 @@ resolutions may cause low frame rates and poor responsiveness.`)
 		imgui.BeginDisabledV(a.preferences == a.defaultPreferences)
 		if imgui.ButtonV(fnt.I.Undo+" Reset all preferences", imgui.NewVec2(imgui.ContentRegionAvail().X, 0)) {
 			a.preferences = a.defaultPreferences
+			previews.SetViewportLook(a.preferences.ViewportLighting)
+			previews.SetViewportSeeThrough(a.preferences.ViewportSeeThrough)
 		}
 		imgui.SetItemTooltip("Reset all preferences\nThis includes export output settings (but not extractor settings)")
 		imgui.EndDisabled()

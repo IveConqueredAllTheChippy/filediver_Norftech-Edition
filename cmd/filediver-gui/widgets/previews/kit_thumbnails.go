@@ -140,7 +140,7 @@ func (t *UnitThumbnails) RenderKit(kitID uint32, w, h, ss int, yaw, pitch float3
 	if h > w {
 		widthFit = 0.8 // tall pictures: let outstretched hands run slightly past the edge so the body is larger
 	}
-	if !t.frameKit(hide, float32(w)/float32(h), 1) {
+	if !t.frameKit(hide, float32(w)/float32(h), widthFit) {
 		return nil, errors.New("no visible meshes")
 	}
 

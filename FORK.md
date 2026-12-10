@@ -158,6 +158,38 @@ Then upstream master was merged in, and on top of that:
     2026-12-08 build (exact 64-bit file hash matches) and 28 animation state and entity names found
     inside game files by GPU run 1 (64-bit hash matches, checked by eye).
 
+29. **viewport lighting and background** (group A): Preview and Model Grid tiles get a gradient
+   background and a fixed studio light rig (key, fill and rim light set relative to the camera, plus a
+   sky/ground ambient that also shows in reflections) instead of flat grey and a light at the camera. The
+   lightbulb button in the Preview toolbar (also Preferences > Viewport lighting) picks Studio (default),
+   Bright, Sunset, Dark or Classic (upstream's look); the choice is saved. All of it is shader
+   constants plus one fullscreen triangle, so frame time does not change. Empty-tile detection now
+   reads the depth buffer instead of comparing against the grey. `gridharness -look <preset> -size <px>`
+   renders with a preset (default Classic, which its EMPTY count needs).
+30. **accurate capes** (group A): The mesh loader skipped the two [4]float16 items that follow a
+   [4]float16 normal without reading them, so every later item of such a vertex (UVs, bone weights) was
+   read 8 bytes early; capes got scrambled UVs. They are the tangent (type 2) and bitangent (type 3);
+   they are now read into the mesh, which also gives capes a working tangent frame (before, only the
+   ambient light reached them, which looked brown) and fixes glTF export of these meshes. The cape
+   material draws with its own rule: the kit's id mask picks LUT row 0-3 by its R/G/B channels, alpha
+   cuts the outline, the inside uses row 4, and column 0 of the row is the colour (the armour
+   detail/decal path is skipped). `gridharness -kits <ids|type> -kitmax N` renders kit pictures offline.
+31. **static parts of skeleton units** (group A): A vertex whose bones have no matrix (all zero) was
+   skinned to the origin, so static meshes of units with a skeleton drew nothing and their tile fell
+   back to a wireframe (the playground monkey bars, which now show their blue and yellow paint). Such
+   vertices now keep their rest position; one compare per vertex.
+32. **see-through glass** (group A, optional): "See-through glass" in the lightbulb popup (and
+   Preferences) draws glass slots, slots on glass base shaders and the hidden "transparent" slots
+   (windows, visors) after everything else, blended at 35% and sorted back to front by mesh. Off by
+   default, and with it off nothing changes. The material shaders are untouched (constant-alpha
+   blend), so the cost is one small sort. Not order-independent: meshes that cross each other can
+   blend in the wrong order. `gridharness -glass` renders with it on.
+33. **white materials** (group A): Untextured materials that keep their colour in
+   concrete_basecolor (big wall kit, tutorial walls) or in basecolor/albedo_color/diffuse_color
+   now take it instead of plain white; hologram effect shaders draw hologram blue instead of
+   white. The biosphere dome has no glass material: its single material draws its own colour map.
+   `HARNESS_MATS` also lists material settings.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section
