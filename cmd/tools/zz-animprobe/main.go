@@ -102,9 +102,19 @@ func main() {
 		if err != nil {
 			panic(err)
 		}
-		b, err := e.read(e.parse(os.Args[4]), typeAnim)
+		name, typ := os.Args[4], typeAnim
+		if i := strings.LastIndexByte(name, '#'); i >= 0 { // name#type reads another type, e.g. x#unit
+			name, typ = name[:i], stingray.Sum(name[i+1:])
+		}
+		b, err := e.read(e.parse(name), typ)
 		if err != nil {
 			panic(err)
+		}
+		if len(os.Args) > 6 && os.Args[5] == "-o" { // -bytes <src> <build> <clip> -o <file>
+			if err := os.WriteFile(os.Args[6], b, 0o644); err != nil {
+				panic(err)
+			}
+			return
 		}
 		os.Stdout.Write(b)
 		return
