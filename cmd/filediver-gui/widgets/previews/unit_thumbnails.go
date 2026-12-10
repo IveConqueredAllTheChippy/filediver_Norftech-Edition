@@ -256,6 +256,9 @@ func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewS
 		return
 	}
 	pv.animTime = -1
+	if harnessAfterFrame != nil {
+		harnessAfterFrame(pv)
+	}
 	// The interactive preview copies the visibility-mask selection into
 	// udimsShown while drawing its settings panel, which the grid never
 	// draws. Without this every unit with visibility masks (vehicles,
@@ -271,6 +274,18 @@ func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewS
 	// next frame; a tile is drawn once, so it stayed empty.
 	drainGLErrors()
 	pv.renderScene(size)
+	if harnessRedraw != nil {
+		harnessTex = th.tex
+		if harnessRedraw(pv) {
+			// gridharness: a later frame of the same scene, as the interactive preview draws it
+			gl.BindFramebuffer(gl.FRAMEBUFFER, t.fbo)
+			gl.Viewport(0, 0, t.renderSize, t.renderSize)
+			pv.renderScene(size)
+			if harnessAfterRedraw != nil {
+				harnessAfterRedraw(pv)
+			}
+		}
+	}
 	if !t.drewSomething() {
 		// Some meshes still draw nothing with their material (e.g. the
 		// shader discards every pixel). Fall back to a wireframe picture
@@ -651,6 +666,18 @@ var HarnessRenderSize int32
 // harnessMaskHook, when set (gridharness only), edits the visibility-mask
 // selection before a tile is drawn.
 var harnessMaskHook func(sel *[64]bool)
+
+// harnessAfterFrame, when set (gridharness only), runs once the camera is framed, before
+// the tile is drawn (e.g. to pose the unit without moving the camera).
+var harnessAfterFrame func(pv *UnitPreviewState)
+
+// harnessRedraw, when set (gridharness only), runs after the tile is drawn; when it returns
+// true the tile is drawn again (a second frame of the same scene).
+var harnessRedraw func(pv *UnitPreviewState) bool
+
+// harnessAfterRedraw runs after that second frame; harnessTex is the tile's texture.
+var harnessAfterRedraw func(pv *UnitPreviewState)
+var harnessTex uint32
 
 func (t *UnitThumbnails) drewSomething() bool {
 	// fork: look at the depth buffer, not the colour: the viewport background

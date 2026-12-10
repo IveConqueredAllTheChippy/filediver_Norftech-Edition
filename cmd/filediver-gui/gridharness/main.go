@@ -34,6 +34,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	datalib "github.com/xypwn/filediver/datalibrary"
+	"github.com/xypwn/filediver/extractor/vehicle_scene"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
@@ -58,6 +59,12 @@ func main() {
 	glassFX := flag.Bool("glassfx", true, "with -glass: blend effect materials (water, smoke, glow) too")
 	glassOpacity := flag.Float64("glassopacity", 0, "with -glass: glass opacity 0.05-0.95 (0 = default 0.35)")
 	masks := flag.String("masks", "", "visibility-mask tiles to draw: all, or comma-separated tile numbers (default: the unit's defaults)")
+	clip := flag.String("clip", "", "with -assemblies: play this clip (path) on the base")
+	clipAt := flag.Float64("at", 0, "with -clip: seconds into the clip")
+	prime := flag.Bool("prime", true, "with -clip: sample the base before the frame (as later frames of the preview do)")
+	riderOn := flag.String("rider", "", "unit path: draw it, seat a diver on its first seat (as the Animations window does), draw again; -out gets <name>-before/-after.png and the draw-state diff is printed")
+	noSeat := flag.Bool("noseat", false, "with -rider: play the unit's clip only, no diver")
+	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
 	flag.Parse()
 	previews.SetHarnessMasks(*masks)
 	previews.SetViewportLook(*look)
@@ -190,6 +197,56 @@ func main() {
 				renderKits(th, *kits, *kitMax, *out)
 				os.Exit(0)
 			}
+			if *riderOn != "" {
+				u := stingray.Sum(*riderOn)
+				info, err := vehicle_scene.Inspect(a.DataDir.Read, a.LookupHash, a.LookupThinHash, u)
+				if err != nil || len(info.Seats) == 0 {
+					fmt.Printf("RIDER\t%v\tno seats (%v)\n", *riderOn, err)
+					os.Exit(1)
+				}
+				s := info.Seats[0]
+				var unitClip, riderClip stingray.Hash
+				if *clip != "" {
+					for _, c := range info.DiverClips {
+						if c.Event == *clip || strings.HasSuffix(a.LookupHash(c.Anim), *clip) {
+							riderClip = c.Anim
+							if len(c.Seats) > 0 {
+								s = info.Seats[c.Seats[0]]
+							}
+						}
+					}
+					for _, c := range info.VehicleClips {
+						l := c.Label
+						if i := strings.LastIndex(l, "/"); i >= 0 {
+							l = l[i+1:]
+						}
+						if strings.HasSuffix(*clip, "_"+l) || l == *clip {
+							unitClip = c.Anim
+						}
+					}
+					for _, c := range info.DiverClips {
+						fmt.Printf("DIVERCLIP\t%q\t%q\t%v\n", c.Event, a.LookupHash(c.Anim), c.Seats)
+					}
+					for _, c := range info.VehicleClips {
+						fmt.Printf("UNITCLIP\t%q\t%q\n", c.Label, a.LookupHash(c.Anim))
+					}
+					fmt.Printf("RIDERCLIP\tunit %v %q\tdiver %v %q\tseat %v\n", unitClip, a.LookupHash(unitClip), riderClip, a.LookupHash(riderClip), s.Name)
+				}
+				before, after, size, diff, err := th.HarnessRenderRider(u, vehicle_scene.Avatar, s.Node, s.Name, unitClip, riderClip, float32(*clipAt), !*noSeat)
+				fmt.Printf("RIDER\t%v\tseat %v\terr %v\tbefore %d px\tafter %d px\n%s", *riderOn, s.Name, err, nonBackground(before), nonBackground(after), diff)
+				if *out != "" {
+					for name, pix := range map[string][]byte{"before": before, "after": after} {
+						if pix == nil {
+							continue
+						}
+						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
+						f, _ := os.Create(filepath.Join(*out, strings.ReplaceAll(*riderOn, "/", "_")+"-"+name+".png"))
+						png.Encode(f, img)
+						f.Close()
+					}
+				}
+				os.Exit(0)
+			}
 			if *assemblies != "" {
 				all, err := previews.MountAssemblies(a.LookupHash, a.LookupThinHash)
 				if err != nil {
@@ -202,7 +259,14 @@ func main() {
 						continue
 					}
 					asm := all[i]
-					pix, size, res, err := th.HarnessRenderAssembly(asm.Entity, asm.Parts)
+					var pix []byte
+					var size int
+					var res previews.AssemblyResult
+					if *clip != "" {
+						pix, size, res, err = th.HarnessRenderAssemblyClip(asm.Entity, asm.Parts, stingray.Sum(*clip), float32(*clipAt), *prime, *twoFrames)
+					} else {
+						pix, size, res, err = th.HarnessRenderAssembly(asm.Entity, asm.Parts)
+					}
 					fmt.Printf("ASSEMBLY\t%v\t%d parts\tloaded %v\tnode found %v\terr %v\trender err %v\t%d px\n", name, len(asm.Parts), res.Loaded, res.NodeFound, res.FirstError, err, nonBackground(pix))
 					if err == nil && *out != "" {
 						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}

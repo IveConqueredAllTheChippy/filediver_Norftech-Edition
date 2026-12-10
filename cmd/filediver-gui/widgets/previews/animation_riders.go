@@ -88,8 +88,13 @@ func (pv *UnitPreviewState) AddRider(avatar stingray.Hash, seat stingray.ThinHas
 		pv.riderAlias = map[stingray.FileID]stingray.FileID{}
 	}
 	pv.riderAlias[r.obj] = avID
+	// loadUnit resets the mask selector for the unit it loads; keep the base unit's
+	// (else its damaged/hidden meshes reappear) and draw the diver with its own defaults.
+	masks := pv.saveMaskSelector()
 	err = pv.loadUnit(r.obj, mainData, gpuData)
 	pv.boneMap, pv.enableAnimation = savedMap, savedAnim
+	pv.restoreMaskSelector(masks)
+	pv.useOwnMasksFor(r.obj)
 	if err != nil {
 		return fmt.Errorf("diver unit: %v", err)
 	}
@@ -225,4 +230,42 @@ func (pv *UnitPreviewState) riderFor(fileID stingray.FileID) *rider {
 		}
 	}
 	return nil
+}
+
+// maskSelector is the visibility mask selector state that loadUnit overwrites.
+type maskSelector struct {
+	num      uint32
+	defaults [64]bool
+	selected [64]bool
+	shown    [64]int32
+	names    [64]string
+}
+
+func (pv *UnitPreviewState) saveMaskSelector() maskSelector {
+	return maskSelector{num: pv.numUdims, defaults: pv.udimsShownDefault, selected: pv.udimsSelected,
+		shown: pv.udimsShown, names: pv.udimNames}
+}
+
+func (pv *UnitPreviewState) restoreMaskSelector(m maskSelector) {
+	pv.numUdims, pv.udimsShownDefault, pv.udimsSelected = m.num, m.defaults, m.selected
+	pv.udimsShown, pv.udimNames = m.shown, m.names
+}
+
+// useOwnMasksFor makes one loaded unit draw with its own default visibility masks,
+// independent of the mask selector.
+func (pv *UnitPreviewState) useOwnMasksFor(id stingray.FileID) {
+	st, ok := pv.unitMasks[id]
+	if !ok {
+		return
+	}
+	var shown [64]int32
+	for i, v := range st.shownDefault {
+		if v {
+			shown[i] = 1
+		}
+	}
+	if pv.unitUdims == nil {
+		pv.unitUdims = map[stingray.FileID]*[64]int32{}
+	}
+	pv.unitUdims[id] = &shown
 }

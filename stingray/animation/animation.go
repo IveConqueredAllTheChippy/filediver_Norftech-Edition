@@ -279,6 +279,10 @@ const (
 	EntrySubtypePosition   EntrySubtype = 0x0004
 	EntrySubtypeRotation   EntrySubtype = 0x0005
 	EntrySubtypeScale      EntrySubtype = 0x0006
+	// EntrySubtypeHashFloat keys one of the header's hashed float tracks
+	// (Header.Hashes / Header.HashFloats): the uint32 bone field is the track
+	// index and a float32 value follows the timestamp.
+	EntrySubtypeHashFloat EntrySubtype = 0x0007
 )
 
 type EntryHeaderType uint16
@@ -428,6 +432,14 @@ func (e *Entry) Rotation() (mgl32.Quat, error) {
 	return raw.Quaternion(), nil
 }
 
+// HashFloat returns the track index (into Header.Hashes) and value of a hashed float key.
+func (e *Entry) HashFloat() (int, float32, error) {
+	if e.Header.Type() != EntryTypeExtended || e.Header.Subtype() != EntrySubtypeHashFloat {
+		return 0, 0, fmt.Errorf("not a hashed float entry")
+	}
+	return int(e.Header.UncompressedBone), e.Data.(float32), nil
+}
+
 func (e *Entry) Scale() (mgl32.Vec3, error) {
 	if e.Header.Type() == EntryTypeExtended && e.Header.Subtype() == EntrySubtypeScale {
 		raw := e.Data.([3]float32)
@@ -495,6 +507,16 @@ func (e *Entry) MarshalJSON() ([]byte, error) {
 				Header: e.Header,
 				Data:   scale,
 			})
+		case EntrySubtypeHashFloat:
+			track, v, err := e.HashFloat()
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(struct {
+				Header *EntryHeader `json:"header"`
+				Track  int          `json:"hash_track"`
+				Value  float32      `json:"value"`
+			}{e.Header, track, v})
 		case EntrySubtypeTerminator:
 			return json.Marshal(jsonTerminatorEntry{
 				Terminator: "I'll be back",
@@ -686,6 +708,12 @@ func LoadAnimation(r io.ReadSeeker) (*Animation, error) {
 				entry.Data = data
 			} else if entry.Header.Subtype() == EntrySubtypeScale {
 				var data [3]float32
+				if err := binary.Read(r, binary.LittleEndian, &data); err != nil {
+					return nil, err
+				}
+				entry.Data = data
+			} else if entry.Header.Subtype() == EntrySubtypeHashFloat {
+				var data float32
 				if err := binary.Read(r, binary.LittleEndian, &data); err != nil {
 					return nil, err
 				}

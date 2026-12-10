@@ -297,7 +297,7 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 	gl.DepthMask(false)
 	for _, it := range items {
 		obj := pv.objects[it.fileID][it.mesh]
-		pv.updateBones(it.fileID, obj.matrix)
+		pv.updateBones(it.fileID, obj.matrix, obj.skinMap)
 		gl.BindVertexArray(obj.vao)
 		udims := pv.udimsFor(it.fileID)
 		for group, ibo := range obj.ibos {
@@ -323,7 +323,7 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 				gl.BlendColor(0, 0, 0, viewportGlassOpacity)
 				gl.BlendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
 			}
-			setMaterialUniforms(m, model, view, projection, viewPosition, udims)
+			setMaterialUniforms(m, model, view, projection, viewPosition, udims, &obj.hasVisibilityMasks)
 			gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
 			gl.DrawElementsInstanced(gl.TRIANGLES, obj.numIndices[group], obj.indexType[group], nil, obj.numInstances)
 		}
@@ -339,12 +339,13 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 
 // setMaterialUniforms sets the per-draw uniforms drawLists sets; a material without one of
 // them simply does not use it.
-func setMaterialUniforms(m materials.Material, model, view, projection mgl32.Mat4, viewPosition mgl32.Vec3, udims any) {
+func setMaterialUniforms(m materials.Material, model, view, projection mgl32.Mat4, viewPosition mgl32.Vec3, udims any, hasMasks *int32) {
 	_ = m.SetUniform("model", 1, model)
 	_ = m.SetUniform("view", 1, view)
 	_ = m.SetUniform("projection", 1, projection)
 	_ = m.SetUniform("viewPosition", 1, viewPosition)
 	_ = m.SetUniform("udimShown[0]", 64, udims)
+	_ = m.SetUniform("hasVisibilityMasks", 1, hasMasks)
 }
 
 // DrawViewportSeeThroughCheckbox draws the see-through toggles (lighting popup and

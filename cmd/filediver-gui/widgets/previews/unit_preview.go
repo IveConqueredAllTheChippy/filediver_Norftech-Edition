@@ -68,15 +68,29 @@ type unitPreviewObject struct {
 	normalVis preview_mats.Material
 	matrix    mgl32.Mat4
 	name      stingray.Hash
+	skinMap   int // fork: the mesh's skeleton map (SkeletonMapIdx), -1 for none
 
 	numVertices        int32
 	numIndices         []int32
 	numInstances       int32
+	uploaded           []float32 // fork: the instance matrices last sent to imbo
 	indexType          []uint32
 	hasVisibilityMasks int32
 
 	// fork: per group, glass drawn by drawSeeThrough (viewport_transparency.go)
 	seeThrough []seeThroughKind
+}
+
+// uploadInstances sends the instance matrices to the GPU when they changed. fork: they were
+// sent only when the number of instances changed, so a node that moves every frame (a Kit
+// Assembler part on its animated attach node, a seated diver) stayed where it was first drawn.
+func (obj *unitPreviewObject) uploadInstances(list []float32, count int32) {
+	if count > 0 && (count != obj.numInstances || !slices.Equal(list, obj.uploaded)) {
+		gl.BindBuffer(gl.ARRAY_BUFFER, obj.imbo)
+		gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.DYNAMIC_DRAW)
+		obj.uploaded = append(obj.uploaded[:0], list...)
+	}
+	obj.numInstances = count
 }
 
 func (obj *unitPreviewObject) genObjects(numIbos int32) {
@@ -1228,6 +1242,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		object := unitPreviewObject{}
 		object.matrix = info.Bones[mesh.Info.Header.TransformIdx].Matrix
 		object.name = fileID.Name
+		object.skinMap = int(mesh.Info.Header.SkeletonMapIdx)
 		wireframe := preview_mats.NewWireframeMaterial()
 		err = wireframe.Generate()
 		if err != nil {
@@ -1259,11 +1274,19 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				idx := mesh.Info.Groups[group].MaterialIdx
 				matID := mesh.Info.Materials[idx]
 				matFileName, ok := info.Materials[matID]
-				if !ok {
-					continue
-					//return fmt.Errorf("load material: id %v not found", matID.String())
-				}
 				name := pv.lookupThinHash(matID)
+				if !ok {
+					if unitMapsNoMaterial(info) {
+						// fork: a unit that maps none of its mesh materials (cut content such as
+						// drilling_charge, whose slots are lambert1 / m_hellpod) would draw nothing
+						// but a wireframe. Draw it with the plain fallback material instead. Units
+						// that map some materials keep skipping the rest: those are the helper
+						// meshes (culling, shadow) the game never draws.
+						missingID := stingray.NewFileID(stingray.Sum("filediver missing material "+name), MATERIAL)
+						object.materials = append(object.materials, pv.ml.LoadMaterial(missingID, name, materialShown(name), nil, nil, fileID))
+					}
+					continue
+				}
 				materialID := stingray.NewFileID(pv.swappedMaterial(fileID, matID, matFileName), MATERIAL)
 
 				mat, err := loadMaterialInfo(pv.getResource, materialID)
@@ -1769,6 +1792,7 @@ func (pv *UnitPreviewState) loadSpeedtree(speedtreeID stingray.FileID, mainData,
 	object := unitPreviewObject{}
 	object.name = speedtreeID.Name
 	object.matrix = mgl32.Ident4()
+	object.skinMap = -1
 	wireframe := preview_mats.NewSpeedtreeWireframeMaterial()
 	err = wireframe.Generate()
 	if err != nil {
@@ -2314,19 +2338,13 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 	for _, fileId := range sortedFileIds {
 		sortedMeshes := slices.Sorted(maps.Keys(pv.objects[fileId]))
 		for _, mesh := range sortedMeshes {
-			pv.updateBones(fileId, pv.objects[fileId][mesh].matrix)
+			pv.updateBones(fileId, pv.objects[fileId][mesh].matrix, pv.objects[fileId][mesh].skinMap)
 			list := pv.objectDrawList[fileId][mesh]
 			instanceCount := int32(len(list)) / (7 * 4)
 			object := pv.objects[fileId][mesh]
 
 			gl.BindVertexArray(object.vao)
-			if instanceCount > 0 && instanceCount != object.numInstances {
-				gl.BindBuffer(gl.ARRAY_BUFFER, object.imbo)
-				gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.STATIC_DRAW)
-				object.numInstances = instanceCount
-			} else if instanceCount != object.numInstances {
-				object.numInstances = instanceCount
-			}
+			object.uploadInstances(list, instanceCount)
 			pv.objects[fileId][mesh] = object
 			if object.numInstances == 0 {
 				continue
@@ -2381,6 +2399,12 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 					if err := object.materials[group].SetUniform("udimShown[0]", 64, pv.udimsFor(fileId)); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 						panic(err)
 					}
+					// fork: materials share their shader program, so a flag set once at load
+					// was overwritten by the next unit loaded (a seated diver turned the
+					// walker's masks off and its damage and cable pieces showed).
+					if err := object.materials[group].SetUniform("hasVisibilityMasks", 1, &object.hasVisibilityMasks); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+						panic(err)
+					}
 				}
 				gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
 				gl.DrawElementsInstanced(gl.TRIANGLES, object.numIndices[group], object.indexType[group], nil, instanceCount)
@@ -2409,13 +2433,7 @@ func (pv *UnitPreviewState) drawListsNormalVis(_ imgui.Vec2, model, view, projec
 			object := pv.objects[fileId][mesh]
 
 			gl.BindVertexArray(object.vao)
-			if instanceCount > 0 && instanceCount != object.numInstances {
-				gl.BindBuffer(gl.ARRAY_BUFFER, object.imbo)
-				gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.STATIC_DRAW)
-				object.numInstances = instanceCount
-			} else if instanceCount != object.numInstances {
-				object.numInstances = instanceCount
-			}
+			object.uploadInstances(list, instanceCount)
 			pv.objects[fileId][mesh] = object
 			if object.numInstances == 0 {
 				continue
@@ -2491,13 +2509,7 @@ func (pv *UnitPreviewState) drawListsBoundingBoxes(_ imgui.Vec2, model, view, pr
 			object := pv.boundingBoxes[fileId][mesh]
 
 			gl.BindVertexArray(object.vao)
-			if instanceCount > 0 && instanceCount != object.numInstances {
-				gl.BindBuffer(gl.ARRAY_BUFFER, object.imbo)
-				gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.STATIC_DRAW)
-				object.numInstances = instanceCount
-			} else if instanceCount != object.numInstances {
-				object.numInstances = instanceCount
-			}
+			object.uploadInstances(list, instanceCount)
 			pv.boundingBoxes[fileId][mesh] = object
 			if object.numInstances == 0 {
 				continue
@@ -2541,13 +2553,7 @@ func (pv *UnitPreviewState) drawListsSkeletons(_ imgui.Vec2, model, view, projec
 		object := pv.skeletons[fileId]
 
 		gl.BindVertexArray(object.vao)
-		if instanceCount > 0 && instanceCount != object.numInstances {
-			gl.BindBuffer(gl.ARRAY_BUFFER, object.imbo)
-			gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.STATIC_DRAW)
-			object.numInstances = instanceCount
-		} else if instanceCount != object.numInstances {
-			object.numInstances = instanceCount
-		}
+		object.uploadInstances(list, instanceCount)
 		pv.skeletons[fileId] = object
 		if object.numInstances == 0 {
 			continue
@@ -3477,7 +3483,7 @@ func (pv *UnitPreviewState) drawKeyframes() {
 	imgui.End()
 }
 
-func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat4) {
+func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat4, skinMap int) {
 	player := pv.animation
 	own := false
 	if r := pv.riderFor(fileID); r != nil {
@@ -3485,7 +3491,7 @@ func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat
 	} else if p := pv.partPlayer(fileID); p != nil && p != pv.animation {
 		player, own = p, true // fork: an assembly part has its own skeleton and clip
 	}
-	result := player.Sample(fileID.Name, matrix)
+	result := player.SampleMesh(fileID.Name, matrix, skinMap)
 	if result == nil {
 		return
 	}
