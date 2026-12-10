@@ -134,12 +134,12 @@ func (g *gpuBackend) prepare(j *job) error {
 		if len(l.items) == 0 {
 			return fmt.Errorf("empty list %s", l.name)
 		}
+		size := 0 // the list's bytes as uploaded, each item padded to 8
+		for _, it := range l.items {
+			size += (len(it) + 7) &^ 7
+		}
 		if l.static {
 			if !l.devDone {
-				size := 0
-				for _, it := range l.items {
-					size += (len(it) + 7) &^ 7
-				}
 				if g.poolUsed+uint32(size) > poolCap-scratchPool || g.entsUsed+uint32(len(l.items)) > entCap-scratchEnts {
 					return fmt.Errorf("word lists too large for GPU tables (list %s)", l.name)
 				}
@@ -153,7 +153,7 @@ func (g *gpuBackend) prepare(j *job) error {
 			}
 			parts[2*i] = l.devOff
 		} else {
-			if sEnts+uint32(len(l.items)) > entCap || sPool+4096 > poolCap {
+			if sEnts+uint32(len(l.items)) > entCap || uint64(sPool)+uint64(size) > poolCap {
 				return fmt.Errorf("job literals too large")
 			}
 			np, ne, err := g.upload(l, sPool, sEnts)

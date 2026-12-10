@@ -413,7 +413,7 @@ func dur(s float64) string {
 }
 
 // selfTest plants known candidates in a fresh target set and checks that the backend finds
-// exactly them, then measures the speed.
+// exactly them, for each hash mode (murmur, thin, FNV), then reports the murmur speed.
 func selfTest(mk func([]uint64, int) (backend, error), logf func(string, ...any)) (float64, string, error) {
 	rng := rand.New(rand.NewSource(7))
 	word := func() []byte {
@@ -430,65 +430,93 @@ func selfTest(mk func([]uint64, int) (backend, error), logf func(string, ...any)
 		}
 		return l
 	}
+	// check plants nPlant candidates of j (the first, last and middle ones among them) and runs
+	// the first n (all on the GPU; cpuN on the slow CPU backend).
+	check := func(mode int, j *job, nPlant int, cpuN uint64) (float64, string, error) {
+		hash := hashFunc(mode)
+		total := j.total()
+		want := map[uint64]bool{}
+		var hs []uint64
+		for len(want) < nPlant {
+			i := uint64(rng.Int63n(int64(total)))
+			if len(want) < 3 {
+				i = []uint64{0, total - 1, total / 2}[len(want)]
+			}
+			want[i] = true
+			hs = append(hs, hash([]byte(j.name(i))))
+		}
+		b, err := mk(hs, mode)
+		if err != nil {
+			return 0, "", err
+		}
+		defer b.close()
+		n := total
+		if strings.HasPrefix(b.name(), "CPU") {
+			n = min(total, cpuN)
+		}
+		t0 := time.Now()
+		hits, err := b.run(j, 0, n)
+		if err != nil {
+			return 0, "", err
+		}
+		el := time.Since(t0).Seconds()
+		got := map[uint64]bool{}
+		for _, i := range hits {
+			got[hash([]byte(j.name(i)))] = true
+		}
+		missing, inRange := 0, 0
+		for i := range want {
+			if i >= n {
+				continue
+			}
+			inRange++
+			if !got[hash([]byte(j.name(i)))] {
+				missing++
+			}
+		}
+		planted := map[uint64]bool{}
+		for _, h := range hs {
+			planted[h] = true
+		}
+		wrong := 0
+		for h := range got {
+			if !planted[h] {
+				wrong++
+			}
+		}
+		if missing > 0 || wrong > 0 {
+			return 0, "", fmt.Errorf("self test FAILED on %s (%s hashes): %d of %d planted names missed, %d hits", b.name(), modeName(mode), missing, inRange, len(hits))
+		}
+		return float64(n) / max(el, 1e-9), b.name(), nil
+	}
+	// murmur: a big job, also the speed test (the CPU backend is slow: a slice of it only)
 	j := &job{phase: "selftest", label: "self test", parts: []*list{
 		lit("content/fac_helldivers/test_folder/"), mkList(3, false), mkList(2000, true), lit("_"), mkList(3000, true), mkList(41, true)}}
-	total := j.total()
-	want := map[uint64]bool{}
-	var hs []uint64
-	for len(want) < 200 {
-		i := uint64(rng.Int63n(int64(total)))
-		if len(want) < 3 {
-			i = []uint64{0, total - 1, total / 2}[len(want)]
-		}
-		want[i] = true
-		hs = append(hs, murmur([]byte(j.name(i))))
-	}
-	b, err := mk(hs, modeMurmur)
+	speed, name, err := check(modeMurmur, j, 200, 50_000_000)
 	if err != nil {
 		return 0, "", err
 	}
-	defer b.close()
-	// the CPU backend is slow: test a slice of the job only
-	n := total
-	if strings.HasPrefix(b.name(), "CPU") {
-		n = 50_000_000
-	}
-	t0 := time.Now()
-	hits, err := b.run(j, 0, n)
-	if err != nil {
-		return 0, "", err
-	}
-	el := time.Since(t0).Seconds()
-	got := map[uint64]bool{}
-	for _, i := range hits {
-		got[murmur([]byte(j.name(i)))] = true
-	}
-	missing, inRange := 0, 0
-	for i := range want {
-		if i >= n {
-			continue
-		}
-		inRange++
-		if !got[murmur([]byte(j.name(i)))] {
-			missing++
+	// thin and FNV: small jobs with fresh lists (static lists are uploaded per backend)
+	for _, mode := range []int{modeThin, modeFNV} {
+		js := &job{phase: "selftest", label: "self test", parts: []*list{
+			mkList(4, false), lit("_"), mkList(300, true), lit("_"), mkList(200, true), mkList(11, true)}}
+		if _, _, err := check(mode, js, 100, js.total()); err != nil {
+			return 0, "", err
 		}
 	}
-	planted := map[uint64]bool{}
-	for _, h := range hs {
-		planted[h] = true
+	logf("self test passed on %s: all planted names found (murmur, thin and FNV hashes), %.2f billion names/s", name, speed/1e9)
+	return speed, name, nil
+}
+
+// modeName names a hash mode for messages.
+func modeName(mode int) string {
+	switch mode {
+	case modeThin:
+		return "thin"
+	case modeFNV:
+		return "FNV"
 	}
-	wrong := 0
-	for h := range got {
-		if !planted[h] {
-			wrong++
-		}
-	}
-	if missing > 0 || wrong > 0 {
-		return 0, "", fmt.Errorf("self test FAILED on %s: %d of %d planted names missed, %d hits", b.name(), missing, inRange, len(hits))
-	}
-	speed := float64(n) / el
-	logf("self test passed on %s: %s candidates, all %d planted names found, %.2f billion names/s", b.name(), human(float64(n)), inRange, speed/1e9)
-	return speed, b.name(), nil
+	return "murmur"
 }
 
 type options struct {
@@ -1024,13 +1052,13 @@ func main() {
 	effort := flag.String("effort", nameguess.EffortQuick, "new job: quick or full")
 	keyFile := flag.String("keyfile", os.Getenv("FILEDIVER_HD2_KEYFILE"), "new job: table key file (opens sealed settings tables; only the path is stored)")
 	duty := flag.Int("duty", 100, "new job: percent of the time the GPU is kept busy (1-100)")
-	mode := flag.String("mode", "", "new job: what to guess: files (default), thin (32-bit thin hashes) or wwise (sound event names)")
+	mode := flag.String("mode", "", "new job: what to guess: files (default), thin (32-bit thin hashes) or wwise (sound event names; extra known event names are read from wwise-names.txt next to the -jobs folder)")
 	o := &options{}
 	flag.BoolVar(&o.cpu, "cpu", false, "use the CPU instead of the GPU (slow; for tests)")
 	flag.IntVar(&o.threads, "threads", max(1, runtime.NumCPU()-4), "CPU threads for -cpu")
 	flag.BoolVar(&o.plan, "plan", false, "only count each stage's work and the expected time")
 	flag.StringVar(&o.phases, "phases", "", "override the strategies of every stage (pkg,swap2,typo1,typo2,typoN,dir2,dir3,otypo2,hint)")
-	flag.Float64Var(&o.holdout, "holdout", 0, "test mode: hide this share of the known names of the build's files (e.g. 0.05) and report how many come back; use a separate -jobs folder")
+	flag.Float64Var(&o.holdout, "holdout", 0, "test mode: hide this share of the known names (files mode: of the build's files; thin: of the thin names in use; wwise: of the named events) (e.g. 0.05) and report how many come back; use a separate -jobs folder")
 	flag.IntVar(&o.vocab, "vocab", 0, "size of the whole vocabulary (0 = all words)")
 	flag.IntVar(&o.top3, "top3", 2000, "size of the short top list (dir3)")
 	flag.Float64Var(&o.typoCap, "typocap", 2e9, "typoN: most candidates per known name")
