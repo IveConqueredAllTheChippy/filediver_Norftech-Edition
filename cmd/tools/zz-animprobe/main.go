@@ -1,0 +1,437 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
+// Command zz-animprobe decodes .animation files and dumps what the decoder
+// sees, to find clips it skips or misreads.
+//
+//	zz-animprobe -src <data dir | archive store> [-build 2024-02-08] <mode> ...
+//
+// Modes:
+//
+//	-scan             decode every .animation, one line per clip with problems (or all with -v)
+//	-units substr     units whose name contains substr: bones, state machine, clips
+//	-anim h,h,...     full dump of the given clips (hash or name)
+//	-users h          units whose state machine plays clip h
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"flag"
+	"fmt"
+	"math"
+	"os"
+	"slices"
+	"sort"
+	"strings"
+
+	"github.com/xypwn/filediver/app"
+	"github.com/xypwn/filediver/buildarchive"
+	"github.com/xypwn/filediver/hashes"
+	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/animation"
+	"github.com/xypwn/filediver/stingray/state_machine"
+	"github.com/xypwn/filediver/stingray/unit"
+)
+
+var (
+	typeAnim  = stingray.Sum("animation")
+	typeUnit  = stingray.Sum("unit")
+	typeSM    = stingray.Sum("state_machine")
+	typeBones = stingray.Sum("bones")
+)
+
+type env struct {
+	dd    *stingray.DataDir
+	names map[stingray.Hash]string
+	thin  map[stingray.ThinHash]string
+}
+
+func (e *env) name(h stingray.Hash) string {
+	if n, ok := e.names[h]; ok {
+		return n
+	}
+	return h.String()
+}
+
+func (e *env) thinName(h stingray.ThinHash) string {
+	if n, ok := e.thin[h]; ok {
+		return n
+	}
+	return h.String()
+}
+
+func (e *env) read(h, typ stingray.Hash) ([]byte, error) {
+	return e.dd.Read(stingray.NewFileID(h, typ), stingray.DataMain)
+}
+
+func (e *env) parse(s string) stingray.Hash {
+	if h, err := stingray.ParseHashLax(s); err == nil && len(strings.TrimPrefix(s, "0x")) == 16 {
+		return h
+	}
+	return stingray.Sum(s)
+}
+
+func Open(src, build string) (*env, error) {
+	ctx := context.Background()
+	var dd *stingray.DataDir
+	var err error
+	if buildarchive.IsStore(src) {
+		dd, _, err = app.OpenArchivedDataDir(ctx, src, build, nil)
+	} else {
+		dd, err = stingray.OpenDataDir(ctx, src, nil)
+	}
+	if err != nil {
+		return nil, err
+	}
+	e := &env{dd: dd, names: map[stingray.Hash]string{}, thin: map[stingray.ThinHash]string{}}
+	for _, s := range hashes.ParseHashes(hashes.Hashes) {
+		e.names[stingray.Sum(s)] = s
+	}
+	for _, s := range hashes.ParseHashes(hashes.ThinHashes) {
+		e.thin[stingray.Sum(s).Thin()] = s
+	}
+	return e, nil
+}
+
+func main() {
+	if len(os.Args) > 4 && os.Args[1] == "-bytes" { // -bytes <src> <build> <clip>: raw main data to stdout
+		e, err := Open(os.Args[2], os.Args[3])
+		if err != nil {
+			panic(err)
+		}
+		b, err := e.read(e.parse(os.Args[4]), typeAnim)
+		if err != nil {
+			panic(err)
+		}
+		os.Stdout.Write(b)
+		return
+	}
+	src :=flag.String("src", `<data folder>`, "game data folder or archive store")
+	build := flag.String("build", "", "archived build")
+	scan := flag.Bool("scan", false, "decode every animation")
+	verbose := flag.Bool("v", false, "with -scan: print every clip")
+	units := flag.String("units", "", "list units whose name contains this")
+	anims := flag.String("anim", "", "dump these clips")
+	users := flag.String("users", "", "units playing this clip")
+	raw := flag.Bool("raw", false, "with -anim: list every entry")
+	flag.Parse()
+	e, err := Open(*src, *build)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	switch {
+	case *scan:
+		e.scan(*verbose)
+	case *units != "":
+		e.units(*units)
+	case *anims != "":
+		for _, s := range strings.Split(*anims, ",") {
+			e.dump(e.parse(s), *raw)
+		}
+	case *users != "":
+		e.users(e.parse(*users))
+	default:
+		flag.Usage()
+	}
+}
+
+// Stats is what Analyze finds in a clip.
+type Stats struct {
+	Err         error
+	FileSize    int
+	Consumed    int64 // bytes read by the decoder
+	Bones       uint32
+	Length      float32
+	Unk00       uint32
+	Unk02       uint16
+	HdrSize     uint32
+	Hashes      uint32
+	Beats       uint32
+	TrailerSize uint32
+	Init        [3][2]int // pos/rot/scl: compressed, raw
+	NaNScale    int       // bones whose initial scale is NaN (additive marker)
+	RawSclNear0 int       // raw initial scales near 0 (would be deltas)
+	RawSclNear1 int
+	Entries     map[string]int
+	BadBone     int     // entries with bone >= bone count
+	MaxTime     float32 // latest key time
+	Unsorted    int     // entries whose time goes back for the same bone/type
+	Problems    []string
+}
+
+func Analyze(b []byte) Stats {
+	var s Stats
+	s.FileSize = len(b)
+	r := bytes.NewReader(b)
+	a, err := animation.LoadAnimation(r)
+	s.Consumed = int64(len(b)) - int64(r.Len())
+	if err != nil {
+		s.Err = err
+		s.Problems = append(s.Problems, "decode error: "+err.Error())
+		if len(b) >= 24 {
+			s.Unk00 = binary.LittleEndian.Uint32(b[0:])
+			s.Bones = binary.LittleEndian.Uint32(b[4:])
+			s.Length = math.Float32frombits(binary.LittleEndian.Uint32(b[8:]))
+			s.HdrSize = binary.LittleEndian.Uint32(b[12:])
+		}
+		return s
+	}
+	h := a.Header
+	s.Bones, s.Length, s.Unk00, s.Unk02, s.HdrSize, s.Hashes, s.Beats, s.TrailerSize = h.BoneCount, h.AnimationLength, h.Unk00, h.Unk02, h.Size, h.HashesCount, h.BeatCount, a.Size
+	for i, t := range h.InitialTransforms {
+		c := h.TransformCompressions[i]
+		inc := func(k int, cmp bool) {
+			if cmp {
+				s.Init[k][0]++
+			} else {
+				s.Init[k][1]++
+			}
+		}
+		inc(0, c.Position)
+		inc(1, c.Rotation)
+		inc(2, c.Scale)
+		if t.IsAdditive() {
+			s.NaNScale++
+		}
+		if !c.Scale && !t.IsAdditive() {
+			sc := t.Scale(true)
+			if absf(sc.X()) < 0.05 && absf(sc.Y()) < 0.05 && absf(sc.Z()) < 0.05 {
+				s.RawSclNear0++
+			} else if absf(sc.X()-1) < 0.05 {
+				s.RawSclNear1++
+			}
+		}
+	}
+	s.Entries = map[string]int{}
+	type key struct {
+		bone uint16
+		typ  string
+	}
+	last := map[key]uint32{}
+	for _, en := range a.Entries {
+		k := en.Header.Type().String()
+		if en.Header.Type() == animation.EntryTypeExtended {
+			k = fmt.Sprintf("ext%d", en.Header.Subtype())
+		}
+		s.Entries[k]++
+		if uint32(en.Header.Bone()) >= h.BoneCount {
+			s.BadBone++
+		}
+		t := en.Header.TimeMS()
+		if f := float32(t) / 1000; f > s.MaxTime {
+			s.MaxTime = f
+		}
+		kk := key{en.Header.Bone(), k}
+		if p, ok := last[kk]; ok && t < p {
+			s.Unsorted++
+		}
+		last[kk] = t
+	}
+	if s.Consumed != int64(len(b)) {
+		s.Problems = append(s.Problems, fmt.Sprintf("decoder stopped at %d of %d bytes", s.Consumed, len(b)))
+	}
+	if s.BadBone > 0 {
+		s.Problems = append(s.Problems, fmt.Sprintf("%d entries with bone >= %d", s.BadBone, h.BoneCount))
+	}
+	if s.MaxTime > s.Length+0.05 {
+		s.Problems = append(s.Problems, fmt.Sprintf("keys up to %.3fs past length %.3fs", s.MaxTime, s.Length))
+	}
+	if s.Unsorted > 0 {
+		s.Problems = append(s.Problems, fmt.Sprintf("%d out-of-order keys", s.Unsorted))
+	}
+	if s.NaNScale > 0 && s.NaNScale < int(h.BoneCount) {
+		s.Problems = append(s.Problems, fmt.Sprintf("mixed additive: %d of %d bones NaN scale", s.NaNScale, h.BoneCount))
+	}
+	if s.RawSclNear0 > 0 {
+		s.Problems = append(s.Problems, fmt.Sprintf("%d raw initial scales near 0", s.RawSclNear0))
+	}
+	if s.HdrSize != 0 && int(s.HdrSize) != len(b) {
+		s.Problems = append(s.Problems, fmt.Sprintf("header size %d != file %d", s.HdrSize, len(b)))
+	}
+	return s
+}
+
+func absf(f float32) float32 { return float32(math.Abs(float64(f))) }
+
+func (s Stats) Line() string {
+	ents := []string{}
+	for k, v := range s.Entries {
+		ents = append(ents, fmt.Sprintf("%s=%d", k, v))
+	}
+	sort.Strings(ents)
+	return fmt.Sprintf("size=%d bones=%d len=%.3f unk00=%#x unk02=%#x hdrsize=%d hashes=%d beats=%d init(p c/r,r c/r,s c/r)=%v nanscl=%d ents[%s] maxt=%.3f",
+		s.FileSize, s.Bones, s.Length, s.Unk00, s.Unk02, s.HdrSize, s.Hashes, s.Beats, s.Init, s.NaNScale, strings.Join(ents, " "), s.MaxTime)
+}
+
+func (e *env) animIDs() []stingray.Hash {
+	var out []stingray.Hash
+	for id := range e.dd.Files {
+		if id.Type == typeAnim {
+			out = append(out, id.Name)
+		}
+	}
+	slices.SortFunc(out, func(a, b stingray.Hash) int { return strings.Compare(e.name(a), e.name(b)) })
+	return out
+}
+
+func (e *env) scan(verbose bool) {
+	ids := e.animIDs()
+	nErr, nProb := 0, 0
+	unk00 := map[uint32]int{}
+	unk02 := map[uint16]int{}
+	probKinds := map[string]int{}
+	for _, h := range ids {
+		b, err := e.read(h, typeAnim)
+		if err != nil {
+			fmt.Printf("%v\tREAD %v\n", e.name(h), err)
+			nErr++
+			continue
+		}
+		s := Analyze(b)
+		unk00[s.Unk00]++
+		unk02[s.Unk02]++
+		if s.Err != nil {
+			nErr++
+		}
+		if len(s.Problems) > 0 {
+			nProb++
+			for _, p := range s.Problems {
+				k := p
+				if i := strings.IndexAny(p, "0123456789"); i >= 0 {
+					k = strings.TrimSpace(strings.Map(func(r rune) rune {
+						if r >= '0' && r <= '9' || r == '.' {
+							return -1
+						}
+						return r
+					}, p))
+				}
+				probKinds[k]++
+			}
+		}
+		if verbose || len(s.Problems) > 0 {
+			fmt.Printf("%v\t%v\t%v\n", e.name(h), s.Line(), strings.Join(s.Problems, "; "))
+		}
+	}
+	fmt.Printf("# %d clips, %d decode errors, %d with problems\n# unk00: %v\n# unk02: %v\n", len(ids), nErr, nProb, unk00, unk02)
+	for k, v := range probKinds {
+		fmt.Printf("# problem %q: %d\n", k, v)
+	}
+}
+
+func (e *env) unitClips(ui *unit.Info) []stingray.Hash {
+	if ui.StateMachine.Value == 0 {
+		return nil
+	}
+	b, err := e.read(ui.StateMachine, typeSM)
+	if err != nil {
+		return nil
+	}
+	sm, err := state_machine.LoadStateMachine(bytes.NewReader(b))
+	if err != nil {
+		return nil
+	}
+	var out []stingray.Hash
+	for _, l := range sm.Layers {
+		for _, s := range l.States {
+			for _, h := range s.AnimationHashes {
+				if !slices.Contains(out, h) {
+					out = append(out, h)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func (e *env) units(sub string) {
+	for id := range e.dd.Files {
+		if id.Type != typeUnit || !strings.Contains(e.name(id.Name), sub) {
+			continue
+		}
+		b, err := e.read(id.Name, typeUnit)
+		if err != nil {
+			continue
+		}
+		ui, err := unit.LoadInfo(bytes.NewReader(b))
+		if err != nil {
+			fmt.Printf("%v\tunit err %v\n", e.name(id.Name), err)
+			continue
+		}
+		clips := e.unitClips(ui)
+		fmt.Printf("%v\tbones=%d bonesfile=%v sm=%v clips=%d\n", e.name(id.Name), len(ui.Bones), e.name(ui.BonesHash), e.name(ui.StateMachine), len(clips))
+		for _, c := range clips {
+			cb, err := e.read(c, typeAnim)
+			if err != nil {
+				fmt.Printf("\t%v\tREAD %v\n", e.name(c), err)
+				continue
+			}
+			s := Analyze(cb)
+			fmt.Printf("\t%v\t%v\t%v\n", e.name(c), s.Line(), strings.Join(s.Problems, "; "))
+		}
+	}
+}
+
+func (e *env) users(clip stingray.Hash) {
+	for id := range e.dd.Files {
+		if id.Type != typeUnit {
+			continue
+		}
+		b, err := e.read(id.Name, typeUnit)
+		if err != nil {
+			continue
+		}
+		ui, err := unit.LoadInfo(bytes.NewReader(b))
+		if err != nil {
+			continue
+		}
+		if slices.Contains(e.unitClips(ui), clip) {
+			fmt.Printf("%v\tbones=%d sm=%v\n", e.name(id.Name), len(ui.Bones), e.name(ui.StateMachine))
+		}
+	}
+}
+
+func (e *env) dump(h stingray.Hash, raw bool) {
+	b, err := e.read(h, typeAnim)
+	if err != nil {
+		fmt.Printf("%v: %v\n", e.name(h), err)
+		return
+	}
+	s := Analyze(b)
+	fmt.Printf("== %v (%v)\n%v\nproblems: %v\n", e.name(h), h, s.Line(), s.Problems)
+	fmt.Printf("first 96 bytes: % x\n", b[:min(96, len(b))])
+	if len(b) > 32 {
+		fmt.Printf("last 32 bytes: % x\n", b[len(b)-32:])
+	}
+	a, err := animation.LoadAnimation(bytes.NewReader(b))
+	if err != nil {
+		return
+	}
+	for i, t := range a.Header.InitialTransforms {
+		p, r, sc := t.Position(), t.Rotation(), t.Scale(true)
+		fmt.Printf("  bone %3d cmp=%v pos=%.4v rot=%.4v scl=%.4v\n", i, a.Header.TransformCompressions[i], p, r, sc)
+	}
+	for i, hh := range a.Header.Hashes {
+		fmt.Printf("  hash %d %v %v float=%v\n", i, hh, e.name(hh), a.Header.HashFloats[i])
+	}
+	for _, bt := range a.Header.Beats {
+		fmt.Printf("  beat %.3f %v\n", bt.TimeStamp, e.thinName(bt.Name))
+	}
+	if raw {
+		for _, en := range a.Entries {
+			var v any
+			switch {
+			case en.Header.Type() == animation.EntryTypePosition || en.Header.Subtype() == animation.EntrySubtypePosition:
+				v, _ = en.Position()
+			case en.Header.Type() == animation.EntryTypeRotation || en.Header.Subtype() == animation.EntrySubtypeRotation:
+				v, _ = en.Rotation()
+			case en.Header.Type() == animation.EntryTypeScale || en.Header.Subtype() == animation.EntrySubtypeScale:
+				v, _ = en.Scale()
+			}
+			fmt.Printf("  t=%.3f bone=%d %v/%#x %.4v\n", float32(en.Header.TimeMS())/1000, en.Header.Bone(), en.Header.Type(), uint16(en.Header.Kind), v)
+		}
+	}
+}
