@@ -53,9 +53,13 @@ func main() {
 	kitMax := flag.Int("kitmax", 0, "with -kits <type>: at most this many kits")
 	look := flag.String("look", "Classic", "viewport lighting preset (Studio, Bright, Sunset, Dark, Classic). EMPTY detection needs Classic's flat grey")
 	glass := flag.Bool("glass", false, "turn on the see-through glass pass")
+	glassFX := flag.Bool("glassfx", true, "with -glass: blend effect materials (water, smoke, glow) too")
+	glassOpacity := flag.Float64("glassopacity", 0, "with -glass: glass opacity 0.05-0.95 (0 = default 0.35)")
 	flag.Parse()
 	previews.SetViewportLook(*look)
 	previews.SetViewportSeeThrough(*glass)
+	previews.SetViewportSeeThroughEffects(*glassFX)
+	previews.SetViewportGlassOpacity(float32(*glassOpacity))
 	previews.HarnessRenderSize = int32(*size)
 
 	var a *app.App

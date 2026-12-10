@@ -275,6 +275,14 @@ Then upstream master was merged in, and on top of that:
 46. **Lua export**: lua files (Lua 5.1 bytecode) export as `.luac` (the bare chunk, ready for unluac or
     luadec) plus a `.lua.txt` listing of every function: constants, locals, upvalues and a disassembly
     with constants filled in. The preview shows the same listing.
+47. **see-through glass and effects**: the item 32 pass gains kinds, picked by slot, material and
+    base shader name: glass (glass, optics, visor, "transparent" slots) blends at an opacity set by a
+    "Glass opacity" slider (5-95%, default 35%); translucent effects (water, liquids, smoke,
+    translucent/transparent effect shaders) blend at 55%; glowing effects (additive, hologram,
+    fresnel shaders) are added on top at 45%, so they brighten what is behind them and white effect
+    shaders no longer cover the model. "Effects too" (on by default) leaves effects solid when off.
+    Sorting uses every instance's own position (assembly parts, repeated nodes), additive groups go
+    last. Both settings are saved; `gridharness -glass -glassfx=false -glassopacity 0.5`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

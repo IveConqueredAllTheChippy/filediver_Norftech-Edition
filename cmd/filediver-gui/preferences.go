@@ -14,8 +14,10 @@ type Preferences struct {
 	AutoCheckForUpdates            bool
 	PreviewVideoVerticalResolution int
 	AllowVideoMP4Export            bool
-	ViewportLighting               string // fork: viewport lighting preset name
-	ViewportSeeThrough             bool   // fork: see-through glass pass
+	ViewportLighting               string  // fork: viewport lighting preset name
+	ViewportSeeThrough             bool    // fork: see-through glass pass
+	ViewportSeeThroughNoFX         bool    // fork: see-through pass leaves effects solid
+	ViewportGlassOpacity           float32 // fork: glass opacity, 0 = default 35%
 
 	// TODO: Consider if it makes sense to have
 	// this with the other preferences, since it
