@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"embed"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -167,4 +168,26 @@ func buildTableSizes(dataFS fs.FS, keys *tablekey.Keys) (pieceSize, passiveSize 
 		}
 	}
 	return
+}
+
+// typeSizeFromTypelib returns the 64-bit size of a type in a raw dl_typelib (no caching, no
+// strings needed). Layout: header 36 B, type hashes, enum hashes, type descs of 36 B
+// (name offset, flags, size32, size64, ...).
+func typeSizeFromTypelib(tl []byte, typeHash uint32) (int, bool) {
+	if len(tl) < 36 || string(tl[:4]) != "LTLD" {
+		return 0, false
+	}
+	nTypes := int(binary.LittleEndian.Uint32(tl[8:]))
+	nEnums := int(binary.LittleEndian.Uint32(tl[12:]))
+	hashes := 36
+	descs := hashes + 4*nTypes + 4*nEnums
+	if descs+36*nTypes > len(tl) {
+		return 0, false
+	}
+	for i := 0; i < nTypes; i++ {
+		if binary.LittleEndian.Uint32(tl[hashes+4*i:]) == typeHash {
+			return int(binary.LittleEndian.Uint32(tl[descs+36*i+12:])), true
+		}
+	}
+	return 0, false
 }

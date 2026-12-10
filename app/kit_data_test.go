@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/tablekey"
 )
 
 // Every index entry must name a kit data file that lists that sum, and every file must be indexed.
@@ -67,4 +68,26 @@ func TestEmbeddedKitDataForBuild(t *testing.T) {
 		t.Fatalf("no built-in kit data: %v", err)
 	}
 	t.Logf("%v: %d kits, %d passives", d.Build, len(d.Kits), len(d.Passives))
+}
+
+// Manual check against real game files: HD2_TABLE_TEST_DIR=<folder with data/game/...>; optional FILEDIVER_HD2_KEYFILE.
+func TestReadGameTables(t *testing.T) {
+	dir := os.Getenv("HD2_TABLE_TEST_DIR")
+	if dir == "" {
+		t.Skip("HD2_TABLE_TEST_DIR not set")
+	}
+	keys, err := tablekey.FromEnvOptional()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := ExtractBuildKitData(os.DirFS(filepath.Join(dir, "data")), keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	passives, sets := d.Resolve(map[uint32]string{}, func(h stingray.Hash) string { return h.String() }, func(h stingray.ThinHash) string { return h.String() }, func(uint32) string { return "" })
+	pieces := 0
+	for _, s := range sets {
+		pieces += len(s.UnitMetadata)
+	}
+	t.Logf("%v: %d passives, %d kits, %d pieces", filepath.Base(dir), len(passives), len(sets), pieces)
 }
