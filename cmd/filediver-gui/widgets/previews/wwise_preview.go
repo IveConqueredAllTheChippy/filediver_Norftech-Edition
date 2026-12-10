@@ -15,11 +15,8 @@ import (
 	"github.com/oov/audio/resampler"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
-	"github.com/xypwn/filediver/cmd/filediver-gui/ioutils"
 	"github.com/xypwn/filediver/wwise"
 )
-
-const wwisePlayerBytesPerSample = 4 * 2 // sizeof(float32) * 2 channels
 
 type wwiseStream struct {
 	err                  error
@@ -46,7 +43,7 @@ type WwisePreview struct {
 
 	sampleRate int
 	otoCtx     *oto.Context
-	otoPlayer  *oto.Player
+	otoPlayer  *pcmPlayer
 
 	showTimestampMS  bool
 	volume           float32
@@ -65,16 +62,14 @@ func NewWwisePreview(otoCtx *oto.Context, sampleRate int) *WwisePreview {
 	}
 }
 
+// Delete stops the sound. Since oto v3.4 Player.Close does nothing (the finalizer
+// frees the player), so stopping takes a Pause, as in playStreamIndex.
 func (pv *WwisePreview) Delete() {
-	if pv.otoPlayer != nil {
-		pv.otoPlayer.Close()
-	}
+	pv.stopPlayer()
 }
 
 func (pv *WwisePreview) ClearStreams() {
-	if pv.otoPlayer != nil {
-		pv.otoPlayer.Close()
-	}
+	pv.stopPlayer()
 
 	for i := range pv.streams {
 		pv.streams[i].cancel.Store(true)
@@ -118,7 +113,7 @@ func (pv *WwisePreview) LoadStream(title string, wemData []byte, streamErr error
 			return
 		}
 		strm.qualityInfoTextItems = notes
-		strm.bytesPerSecond = float64(pv.sampleRate * wwisePlayerBytesPerSample)
+		strm.bytesPerSecond = float64(pv.sampleRate * pcmBytesPerSample)
 		strm.pcmBuf = pcm
 		strm.startPlaying = playWhenDoneLoading
 	}()
@@ -223,7 +218,7 @@ func decodeWemStereoPCM(wemData []byte, sampleRate int, canceled func() bool) (p
 
 	// Write to PCM
 	pcm.Reset()
-	pcm.Grow(len(allSamplesP[0]) * wwisePlayerBytesPerSample)
+	pcm.Grow(len(allSamplesP[0]) * pcmBytesPerSample)
 	for i := 0; i < len(allSamplesP[0]); i++ {
 		for j := 0; j < 2; j++ {
 			binary.Write(&pcm, binary.LittleEndian, allSamplesP[j][i])
@@ -248,19 +243,22 @@ func (pv *WwisePreview) playStreamIndex(idx int) {
 		return
 	}
 
-	if pv.otoPlayer != nil {
-		pv.otoPlayer.Pause()
-		pv.otoPlayer = nil
-	}
+	pv.stopPlayer()
 
 	stream := pv.streams[idx]
 	stream.paused = false
 	pv.currentStreamIdx = idx
-	rd := ioutils.NewTrackingReadSeeker(bytes.NewReader(stream.pcmBuf), stream.playbackPosition)
-	pv.otoPlayer = pv.otoCtx.NewPlayer(rd)
-	pv.otoPlayer.SetBufferSize(32768)
+	pv.otoPlayer = newPCMPlayer(pv.otoCtx, stream.pcmBuf, stream.playbackPosition, 32768)
 	pv.updateVolume()
 	pv.otoPlayer.Play()
+}
+
+// stopPlayer stops and drops the player, if any.
+func (pv *WwisePreview) stopPlayer() {
+	if pv.otoPlayer != nil {
+		pv.otoPlayer.Pause()
+		pv.otoPlayer = nil
+	}
 }
 
 func (pv *WwisePreview) pause() {
@@ -274,7 +272,7 @@ func (pv *WwisePreview) pause() {
 
 func (pv *WwisePreview) updateVolume() {
 	if pv.otoPlayer != nil {
-		pv.otoPlayer.SetVolume(float64(pv.volume / 100))
+		pv.otoPlayer.setVolume(pv.volume, false)
 	}
 }
 
@@ -328,8 +326,7 @@ func (pv *WwisePreview) Draw(name string) {
 						if imgui.Button(playPauseIcon) {
 							if isActionPlay {
 								if pv.currentStreamIdx != i && pv.otoPlayer != nil {
-									_, err := pv.otoPlayer.Seek(0, io.SeekStart)
-									if err != nil {
+									if err := pv.otoPlayer.seek(0); err != nil {
 										log.Println("Error seeking to start position:", err)
 									}
 								}
@@ -343,9 +340,7 @@ func (pv *WwisePreview) Draw(name string) {
 						if stream.playbackSliderActive {
 							playTime = stream.playbackSliderPos
 						} else if i == pv.currentStreamIdx {
-							pos := float64(stream.playbackPosition.Load())
-							pos -= float64(pv.otoPlayer.BufferedSize())
-							playTime = float32(pos / stream.bytesPerSecond)
+							playTime = float32(float64(pv.otoPlayer.position()) / stream.bytesPerSecond)
 						}
 						duration := float32(float64(len(stream.pcmBuf)) / stream.bytesPerSecond)
 						imutils.Textf(
@@ -371,12 +366,7 @@ func (pv *WwisePreview) Draw(name string) {
 							pv.playStreamIndex(i)
 
 							pos := int64(float64(stream.playbackSliderPos) * stream.bytesPerSecond)
-
-							// Truncate to an actual valid sample position
-							pos = pos / wwisePlayerBytesPerSample * wwisePlayerBytesPerSample
-
-							_, err := pv.otoPlayer.Seek(max(0, pos), io.SeekStart)
-							if err != nil {
+							if err := pv.otoPlayer.seek(pos); err != nil {
 								log.Println("Error seeking to playback position:", err)
 							}
 						}
@@ -396,8 +386,7 @@ func (pv *WwisePreview) Draw(name string) {
 						}
 						if i == pv.currentStreamIdx && playTime >= duration {
 							pv.pause()
-							_, err := pv.otoPlayer.Seek(0, io.SeekStart)
-							if err != nil {
+							if err := pv.otoPlayer.seek(0); err != nil {
 								log.Println("Error seeking to start position:", err)
 							}
 						}

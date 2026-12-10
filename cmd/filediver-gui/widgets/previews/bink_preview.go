@@ -21,7 +21,6 @@ import (
 	"github.com/xypwn/filediver/bink"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
-	"github.com/xypwn/filediver/cmd/filediver-gui/ioutils"
 	"github.com/xypwn/filediver/exec"
 )
 
@@ -78,13 +77,11 @@ type BinkPreview struct {
 	textureRef          imgui.TextureRef // must be kept in sync with textureID
 
 	// Sound
-	sounds      []VideoSound
-	soundIdx    int // index into sounds, -1 = none
-	volume      float32
-	muted       bool
-	audio       *videoAudio
-	audioGen    int
-	pendingSeek bool
+	sounds   []VideoSound
+	soundIdx int // index into sounds, -1 = none
+	volume   float32
+	muted    bool
+	audio    *videoAudio
 
 	clock playbackClock
 
@@ -106,13 +103,12 @@ type BinkPreview struct {
 
 // videoAudio is one decoded sound, ready to play.
 type videoAudio struct {
-	gen     int
 	loaded  atomic.Bool
 	err     error
 	notes   []string
 	pcm     []byte
 	pos     *atomic.Int64
-	player  *oto.Player
+	player  *pcmPlayer
 	started bool
 }
 
@@ -131,7 +127,7 @@ func (c *playbackClock) now() time.Duration {
 	c.Lock()
 	defer c.Unlock()
 	if a := c.audio; a != nil && a.player != nil {
-		pos := a.pos.Load() - int64(a.player.BufferedSize())
+		pos := a.player.position()
 		if pos < int64(len(a.pcm)) {
 			return time.Duration(float64(max(pos, 0)) / c.bytesPerS * float64(time.Second))
 		}
@@ -148,8 +144,6 @@ func (c *playbackClock) now() time.Duration {
 	return t
 }
 
-const videoAudioBytesPerSample = 4 * 2 // float32 stereo, as the oto context
-
 func NewBinkPreview(runner *exec.Runner, otoCtx *oto.Context, sampleRate int) *BinkPreview {
 	pv := &BinkPreview{
 		runner:        runner,
@@ -159,7 +153,7 @@ func NewBinkPreview(runner *exec.Runner, otoCtx *oto.Context, sampleRate int) *B
 		volume:        100,
 		soundIdx:      -1,
 	}
-	pv.clock.bytesPerS = float64(sampleRate * videoAudioBytesPerSample)
+	pv.clock.bytesPerS = float64(sampleRate * pcmBytesPerSample)
 	gl.GenTextures(1, &pv.textureID)
 	pv.textureRef = *imgui.NewTextureRefTextureID(imgui.TextureID(pv.textureID))
 	return pv
@@ -186,7 +180,6 @@ func (pv *BinkPreview) closeAudio() {
 	pv.clock.Unlock()
 	if pv.audio != nil && pv.audio.player != nil {
 		pv.audio.player.Pause()
-		pv.audio.player.Close()
 	}
 	pv.audio = nil
 }
@@ -247,9 +240,6 @@ func (pv *BinkPreview) takeSearchResults() {
 	}
 	pv.AddSounds(add)
 }
-
-// Sounds lists the sounds that can play with the video.
-func (pv *BinkPreview) Sounds() []VideoSound { return pv.sounds }
 
 // AddSounds adds sounds found for the video (e.g. Wwise sounds) to the
 // sound list. If the video had no sound selected, the first one is picked.
@@ -356,8 +346,7 @@ func (pv *BinkPreview) selectSound(i int) {
 		pv.soundIdx = -1
 		return
 	}
-	pv.audioGen++
-	a := &videoAudio{gen: pv.audioGen, pos: new(atomic.Int64)}
+	a := &videoAudio{pos: new(atomic.Int64)}
 	pv.audio = a
 	snd := pv.sounds[i]
 	data, h, runner, sampleRate := pv.bikVideo, pv.header, pv.runner, pv.sampleRate
@@ -423,9 +412,7 @@ func (pv *BinkPreview) startAudioIfReady() {
 		return
 	}
 	t := pv.clock.now()
-	rd := ioutils.NewTrackingReadSeeker(bytes.NewReader(a.pcm), a.pos)
-	a.player = pv.otoCtx.NewPlayer(rd)
-	a.player.SetBufferSize(16384)
+	a.player = newPCMPlayer(pv.otoCtx, a.pcm, a.pos, 16384)
 	pv.updateVolume()
 	pv.clock.Lock()
 	running := pv.clock.running
@@ -448,12 +435,12 @@ func (pv *BinkPreview) seekAudio(t time.Duration) {
 	if a == nil || a.player == nil {
 		return
 	}
-	pos := int64(t.Seconds()*pv.clock.bytesPerS) / videoAudioBytesPerSample * videoAudioBytesPerSample
+	pos := int64(t.Seconds() * pv.clock.bytesPerS)
 	if pos >= int64(len(a.pcm)) {
 		a.player.Pause()
 		return
 	}
-	if _, err := a.player.Seek(max(pos, 0), io.SeekStart); err != nil {
+	if err := a.player.seek(pos); err != nil {
 		a.err = err
 		return
 	}
@@ -482,11 +469,7 @@ func (pv *BinkPreview) setPaused(paused bool) {
 
 func (pv *BinkPreview) updateVolume() {
 	if pv.audio != nil && pv.audio.player != nil {
-		v := float64(pv.volume / 100)
-		if pv.muted {
-			v = 0
-		}
-		pv.audio.player.SetVolume(v)
+		pv.audio.player.setVolume(pv.volume, pv.muted)
 	}
 }
 
