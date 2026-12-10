@@ -89,6 +89,21 @@ DEV u64 hashCand(const u8 *pool, const u32 *ents, const struct Part *parts, int 
 	return h;
 }
 
+// hashFnv is the 32-bit FNV-1 hash of the candidate (Wwise ids).
+DEV u64 hashFnv(const u8 *pool, const u32 *ents, const struct Part *parts, int np, const u32 *d) {
+	u32 h = 2166136261u;
+	for (int p = 0; p < np; p++) {
+		u32 e = LDG(&ents[parts[p].entOff + d[p]]);
+		const u8 *c = pool + (e >> 8);
+		u32 l = e & 255;
+		for (u32 i = 0; i < l; i++) {
+			h *= 16777619u;
+			h ^= LDG(&c[i]);
+		}
+	}
+	return (u64)h;
+}
+
 DEV int isTarget(u64 h, const u32 *bitmap, u64 bmask, const u64 *sorted, u32 nsorted) {
 	u64 bi = h & bmask;
 	if (!(LDG(&bitmap[bi >> 5]) & (1u << (bi & 31))))
@@ -113,7 +128,7 @@ DEV u32 entLen(const u32 *ents, const struct Part *parts, int p, u32 i) {
 DEV void runRange(const u8 *pool, const u32 *ents, const struct Part *parts, int np,
 	u64 first, u32 count, u64 total,
 	const u32 *bitmap, u64 bmask, const u64 *sorted, u32 nsorted,
-	u64 *out, u32 *outCount, u32 outCap) {
+	u64 *out, u32 *outCount, u32 outCap, int mode) {
 	if (first >= total)
 		return;
 	if (first + count > total)
@@ -129,7 +144,10 @@ DEV void runRange(const u8 *pool, const u32 *ents, const struct Part *parts, int
 		len += ln[p];
 	}
 	for (u32 j = 0; j < count; j++) {
-		u64 h = hashCand(pool, ents, parts, np, d, len);
+		// mode 0: MurmurHash64A, 1: its upper 32 bits (thin hash), 2: FNV-1 32-bit (Wwise)
+		u64 h = mode == 2 ? hashFnv(pool, ents, parts, np, d) : hashCand(pool, ents, parts, np, d, len);
+		if (mode == 1)
+			h >>= 32;
 		if (isTarget(h, bitmap, bmask, sorted, nsorted)) {
 #ifdef __CUDACC__
 			u32 k = atomicAdd(outCount, 1u);
@@ -158,12 +176,12 @@ DEV void runRange(const u8 *pool, const u32 *ents, const struct Part *parts, int
 extern "C" __global__ void guess(const u8 *pool, const u32 *ents, const struct Part *gparts, int np,
 	u64 start, u32 perThread, u64 total,
 	const u32 *bitmap, u64 bmask, const u64 *sorted, u32 nsorted,
-	u64 *out, u32 *outCount, u32 outCap) {
+	u64 *out, u32 *outCount, u32 outCap, int mode) {
 	__shared__ struct Part parts[MAXP];
 	if (threadIdx_x < MAXP && threadIdx_x < (u32)np)
 		parts[threadIdx_x] = gparts[threadIdx_x];
 	__syncthreads();
 	u64 t = (u64)blockIdx_x * blockDim_x + threadIdx_x;
-	runRange(pool, ents, parts, np, start + t * perThread, perThread, total, bitmap, bmask, sorted, nsorted, out, outCount, outCap);
+	runRange(pool, ents, parts, np, start + t * perThread, perThread, total, bitmap, bmask, sorted, nsorted, out, outCount, outCap, mode);
 }
 #endif

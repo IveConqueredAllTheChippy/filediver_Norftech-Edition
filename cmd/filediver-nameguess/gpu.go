@@ -42,19 +42,20 @@ type gpuBackend struct {
 	dBitmap, dSorted, dOut, dCnt uint64
 	nSorted                      uint32
 	poolUsed, entsUsed           uint32
+	mode                         int32 // modeMurmur, modeThin or modeFNV
 }
 
-func newGPUBackend(targets []uint64) (*gpuBackend, error) {
+func newGPUBackend(targets []uint64, mode int) (*gpuBackend, error) {
 	api, err := openCUDA()
 	if err != nil {
 		return nil, err
 	}
-	return newGPUBackendWith(api, targets)
+	return newGPUBackendWith(api, targets, mode)
 }
 
-func newGPUBackendWith(api cudaAPI, targets []uint64) (*gpuBackend, error) {
+func newGPUBackendWith(api cudaAPI, targets []uint64, mode int) (*gpuBackend, error) {
 	var err error
-	g := &gpuBackend{api: api}
+	g := &gpuBackend{api: api, mode: int32(mode)}
 	fail := func(err error) (*gpuBackend, error) { g.close(); return nil, err }
 	allocs := []struct {
 		p *uint64
@@ -194,7 +195,7 @@ func (g *gpuBackend) run(j *job, first, count uint64) ([]uint64, error) {
 			unsafe.Pointer(&g.dPool), unsafe.Pointer(&g.dEnts), unsafe.Pointer(&g.dParts), unsafe.Pointer(&np),
 			unsafe.Pointer(&start), unsafe.Pointer(&pt), unsafe.Pointer(&lim),
 			unsafe.Pointer(&g.dBitmap), unsafe.Pointer(&bmask), unsafe.Pointer(&g.dSorted), unsafe.Pointer(&g.nSorted),
-			unsafe.Pointer(&g.dOut), unsafe.Pointer(&g.dCnt), unsafe.Pointer(&oc),
+			unsafe.Pointer(&g.dOut), unsafe.Pointer(&g.dCnt), unsafe.Pointer(&oc), unsafe.Pointer(&g.mode),
 		}
 		if err := g.api.launch(grid, blockSize, params); err != nil {
 			return nil, err
