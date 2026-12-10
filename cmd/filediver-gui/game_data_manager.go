@@ -301,7 +301,7 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheD
 		}
 	}
 
-	a, archivedBuild, err := app.OpenGameSource(ctx, gameDir, build, append(hashes.ParseHashes(hashes.Hashes), foundNames()...), hashes.ParseHashes(hashes.ThinHashes), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(task string, curr, total int) {
+	a, archivedBuild, err := app.OpenGameSource(ctx, gameDir, build, append(hashes.ParseHashes(hashes.Hashes), foundNames()...), append(hashes.ParseHashes(hashes.ThinHashes), foundThinNames()...), stingray_strings.LanguageFriendlyNameToHash["English (US)"], func(task string, curr, total int) {
 		gd.Lock()
 		gd.ProgressTask = task
 		if curr == 0 && total == 0 {
@@ -346,6 +346,14 @@ func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir, build, cach
 
 // nameGuessJobsDir is where the name guesser add-on keeps its jobs (set at start).
 var nameGuessJobsDir string
+
+// foundThinNames are the thin names (tiers A and B) the name guesser add-on found.
+func foundThinNames() []string {
+	if nameGuessJobsDir == "" {
+		return nil
+	}
+	return nameguess.FoundThinNames(nameGuessJobsDir)
+}
 
 // foundNames are the names the name guesser add-on found (see name_guesser.go).
 func foundNames() []string {

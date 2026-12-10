@@ -158,6 +158,24 @@ Then upstream master was merged in, and on top of that:
     2026-12-08 build (exact 64-bit file hash matches) and 28 animation state and entity names found
     inside game files by GPU run 1 (64-bit hash matches, checked by eye).
 
+29. **name guesser: package-based guessing, thin-hash and Wwise modes, Found names list**:
+    - Every file name run now starts with **package-based guessing**: an unnamed file is named after
+      the named files of its own package. From the known names the add-on learns, per file type,
+      which folder (relative to a neighbour), prefix and ending files get (a material in
+      `materials/m_<unit>`, textures `textures/<unit>_nar`, ...), and tries them on every package with
+      unnamed files, plus names made of the package's own words. Quick even on the CPU.
+    - **Thin hashes** mode: the 32-bit names files use inside them (bones, animation events and
+      variables, entity settings, level variables), guessed file by file from the named ones next to
+      them. **Wwise sound events** mode: event names guessed sound bank by sound bank from the named
+      events (FNV-1); Full adds a wide GPU search that keeps only names whose thin hash a file of the
+      build also uses. 32-bit hits get a tier: A (two hashes agree), B (unlikely to be chance),
+      C (check by eye); A and B are loaded into Filediver like found file names.
+    - **Found names** (in the Name Guesser window): every hit of every job in one list. Sure hits start
+      ticked, tier C and "other" hits unticked. The ticked names are saved as a hash+name file for
+      `cmd/tools/addnames`, which can be run from there (dry run first) on a Filediver source folder.
+    - `filediver-nameguess -mode thin|wwise`, and `-holdout 0.05` to measure a strategy: it hides
+      that share of the known names and reports how many come back.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section
