@@ -26,7 +26,7 @@ func CreateCloseableGltfDocument(ctx context.Context, statusf func(format string
 	})
 	closeGLB := func(doc *gltf.Document) error {
 		outPath := filepath.Join(outDir, name)
-		if len(document.Buffers) == 0 {
+		if len(doc.Buffers) == 0 {
 			return nil
 		}
 		closeCtx, _ := extractor.NewContext(
@@ -52,8 +52,8 @@ func CreateCloseableGltfDocument(ctx context.Context, statusf func(format string
 			nil,
 			statusf,
 		)
-		extractor.SaveDocument(closeCtx, doc, "combined", format)
-		return nil
+		// The error used to be dropped, so a failed combined export looked done.
+		return extractor.SaveDocument(closeCtx, doc, "combined", format)
 	}
 	return document, closeGLB
 }

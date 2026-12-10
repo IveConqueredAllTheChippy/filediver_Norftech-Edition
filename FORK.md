@@ -309,6 +309,17 @@ Then upstream master was merged in, and on top of that:
     that build's visibility masks, so cut vehicles with UV-tile damage states (colony rover, LAV/APC) no
     longer show every panel at once.
 
+50. **glTF/glb export fixes and armour colour** (upstream code, BSD, offered upstream): a .blend export no
+    longer hangs when Blender stops early, and no longer reports success when Blender crashed or wrote no
+    file; single-file exports report their save errors; a glb past 4 GiB comes with its `.bin` files; one
+    crashing file fails alone instead of ending the batch; texture slots are read in a fixed order with
+    their settings reset per slot, and a texture is only reused with the same processing, so a material
+    exports the same way every time; single-file material exports work again; valid glTF (alphaCutoff only
+    on MASK, clearcoat declared, no empty animation channels); a missing geometry_group is reported.
+    Customization (LUT) materials (armour, vehicles, weapons) get a baked base colour texture in plain
+    glb/gltf: per pixel the LUT row the id masks pick, its base colour (or camo average), max 1024 px. Not
+    for .blend, which builds the full shader itself.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section
