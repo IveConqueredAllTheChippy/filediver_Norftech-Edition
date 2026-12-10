@@ -23,6 +23,7 @@ import (
 	"github.com/xypwn/filediver/buildarchive"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -332,6 +333,13 @@ func (a *guiApp) drawVersionsBar() {
 		v.selected = -1
 		v.wantedLabel = ""
 		v.previewDir.Store(nil)
+	}
+	if active.Type == previews.AssemblyTypeHash {
+		// a Kit Assembler scene: its parts come from the build it was assembled from
+		if v.previewDir.Load() != nil && v.wantedLabel != "" {
+			imutils.Textf("%v Kit Assembler parts read from build %v (preview only)", fnt.I.History, v.wantedLabel)
+		}
+		return
 	}
 
 	h := v.historyOf(v.store)

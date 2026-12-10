@@ -78,14 +78,24 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 		return
 	}
 	if len(w.asmMatches) == 0 {
+		a.drawSingleUnits(gd, w)
+		if w.asmStatus != "" {
+			imgui.PushTextWrapPos()
+			imgui.TextUnformatted(w.asmStatus)
+			imgui.PopTextWrapPos()
+		}
 		imgui.PushTextWrapPos()
-		if active.Type == unitTypeHash && w.followPreview {
+		if w.otherBuild() {
+			imutils.Textf("%v assemblies in build %v. Search e.g. apc, frv, lav, rover, combat_walker: matching assemblies and single units of that build are listed.", len(m.list), w.src.build.Label())
+		} else if active.Type == unitTypeHash && w.followPreview {
 			imutils.Textf("%v: not part of any of the %v mounted-part assemblies.", gd.LookupHash(active.Name), len(m.list))
 		} else {
 			imutils.Textf("%v assemblies of a unit with parts mounted on it (vehicles and their guns, combat walker arms, the GATER turret, ...). Open one of their parts in Preview, or search e.g. frv, combat_walker, oil_rig.", len(m.list))
 		}
-		imgui.TextDisabled(fmt.Sprintf("Mounts and damage masks from %v.", gd.EntitySource))
-		if gd.EntitySource == "embedded (live)" {
+		if !w.otherBuild() {
+			imgui.TextDisabled(fmt.Sprintf("Mounts and damage masks from %v.", gd.EntitySource))
+		}
+		if !w.otherBuild() && gd.EntitySource == "embedded (live)" {
 			imgui.TextDisabled("Older builds use their own when their tables are plain (release builds), filediver carries them, or a key file is set.")
 		}
 		imgui.PopTextWrapPos()
@@ -95,6 +105,7 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 		w.asmSelected = 0
 	}
 
+	a.drawSingleUnits(gd, w)
 	// ---- the assemblies this part belongs to
 	imutils.Textf("%v assemblies:", len(w.asmMatches))
 	rows := min(len(w.asmMatches), 8)
@@ -117,7 +128,10 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 	if ed.forAsm != asmIdx || ed.choice == nil {
 		ed.reset(asmIdx)
 	}
-	skins := skinsFor(gd, asm)
+	var skins []datalib.UnitSkinOverride
+	if !w.otherBuild() { // skins are the browsed build's
+		skins = skinsFor(gd, asm)
+	}
 	if ed.skin >= len(skins) {
 		ed.skin = -1
 	}
@@ -209,8 +223,7 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 	}
 	shown := a.preview.ActiveID() == stingray.NewFileID(asm.Entity, previews.AssemblyTypeHash)
 	if imgui.Button(fnt.I.Preview+" Assemble in Preview##asm") || (reassemble && shown) {
-		res := a.preview.ShowAssembly(asm.Entity, asm.Name, parts, skin)
-		w.lastActive = a.preview.ActiveID()
+		res := a.showAssembly(w, asm.Entity, asm.Name, parts, skin)
 		loaded, unplaced := 0, 0
 		for i := range parts {
 			if res.Loaded[i] {
@@ -230,14 +243,22 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 	}
 	imgui.SetItemTooltip("Load the base unit and every mounted unit in Preview, each placed on the node it is mounted on")
 	imgui.SameLine()
-	if imgui.Button(fnt.I.FileExport + " Select part units for export##asm") {
+	imgui.BeginDisabledV(w.otherBuild())
+	exportClicked := imgui.Button(fnt.I.FileExport + " Select part units for export##asm")
+	imgui.EndDisabled()
+	if w.otherBuild() {
+		if imgui.IsItemHoveredV(imgui.HoveredFlagsAllowWhenDisabled) {
+			imgui.SetTooltip("Parts from another build are preview only (switch the browser to that build to export them)")
+		}
+	}
+	if exportClicked {
 		if w.replaceExport {
 			clear(a.filesSelectedForExport)
 		}
 		n, missing := 0, 0
 		for _, p := range parts {
 			id := stingray.NewFileID(p.Unit, unitTypeHash)
-			if _, ok := gd.DataDir.Files[id]; !ok {
+			if !w.srcHas(gd, id) {
 				missing++
 				continue
 			}
@@ -294,10 +315,12 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 			}
 			imgui.TableNextColumn()
 			id := stingray.NewFileID(p.Unit, unitTypeHash)
-			if _, ok := gd.DataDir.Files[id]; ok {
+			if w.otherBuild() && w.srcHas(gd, id) {
+				imutils.Textf("%v: %v", i, gd.LookupHash(p.Unit))
+			} else if w.srcHas(gd, id) {
 				widgets.GamefileLinkTextF(id, "%v: %v", i, gd.LookupHash(p.Unit))
 			} else {
-				imgui.TextDisabled(fmt.Sprintf("%v: %v (not in this build)", i, gd.LookupHash(p.Unit)))
+				imgui.TextDisabled(fmt.Sprintf("%v: %v (not in %v)", i, gd.LookupHash(p.Unit), w.srcName(a)))
 			}
 			imgui.TableNextColumn()
 			if n := len(m.byUnit[p.Unit]); n <= 1 {
