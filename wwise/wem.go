@@ -91,6 +91,7 @@ func readWemHeader(r io.ReadSeeker) (*wemHeader, error) {
 	}
 
 	// Read RIFF header
+	riffEnd := fileSize
 	{
 		var riff riffHeader
 
@@ -102,15 +103,17 @@ func readWemHeader(r io.ReadSeeker) (*wemHeader, error) {
 			return nil, errors.New("RIFF type not \"WAVE\"")
 		}
 
-		if int64(riff.RiffSize+0x08) != fileSize {
+		// Some streams carry padding after the RIFF data; only a RIFF that claims more than the file is broken.
+		if int64(riff.RiffSize)+0x08 > fileSize {
 			return nil, fmt.Errorf("RIFF size (%v) does not match file size (%v)", riff.RiffSize+0x08, fileSize)
 		}
+		riffEnd = int64(riff.RiffSize) + 0x08
 	}
 
 	// Read chunks
 	var chunks wemChunks
 	{
-		sc := newChunkScanner(r, 0x0c, uint32(fileSize), endian)
+		sc := newChunkScanner(r, 0x0c, uint32(riffEnd), endian)
 		for sc.Next() {
 			ck := sc.Chunk()
 			typeStr := string(ck.Type[:])
@@ -138,7 +141,7 @@ func readWemHeader(r io.ReadSeeker) (*wemHeader, error) {
 		}
 	}
 
-	if chunks.FmtSize != 0x42 {
+	if chunks.FmtSize < 0x10 {
 		return nil, errors.New("unsupported fmt size")
 	}
 
@@ -148,20 +151,45 @@ func readWemHeader(r io.ReadSeeker) (*wemHeader, error) {
 	}
 	var format wemFmt
 	{
-		if err := binary.Read(r, endian, &format); err != nil {
+		// Plain PCM streams can have a shorter fmt chunk (0x10/0x18) than Vorbis (0x42).
+		raw := make([]byte, binary.Size(format))
+		if _, err := io.ReadFull(r, raw[:min(int(chunks.FmtSize), len(raw))]); err != nil {
+			return nil, err
+		}
+		if _, err := binary.Decode(raw, endian, &format); err != nil {
 			return nil, err
 		}
 
-		if format.Format != 0xFFFF { // custom vorbis codec
-			return nil, errors.New("unsupported audio codec")
+		switch format.Format {
+		case 0xFFFF: // custom vorbis codec
+			if chunks.FmtSize != 0x42 {
+				return nil, errors.New("unsupported fmt size")
+			}
+		case 0xFFFE, 0x0001: // PCM (Wwise "PCM" codec / plain WAVE PCM)
+			if format.BitsPerSample != 16 && format.BitsPerSample != 24 && format.BitsPerSample != 8 {
+				return nil, fmt.Errorf("unsupported PCM bit depth %v", format.BitsPerSample)
+			}
+			if format.Channels == 0 {
+				return nil, errors.New("PCM stream without channels")
+			}
+		default:
+			return nil, fmt.Errorf("unsupported audio codec 0x%04x", format.Format)
 		}
 
-		if format.ChannelLayout&0xFF == uint32(format.Channels) {
+		if chunks.FmtSize >= 0x18 && format.ChannelLayout&0xFF == uint32(format.Channels) {
 			channelType := (format.ChannelLayout >> 8) & 0x0F
 			format.ChannelLayout = format.ChannelLayout >> 12
 			if channelType != 1 {
-				return nil, errors.New("unsupported channel type")
+				if format.Format == 0xFFFF {
+					return nil, errors.New("unsupported channel type")
+				}
+				format.ChannelLayout = 0
 			}
+		} else if format.Format != 0xFFFF && chunks.FmtSize < 0x18 {
+			format.ChannelLayout = 0
+		}
+		if format.Format != 0xFFFF && format.ChannelLayout == 0 {
+			format.ChannelLayout = uint32(defaultChannelLayout(int(format.Channels)))
 		}
 	}
 
@@ -411,12 +439,61 @@ type Wem struct {
 	r   io.ReadSeeker
 	dec *vorbis.Decoder
 	hdr *wemHeader
+
+	// Plain PCM streams: interleaved little/big-endian integer samples.
+	pcm     []byte
+	pcmPos  int
+	pcmBuf  []float32
+	pcmBits int
+}
+
+// pcmFramesPerDecode is how many sample frames one Decode call returns for PCM.
+const pcmFramesPerDecode = 4096
+
+// defaultChannelLayout gives the usual speaker set for a channel count, for
+// streams that store none.
+func defaultChannelLayout(channels int) ChannelLayout {
+	switch channels {
+	case 1:
+		return ChannelLayout(SpeakerFC)
+	case 2:
+		return ChannelLayout(SpeakerFL | SpeakerFR)
+	case 4:
+		return ChannelLayout(SpeakerFL | SpeakerFR | SpeakerBL | SpeakerBR)
+	case 6:
+		return ChannelLayout(SpeakerFL | SpeakerFR | SpeakerFC | SpeakerLFE | SpeakerBL | SpeakerBR)
+	}
+	return ChannelLayout(uint32(1)<<min(channels, 31) - 1)
 }
 
 func openWem(r io.ReadSeeker) (*Wem, error) {
 	h, err := readWemHeader(r)
 	if err != nil {
 		return nil, err
+	}
+
+	if h.Format.Format != 0xFFFF {
+		end := int64(h.Chunks.DataOffset) + int64(h.Chunks.DataSize)
+		if end > h.FileSize {
+			end = h.FileSize
+		}
+		if _, err := r.Seek(int64(h.Chunks.DataOffset), io.SeekStart); err != nil {
+			return nil, err
+		}
+		data := make([]byte, end-int64(h.Chunks.DataOffset))
+		if _, err := io.ReadFull(r, data); err != nil {
+			return nil, err
+		}
+		bits := int(h.Format.BitsPerSample)
+		frame := int(h.Format.Channels) * bits / 8
+		data = data[:len(data)/frame*frame]
+		return &Wem{
+			r:       r,
+			hdr:     h,
+			pcm:     data,
+			pcmBits: bits,
+			pcmBuf:  make([]float32, pcmFramesPerDecode*int(h.Format.Channels)),
+		}, nil
 	}
 
 	extraOffset := h.Chunks.FmtOffset + 0x18
@@ -509,6 +586,10 @@ func OpenWem(r io.ReadSeeker) (*Wem, error) {
 func (w *Wem) Decode() ([]float32, error) {
 	const errPfx = errPfx + "Wem: Decode: "
 
+	if w.dec == nil {
+		return w.decodePCM()
+	}
+
 	data, err := w.dec.Decode()
 	if err != nil {
 		return nil, fmt.Errorf("%vwwise_vorbis: %w", errPfx, err)
@@ -531,5 +612,47 @@ func (w *Wem) ChannelLayout() ChannelLayout {
 
 // Maximum amount of samples that can be decoded from a single packet.
 func (w *Wem) BufferSize() int {
+	if w.dec == nil {
+		return len(w.pcmBuf)
+	}
 	return w.dec.BufferSize()
+}
+
+// IsPCM tells whether the stream holds plain PCM samples instead of Vorbis.
+func (w *Wem) IsPCM() bool { return w.dec == nil }
+
+func (w *Wem) decodePCM() ([]float32, error) {
+	if w.pcmPos >= len(w.pcm) {
+		return nil, io.EOF
+	}
+	bytesPer := w.pcmBits / 8
+	n := min(len(w.pcmBuf), (len(w.pcm)-w.pcmPos)/bytesPer)
+	out := w.pcmBuf[:n]
+	b := w.pcm[w.pcmPos:]
+	big := w.hdr.Endian == binary.BigEndian
+	for i := range out {
+		s := b[i*bytesPer:]
+		switch bytesPer {
+		case 1: // 8-bit WAVE PCM is unsigned
+			out[i] = (float32(s[0]) - 128) / 128
+		case 2:
+			var v int16
+			if big {
+				v = int16(binary.BigEndian.Uint16(s))
+			} else {
+				v = int16(binary.LittleEndian.Uint16(s))
+			}
+			out[i] = float32(v) / 32768
+		case 3:
+			var v int32
+			if big {
+				v = int32(s[0])<<24 | int32(s[1])<<16 | int32(s[2])<<8
+			} else {
+				v = int32(s[2])<<24 | int32(s[1])<<16 | int32(s[0])<<8
+			}
+			out[i] = float32(v) / 2147483648
+		}
+	}
+	w.pcmPos += n * bytesPer
+	return out, nil
 }

@@ -183,7 +183,7 @@ func (pv *WwisePreview) LoadStream(title string, wemData []byte, streamErr error
 				// TODO: Improve downmixing (we're currently
 				// just sampling front left and front right speakers).
 				for i := 0; i < len(samples)/chans; i++ {
-					for j := 0; j < chans; j++ {
+					for j := 0; j < chans && j < len(speakers); j++ {
 						switch speakers[j] {
 						case wwise.SpeakerFL:
 							allSamplesP[0] = append(allSamplesP[0], samples[i*chans+j])
