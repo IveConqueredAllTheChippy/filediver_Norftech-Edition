@@ -747,11 +747,6 @@ func (ml *MaterialManager) textureDataForUpload(name stingray.Hash) textureData 
 		ml.textureData = make(map[stingray.Hash]textureData)
 	}
 	ml.textureDataMutex.Unlock()
-	texName := name.String()
-	if ml.lookupHash != nil {
-		texName = ml.lookupHash(name)
-	}
-	fmt.Printf("[info] texture %v has no data to upload (cleared or never loaded): decoding it now, on the render thread\n", texName)
 	ml.getTextureLoaderFunc(name)()
 	ml.textureDataMutex.Lock()
 	data = ml.textureData[name]

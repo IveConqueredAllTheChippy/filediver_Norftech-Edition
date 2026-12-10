@@ -456,22 +456,30 @@ func main() {
 // writeGzip writes a gzip file through write, and reports any error of the write, the gzip
 // stream or the file.
 func writeGzip(path string, level int, write func(io.Writer) error) error {
-	fo, err := os.Create(path)
+	// Written to a temp file and renamed, so a failed write never leaves a cut-off file.
+	tmp := path + ".tmp"
+	fo, err := os.Create(tmp)
 	if err != nil {
+		return err
+	}
+	fail := func(err error) error {
+		fo.Close()
+		os.Remove(tmp)
 		return err
 	}
 	zw, err := gzip.NewWriterLevel(fo, level)
 	if err != nil {
-		fo.Close()
-		return err
+		return fail(err)
 	}
 	if err := write(zw); err != nil {
-		fo.Close()
-		return err
+		return fail(err)
 	}
 	if err := zw.Close(); err != nil {
-		fo.Close()
+		return fail(err)
+	}
+	if err := fo.Close(); err != nil {
+		os.Remove(tmp)
 		return err
 	}
-	return fo.Close()
+	return os.Rename(tmp, path)
 }

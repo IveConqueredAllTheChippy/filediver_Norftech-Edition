@@ -367,6 +367,7 @@ func (a *guiApp) drawBuildDiffList() {
 	size.Y -= imgui.TextLineHeightWithSpacing()
 	if tab.begin(size, d.cells, func() []int { return d.base }) {
 		clipper := imgui.NewListClipper()
+		defer clipper.Destroy()
 		clipper.Begin(int32(len(d.shown)))
 		scrollIdx := tab.scrollIndex(d.shown)
 		if scrollIdx >= 0 {

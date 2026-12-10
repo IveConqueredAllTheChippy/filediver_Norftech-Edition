@@ -463,6 +463,7 @@ func (t *listTable) drawValueList(c int, src cellSource, base func() []int) {
 	h := min(float32(len(shown))*imgui.FrameHeightWithSpacing()+imgui.CurrentStyle().WindowPadding().Y*2, imutils.S(360))
 	if imgui.BeginChildStrV("##vals", imgui.NewVec2(imutils.S(320), max(h, imgui.FrameHeight())), imgui.ChildFlagsBorders, 0) {
 		clipper := imgui.NewListClipper()
+		defer clipper.Destroy()
 		clipper.Begin(int32(len(shown)))
 		for clipper.Step() {
 			for k := clipper.DisplayStart(); k < clipper.DisplayEnd(); k++ {

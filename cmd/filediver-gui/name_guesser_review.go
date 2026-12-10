@@ -66,6 +66,7 @@ type nameReview struct {
 	mu      sync.Mutex // guards the fields below
 	running bool
 	reading bool       // readFoundRows runs in the background
+	again   bool       // a read was asked for while one ran: read again
 	loaded  []foundRow // its result, not taken yet
 	gotRead bool
 }
@@ -264,6 +265,7 @@ func (a *guiApp) drawNameReview() {
 		imgui.TableSetupColumnV("Job", imgui.TableColumnFlagsWidthStretch, 1, 0)
 		imgui.TableHeadersRow()
 		clipper := imgui.NewListClipper()
+		defer clipper.Destroy()
 		clipper.Begin(int32(len(shown)))
 		for clipper.Step() {
 			for k := clipper.DisplayStart(); k < clipper.DisplayEnd(); k++ {
@@ -364,14 +366,25 @@ func (r *nameReview) startRead(jobsDir, sentDir string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.reading {
+		// A read already running may have started before a save: read again
+		// when it ends, so saved names come back as sent.
+		r.again = true
 		return
 	}
 	r.reading = true
 	go func() {
-		rows := readFoundRows(jobsDir, sentDir)
-		r.mu.Lock()
-		r.loaded, r.gotRead, r.reading = rows, true, false
-		r.mu.Unlock()
+		for {
+			rows := readFoundRows(jobsDir, sentDir)
+			r.mu.Lock()
+			if r.again {
+				r.again = false
+				r.mu.Unlock()
+				continue
+			}
+			r.loaded, r.gotRead, r.reading = rows, true, false
+			r.mu.Unlock()
+			return
+		}
 	}()
 }
 

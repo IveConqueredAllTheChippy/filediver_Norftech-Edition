@@ -334,6 +334,7 @@ func (a *guiApp) drawCutContentList() {
 	size.Y -= imgui.TextLineHeightWithSpacing()
 	if tab.begin(size, c.cells, func() []int { return c.base }) {
 		clipper := imgui.NewListClipper()
+		defer clipper.Destroy()
 		clipper.Begin(int32(len(c.shown)))
 		scrollIdx := tab.scrollIndex(c.shown)
 		if scrollIdx >= 0 {

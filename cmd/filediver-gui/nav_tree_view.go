@@ -242,6 +242,7 @@ func (a *guiApp) drawBrowserTree(newActiveFileID *stingray.FileID) {
 	}
 	indentW := imgui.CurrentStyle().IndentSpacing() * 0.75
 	clipper := imgui.NewListClipper()
+	defer clipper.Destroy()
 	clipper.Begin(int32(len(rows)))
 	if scrollRow >= 0 {
 		clipper.IncludeItemByIndex(int32(scrollRow))

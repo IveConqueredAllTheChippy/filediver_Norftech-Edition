@@ -14,3 +14,5 @@ filediver-cli.exe
 /bundles.dsaa
 /xamls-dumps
 /xamls
+/cmd/filediver-nameguess/filediver-nameguess
+/cmd/filediver-nameguess/filediver-nameguess.exe

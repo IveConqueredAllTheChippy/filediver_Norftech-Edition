@@ -223,6 +223,7 @@ func (a *guiApp) drawBrowserList(newActiveFileID *stingray.FileID) {
 		scrollIdx = slices.IndexFunc(bt.shown, func(i int) bool { return gd.SearchBase[i] == *newActiveFileID })
 	}
 	clipper := imgui.NewListClipper()
+	defer clipper.Destroy()
 	clipper.Begin(int32(len(bt.shown)))
 	if scrollIdx >= 0 {
 		clipper.IncludeItemByIndex(int32(scrollIdx))
