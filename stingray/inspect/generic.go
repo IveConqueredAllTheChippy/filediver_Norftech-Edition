@@ -95,15 +95,26 @@ func headerNode(main []byte, lk Lookup) *Node {
 		if s := fourCC(main[off : off+4]); s != "" {
 			parts = append(parts, fmt.Sprintf("text %q", s))
 		}
-		if name, ok := lk.thin(stingray.ThinHash{Value: v}); ok && v > 0xffff {
-			parts = append(parts, "thin name "+name)
-		}
+		named := false
 		if off%8 == 0 {
 			if v64, err := b.u64(off); err == nil {
 				if name, ok := lk.hash(stingray.Hash{Value: v64}); ok {
 					parts = append(parts, "name "+name)
+					named = true
 				}
 			}
+		}
+		// The upper half of a 64-bit name is also its thin hash: don't name it twice.
+		if off%8 == 4 {
+			if v64, err := b.u64(off - 4); err == nil {
+				if _, ok := lk.hash(stingray.Hash{Value: v64}); ok {
+					parts = append(parts, "(second half of the name above)")
+					named = true
+				}
+			}
+		}
+		if name, ok := lk.thin(stingray.ThinHash{Value: v}); ok && v > 0xffff && !named {
+			parts = append(parts, "thin name "+name)
 		}
 		n.Add(NO(off, fmt.Sprintf("+0x%02x", off), strings.Join(parts, "  |  ")))
 	}

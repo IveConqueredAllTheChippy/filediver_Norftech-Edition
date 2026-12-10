@@ -177,6 +177,29 @@ func Inspect(id stingray.FileID, typeName string, data [3][]byte, lk Lookup) *Re
 		}
 		r.Names = scanNames(b, lk, MaxFound)
 	}
+	if r.Decoder == "" && (len(r.Names) > 0 || len(r.Strings) > 0) {
+		// Without a reader of its own, what was found inside is the most readable part: put it first.
+		f := N("Found inside", fmt.Sprintf("%v names, %v pieces of text (all in the Names and Text lists)", len(r.Names), len(r.Strings)))
+		for i, x := range r.Names {
+			if i == 25 {
+				f.Add(N("...", fmt.Sprintf("%v more names", len(r.Names)-i)))
+				break
+			}
+			f.Add(NO(int(x.Offset), x.Kind, x.Text))
+		}
+		for i, x := range r.Strings {
+			if i == 25 {
+				f.Add(N("...", fmt.Sprintf("%v more pieces of text", len(r.Strings)-i)))
+				break
+			}
+			n := N("text ("+partName(x.Part)+")", x.Text)
+			if x.Part == stingray.DataMain {
+				n.Offset = x.Offset
+			}
+			f.Add(n)
+		}
+		r.Readable = append([]*Node{f}, r.Readable...)
+	}
 	if len(r.Strings) >= MaxFound {
 		r.Notes = append(r.Notes, fmt.Sprintf("only the first %v strings are listed", MaxFound))
 	}

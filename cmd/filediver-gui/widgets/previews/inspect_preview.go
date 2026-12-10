@@ -31,6 +31,7 @@ type InspectPreview struct {
 	filter     string
 	shownNames []int
 	shownText  []int
+	hasOffsets bool
 }
 
 func NewInspectPreview() *InspectPreview {
@@ -46,6 +47,16 @@ func (pv *InspectPreview) Load(report *inspect.Report, data [3][]byte) {
 			break
 		}
 	}
+	var walk func([]*inspect.Node) bool
+	walk = func(ns []*inspect.Node) bool {
+		for _, n := range ns {
+			if n.Offset >= 0 || walk(n.Children) {
+				return true
+			}
+		}
+		return false
+	}
+	pv.hasOffsets = walk(report.Readable)
 	pv.updateFilter()
 }
 
@@ -145,12 +156,18 @@ func (pv *InspectPreview) Draw(name string) {
 
 func (pv *InspectPreview) drawTree() {
 	const flags = imgui.TableFlagsResizable | imgui.TableFlagsBordersInnerV | imgui.TableFlagsRowBg | imgui.TableFlagsScrollY
-	if !imgui.BeginTableV("##inspect tree", 3, flags, imgui.NewVec2(0, 0), 0) {
+	cols := int32(2)
+	if pv.hasOffsets {
+		cols = 3
+	}
+	if !imgui.BeginTableV("##inspect tree", cols, flags, imgui.NewVec2(0, 0), 0) {
 		return
 	}
 	imgui.TableSetupColumnV("Field", imgui.TableColumnFlagsWidthStretch, 2, 0)
 	imgui.TableSetupColumnV("Value", imgui.TableColumnFlagsWidthStretch, 3, 0)
-	imgui.TableSetupColumnV("Offset", imgui.TableColumnFlagsWidthFixed, imutils.S(70), 0)
+	if pv.hasOffsets {
+		imgui.TableSetupColumnV("Offset", imgui.TableColumnFlagsWidthFixed, imutils.S(70), 0)
+	}
 	imgui.TableSetupScrollFreeze(0, 1)
 	imgui.TableHeadersRow()
 	for i, n := range pv.report.Readable {
@@ -193,8 +210,10 @@ func (pv *InspectPreview) drawNode(n *inspect.Node, depth int) {
 	} else {
 		imgui.TextUnformatted(n.Value)
 	}
-	imgui.TableNextColumn()
-	if n.Offset >= 0 {
+	if pv.hasOffsets {
+		imgui.TableNextColumn()
+	}
+	if pv.hasOffsets && n.Offset >= 0 {
 		if imgui.SmallButton(fmt.Sprintf("0x%x", n.Offset)) {
 			pv.jumpTo(stingray.DataMain, n.Offset)
 		}
