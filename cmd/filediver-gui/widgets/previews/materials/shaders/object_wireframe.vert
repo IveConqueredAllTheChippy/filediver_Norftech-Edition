@@ -27,6 +27,10 @@ void main() {
             + bones[indices.y] * vec4(inPosition, 1.0) * weights.y
             + bones[indices.z] * vec4(inPosition, 1.0) * weights.z
             + bones[indices.w] * vec4(inPosition, 1.0) * weights.w;
+        if (abs(position.w - 1.0) > 0.01) {
+            // bones without a matrix (all zero, or no weights): keep the bind pose, as object.vert does
+            position = vec4(inPosition, 1.0);
+        }
     }
     gl_Position = projection * view * model * instModel * position;
     UV = inUV;

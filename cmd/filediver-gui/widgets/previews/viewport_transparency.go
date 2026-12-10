@@ -99,14 +99,8 @@ func SetViewportShields(on bool) {
 	}
 }
 
-// ViewportShields reports whether energy shields are drawn.
-func ViewportShields() bool { return viewportShields }
-
 // shieldClock drives the shields' scrolling noise.
 var shieldClock = time.Now()
-
-// ViewportSeeThrough reports whether the see-through pass is on.
-func ViewportSeeThrough() bool { return viewportSeeThrough }
 
 // SetViewportSeeThroughEffects says whether the pass also blends effect materials
 // (translucent and additive kinds). Off: they draw opaque as before.
@@ -116,9 +110,6 @@ func SetViewportSeeThroughEffects(on bool) {
 		viewportSeeThroughVersion++
 	}
 }
-
-// ViewportSeeThroughEffects reports whether effect materials are blended too.
-func ViewportSeeThroughEffects() bool { return viewportSeeThroughFX }
 
 // SetViewportGlassOpacity sets how much glass covers what lies behind it (0.05-0.95);
 // 0 or less means the default.
@@ -154,7 +145,7 @@ func seeThroughKindOf(slot, matName, baseName string) seeThroughKind {
 	// Order matters: "illuminate_mesh_additive_fresnel" is additive, "prop_glass_emissive"
 	// is glass, "mesh_particle_transparent_..." is translucent.
 	switch {
-	case has("additive", "hologram", "_fresnel"):
+	case has("additive", "_fresnel") || materials.IsHologramName(matName) || materials.IsHologramName(baseName):
 		return seeThroughAdditive
 	case has("glass", "optics", "visor"):
 		return seeThroughGlass
@@ -197,32 +188,76 @@ func (k seeThroughKind) active() bool {
 	return false
 }
 
+// shownAtLoad returns whether a freshly loaded group of this kind starts shown, given
+// whether its slot name alone would show it. It matches what syncSeeThrough would set, so a
+// unit loaded while a toggle is already flipped (syncSeeThrough only runs on a change) does
+// not draw shields opaque with Energy shields off, or keep the "transparent" slots hidden
+// with the pass on.
+func (k seeThroughKind) shownAtLoad(nameShown bool) bool {
+	if k == seeThroughShield {
+		return viewportShields
+	}
+	return nameShown || k.active()
+}
+
 // syncSeeThrough shows the hidden "transparent" glass slots while the pass is on (they start
 // hidden because drawn opaque they cover what is behind them) and hides them again when it
-// is turned off.
+// is turned off. It also rebuilds the list of meshes drawSeeThrough draws when a toggle or
+// the loaded meshes changed.
 func (pv *UnitPreviewState) syncSeeThrough() {
-	if pv.seeThroughVersion == viewportSeeThroughVersion {
-		return
-	}
-	pv.seeThroughVersion = viewportSeeThroughVersion
-	for _, objs := range pv.objects {
-		for _, obj := range objs {
-			for i, m := range obj.materials {
-				if m == nil || i >= len(obj.seeThrough) || obj.seeThrough[i] == seeThroughNone {
-					continue
+	if pv.seeThroughVersion != viewportSeeThroughVersion {
+		pv.seeThroughVersion = viewportSeeThroughVersion
+		pv.seeThroughStale = true
+		for _, objs := range pv.objects {
+			for _, obj := range objs {
+				for i, m := range obj.materials {
+					if m == nil || i >= len(obj.seeThrough) || obj.seeThrough[i] == seeThroughNone {
+						continue
+					}
+					if obj.seeThrough[i] == seeThroughShield {
+						// shields off: hidden (their shader is meant to be blended)
+						m.SetShown(viewportShields)
+						continue
+					}
+					if materialShown(m.Name()) {
+						continue
+					}
+					m.SetShown(obj.seeThrough[i].active())
 				}
-				if obj.seeThrough[i] == seeThroughShield {
-					// shields off: hidden (their shader is meant to be blended)
-					m.SetShown(viewportShields)
-					continue
-				}
-				if materialShown(m.Name()) {
-					continue
-				}
-				m.SetShown(obj.seeThrough[i].active())
 			}
 		}
 	}
+	if pv.seeThroughStale {
+		pv.seeThroughStale = false
+		pv.seeThroughMeshes = pv.activeSeeThroughMeshes(pv.seeThroughMeshes[:0])
+	}
+}
+
+// activeSeeThroughMeshes appends to list one item per mesh and class (blended or
+// additive) that has active see-through groups; depth is left for drawSeeThrough.
+func (pv *UnitPreviewState) activeSeeThroughMeshes(list []seeThroughItem) []seeThroughItem {
+	for fileID, objs := range pv.objects {
+		for mesh, obj := range objs {
+			var blended, additive bool
+			for _, k := range obj.seeThrough {
+				if !k.active() {
+					continue
+				}
+				if k == seeThroughAdditive {
+					additive = true
+				} else {
+					blended = true
+				}
+			}
+			if blended {
+				list = append(list, seeThroughItem{fileID: fileID, mesh: mesh})
+			}
+			if additive {
+				list = append(list, seeThroughItem{fileID: fileID, mesh: mesh, additive: true})
+			}
+		}
+	}
+	return list
 }
 
 // isSeeThroughGroup says whether drawLists leaves this group to drawSeeThrough.
@@ -294,36 +329,19 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 	if !viewportSeeThrough && !viewportShields {
 		return
 	}
-	var items []seeThroughItem
+	// the list syncSeeThrough keeps; only the depths (the camera moves) and the instance
+	// counts (the draw list changes) are per frame, into a buffer kept between frames
+	items := pv.seeThroughItems[:0]
 	viewModel := view.Mul4(model)
-	for fileID, objs := range pv.objects {
-		for mesh, obj := range objs {
-			if obj.numInstances <= 0 {
-				continue
-			}
-			var blended, additive bool
-			for _, k := range obj.seeThrough {
-				if !k.active() {
-					continue
-				}
-				if k == seeThroughAdditive {
-					additive = true
-				} else {
-					blended = true
-				}
-			}
-			if !blended && !additive {
-				continue
-			}
-			depth := pv.meshViewDepth(fileID, mesh, &obj, viewModel)
-			if blended {
-				items = append(items, seeThroughItem{fileID, mesh, depth, false})
-			}
-			if additive {
-				items = append(items, seeThroughItem{fileID, mesh, depth, true})
-			}
+	for _, it := range pv.seeThroughMeshes {
+		obj, ok := pv.objects[it.fileID][it.mesh]
+		if !ok || obj.numInstances <= 0 {
+			continue
 		}
+		it.depth = pv.meshViewDepth(it.fileID, it.mesh, &obj, viewModel)
+		items = append(items, it)
 	}
+	pv.seeThroughItems = items
 	if len(items) == 0 {
 		return
 	}
@@ -366,7 +384,9 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 				gl.BlendColor(0, 0, 0, viewportGlassOpacity)
 				gl.BlendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
 			}
-			setMaterialUniforms(m, model, view, projection, viewPosition, udims, &obj.hasVisibilityMasks)
+			if err := setMaterialUniforms(m, model, view, projection, viewPosition, udims, &obj.hasVisibilityMasks); err != nil {
+				panic(err) // as drawLists: a uniform of the wrong type is a bug
+			}
 			pv.seeThroughDraws++
 			gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
 			gl.DrawElementsInstanced(gl.TRIANGLES, obj.numIndices[group], obj.indexType[group], nil, obj.numInstances)
@@ -381,15 +401,27 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 	gl.UseProgram(0)
 }
 
-// setMaterialUniforms sets the per-draw uniforms drawLists sets; a material without one of
-// them simply does not use it.
-func setMaterialUniforms(m materials.Material, model, view, projection mgl32.Mat4, viewPosition mgl32.Vec3, udims any, hasMasks *int32) {
-	_ = m.SetUniform("model", 1, model)
-	_ = m.SetUniform("view", 1, view)
-	_ = m.SetUniform("projection", 1, projection)
-	_ = m.SetUniform("viewPosition", 1, viewPosition)
-	_ = m.SetUniform("udimShown[0]", 64, udims)
-	_ = m.SetUniform("hasVisibilityMasks", 1, hasMasks)
+// setMaterialUniforms sets the per-draw uniforms of drawLists and drawSeeThrough; a
+// material without one of them simply does not use it. It returns the first error
+// other than a missing uniform (a value of the wrong type).
+//
+// hasVisibilityMasks is set on every draw: materials share their shader program, so a
+// flag set once at load was overwritten by the next unit loaded (a seated diver turned
+// the walker's masks off and its damage and cable pieces showed).
+func setMaterialUniforms(m materials.Material, model, view, projection mgl32.Mat4, viewPosition mgl32.Vec3, udims any, hasMasks *int32) error {
+	var first error
+	set := func(name string, count int32, value any) {
+		if err := m.SetUniform(name, count, value); err != nil && err != materials.UNIFORM_NOT_FOUND && first == nil {
+			first = err
+		}
+	}
+	set("model", 1, model)
+	set("view", 1, view)
+	set("projection", 1, projection)
+	set("viewPosition", 1, viewPosition)
+	set("udimShown[0]", 64, udims)
+	set("hasVisibilityMasks", 1, hasMasks)
+	return first
 }
 
 // DrawViewportSeeThroughCheckbox draws the see-through toggles (lighting popup and

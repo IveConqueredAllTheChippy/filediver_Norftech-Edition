@@ -44,7 +44,9 @@ layout(shared, binding = 0) uniform LutSettingsBlock {
     float use_decal_rgb_channels;
     float underlying_normal_behind_decal_opacity;
     // fork: capes. The id mask is the kit's decal_scalar_fields: R/G/B pick LUT rows 1-3
-    // over the base row 0, A is the cape outline, back faces use row 4.
+    // over the base row 0, A is the cape outline, back faces (the inside) use row 4.
+    // gl_FrontFacing is true on the back faces here: the game's winding is the other way
+    // round to GL's (see speedtree.frag and bugs.frag, which flip their normals on it too).
     bool cape_mask;
 };
 
@@ -68,7 +70,7 @@ uint getCapeLutRow() {
     if (m.r >= 0.5) row = 1;
     if (m.g >= 0.5) row = 2;
     if (m.b >= 0.5) row = 3;
-    if (gl_FrontFacing) row = 4;
+    if (gl_FrontFacing) row = 4; // back face: the inside of the cape (see cape_mask)
     return min(row, uint(textureSize(material_lut, 0).y - 1));
 }
 
@@ -260,8 +262,8 @@ void main() {
         camo_mix = 1.0;
     }
 
-    // pattern mask (fork: not on capes)
-    if (base_color.w != 3.0 && !cape_mask) {
+    // pattern mask (capes returned above and never get here)
+    if (base_color.w != 3.0) {
         vec4 pattern_color = texelFetch(pattern_lut, ivec2(0, 0), 0);
         if (pattern_color.w != -1.0) {
             int depth = textureSize(pattern_masks_array, 0).z;
