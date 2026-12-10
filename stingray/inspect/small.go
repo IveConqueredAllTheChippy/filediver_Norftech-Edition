@@ -7,6 +7,7 @@ package inspect
 import (
 	"fmt"
 
+	"github.com/xypwn/filediver/internal/lebuf"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -16,12 +17,12 @@ func init() {
 
 // decodeWwiseDep: 4-byte magic, u32 length, then the bank path (with a final 0).
 func decodeWwiseDep(main []byte, lk Lookup) ([]*Node, error) {
-	b := buf(main)
-	l, err := b.u32(4)
+	b := lebuf.Buf(main)
+	l, err := b.U32(4)
 	if err != nil {
 		return nil, err
 	}
-	if l == 0 || !b.ok(8, int(l)) {
+	if l == 0 || !b.Ok(8, int(l)) {
 		return nil, fmt.Errorf("text length %v does not fit", l)
 	}
 	path := string(main[8 : 8+int(l)-1])

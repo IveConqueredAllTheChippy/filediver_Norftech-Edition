@@ -210,3 +210,19 @@ func BenchmarkInspect8MB(b *testing.B) {
 }
 
 var _ = bytes.Index
+
+func TestExtraThinWithoutLookup(t *testing.T) {
+	h := stingray.Sum("grenade").Thin()
+	if got := (Lookup{}).ThinName(h); got != "grenade" {
+		t.Fatalf("no Thin lookup: %v", got)
+	}
+}
+
+func TestFindTagsPerTagCap(t *testing.T) {
+	// One tag filling the file must not hide the others.
+	b := append(bytes.Repeat([]byte("AR  "), maxTagsEach+10), "VR  "...)
+	tags := findTags(b, []string{"AR  ", "VR  "})
+	if len(tags) != maxTagsEach+1 || tags[len(tags)-1].tag != "VR  " {
+		t.Fatalf("%d tags, last %+v", len(tags), tags[len(tags)-1])
+	}
+}

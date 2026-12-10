@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+
+	"github.com/xypwn/filediver/internal/lebuf"
 )
 
 // Havok binary tagfiles (TAG0) are self-describing: each section starts with a
@@ -46,7 +48,7 @@ func havokSectionAt(b []byte, off, end int) (havokSection, bool) {
 	if off < 0 || off+8 > end || off+8 > len(b) {
 		return havokSection{}, false
 	}
-	v, _ := buf(b).u32be(off)
+	v, _ := lebuf.Buf(b).U32BE(off)
 	size := int(v & 0x3fffffff)
 	tag := string(b[off+4 : off+8])
 	if size < 8 || off+size > end || fourCC([]byte(tag)) == "" {

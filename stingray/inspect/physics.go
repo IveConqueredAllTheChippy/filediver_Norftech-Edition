@@ -6,16 +6,19 @@ package inspect
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
+	"github.com/xypwn/filediver/internal/lebuf"
 	"github.com/xypwn/filediver/stingray"
 )
 
 // Physics files are a Stingray wrapper with Havok tagfiles inside. The layout
-// below is the hub's (docs/notes/physics-hub-research.md: AGP-09, AGP-13, EN6-04);
-// every part checks its own values and says so when they don't fit, so a wrong
+// below is the one worked out for the hub's vehicle tools (header, actor and
+// vehicle blocks); every part checks its own values and says so when they don't fit, so a wrong
 // guess shows up as a note, never as made-up numbers. Read only: editing physics
 // belongs to the hub's vehicle tools, not Filediver.
 
@@ -26,21 +29,21 @@ func init() {
 const unverified = "layout from hub notes; values checked for sense only"
 
 func decodePhysics(main []byte, lk Lookup) ([]*Node, error) {
-	b := buf(main)
+	b := lebuf.Buf(main)
 	var nodes []*Node
 
 	// Header: upstream's struct; bytes 8-15 are the file's own name (AGP-09).
 	hdr := NO(0, "Header", "")
-	if v, err := b.u64(0); err == nil {
+	if v, err := b.U64(0); err == nil {
 		hdr.Add(NO(0, "type or id", lk.HashName(stingray.Hash{Value: v})))
 	}
-	if v, err := b.u64(8); err == nil {
+	if v, err := b.U64(8); err == nil {
 		hdr.Add(NO(8, "own name", lk.HashName(stingray.Hash{Value: v})))
 	}
-	if v, err := b.u32(16); err == nil {
+	if v, err := b.U32(16); err == nil {
 		hdr.Add(NO(16, "size field", fmt.Sprint(v)))
 	}
-	if b.ok(0x20, 24) {
+	if b.Ok(0x20, 24) {
 		// The end of the source name, as text (upstream's NameEnd).
 		end := bytes.IndexByte(main[0x20:0x38], 0)
 		if end < 0 {
@@ -52,7 +55,7 @@ func decodePhysics(main []byte, lk Lookup) ([]*Node, error) {
 	}
 	for i, label := range []string{"pointer list offset", "first section offset", "second section offset"} {
 		off := 0x4c + 4*i
-		if v, err := b.u32(off); err == nil {
+		if v, err := b.U32(off); err == nil {
 			hdr.Add(NO(off, label, fmt.Sprintf("0x%x", v)))
 		}
 	}
@@ -100,11 +103,15 @@ type tagPos struct {
 	tag string
 }
 
+// maxTagsEach caps the matches of one tag, so a file full of one tag's bytes
+// still lists the others.
+const maxTagsEach = 4096
+
 func findTags(b []byte, tags []string) []tagPos {
 	var out []tagPos
 	for _, tag := range tags {
 		pos := 0
-		for len(out) < 4096 {
+		for range maxTagsEach {
 			i := bytes.Index(b[pos:], []byte(tag))
 			if i < 0 {
 				break
@@ -113,19 +120,15 @@ func findTags(b []byte, tags []string) []tagPos {
 			pos += i + 4
 		}
 	}
-	// sort by offset
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j].off < out[j-1].off; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
-	}
+	// Different 4-byte tags never start at the same offset, so the order is total.
+	slices.SortFunc(out, func(a, b tagPos) int { return cmp.Compare(a.off, b.off) })
 	return out
 }
 
-func f32s(b buf, off, n int) []float32 {
+func f32s(b lebuf.Buf, off, n int) []float32 {
 	out := make([]float32, 0, n)
 	for i := 0; i < n; i++ {
-		f, err := b.f32(off + 4*i)
+		f, err := b.F32(off + 4*i)
 		if err != nil {
 			break
 		}
@@ -149,10 +152,10 @@ func sane(f float32) bool {
 // actorsNode reads the AR block: u32 count, u32 offsets relative to the tag.
 // Per actor: name, template (thin hashes), node, flags, f32 mass at +0x10,
 // shape count at +0x38, shape offsets at +0x3c (EN6-04).
-func actorsNode(b buf, tag int, lk Lookup) *Node {
+func actorsNode(b lebuf.Buf, tag int, lk Lookup) *Node {
 	n := NO(tag, "Actors", "")
 	n.Note = unverified
-	count, err := b.u32(tag + 4)
+	count, err := b.U32(tag + 4)
 	if err != nil || count > 4096 {
 		n.Value = "count does not fit; layout differs here"
 		return n
@@ -161,22 +164,22 @@ func actorsNode(b buf, tag int, lk Lookup) *Node {
 	var totalMass float32
 	dynamic := 0
 	for i := 0; i < int(count); i++ {
-		rel, err := b.u32(tag + 8 + 4*i)
+		rel, err := b.U32(tag + 8 + 4*i)
 		if err != nil {
 			n.Add(N("...", "file ends inside the actor list"))
 			break
 		}
 		a := tag + int(rel)
-		if !b.ok(a, 0x40) {
+		if !b.Ok(a, 0x40) {
 			n.Add(N(fmt.Sprintf("actor %v", i), fmt.Sprintf("offset 0x%x is outside the file", a)))
 			continue
 		}
-		name, _ := b.u32(a)
-		tmpl, _ := b.u32(a + 4)
-		node, _ := b.u32(a + 8)
-		flags, _ := b.u32(a + 12)
-		mass, _ := b.f32(a + 0x10)
-		nShapes, _ := b.u32(a + 0x38)
+		name, _ := b.U32(a)
+		tmpl, _ := b.U32(a + 4)
+		node, _ := b.U32(a + 8)
+		flags, _ := b.U32(a + 12)
+		mass, _ := b.F32(a + 0x10)
+		nShapes, _ := b.U32(a + 0x38)
 		an := NO(a, fmt.Sprintf("actor %v", i), lk.ThinName(stingray.ThinHash{Value: name}))
 		an.Add(
 			NO(a+4, "template", lk.ThinName(stingray.ThinHash{Value: tmpl})),
@@ -212,17 +215,17 @@ func actorsNode(b buf, tag int, lk Lookup) *Node {
 
 // shapeNode reads one shape: type, material, filter, node; 4x4 matrix at +0x10;
 // size and data offset at +0x88. The offset base is tried as the actor first, then the tag.
-func shapeNode(b buf, actor, tag, offField, idx int, lk Lookup) *Node {
-	rel, err := b.u32(offField)
+func shapeNode(b lebuf.Buf, actor, tag, offField, idx int, lk Lookup) *Node {
+	rel, err := b.U32(offField)
 	if err != nil {
 		return N(fmt.Sprintf("shape %v", idx), "file ends")
 	}
 	for _, base := range []int{actor, tag} {
 		s := base + int(rel)
-		if !b.ok(s, 0x90) {
+		if !b.Ok(s, 0x90) {
 			continue
 		}
-		typ, _ := b.u32(s)
+		typ, _ := b.U32(s)
 		if typ > 64 {
 			continue
 		}
@@ -231,11 +234,11 @@ func shapeNode(b buf, actor, tag, offField, idx int, lk Lookup) *Node {
 		if !ok {
 			continue
 		}
-		mat, _ := b.u32(s + 4)
-		filter, _ := b.u32(s + 8)
-		node, _ := b.u32(s + 12)
-		size, _ := b.u32(s + 0x88)
-		data, _ := b.u32(s + 0x8c)
+		mat, _ := b.U32(s + 4)
+		filter, _ := b.U32(s + 8)
+		node, _ := b.U32(s + 12)
+		size, _ := b.U32(s + 0x88)
+		data, _ := b.U32(s + 0x8c)
 		sn := NO(s, fmt.Sprintf("shape %v", idx), fmt.Sprintf("type %v", typ))
 		sn.Add(
 			NO(s+4, "material", lk.ThinName(stingray.ThinHash{Value: mat})),
@@ -273,11 +276,11 @@ func matrixPosition(m []float32) ([3]float32, bool) {
 var massMarker = append(bytes.Repeat([]byte{0xff}, 28), 0x44, 0, 0, 0)
 
 // vehicleNode reads the vehicle values the community stat tools edit (AGP-13).
-func vehicleNode(b buf, tags []tagPos) *Node {
+func vehicleNode(b lebuf.Buf, tags []tagPos) *Node {
 	n := N("Vehicle", "")
 	n.Note = unverified
 	if i := bytes.Index(b, massMarker); i >= 4 {
-		mass, _ := b.f32(i - 4)
+		mass, _ := b.F32(i - 4)
 		if sane(mass) && mass > 0 {
 			n.Add(NO(i-4, "chassis mass", FormatFloat(mass)))
 			if com := f32s(b, i-4+56, 3); len(com) == 3 {
@@ -290,21 +293,21 @@ func vehicleNode(b buf, tags []tagPos) *Node {
 		switch t.tag {
 		case "VR  ":
 			hasVR = true
-			if z, err := b.u64(t.off + 4); err == nil && z == 0 && !hasTag(tags, "VRE ") {
+			if z, err := b.U64(t.off + 4); err == nil && z == 0 && !hasTag(tags, "VRE ") {
 				n.Value = "not a vehicle (empty vehicle block)"
 			}
 		case "VRE ":
 			e := NO(t.off, "engine", "")
-			if f, err := b.f32(t.off + 24); err == nil {
+			if f, err := b.F32(t.off + 24); err == nil {
 				e.Add(NO(t.off+24, "top rpm", FormatFloat(f)))
 			}
-			if f, err := b.f32(t.off + 28); err == nil {
+			if f, err := b.F32(t.off + 28); err == nil {
 				e.Add(NO(t.off+28, "peak torque", FormatFloat(f)))
 			}
 			n.Add(e)
 		case "VRT ":
 			g := NO(t.off, "gears", "")
-			if c, err := b.u32(t.off + 52); err == nil && c <= 32 {
+			if c, err := b.U32(t.off + 52); err == nil && c <= 32 {
 				g.Value = fmt.Sprint(c)
 				g.Add(NO(t.off+56, "ratios", floatsText(f32s(b, t.off+56, int(c)))))
 			} else {
@@ -313,16 +316,16 @@ func vehicleNode(b buf, tags []tagPos) *Node {
 			n.Add(g)
 		case "VRB ":
 			br := NO(t.off, "brakes", "")
-			if f, err := b.f32(t.off + 16); err == nil {
+			if f, err := b.F32(t.off + 16); err == nil {
 				br.Add(NO(t.off+16, "brake torque 1", FormatFloat(f)))
 			}
-			if f, err := b.f32(t.off + 32); err == nil {
+			if f, err := b.F32(t.off + 32); err == nil {
 				br.Add(NO(t.off+32, "brake torque 2", FormatFloat(f)))
 			}
 			n.Add(br)
 		case "VRW ":
 			w := NO(t.off, "wheels", "")
-			c, err := b.u32(t.off + 4)
+			c, err := b.U32(t.off + 4)
 			if err != nil || c > 32 {
 				w.Value = "count does not fit"
 				n.Add(w)
@@ -330,7 +333,7 @@ func vehicleNode(b buf, tags []tagPos) *Node {
 			}
 			w.Value = fmt.Sprint(c)
 			for i := 0; i < int(c); i++ {
-				rel, err := b.u32(t.off + 8 + 4*i)
+				rel, err := b.U32(t.off + 8 + 4*i)
 				if err != nil {
 					break
 				}

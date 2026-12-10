@@ -114,7 +114,8 @@ func (l *luaReader) count() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	if n < 0 || n > len(l.b) {
+	// Every counted item takes at least one byte.
+	if n < 0 || n > len(l.b)-l.p {
 		return 0, fmt.Errorf("bad count %v at 0x%x", n, l.p-l.sizeInt)
 	}
 	return n, nil
@@ -182,10 +183,6 @@ func (l *luaReader) header() (*Node, error) {
 		return n, errors.New("unusual type sizes")
 	}
 	return n, nil
-}
-
-type luaConst struct {
-	text string
 }
 
 var luaOpNames = [...]string{
@@ -309,6 +306,9 @@ func (l *luaReader) function(label string, depth int) (*Node, error) {
 	// Debug info: line numbers, locals, upvalue names
 	nlines, err := l.count()
 	if err != nil {
+		return n, err
+	}
+	if err := l.need(nlines * l.sizeInt); err != nil {
 		return n, err
 	}
 	lines := make([]int, nlines)

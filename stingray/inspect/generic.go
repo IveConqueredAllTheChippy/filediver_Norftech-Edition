@@ -7,53 +7,15 @@ package inspect
 import (
 	"bytes"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"math"
 	"strings"
 
+	"github.com/xypwn/filediver/internal/lebuf"
 	"github.com/xypwn/filediver/stingray"
 )
 
-var errShort = errors.New("file ends early")
-
-// buf is a bounds-checked little-endian reader over a byte slice.
-type buf []byte
-
-func (b buf) ok(off, n int) bool { return off >= 0 && n >= 0 && off+n <= len(b) && off+n >= off }
-
-func (b buf) u8(off int) (uint8, error) {
-	if !b.ok(off, 1) {
-		return 0, errShort
-	}
-	return b[off], nil
-}
-
-func (b buf) u32(off int) (uint32, error) {
-	if !b.ok(off, 4) {
-		return 0, errShort
-	}
-	return binary.LittleEndian.Uint32(b[off:]), nil
-}
-
-func (b buf) u32be(off int) (uint32, error) {
-	if !b.ok(off, 4) {
-		return 0, errShort
-	}
-	return binary.BigEndian.Uint32(b[off:]), nil
-}
-
-func (b buf) u64(off int) (uint64, error) {
-	if !b.ok(off, 8) {
-		return 0, errShort
-	}
-	return binary.LittleEndian.Uint64(b[off:]), nil
-}
-
-func (b buf) f32(off int) (float32, error) {
-	v, err := b.u32(off)
-	return math.Float32frombits(v), err
-}
+var errShort = lebuf.ErrShort
 
 // plausibleFloat tells whether bits look like a deliberate float value rather
 // than an integer, a hash or padding.
@@ -80,12 +42,12 @@ func FormatFloat(f float32) string {
 // headerNode shows the first bytes as 32-bit rows, with every reading that
 // makes sense: integer, float and any name the value resolves to.
 func headerNode(main []byte, lk Lookup) *Node {
-	b := buf(main)
+	b := lebuf.Buf(main)
 	n := N("First bytes", fmt.Sprintf("%v rows of 4 bytes", min(headerRows, len(b)/4)))
 	n.Note = "generic reading: number, float and name where one fits"
-	for i := 0; i < headerRows && b.ok(i*4, 4); i++ {
+	for i := 0; i < headerRows && b.Ok(i*4, 4); i++ {
 		off := i * 4
-		v, _ := b.u32(off)
+		v, _ := b.U32(off)
 		var parts []string
 		parts = append(parts, fmt.Sprintf("%02x %02x %02x %02x", main[off], main[off+1], main[off+2], main[off+3]))
 		parts = append(parts, fmt.Sprintf("u32 %v", v))
@@ -97,7 +59,7 @@ func headerNode(main []byte, lk Lookup) *Node {
 		}
 		named := false
 		if off%8 == 0 {
-			if v64, err := b.u64(off); err == nil {
+			if v64, err := b.U64(off); err == nil {
 				if name, ok := lk.hash(stingray.Hash{Value: v64}); ok {
 					parts = append(parts, "name "+name)
 					named = true
@@ -106,7 +68,7 @@ func headerNode(main []byte, lk Lookup) *Node {
 		}
 		// The upper half of a 64-bit name is also its thin hash: don't name it twice.
 		if off%8 == 4 {
-			if v64, err := b.u64(off - 4); err == nil {
+			if v64, err := b.U64(off - 4); err == nil {
 				if _, ok := lk.hash(stingray.Hash{Value: v64}); ok {
 					parts = append(parts, "(second half of the name above)")
 					named = true
@@ -292,26 +254,26 @@ func signatureNodes(data [3][]byte) *Node {
 
 // dxbcNode reads a DXBC container: total size and its chunk list (RDEF, ISGN, SHEX...).
 func dxbcNode(raw []byte, off int) *Node {
-	b := buf(raw)
-	total, err := b.u32(off + 24)
+	b := lebuf.Buf(raw)
+	total, err := b.U32(off + 24)
 	if err != nil {
 		return nil
 	}
-	count, err := b.u32(off + 28)
+	count, err := b.U32(off + 28)
 	if err != nil || count > 64 {
 		return nil
 	}
 	n := N("DirectX shader bytecode", fmt.Sprintf("%v, %v chunks", sizeText(int(total)), count))
 	var kinds []string
 	for i := 0; i < int(count); i++ {
-		co, err := b.u32(off + 32 + 4*i)
-		if err != nil || !b.ok(off+int(co), 4) {
+		co, err := b.U32(off + 32 + 4*i)
+		if err != nil || !b.Ok(off+int(co), 4) {
 			break
 		}
 		cc := string(raw[off+int(co) : off+int(co)+4])
 		kinds = append(kinds, cc)
 		if cc == "SHEX" || cc == "SHDR" {
-			if ver, err := b.u32(off + int(co) + 8); err == nil {
+			if ver, err := b.U32(off + int(co) + 8); err == nil {
 				kind := map[uint32]string{0: "pixel", 1: "vertex", 2: "geometry", 3: "hull", 4: "domain", 5: "compute"}[ver>>16]
 				if kind == "" {
 					kind = "unknown"

@@ -77,11 +77,13 @@ func (lk Lookup) hash(h stingray.Hash) (string, bool) {
 }
 
 func (lk Lookup) thin(h stingray.ThinHash) (string, bool) {
-	if lk.Thin == nil || h.Value == 0 {
+	if h.Value == 0 {
 		return "", false
 	}
-	if s, ok := lk.Thin(h); ok {
-		return s, ok
+	if lk.Thin != nil {
+		if s, ok := lk.Thin(h); ok {
+			return s, ok
+		}
 	}
 	if s, ok := extraThin[h]; ok {
 		return s, ok
