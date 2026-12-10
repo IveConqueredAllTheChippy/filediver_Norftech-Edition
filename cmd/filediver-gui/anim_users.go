@@ -11,6 +11,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"slices"
 	"strings"
 	"sync"
@@ -67,40 +68,18 @@ func (a *guiApp) startAnimUsersScan(dd *stingray.DataDir) {
 				u.progress = i
 				u.mu.Unlock()
 			}
-			b, err := dd.Read(id, stingray.DataMain)
-			if err != nil {
-				continue
+			if sm, ok := unitStateMachine(dd, id.Name); ok {
+				smUnits[sm] = append(smUnits[sm], id.Name)
 			}
-			ui, err := unit.LoadInfo(bytes.NewReader(b))
-			if err != nil || ui.StateMachine.Value == 0 {
-				continue
-			}
-			smUnits[ui.StateMachine] = append(smUnits[ui.StateMachine], id.Name)
 		}
 		byAnim := map[stingray.Hash][]stingray.Hash{}
 		animated := map[stingray.Hash]bool{}
 		for sm, us := range smUnits {
-			b, err := dd.Read(stingray.NewFileID(sm, stateMachineTypeHash), stingray.DataMain)
-			if err != nil {
-				continue
+			clips := stateMachineClips(dd, sm)
+			for _, h := range clips {
+				byAnim[h] = append(byAnim[h], us...)
 			}
-			s, err := state_machine.LoadStateMachine(bytes.NewReader(b))
-			if err != nil {
-				continue
-			}
-			seen := map[stingray.Hash]bool{}
-			for _, l := range s.Layers {
-				for _, st := range l.States {
-					for _, h := range st.AnimationHashes {
-						if seen[h] {
-							continue
-						}
-						seen[h] = true
-						byAnim[h] = append(byAnim[h], us...)
-					}
-				}
-			}
-			if len(seen) > 0 {
+			if len(clips) > 0 {
 				for _, x := range us {
 					animated[x] = true
 				}
@@ -125,6 +104,78 @@ func (a *guiApp) startAnimUsersScan(dd *stingray.DataDir) {
 		}
 		u.byAnim, u.animated, u.done, u.progress = byAnim, animated, true, len(units)
 	}()
+}
+
+// unitStateMachine is the state machine a unit names (ok false: none, or
+// the unit does not load).
+func unitStateMachine(dd *stingray.DataDir, id stingray.Hash) (stingray.Hash, bool) {
+	b, err := dd.Read(stingray.NewFileID(id, unitTypeHash), stingray.DataMain)
+	if err != nil {
+		return stingray.Hash{}, false
+	}
+	ui, err := unit.LoadInfo(bytes.NewReader(b))
+	if err != nil || ui.StateMachine.Value == 0 {
+		return stingray.Hash{}, false
+	}
+	return ui.StateMachine, true
+}
+
+// stateMachineClips lists the clips a state machine plays, each once (nil
+// if it does not load).
+func stateMachineClips(dd *stingray.DataDir, sm stingray.Hash) []stingray.Hash {
+	b, err := dd.Read(stingray.NewFileID(sm, stateMachineTypeHash), stingray.DataMain)
+	if err != nil {
+		return nil
+	}
+	s, err := state_machine.LoadStateMachine(bytes.NewReader(b))
+	if err != nil {
+		return nil
+	}
+	var out []stingray.Hash
+	seen := map[stingray.Hash]bool{}
+	for _, l := range s.Layers {
+		for _, st := range l.States {
+			for _, h := range st.AnimationHashes {
+				if !seen[h] {
+					seen[h] = true
+					out = append(out, h)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// animatedUnits reports which of units (all from dd) have a state machine
+// that plays at least one clip. Each state machine is read once. progress
+// (may be nil) is called now and then with the number of units done.
+func animatedUnits(ctx context.Context, dd *stingray.DataDir, units []stingray.Hash, progress func(done int)) map[stingray.Hash]bool {
+	out := map[stingray.Hash]bool{}
+	plays := map[stingray.Hash]bool{}
+	for i, id := range units {
+		if ctx.Err() != nil {
+			return out
+		}
+		if progress != nil && i%64 == 0 {
+			progress(i)
+		}
+		sm, ok := unitStateMachine(dd, id)
+		if !ok {
+			continue
+		}
+		p, known := plays[sm]
+		if !known {
+			p = len(stateMachineClips(dd, sm)) > 0
+			plays[sm] = p
+		}
+		if p {
+			out[id] = true
+		}
+	}
+	if progress != nil {
+		progress(len(units))
+	}
+	return out
 }
 
 // ownerGuesses lists the units in the folder above a clip's animation(s) folder.

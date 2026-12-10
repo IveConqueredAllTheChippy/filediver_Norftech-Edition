@@ -61,6 +61,16 @@ type UnitThumbnails struct {
 
 	// LabelColor, if set, gives a unit's label colour (ok false: default).
 	LabelColor func(stingray.Hash) (col imgui.Vec4, ok bool)
+
+	// CanRender, if set, says whether a unit can be rendered now (e.g. its
+	// build is open). Units it refuses stay "..." tiles and are tried again
+	// in a later frame.
+	CanRender func(stingray.Hash) bool
+
+	// Prefetch lists units to render even while they are scrolled out of
+	// view, after the visible ones (e.g. every unit of a build while that
+	// build is open). Rendered ones are dropped from it.
+	Prefetch []stingray.Hash
 }
 
 func NewUnitThumbnails(
@@ -115,6 +125,13 @@ func (t *UnitThumbnails) ClearCache() {
 }
 
 func (t *UnitThumbnails) NumCached() int { return len(t.cache) }
+
+// State reports whether a unit's thumbnail was rendered, and if so whether
+// it failed (a "no preview" tile).
+func (t *UnitThumbnails) State(id stingray.Hash) (rendered, failed bool) {
+	th, ok := t.cache[id]
+	return ok, ok && th.err != nil
+}
 
 func (t *UnitThumbnails) evict() {
 	for len(t.order) > t.MaxCached {
@@ -288,12 +305,12 @@ func (t *UnitThumbnails) frame() bool {
 // drawn grid. Call once per frame, after Draw.
 func (t *UnitThumbnails) Update() {
 	n := 0
-	for _, id := range t.pending {
-		if n >= t.PerFrame {
-			break
-		}
+	try := func(id stingray.Hash) {
 		if _, done := t.cache[id]; done {
-			continue
+			return
+		}
+		if t.CanRender != nil && !t.CanRender(id) {
+			return
 		}
 		if t.BeforeRender != nil {
 			t.BeforeRender(id)
@@ -306,7 +323,25 @@ func (t *UnitThumbnails) Update() {
 		t.order = append(t.order, id)
 		n++
 	}
+	for _, id := range t.pending {
+		if n >= t.PerFrame {
+			break
+		}
+		try(id)
+	}
 	t.pending = t.pending[:0]
+	// Then the prefetch list, dropping what is rendered.
+	k := 0
+	for _, id := range t.Prefetch {
+		if n < t.PerFrame {
+			try(id)
+		}
+		if _, done := t.cache[id]; !done {
+			t.Prefetch[k] = id
+			k++
+		}
+	}
+	t.Prefetch = t.Prefetch[:k]
 	t.evict()
 }
 
