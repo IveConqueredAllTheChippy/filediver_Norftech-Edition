@@ -1,0 +1,190 @@
+# Which way is better, per stat, for whoever owns the stat (the player's gear, or an enemy).
+# <field name> <+ more is better | - less is better | = no better or worse> <why>
+# The reason quotes or follows the game's own description of the field where it has one.
+# Fields not listed, and unnamed fields, get a grey arrow: changed, direction of benefit unknown.
+# Key stats use their own keys.
+cooldown_duration_success	-	cooldown before the stratagem can be called again
+cooldown_duration_fail	-	cooldown after a failed call-in
+spawn_time	-	call-in time
+uses	+	number of uses
+num_salvos	+	"Number of times the stratagem will fire"
+num_bombs	+	"Number of bombs"
+salvo_interval	-	"Time between salvos"
+bomb_interval	-	"Bomb interval"
+area_size	-	"A random offset applied to a bomb position": bigger scatter is less accurate
+beacon_linger_time	=	how long the beacon stays
+cone_angle	=	firing cone; depends on the weapon
+trigger_time	-	"Time from trigger to explosion"
+throw_velocity_max	+	throw range
+throw_velocity_min	+	throw range
+arming_time	-	mine arming time
+throw_spread	-	mine scatter
+damage	+	damage dealt
+max_damage	=	"The damage cap where the radius won't get larger" (wound size)
+damage_multiplier_min	+	damage multiplier at the smallest charge
+damage_multiplier_overcharge	+	damage multiplier when fully overcharged
+armor_penetration_per_angle	+	armour penetration
+demolition_strength	+	what it can destroy
+force_strength	+	stagger force
+force_impulse	+	push force
+stagger_radius	+	stagger area
+inner_radius	+	full-damage radius of an explosion
+outer_radius	+	damage radius of an explosion
+value	=	depends on the status effect or stat modifier
+mul_value	=	depends on the passive
+distance	+	reach
+distance_multiplier_overcharge	+	arc reach when overcharged
+penetration_multiplier_min	+	penetration at the smallest charge
+penetration_multiplier_overcharge	+	penetration when overcharged
+speed_multiplier_min	+	projectile speed at the smallest charge
+speed	+	projectile speed (less drop and lead)
+drag	-	slows the projectile
+gravity_multiplier	-	more bullet drop
+mass	=	physical mass; effect depends on use
+life_time	+	how long the projectile flies (range)
+life_time_randomness	=	random spread of the lifetime
+lifetime	+	"How long does this status effect last for"
+num_projectiles	+	pellets per shot
+projectiles_per_shot	+	pellets per shot
+num_shrapnel_projectiles	+	shrapnel pieces
+max_ricochets	=	ricochets can hit the shooter too
+ricochet_angle_loss	=	ricochet behaviour
+ricochet_spread_horizontal	=	ricochet behaviour
+ricochet_spread_vertical	=	ricochet behaviour
+ricochet_threshold_angle	=	ricochet behaviour
+ricochet_threshold_speed	=	ricochet behaviour
+arming_distance	-	distance before the round can explode
+explosion_proximity	+	proximity fuse range
+explosion_threshold_angle	=	fuse behaviour
+explosion_delay	-	"Time it takes from armed to explosion"
+removal_delay	=	"Time it takes to remove the explosive after detonating"
+calibre	=	calibre
+strength	+	strength
+magazine_capacity	+	"Number of rounds in one magazine"
+magazines	+	"Starting number of magazines"
+magazines_max	+	"Maximum number of magazines"
+magazines_refill	+	"Number of magazines given on refill"
+ammo	+	"Starting number of rounds"
+ammo_capacity	+	"Maximum number of rounds"
+ammo_refill	+	"Number of rounds given on refill"
+capacity	+	"Total capacity"
+max_amount	+	"Maximum carry capacity of this throwables type"
+start_amount	+	"Number of Throwables To Spawn With"
+refill_amount	+	"Number of Throwables To reill (up to max_amount) when grabbing ammo"
+reload_threshold	+	"Reload is allowed when less than this amount of rounds are left"
+num_burst_rounds	=	rounds per burst
+num_low_ammo_rounds	=	"Number of rounds to play the low ammo effects"
+duration	-	"The duration of the reload"
+rounds_per_minute	+	fire rate
+horizontal	-	"The horizontal spread in MRAD"
+vertical	-	"The vertical spread in MRAD"
+max_angle_spread	-	spread
+max_angle_spread_first_shot	-	spread of the first shot
+horizontal_recoil	-	"Defined in degrees / second" of recoil
+vertical_recoil	-	"Defined in degrees / second" of recoil
+horizontal_bias	=	"How much the recoil is biased, 0 is center"
+random_amount	-	random recoil
+sway_multiplier	-	"Multiplier applied to all sway"
+ergonomics	+	"How response is the weapon when turning, aiming and shooting?"
+aim_block_length	-	"The length of the weapon, used to block the user from aiming when obstructed"
+aim_zoom	=	scope zoom levels
+scope_zeroing	=	zeroing distances
+zeroing_hipfire	=	"The default zeroing distance while not aiming"
+zeroing_slots	=	zeroing distances
+attach_lerp_time	=	animation
+attach_offset_prone	=	animation
+holster_duration	-	"The time it takes to holster this equipment"
+holster_duration_for_attach	-	holster time
+wield_duration	-	"The time it takes to wield this equipment"
+wield_duration_for_attach	-	wield time
+length	=	weapon length
+lost_target_time	=	targeting behaviour
+max_chain_split	+	arc chains to more targets
+overlap_beam_query	=	beam hit test
+primary_fire_mode	=	fire mode
+secondary_fire_mode	=	fire mode
+tertiary_fire_mode	=	fire mode
+proximity_explosion_collision_filter	=	fuse filter
+charge_time	-	"Time it takes for the weapon to reach this charge state"
+full_charge_time	-	"Time it takes for the weapon to reach full charge"
+min_charge_time	-	"The minimum amount of time you must charge to fire the weapon"
+overcharge_time	+	"The time it takes for the weapon to overcharge" (time before it blows up)
+overcharge_limit	+	held this long, it blows up
+charge_gain_per_second	+	"Amount of charge added to the weapon per second while holding the trigger"
+charge_loss_per_second	-	"Amount of charge removed ... while not holding the trigger"
+firing_charge	-	"Charge required to fire"
+maximum_heat	+	"What is the maximum heat this weapon can show": more room before overheating
+heat_build_per_shot	-	"How much heat should build up every time the weapon is fired"
+heat_bleed_speed	+	"How fast should heat bleed off"
+heat_bleed_delay	-	"How long after firing should heat start bleeding off"
+temp_gain_per_second	-	"Amount of temperature added to the weapon per second when firing"
+temp_gain_per_shot	-	"Amount of temperature added to the weapon per shot"
+temp_loss_per_second	+	"Amount of temperature removed from the weapon per second when not firing"
+temp_loss_per_second_overheated	+	"Amount of temperature removed ... after it's overheated"
+temp_loss_modifier_extreme_cold	+	"Scales temperature loss in extreme cold"
+temp_loss_modifier_extreme_heat	+	"Scales temperature loss in extreme heat"
+overheat_temperature	+	"Temperature at which the weapon overheats"
+overheat_duration	-	"How long the weapon remains unfirable after an overheat"
+warning_temperature	=	"Temperature at which the weapon cues an audible warning"
+emission_temperature	=	"Temperature at which the weapon begins emitting smoke/steam particles"
+cooldown_time	-	"The time between stopping fire until the weapon is considered cold again"
+health	+	health
+constitution	+	"Negative health (after health is depleted the constitution ticks down until entity is dead)"
+constitution_changerate	+	"The rate at which health is changed in constitution" (negative: bleeds out)
+health_changerate	+	"How the health changes when not wounded, units per second"
+zone_bleedout_changerate	=	"The rate at which health is changed in constitution for zones"
+unit_mass	=	"The mass of the unit, used for ... vehicle collision damage"
+armor	+	armour
+projectile_durable_resistance	+	durable resistance
+explosion_damage_multiplier	-	explosion damage the zone takes
+affects_main_health	=	whether zone damage reaches main health
+charge	+	"How much charge does the shield have?"
+recharge_rate	+	"How much charge to recharge per second"
+recharge_delay	-	"How long after taking damage will the shield start to recharge?"
+broken_recharge_delay	-	"How long after the shield being destroyed will the shield start to recharge?"
+starter_charge_on_recharge	+	"How much initial charge do we get once we are no longer broken?"
+recharge_time	-	"How long before we can jump again"
+radius	=	shield radius
+takeoff_force	+	"The force for take off"
+takeoff_forward_frac	=	"The amount of the takeoff force ... applied in the forward ve(ctor)"
+landing_thrust_backward_frac	=	landing thrust split
+ragdoll_damage_snow_modifier	=	"The modifier which we decrease ragdoll damage in snow by"
+lunge_range	+	"how much range the melee lunge will have"
+graze_damage_multiplier	+	"The damage multiplier used when the damage hit is grazing the target"
+knockback_force_base	+	knockback dealt
+knockback_force_max	+	knockback dealt
+base_demolition_strength	+	"Base demolition strength"
+max_demolition_strength	+	"Max demolition strength"
+base_imparted_impact_damage	+	"Base impact damage instance we impart on others"
+max_imparted_impact_damage	+	"The maximum impact damage instance we impart on others"
+base_impact_damage_speed	-	"The minimum speed required to impart impact damage"
+max_impact_damage_speed	-	"The minimum speed required to impart maximum impact damage"
+hit_interval	-	"How often an entity can be hit by this entity"
+activation_threshold_kmh	-	"If the overlap zone's speed is below this threshold it applies no damage"
+size	=	damage zone size
+offset	=	position
+acceleration	+	"The missile's speed acceleration"
+starting_speed	+	"The speed at which the missile launches at"
+preferred_speed	+	"The target speed at which this missile wants to travel"
+minimum_speed	+	"The minimum speed at which this missile can travel"
+max_turn_speed	+	"How fast this missile can turn"
+time_to_enable_guidance	-	"Time that it takes to enable guidance"
+distance_to_disable_guidance	=	"Distance that it takes to disable guidance"
+turn_speed_horizontal	+	"Horizontal turn speed in degrees per second"
+turn_speed_vertical	+	"Vertical turn speed in degrees per second"
+horizontal_limit_max	=	turret arc
+horizontal_limit_min	=	turret arc
+vertical_limit_max	=	turret arc
+ratio_exponent	=	turret movement shape
+hover_height	=	"The enemy aims to hover this far above ground"
+min_delay	=	decay timing
+min_radius	=	"The minimum radius of a bullet wound"
+max_radius	=	"The maximum radius of a bullet wound"
+sample_radii	=	sampling
+spray_capsule_radius	=	hit test
+max_predicted_spatial_deviation	=	network prediction
+brake_responsiveness	+	"How fast the break interpolates to the wanted value"
+steering_responsiveness	+	"How fast the steering interpolates to the wanted value"
+spawn_radius	=	spawn spread
+equipment_tags	=	tags
+kill_score	=	score
