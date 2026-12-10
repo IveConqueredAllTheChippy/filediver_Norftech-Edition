@@ -78,7 +78,7 @@ func ExportBlend(doc *gltf.Document, outPath string, runner *exec.Runner) error 
 		return fmt.Errorf("sending model to Blender: %w", encErr)
 	}
 	if !savedSince(outPath, start) {
-		return fmt.Errorf("Blender exporter finished but wrote no .blend file\n== Stdout Log==\n%s== Stderr Log ==\n%s", stdout.Bytes(), stderr.Bytes())
+		return fmt.Errorf("blender exporter finished but wrote no .blend file\n== Stdout Log==\n%s== Stderr Log ==\n%s", stdout.Bytes(), stderr.Bytes())
 	}
 	return nil
 }

@@ -97,7 +97,7 @@ func (h *Header) Duration() time.Duration {
 	return time.Duration(h.Frames) * h.FrameTime()
 }
 
-// Magic reports whether b starts like a Bink 1 or Bink 2 file.
+// IsBink reports whether b starts like a Bink 1 or Bink 2 file.
 func IsBink(b []byte) bool {
 	return len(b) >= 4 && (bytes.HasPrefix(b, []byte("BIK")) || bytes.HasPrefix(b, []byte("KB2")))
 }

@@ -7,6 +7,17 @@ package vehicle_scene
 import (
 	"math"
 	"testing"
+
+	"github.com/xypwn/filediver/stingray/state_machine"
+)
+
+const (
+	fnAdd        = uint32(state_machine.CustomBlendFunctionType_Add)
+	fnMul        = uint32(state_machine.CustomBlendFunctionType_Mult)
+	fnMatch      = uint32(state_machine.CustomBlendFunctionType_Match)
+	fnMatch2d    = uint32(state_machine.CustomBlendFunctionType_Match2d)
+	fnMatchRange = uint32(state_machine.CustomBlendFunctionType_MatchRange)
+	fnClamp      = uint32(state_machine.CustomBlendFunctionType_Clamp)
 )
 
 func f32(x float32) uint32 { return math.Float32bits(x) }

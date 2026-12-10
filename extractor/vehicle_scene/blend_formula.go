@@ -28,27 +28,10 @@ import (
 	"github.com/xypwn/filediver/stingray/state_machine"
 )
 
+// Variable tokens (state_machine.Token_Variable) keep their index in the low 16 bits.
 const (
-	tokFuncMask  = 0x7ff00000
-	tokFunc      = 0x7f800000
-	tokVarMask   = 0xffff0000
-	tokVar       = 0x7f900000
-	tokStop      = 0x7fa00000
-	fnAdd        = 0x7f800000
-	fnSub        = 0x7f800001
-	fnMul        = 0x7f800002
-	fnDiv        = 0x7f800003
-	fnNeg        = 0x7f800004
-	fnPlus       = 0x7f800005
-	fnSin        = 0x7f800006
-	fnCos        = 0x7f800007
-	fnAbs        = 0x7f800008
-	fnMatch      = 0x7f800009
-	fnMatch2d    = 0x7f80000a
-	fnMatchRange = 0x7f80000b
-	fnMatchRng2d = 0x7f80000c
-	fnRand       = 0x7f80000d
-	fnClamp      = 0x7f800012
+	tokVarMask = 0xffff0000
+	tokVar     = uint32(state_machine.Token_Variable)
 )
 
 // BlendVar is an animation variable of a unit's state machine.
@@ -67,21 +50,7 @@ type BlendFormula struct {
 	Vars    []int      // variables the weight expressions use (indexes into Info.Vars)
 }
 
-func arity(fn uint32) int {
-	switch fn {
-	case fnNeg, fnPlus, fnSin, fnCos, fnAbs:
-		return 1
-	case fnAdd, fnSub, fnMul, fnDiv, fnMatch, fnRand:
-		return 2
-	case fnClamp:
-		return 3
-	case fnMatchRange, fnMatch2d:
-		return 4
-	case fnMatchRng2d:
-		return 8
-	}
-	return -1
-}
+func arity(fn uint32) int { return state_machine.CustomBlendFunctionType(fn).OperandCount() }
 
 // IsVar tells whether a postfix token is a variable; idx is its index.
 func isVar(tok uint32) (idx int, ok bool) {
@@ -91,7 +60,9 @@ func isVar(tok uint32) (idx int, ok bool) {
 	return 0, false
 }
 
-func isFunc(tok uint32) bool { return tok&tokFuncMask == tokFunc }
+func isFunc(tok uint32) bool {
+	return state_machine.CustomBlendToken(tok)&state_machine.Token_Mask == state_machine.Token_Function
+}
 
 func match(v, c float32) float32 { return max(0, 1-float32(math.Abs(float64(v-c)))) }
 
@@ -137,38 +108,38 @@ func EvalBlend(post []uint32, vars []float32) (float32, error) {
 		a := st[len(st)-n:]
 		st = st[:len(st)-n]
 		var r float32
-		switch tok {
-		case fnAdd:
+		switch state_machine.CustomBlendFunctionType(tok) {
+		case state_machine.CustomBlendFunctionType_Add:
 			r = a[0] + a[1]
-		case fnSub:
+		case state_machine.CustomBlendFunctionType_Sub:
 			r = a[0] - a[1]
-		case fnMul:
+		case state_machine.CustomBlendFunctionType_Mult:
 			r = a[0] * a[1]
-		case fnDiv:
+		case state_machine.CustomBlendFunctionType_Divide:
 			if a[1] != 0 {
 				r = a[0] / a[1]
 			}
-		case fnNeg:
+		case state_machine.CustomBlendFunctionType_Negate:
 			r = -a[0]
-		case fnPlus:
+		case state_machine.CustomBlendFunctionType_UnaryPlus:
 			r = a[0]
-		case fnSin:
+		case state_machine.CustomBlendFunctionType_Sin:
 			r = float32(math.Sin(float64(a[0])))
-		case fnCos:
+		case state_machine.CustomBlendFunctionType_Cos:
 			r = float32(math.Cos(float64(a[0])))
-		case fnAbs:
+		case state_machine.CustomBlendFunctionType_Abs:
 			r = float32(math.Abs(float64(a[0])))
-		case fnMatch:
+		case state_machine.CustomBlendFunctionType_Match:
 			r = match(a[0], a[1])
-		case fnMatchRange:
+		case state_machine.CustomBlendFunctionType_MatchRange:
 			r = matchRange(a[0], a[1], a[2], a[3])
-		case fnMatch2d:
+		case state_machine.CustomBlendFunctionType_Match2d:
 			r = match(a[0], a[1]) * match(a[2], a[3])
-		case fnMatchRng2d:
+		case state_machine.CustomBlendFunctionType_MatchRange2d:
 			r = matchRange(a[0], a[1], a[2], a[3]) * matchRange(a[4], a[5], a[6], a[7])
-		case fnRand:
+		case state_machine.CustomBlendFunctionType_Rand:
 			r = (a[0] + a[1]) / 2
-		case fnClamp:
+		case state_machine.CustomBlendFunctionType_Clamp:
 			lo, hi := min(a[1], a[2]), max(a[1], a[2])
 			r = min(max(a[0], lo), hi)
 		}
@@ -270,23 +241,23 @@ func widenRanges(vars []BlendVar, exprs [][]uint32) {
 				break
 			}
 			a := st[len(st)-n:]
-			switch tok {
-			case fnMatch:
+			switch state_machine.CustomBlendFunctionType(tok) {
+			case state_machine.CustomBlendFunctionType_Match:
 				if a[1].isNum {
 					see(a[0].v, a[1].c-1, a[1].c+1)
 				}
-			case fnMatch2d:
+			case state_machine.CustomBlendFunctionType_Match2d:
 				if a[1].isNum {
 					see(a[0].v, a[1].c-1, a[1].c+1)
 				}
 				if a[3].isNum {
 					see(a[2].v, a[3].c-1, a[3].c+1)
 				}
-			case fnMatchRange:
+			case state_machine.CustomBlendFunctionType_MatchRange:
 				if a[1].isNum && a[3].isNum {
 					see(a[0].v, a[1].c, a[3].c)
 				}
-			case fnMatchRng2d:
+			case state_machine.CustomBlendFunctionType_MatchRange2d:
 				if a[1].isNum && a[3].isNum {
 					see(a[0].v, a[1].c, a[3].c)
 				}

@@ -718,21 +718,9 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 					mesh.Normals = append(mesh.Normals, normal)
 					mesh.Tangents = append(mesh.Tangents, tangent)
 					mesh.Bitangents = append(mesh.Bitangents, bitangent)
-				case 2:
+				case 2, 3:
 					if item.Format != FormatVec4F16 {
-						return Mesh{}, fmt.Errorf("expected type 2 item to have format [4]float16, but got: %v", item.Format)
-					}
-					// fork: type 2 is the tangent and type 3 the bitangent of a [4]float16
-					// normal (capes). Not reading them left the next items (UVs, bone
-					// weights) 8 bytes early, and the zero tangent frame left only ambient light.
-					v, err := readVec4F16(gpuR)
-					if err != nil {
-						return Mesh{}, err
-					}
-					setTangentItem(&mesh, item.Type, v)
-				case 3:
-					if item.Format != FormatVec4F16 {
-						return Mesh{}, fmt.Errorf("expected type 3 item to have format [4]float16, but got: %v", item.Format)
+						return Mesh{}, fmt.Errorf("expected type %d item to have format [4]float16, but got: %v", int(item.Type), item.Format)
 					}
 					// fork: type 2 is the tangent and type 3 the bitangent of a [4]float16
 					// normal (capes). Not reading them left the next items (UVs, bone
