@@ -288,14 +288,7 @@ func (a *guiApp) drawBuildDiffList() {
 	imgui.SetItemTooltip("Shows lines matching all words; -word to exclude")
 	imgui.SameLine()
 	imgui.SetNextItemWidth(imgui.ContentRegionAvail().X * 0.45)
-	if imutils.ComboChoiceAny("##DiffType", &d.typ, d.types,
-		func(x, y string) bool { return x == y },
-		func(t string) string {
-			if t == "" {
-				return "All types"
-			}
-			return t
-		}) {
+	if drawTypeFilter("##DiffType", &d.typ, d.types) {
 		d.dirty = true
 	}
 	imgui.SameLine()

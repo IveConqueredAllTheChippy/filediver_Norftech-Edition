@@ -296,14 +296,7 @@ func (a *guiApp) drawCutContentList() {
 	imgui.SetItemTooltip("Shows lines matching all words; -word to exclude")
 	imgui.SameLine()
 	imgui.SetNextItemWidth(imgui.ContentRegionAvail().X * 0.5)
-	if imutils.ComboChoiceAny("##CutType", &c.typ, c.types,
-		func(x, y string) bool { return x == y },
-		func(t string) string {
-			if t == "" {
-				return "All types"
-			}
-			return t
-		}) {
+	if drawTypeFilter("##CutType", &c.typ, c.types) {
 		c.dirty = true
 	}
 	imgui.SameLine()

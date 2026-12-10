@@ -7,6 +7,8 @@ package main
 import (
 	"slices"
 	"strings"
+
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 )
 
 // queryTerms is a parsed search box query: words that must all appear, and "-word"
@@ -57,4 +59,17 @@ func typeChoices(seen map[string]bool) []string {
 	}
 	slices.Sort(out[1:])
 	return out
+}
+
+// drawTypeFilter draws the file type combo shared by the Build Diff and Cut Content windows;
+// "" stands for all types. Returns true when the choice changed.
+func drawTypeFilter(id string, typ *string, types []string) bool {
+	return imutils.ComboChoiceAny(id, typ, types,
+		func(x, y string) bool { return x == y },
+		func(t string) string {
+			if t == "" {
+				return "All types"
+			}
+			return t
+		})
 }
