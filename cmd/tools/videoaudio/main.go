@@ -26,7 +26,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -68,17 +67,15 @@ type source struct {
 }
 
 var (
-	dumpAudio  string
 	videosOnly bool
 	findMode   bool
 )
 
 func main() {
-	gameDir := flag.String("game", "", "game folder or version archive folder")
+	gameDir := flag.String("game", "", "game folder, its data folder, or version archive folder")
 	build := flag.String("build", "", "with an archive: build to read, e.g. 2026-12-08 (default newest)")
 	outDir := flag.String("out", ".", "folder for the .tsv files")
 	tol := flag.Float64("tol", 0.6, "length match tolerance in seconds")
-	flag.StringVar(&dumpAudio, "dump-audio", "", "folder: for each video with its own audio, write the track as an audio-only .bik and (when ffmpeg is on PATH) a .wav, to check the Bink container reader")
 	flag.BoolVar(&videosOnly, "videos-only", false, "skip the sound banks")
 	flag.BoolVar(&findMode, "find", false, "instead of the full report: run the GUI's search (package videosound) for every video and decode each video's best sound, to check it")
 	flag.Parse()
@@ -95,23 +92,13 @@ func main() {
 func run(gameDir, build, outDir string, tol float64) error {
 	start := time.Now()
 	ctx := context.Background()
-	var dd *stingray.DataDir
-	var err error
-	progress := func(curr, total int) {}
-	if fi, statErr := os.Stat(filepath.Join(gameDir, "index")); statErr == nil && fi.IsDir() {
-		dd, _, err = app.OpenArchivedDataDir(ctx, gameDir, build, progress)
-	} else {
-		dd, err = stingray.OpenDataDir(ctx, filepath.Join(gameDir, "data"), progress)
-	}
+	dd, _, err := app.OpenDataSource(ctx, gameDir, build)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("opened in %v, %v files\n", time.Since(start).Round(time.Second), len(dd.Files))
 
-	names := map[stingray.Hash]string{}
-	for _, s := range hashes.ParseHashes(hashes.Hashes) {
-		names[stingray.Sum(s)] = s
-	}
+	names := hashes.NameMap()
 	nameOf := func(h stingray.Hash) string {
 		if s, ok := names[h]; ok {
 			return s
@@ -137,11 +124,6 @@ func run(gameDir, build, outDir string, tol float64) error {
 		videos = append(videos, v)
 	}
 	sort.Slice(videos, func(i, j int) bool { return videos[i].name < videos[j].name })
-	if dumpAudio != "" {
-		if err := dumpVideoAudio(dd, videos, dumpAudio); err != nil {
-			return err
-		}
-	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return err
 	}
@@ -400,74 +382,6 @@ func readStreamPrefix(dd *stingray.DataDir, id stingray.FileID, n int) ([]byte, 
 }
 
 func newReadSeeker(b []byte) *bytes.Reader { return bytes.NewReader(b) }
-
-func dumpVideoAudio(dd *stingray.DataDir, videos []video, dir string) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	ffmpeg, _ := exec.LookPath("ffmpeg")
-	for _, v := range videos {
-		if v.tracks == 0 {
-			continue
-		}
-		data, err := readWhole(dd, v.id)
-		if err != nil {
-			fmt.Printf("dump %v: %v\n", v.name, err)
-			continue
-		}
-		b := data[16:]
-		h, err := bink.Parse(b)
-		if err != nil {
-			fmt.Printf("dump %v: %v\n", v.name, err)
-			continue
-		}
-		for t, tr := range h.Audio {
-			out, err := bink.AudioOnly(b, h, t, 0)
-			if err != nil {
-				fmt.Printf("dump %v track %v: %v\n", v.name, t, err)
-				continue
-			}
-			base := filepath.Join(dir, strings.ReplaceAll(v.name, "/", "_")+fmt.Sprintf(".track%v", t))
-			if err := os.WriteFile(base+".bik", out, 0o644); err != nil {
-				return err
-			}
-			res := "no ffmpeg"
-			if ffmpeg != "" {
-				cmd := exec.Command(ffmpeg, "-v", "error", "-y", "-f", "bink", "-i", base+".bik", "-map", "0:a:0", base+".wav")
-				o, err := cmd.CombinedOutput()
-				if err != nil {
-					res = fmt.Sprintf("ffmpeg failed: %v %s", err, strings.TrimSpace(string(o)))
-				} else {
-					res = "wav ok"
-					if len(o) > 0 {
-						res += " (ffmpeg said: " + strings.TrimSpace(string(o)) + ")"
-					}
-				}
-			}
-			fmt.Printf("dump %v (%c, extra %v) track %v: %v Hz flags 0x%04x, %v frames -> %v\n",
-				v.name, h.Revision, h.ExtraSize, t, tr.SampleRate, tr.Flags, h.Frames, res)
-		}
-	}
-	return nil
-}
-
-func readWhole(dd *stingray.DataDir, id stingray.FileID) ([]byte, error) {
-	b, err := dd.Read(id, stingray.DataMain)
-	if err != nil {
-		return nil, err
-	}
-	infos := dd.Files[id]
-	for _, typ := range []stingray.DataType{stingray.DataStream, stingray.DataGPU} {
-		if len(infos) > 0 && infos[0].Exists(typ) {
-			more, err := dd.Read(id, typ)
-			if err != nil {
-				return nil, err
-			}
-			return append(b, more...), nil
-		}
-	}
-	return b, nil
-}
 
 func runFind(dd *stingray.DataDir, videos []video, nameOf func(stingray.Hash) string, outDir string) error {
 	var ix videosound.Index

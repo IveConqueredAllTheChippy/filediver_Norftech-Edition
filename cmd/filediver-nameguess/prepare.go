@@ -39,22 +39,10 @@ type prepared struct {
 func openData(ctx context.Context, gameDir, build string, logf func(string, ...any)) (*stingray.DataDir, string, error) {
 	if buildarchive.IsStore(gameDir) {
 		logf("reading build %q from the game version archive %s", build, gameDir)
-		dd, b, err := app.OpenArchivedDataDir(ctx, gameDir, build, nil)
-		if err != nil {
-			return nil, "", err
-		}
-		return dd, b.Label(), nil
+	} else {
+		logf("reading the file tables of %s", app.DataSourceFolder(gameDir))
 	}
-	dataPath := filepath.Join(gameDir, "data")
-	if _, err := os.Stat(filepath.Join(gameDir, "data")); err != nil {
-		dataPath = gameDir // the data folder itself
-	}
-	logf("reading the file tables of %s", dataPath)
-	dd, err := stingray.OpenDataDir(ctx, dataPath, nil)
-	if err != nil {
-		return nil, "", err
-	}
-	return dd, filepath.Base(filepath.Clean(gameDir)), nil
+	return app.OpenDataSource(ctx, gameDir, build)
 }
 
 // tableStrings returns the text strings in the build's settings tables (data/game). Sealed

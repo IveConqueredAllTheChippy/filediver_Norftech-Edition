@@ -9,6 +9,8 @@
 //	animcheck -store <archive> -builds 2024-02-08,2026-12-08 -out <dir> [-baseline <dir>]
 //	animcheck -data <game data dir> -label live -out <dir>
 //
+// -store defaults to the FD_ARCHIVE environment variable.
+//
 // For each build it writes <out>/<build>.tsv with one line per clip:
 //
 //	name  content-hash  size  status  details
@@ -151,7 +153,10 @@ func Check(b []byte) (checks, details []string) {
 				notFinite++
 			}
 		case typ == animation.EntryTypeScale || sub == animation.EntrySubtypeScale:
-			if v, err := en.Scale(); err == nil && !finite(v[:]) && !h.InitialTransforms[min(int(bone), len(h.InitialTransforms)-1)].IsAdditive() {
+			// an additive bone's scale may be NaN (see the initial transforms above); a clip
+			// without initial transforms has no additive bones
+			additive := len(h.InitialTransforms) > 0 && h.InitialTransforms[min(int(bone), len(h.InitialTransforms)-1)].IsAdditive()
+			if v, err := en.Scale(); err == nil && !finite(v[:]) && !additive {
 				notFinite++
 			}
 		}
@@ -195,14 +200,6 @@ func isCopy(b []byte, n int) bool {
 		}
 	}
 	return true
-}
-
-func names() map[stingray.Hash]string {
-	m := map[stingray.Hash]string{}
-	for _, s := range hashes.ParseHashes(hashes.Hashes) {
-		m[stingray.Sum(s)] = s
-	}
-	return m
 }
 
 func checkDir(dd *stingray.DataDir, nm map[stingray.Hash]string) []Result {
@@ -280,15 +277,15 @@ type build struct {
 }
 
 func main() {
-	store := flag.String("store", `<store>`, "game version archive")
+	store := flag.String("store", os.Getenv("FD_ARCHIVE"), "game version archive (default $FD_ARCHIVE)")
 	builds := flag.String("builds", "", "comma-separated archived builds, oldest first")
-	data := flag.String("data", "", "a game data folder instead of the archive (with -label)")
+	data := flag.String("data", "", "a game folder, its data folder or a version archive's newest build instead of -store/-builds (with -label)")
 	label := flag.String("label", "data", "with -data: name for the results")
 	out := flag.String("out", "", "output folder for <build>.tsv and summary.md")
 	baseline := flag.String("baseline", "", "earlier output folder to compare with (same builds)")
 	jobs := flag.Int("j", 2, "builds to check at once")
 	flag.Parse()
-	if *out == "" || (*builds == "" && *data == "") {
+	if *out == "" || (*data == "" && (*builds == "" || *store == "")) {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -296,12 +293,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	nm := names()
+	nm := hashes.NameMap()
 	ctx := context.Background()
 	var bs []*build
 	if *data != "" {
 		b := &build{label: *label}
-		dd, err := stingray.OpenDataDir(ctx, *data, nil)
+		dd, _, err := app.OpenDataSource(ctx, *data, "")
 		if err == nil {
 			b.results = checkDir(dd, nm)
 		}

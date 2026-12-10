@@ -1,5 +1,9 @@
 //go:build gridharness
 
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
 // Command mkfake writes a fake game data folder for GUI checks without game
 // files: archives with real names from hashes.txt, random part sizes and no
 // file contents (previews fail, lists and filters work).
@@ -50,7 +54,11 @@ func makeArchives(rng *rand.Rand, ids []stingray.FileID) map[string][]byte {
 		per[a] = append(per[a], id)
 	}
 	out := map[string][]byte{}
-	for name, files := range per {
+	for _, name := range fakeArchives { // in a fixed order: the random sizes are drawn in it
+		files := per[name]
+		if len(files) == 0 {
+			continue
+		}
 		var ar stingray.Archive
 		typeIdx := map[stingray.Hash]int{}
 		for _, id := range files {
@@ -80,16 +88,17 @@ func makeArchives(rng *rand.Rand, ids []stingray.FileID) map[string][]byte {
 
 // fakeIDs are n real content names with guessed types, plus 800 unnamed files.
 func fakeIDs(rng *rand.Rand, n int) []stingray.FileID {
-	types := map[string]string{"units": "unit", "textures": "texture", "materials": "material", "animations": "animation", "sounds": "wwise_stream"}
+	// folder -> type, in a fixed order (the last folder that matches wins)
+	types := [][2]string{{"units", "unit"}, {"textures", "texture"}, {"materials", "material"}, {"animations", "animation"}, {"sounds", "wwise_stream"}}
 	var ids []stingray.FileID
 	for _, h := range hashes.ParseHashes(hashes.Hashes) {
 		if len(ids) >= n || !strings.HasPrefix(h, "content/") {
 			continue
 		}
 		typ := "unit"
-		for k, v := range types {
-			if strings.Contains(h, "/"+k+"/") {
-				typ = v
+		for _, kv := range types {
+			if strings.Contains(h, "/"+kv[0]+"/") {
+				typ = kv[1]
 			}
 		}
 		if rng.Intn(4) == 0 {
