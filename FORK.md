@@ -174,6 +174,10 @@ Then upstream master was merged in, and on top of that:
    material draws with its own rule: the kit's id mask picks LUT row 0-3 by its R/G/B channels, alpha
    cuts the outline, the inside uses row 4, and column 0 of the row is the colour (the armour
    detail/decal path is skipped). `gridharness -kits <ids|type> -kitmax N` renders kit pictures offline.
+31. **static parts of skeleton units** (group A): A vertex whose bones have no matrix (all zero) was
+   skinned to the origin, so static meshes of units with a skeleton drew nothing and their tile fell
+   back to a wireframe (the playground monkey bars, which now show their blue and yellow paint). Such
+   vertices now keep their rest position; one compare per vertex.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

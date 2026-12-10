@@ -58,13 +58,20 @@ const mat4 stingrayToGL = mat4(
 void main() {
     instanceModel = stingrayToGL * instModel;
     vec4 position;
+    bool skinned = animate != 0;
     mat3 normalMatrix;
-    if (animate != 0) {
+    if (skinned) {
         position = bones[indices.x] * vec4(inPosition, 1.0) * weights.x
             + bones[indices.y] * vec4(inPosition, 1.0) * weights.y
             + bones[indices.z] * vec4(inPosition, 1.0) * weights.z
             + bones[indices.w] * vec4(inPosition, 1.0) * weights.w;
-    } else {
+    }
+    if (skinned && abs(position.w - 1.0) > 0.01) {
+        // fork: bones without a matrix (all zero, or no weights) skin the vertex to the origin,
+        // which made static parts of skeleton units vanish (playground monkey bars)
+        skinned = false;
+    }
+    if (!skinned) {
         position = vec4(inPosition, 1.0);
     }
     boneOutX = bones[indices.x][0];
@@ -83,7 +90,7 @@ void main() {
         vec3 boneTangent = inTangent.xyz;
         vec3 boneNormal = inNormal;
         vec3 boneBitangent = inBitangent;
-        if (animate != 0) {
+        if (skinned) {
             boneTangent = normalize((bones[indices.x] * vec4(boneTangent, 0.0) * weights.x
                 + bones[indices.y] * vec4(boneTangent, 0.0) * weights.y
                 + bones[indices.z] * vec4(boneTangent, 0.0) * weights.z
