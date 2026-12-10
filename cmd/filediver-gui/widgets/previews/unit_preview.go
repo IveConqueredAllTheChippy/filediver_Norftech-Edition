@@ -231,6 +231,11 @@ type UnitPreviewState struct {
 	autoZoomEnabled           bool
 	doAutoZoomNextFrame       bool
 
+	// fork: viewport lighting preset state (viewport_lighting.go)
+	lookVersion int
+	lookBlock   *preview_mats.UniformBlock
+	background  preview_mats.ViewportBackground
+
 	armorSets                map[stingray.Hash]datalib.ArmorSet
 	selectedCamo             enum.CamouflageType
 	selectedSet              int64
@@ -305,6 +310,7 @@ func NewUnitPreview(
 
 func (pv *UnitPreviewState) Delete() {
 	pv.fb.Delete()
+	pv.background.Delete()
 	for hash := range pv.objects {
 		for name := range pv.objects[hash] {
 			pv.objects[hash][name].deleteObjects(pv.ml)
@@ -2580,8 +2586,7 @@ func (pv *UnitPreviewState) getDrawNodeRecursiveFunc(drawCallback func(stingray.
 // renderScene draws the loaded scene into the currently bound framebuffer.
 // Shared by the interactive preview and the model grid thumbnails.
 func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
-	gl.ClearColor(0.2, 0.2, 0.2, 1)
-	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+	pv.applyViewportLook() // fork: clears with the preset background
 
 	pv.updateRiders() // fork: seated divers follow their seats
 	modelPos, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, true)
@@ -3002,6 +3007,8 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 
 		imgui.EndPopup()
 	}
+	imgui.SameLine()
+	DrawViewportLookButton() // fork: lighting and background presets
 	imgui.SameLine()
 	if imgui.Checkbox(fnt.I.AllOut+" Auto-zoom", &pv.autoZoomEnabled) && pv.autoZoomEnabled {
 		pv.doAutoZoomNextFrame = true

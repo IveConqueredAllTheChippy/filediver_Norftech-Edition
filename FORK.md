@@ -158,6 +158,15 @@ Then upstream master was merged in, and on top of that:
     2026-12-08 build (exact 64-bit file hash matches) and 28 animation state and entity names found
     inside game files by GPU run 1 (64-bit hash matches, checked by eye).
 
+29. **viewport lighting and background** (group A): Preview and Model Grid tiles get a gradient
+   background and a fixed studio light rig (key, fill and rim light set relative to the camera, plus a
+   sky/ground ambient that also shows in reflections) instead of flat grey and a light at the camera. The
+   lightbulb button in the Preview toolbar (also Preferences > Viewport lighting) picks Studio (default),
+   Bright, Sunset, Dark or Classic (upstream's look); the choice is saved. All of it is shader
+   constants plus one fullscreen triangle, so frame time does not change. Empty-tile detection now
+   reads the depth buffer instead of comparing against the grey. `gridharness -look <preset> -size <px>`
+   renders with a preset (default Classic, which its EMPTY count needs).
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

@@ -14,6 +14,7 @@ type Preferences struct {
 	AutoCheckForUpdates            bool
 	PreviewVideoVerticalResolution int
 	AllowVideoMP4Export            bool
+	ViewportLighting               string // fork: viewport lighting preset name
 
 	// TODO: Consider if it makes sense to have
 	// this with the other preferences, since it

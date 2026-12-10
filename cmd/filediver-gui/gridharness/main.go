@@ -44,7 +44,11 @@ func main() {
 	light := flag.Bool("light", false, "archive only: open just the data folder and hash names (no armour kits)")
 	measure := flag.Bool("measure", false, "no rendering: measure every unit (Model Grid size figures) and list size mismatches")
 	part := flag.String("part", "", "i/n: only the i-th of n equal slices of the unit list (0-based), for short-lived shells")
+	size := flag.Int("size", 0, "tile render size in pixels (default: the Model Grid's 192)")
+	look := flag.String("look", "Classic", "viewport lighting preset (Studio, Bright, Sunset, Dark, Classic). EMPTY detection needs Classic's flat grey")
 	flag.Parse()
+	previews.SetViewportLook(*look)
+	previews.HarnessRenderSize = int32(*size)
 
 	var a *app.App
 	var err error
