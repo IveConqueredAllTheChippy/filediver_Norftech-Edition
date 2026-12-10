@@ -547,6 +547,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 			return fmt.Errorf("creating preview: %w", err)
 		}
 		a.preview.SetEntityData(func() *datalib.BuildEntityData { return a.entityDataFor(a.versions.previewDir.Load()) })
+		a.preview.DataDir = a.previewDataDir
 		// Model grid gets its own renderer so it never disturbs the main preview.
 		a.modelGrid, a.modelGridErr = a.newGridThumbnails()
 		if a.modelGrid != nil {

@@ -4,47 +4,51 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	os_exec "os/exec"
-	"strconv"
-	"strings"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
 	"github.com/AllenDang/cimgui-go/imgui"
+	"github.com/ebitengine/oto/v3"
 	"github.com/go-gl/gl/v4.3-core/gl"
+	"github.com/xypwn/filediver/bink"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
+	"github.com/xypwn/filediver/cmd/filediver-gui/ioutils"
 	"github.com/xypwn/filediver/exec"
 )
 
-// A lot of unused fields have been omitted here.
-type ffprobeInfo struct {
-	Streams []struct {
-		CodecName     string `json:"codec_name"`
-		CodecType     string `json:"codec_type"`
-		Width         int    `json:"width"`
-		Height        int    `json:"height"`
-		TimeBase      string `json:"time_base"`
-		DurationTS    int    `json:"duration_ts"`
-		CodecLongName string `json:"codec_long_name"`
-		SampleFmt     string `json:"sample_fmt"`
-		SampleRate    string `json:"sample_rate"`
-		Channels      int    `json:"channels"`
-		ChannelLayout string `json:"channel_layout"`
-	} `json:"streams"`
-	Format struct {
-		NbStreams  int    `json:"nb_streams"`
-		FormatName string `json:"format_name"`
-	} `json:"format"`
+// VideoSound is a sound that can play along with a video: one of the
+// video's own Bink audio tracks, or a Wwise sound found for it (HD2 tools
+// fork, FORK.md item 73).
+type VideoSound struct {
+	Title string
+	// Why this sound belongs to the video (shown as a tooltip).
+	Note string
+	// Bink audio track of the video itself, or -1.
+	Track int
+	// Why the sound can't be played, if it can't (shown instead of playing).
+	Unplayable string
+	// For a Wwise sound: returns the .wem data.
+	Wem func() ([]byte, error)
 }
 
 type BinkPreview struct {
-	runner *exec.Runner
+	runner     *exec.Runner
+	otoCtx     *oto.Context
+	sampleRate int
+
+	header *bink.Header
+	// pictures is false for Bink 2: FFmpeg can't decode its picture, so
+	// only the timeline and the sound play.
+	pictures bool
 
 	// vidWidth/-Height may be less than the source video width/height
 	vidWidth  int
@@ -53,7 +57,6 @@ type BinkPreview struct {
 	vidFrameTime   time.Duration
 	vidTotalFrames int
 	sliderFrameIdx int32
-	haveAudio      bool
 	bikVideo       []byte
 	decoderCtx     context.Context
 	decoderCancel  context.CancelFunc
@@ -61,8 +64,10 @@ type BinkPreview struct {
 	decoderDone    chan struct{}
 	vidFrame       struct {
 		sync.Mutex
-		err          error
-		buf          []uint8
+		err error
+		buf []uint8
+		// Number of the next frame to show; the frame on screen is index-1.
+		// -1 when the end was reached.
 		index        int
 		paused       bool
 		sliderActive bool
@@ -71,86 +76,213 @@ type BinkPreview struct {
 	displayedFrameIndex int
 	textureID           uint32
 	textureRef          imgui.TextureRef // must be kept in sync with textureID
+
+	// Sound
+	sounds      []VideoSound
+	soundIdx    int // index into sounds, -1 = none
+	volume      float32
+	muted       bool
+	audio       *videoAudio
+	audioGen    int
+	pendingSeek bool
+
+	clock playbackClock
+
+	// FindSounds, if set, looks for sounds of the video elsewhere (Wwise);
+	// all widens the search to every sound bank. It runs in the background
+	// and reports progress text.
+	FindSounds func(videoLength time.Duration, all bool, progress func(string)) []VideoSound
+	search     struct {
+		sync.Mutex
+		gen      int
+		running  bool
+		all      bool // the last search covered all banks
+		status   string
+		results  []VideoSound
+		ready    bool
+		searched bool
+	}
 }
 
-func NewBinkPreview(runner *exec.Runner) *BinkPreview {
+// videoAudio is one decoded sound, ready to play.
+type videoAudio struct {
+	gen     int
+	loaded  atomic.Bool
+	err     error
+	notes   []string
+	pcm     []byte
+	pos     *atomic.Int64
+	player  *oto.Player
+	started bool
+}
+
+// playbackClock is the time of the video. While a sound plays, the time is
+// where the sound player is; otherwise it is wall-clock time.
+type playbackClock struct {
+	sync.Mutex
+	wallBase  time.Duration
+	wallStart time.Time
+	running   bool
+	audio     *videoAudio // nil: wall clock
+	bytesPerS float64
+}
+
+func (c *playbackClock) now() time.Duration {
+	c.Lock()
+	defer c.Unlock()
+	if a := c.audio; a != nil && a.player != nil {
+		pos := a.pos.Load() - int64(a.player.BufferedSize())
+		if pos < int64(len(a.pcm)) {
+			return time.Duration(float64(max(pos, 0)) / c.bytesPerS * float64(time.Second))
+		}
+		// Sound ended before the video: carry on with the wall clock.
+		c.wallBase = time.Duration(float64(len(a.pcm)) / c.bytesPerS * float64(time.Second))
+		c.wallStart = time.Now()
+		c.audio = nil
+		return c.wallBase
+	}
+	t := c.wallBase
+	if c.running {
+		t += time.Since(c.wallStart)
+	}
+	return t
+}
+
+const videoAudioBytesPerSample = 4 * 2 // float32 stereo, as the oto context
+
+func NewBinkPreview(runner *exec.Runner, otoCtx *oto.Context, sampleRate int) *BinkPreview {
 	pv := &BinkPreview{
 		runner:        runner,
+		otoCtx:        otoCtx,
+		sampleRate:    sampleRate,
 		decoderCancel: func() {},
+		volume:        100,
+		soundIdx:      -1,
 	}
+	pv.clock.bytesPerS = float64(sampleRate * videoAudioBytesPerSample)
 	gl.GenTextures(1, &pv.textureID)
 	pv.textureRef = *imgui.NewTextureRefTextureID(imgui.TextureID(pv.textureID))
 	return pv
 }
 
 func (pv *BinkPreview) Delete() {
+	pv.Stop()
 	gl.DeleteTextures(1, &pv.textureID)
+}
+
+// Stop ends playback (picture decoder and sound), e.g. when another file is
+// selected.
+func (pv *BinkPreview) Stop() {
 	_ = pv.stopVideoStream()
+	pv.closeAudio()
+	pv.clock.Lock()
+	pv.clock.running = false
+	pv.clock.Unlock()
+}
+
+func (pv *BinkPreview) closeAudio() {
+	pv.clock.Lock()
+	pv.clock.audio = nil
+	pv.clock.Unlock()
+	if pv.audio != nil && pv.audio.player != nil {
+		pv.audio.player.Pause()
+		pv.audio.player.Close()
+	}
+	pv.audio = nil
+}
+
+// startSoundSearch runs FindSounds in the background; Draw adds the results.
+func (pv *BinkPreview) startSoundSearch(all bool) {
+	if pv.FindSounds == nil || pv.header == nil {
+		return
+	}
+	find := pv.FindSounds
+	length := pv.header.Duration()
+	pv.search.Lock()
+	pv.search.gen++
+	gen := pv.search.gen
+	pv.search.running = true
+	pv.search.all = all
+	pv.search.ready = false
+	pv.search.results = nil
+	pv.search.status = "Looking for the video's sound in Wwise..."
+	pv.search.Unlock()
+	go func() {
+		res := find(length, all, func(msg string) {
+			pv.search.Lock()
+			if pv.search.gen == gen {
+				pv.search.status = msg
+			}
+			pv.search.Unlock()
+		})
+		pv.search.Lock()
+		defer pv.search.Unlock()
+		if pv.search.gen != gen {
+			return
+		}
+		pv.search.running = false
+		pv.search.results = res
+		pv.search.ready = true
+		pv.search.searched = true
+		pv.search.status = ""
+	}()
+}
+
+// takeSearchResults adds finished search results (UI thread).
+func (pv *BinkPreview) takeSearchResults() {
+	pv.search.Lock()
+	if !pv.search.ready {
+		pv.search.Unlock()
+		return
+	}
+	res := pv.search.results
+	pv.search.ready = false
+	pv.search.results = nil
+	pv.search.Unlock()
+	var add []VideoSound
+	for _, r := range res {
+		if !slices.ContainsFunc(pv.sounds, func(s VideoSound) bool { return s.Title == r.Title }) {
+			add = append(add, r)
+		}
+	}
+	pv.AddSounds(add)
+}
+
+// Sounds lists the sounds that can play with the video.
+func (pv *BinkPreview) Sounds() []VideoSound { return pv.sounds }
+
+// AddSounds adds sounds found for the video (e.g. Wwise sounds) to the
+// sound list. If the video had no sound selected, the first one is picked.
+func (pv *BinkPreview) AddSounds(sounds []VideoSound) {
+	first := len(pv.sounds)
+	pv.sounds = append(pv.sounds, sounds...)
+	if pv.soundIdx < 0 {
+		for i := first; i < len(pv.sounds); i++ {
+			if pv.sounds[i].Unplayable == "" {
+				pv.selectSound(i)
+				break
+			}
+		}
+	}
 }
 
 func (pv *BinkPreview) Load(bikVideo io.Reader, maxVerticalResolution int) error {
+	pv.Stop()
 	var err error
 	pv.bikVideo, err = io.ReadAll(bikVideo)
 	if err != nil {
 		return fmt.Errorf("read data: %w", err)
 	}
 
-	var ffprobeOut bytes.Buffer
-	if err := pv.runner.Run(
-		"ffprobe",
-		&ffprobeOut,
-		bytes.NewReader(pv.bikVideo),
-		"-print_format", "json",
-		"-show_format", "-show_streams",
-		"-",
-	); err != nil {
-		return fmt.Errorf("probe video: %w", err)
+	pv.header, err = bink.Parse(pv.bikVideo)
+	if err != nil {
+		return err
 	}
-
-	var ffprobeInfo ffprobeInfo
-	if err := json.Unmarshal(ffprobeOut.Bytes(), &ffprobeInfo); err != nil {
-		return fmt.Errorf("read ffprobe output: %w", err)
-	}
-
-	if ffprobeInfo.Format.FormatName != "bink" {
-		return fmt.Errorf("expected bink video, but got \"%v\"", ffprobeInfo.Format.FormatName)
-	}
-	pv.vidFrameTime = 0
-	pv.haveAudio = false
-	for _, stream := range ffprobeInfo.Streams {
-		switch stream.CodecType {
-		case "video":
-			if pv.vidFrameTime != 0 {
-				return fmt.Errorf("expected exactly one video stream, but found multiple")
-			}
-			numStr, denomStr, ok := strings.Cut(stream.TimeBase, "/")
-			num, err := strconv.Atoi(numStr)
-			if err != nil {
-				ok = false
-			}
-			denom, err := strconv.Atoi(denomStr)
-			if err != nil {
-				ok = false
-			}
-			if num == 0 || denom == 0 {
-				ok = false
-			}
-			if !ok {
-				return fmt.Errorf("expected video to have fractional time base, but got \"%v\"", stream.TimeBase)
-			}
-			pv.vidFrameTime = time.Duration(float64(time.Second) * float64(num) / float64(denom))
-			pv.vidWidth, pv.vidHeight = stream.Width, stream.Height
-			pv.vidTotalFrames = stream.DurationTS
-		case "audio":
-			pv.haveAudio = true
-			// TODO
-		default:
-			return fmt.Errorf("unknown stream type \"%v\"", stream.CodecType)
-		}
-	}
-	if pv.vidFrameTime == 0 {
-		return fmt.Errorf("no video stream found")
-	}
+	h := pv.header
+	pv.pictures = h.Version == 1
+	pv.vidFrameTime = h.FrameTime()
+	pv.vidWidth, pv.vidHeight = h.Width, h.Height
+	pv.vidTotalFrames = h.Frames
 
 	if pv.vidHeight > maxVerticalResolution {
 		pv.vidWidth = int(float64(pv.vidWidth) *
@@ -158,22 +290,204 @@ func (pv *BinkPreview) Load(bikVideo io.Reader, maxVerticalResolution int) error
 		pv.vidHeight = maxVerticalResolution
 	}
 
+	pv.sounds = nil
+	pv.soundIdx = -1
+	for i, tr := range h.Audio {
+		title := "Built-in sound"
+		if len(h.Audio) > 1 {
+			title = fmt.Sprintf("Built-in sound %v", i+1)
+		}
+		snd := VideoSound{
+			Title: title,
+			Note:  fmt.Sprintf("Audio track %v of the video file (%v Hz, %v channels, id %v)", i+1, tr.SampleRate, tr.Channels(), tr.ID),
+			Track: i,
+		}
+		if h.Version == 2 {
+			// Bink 2 files carry "Bink Audio 2", a changed bitstream that
+			// FFmpeg's Bink audio decoder reads as noise.
+			snd.Title += " (can't decode)"
+			snd.Unplayable = "This is Bink Audio 2 (the audio of Bink 2 videos). FFmpeg only decodes the older Bink Audio, so it can't be played here yet. Export the .bk2 and use RAD Video Tools to hear it."
+		}
+		pv.sounds = append(pv.sounds, snd)
+	}
+
 	pv.vidFrame.Lock()
 	pv.vidFrame.buf = make([]uint8, pv.vidWidth*pv.vidHeight*4)
 	pv.vidFrame.paused = false
+	pv.vidFrame.err = nil
+	pv.vidFrame.index = 0
 	pv.vidFrame.Unlock()
+	pv.displayedFrameIndex = -2
 
-	gl.BindTexture(gl.TEXTURE_2D, pv.textureID)
-	defer gl.BindTexture(gl.TEXTURE_2D, 0)
-	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, int32(pv.vidWidth), int32(pv.vidHeight), 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
-	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+	if pv.pictures {
+		gl.BindTexture(gl.TEXTURE_2D, pv.textureID)
+		gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, int32(pv.vidWidth), int32(pv.vidHeight), 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+		gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+		gl.BindTexture(gl.TEXTURE_2D, 0)
+	}
 
+	for i, snd := range pv.sounds {
+		if snd.Unplayable == "" {
+			pv.selectSound(i)
+			break
+		}
+	}
+	pv.search.Lock()
+	pv.search.gen++ // drop results of a search for the previous video
+	pv.search.running = false
+	pv.search.ready = false
+	pv.search.searched = false
+	pv.search.status = ""
+	pv.search.Unlock()
 	if err := pv.reloadVideoStream(0); err != nil {
 		return err
 	}
-
+	pv.startSoundSearch(false)
 	return nil
+}
+
+// selectSound switches to sound i (-1: none) and starts decoding it in the
+// background. The video keeps playing on the wall clock meanwhile.
+func (pv *BinkPreview) selectSound(i int) {
+	pv.closeAudio()
+	pv.soundIdx = i
+	if i < 0 || i >= len(pv.sounds) {
+		pv.soundIdx = -1
+		return
+	}
+	pv.audioGen++
+	a := &videoAudio{gen: pv.audioGen, pos: new(atomic.Int64)}
+	pv.audio = a
+	snd := pv.sounds[i]
+	data, h, runner, sampleRate := pv.bikVideo, pv.header, pv.runner, pv.sampleRate
+	go func() {
+		defer a.loaded.Store(true)
+		if snd.Unplayable != "" {
+			a.err = errors.New(snd.Unplayable)
+			return
+		}
+		if snd.Track >= 0 {
+			a.pcm, a.err = decodeBinkAudio(runner, data, h, snd.Track, sampleRate)
+			return
+		}
+		if snd.Wem == nil {
+			a.err = errors.New("no sound data")
+			return
+		}
+		wem, err := snd.Wem()
+		if err != nil {
+			a.err = err
+			return
+		}
+		a.pcm, a.notes, a.err = decodeWemStereoPCM(wem, sampleRate, nil)
+	}()
+}
+
+// decodeBinkAudio decodes one audio track of a Bink 1 or 2 video to stereo
+// float32 PCM at sampleRate. The track is first copied into an audio-only
+// Bink 1 container (package bink), which FFmpeg can read for both versions.
+func decodeBinkAudio(runner *exec.Runner, data []byte, h *bink.Header, track, sampleRate int) ([]byte, error) {
+	container, err := bink.AudioOnly(data, h, track, 0)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	if err := runner.Run(
+		"ffmpeg",
+		&out,
+		bytes.NewReader(container),
+		"-v", "error",
+		"-f", "bink",
+		"-i", "-",
+		"-map", "0:a:0",
+		"-f", "f32le",
+		"-ac", "2",
+		"-ar", fmt.Sprint(sampleRate),
+		"-",
+	); err != nil {
+		return nil, fmt.Errorf("decode sound: %w", err)
+	}
+	return out.Bytes(), nil
+}
+
+// startAudioIfReady hooks a finished sound up to the player at the
+// current video time.
+func (pv *BinkPreview) startAudioIfReady() {
+	a := pv.audio
+	if a == nil || a.started || !a.loaded.Load() {
+		return
+	}
+	a.started = true
+	if a.err != nil || len(a.pcm) == 0 {
+		return
+	}
+	t := pv.clock.now()
+	rd := ioutils.NewTrackingReadSeeker(bytes.NewReader(a.pcm), a.pos)
+	a.player = pv.otoCtx.NewPlayer(rd)
+	a.player.SetBufferSize(16384)
+	pv.updateVolume()
+	pv.clock.Lock()
+	running := pv.clock.running
+	pv.clock.Unlock()
+	pv.seekAudio(t)
+	if running {
+		a.player.Play()
+	}
+}
+
+// seekAudio moves the sound to time t and makes it the clock if it
+// reaches that far.
+func (pv *BinkPreview) seekAudio(t time.Duration) {
+	a := pv.audio
+	pv.clock.Lock()
+	defer pv.clock.Unlock()
+	pv.clock.wallBase = t
+	pv.clock.wallStart = time.Now()
+	pv.clock.audio = nil
+	if a == nil || a.player == nil {
+		return
+	}
+	pos := int64(t.Seconds()*pv.clock.bytesPerS) / videoAudioBytesPerSample * videoAudioBytesPerSample
+	if pos >= int64(len(a.pcm)) {
+		a.player.Pause()
+		return
+	}
+	if _, err := a.player.Seek(max(pos, 0), io.SeekStart); err != nil {
+		a.err = err
+		return
+	}
+	pv.clock.audio = a
+}
+
+func (pv *BinkPreview) setPaused(paused bool) {
+	pv.vidFrame.Lock()
+	pv.vidFrame.paused = paused
+	pv.vidFrame.Unlock()
+	t := pv.clock.now()
+	pv.clock.Lock()
+	pv.clock.wallBase = t
+	pv.clock.wallStart = time.Now()
+	pv.clock.running = !paused
+	audio := pv.clock.audio
+	pv.clock.Unlock()
+	if audio != nil && audio.player != nil {
+		if paused {
+			audio.player.Pause()
+		} else {
+			audio.player.Play()
+		}
+	}
+}
+
+func (pv *BinkPreview) updateVolume() {
+	if pv.audio != nil && pv.audio.player != nil {
+		v := float64(pv.volume / 100)
+		if pv.muted {
+			v = 0
+		}
+		pv.audio.player.SetVolume(v)
+	}
 }
 
 func (pv *BinkPreview) stopVideoStream() error {
@@ -195,6 +509,8 @@ func (pv *BinkPreview) stopVideoStream() error {
 	return nil
 }
 
+// reloadVideoStream restarts playback at frame seekFrames: the sound seeks
+// at once, the picture decoder (Bink 1 only) restarts there.
 func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 	if err := pv.stopVideoStream(); err != nil {
 		return err
@@ -203,7 +519,25 @@ func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 	pv.vidFrame.Lock()
 	pv.vidFrame.err = nil
 	pv.vidFrame.index = seekFrames
+	paused := pv.vidFrame.paused
 	pv.vidFrame.Unlock()
+
+	t := time.Duration(seekFrames) * pv.vidFrameTime
+	pv.seekAudio(t)
+	pv.clock.Lock()
+	pv.clock.running = !paused
+	pv.clock.Unlock()
+	if a := pv.audio; a != nil && a.player != nil {
+		if paused {
+			a.player.Pause()
+		} else if pv.clock.audio != nil {
+			a.player.Play()
+		}
+	}
+
+	if !pv.pictures {
+		return nil
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	decoderDone := make(chan struct{})
@@ -211,17 +545,20 @@ func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 	pv.decoderCtx, pv.decoderCancel = ctx, cancel
 	pv.decoderDone = decoderDone
 
-	cmd, err := pv.runner.Cmd(
-		pv.decoderCtx,
-		"ffmpeg",
-		"-f", "bink",
-		"-i", "-",
-		"-ss", fmt.Sprint(float64(seekFrames)*pv.vidFrameTime.Seconds()),
+	// The input is a pipe, so FFmpeg can't seek in it: -ss after -i
+	// decodes from the start and drops frames before the target.
+	args := []string{"-f", "bink", "-i", "-"}
+	if seekFrames > 0 {
+		args = append(args, "-ss", fmt.Sprint(t.Seconds()))
+	}
+	args = append(args,
+		"-map", "0:v:0",
 		"-f", "rawvideo",
 		"-vf", fmt.Sprintf("scale=%v:%v", pv.vidWidth, pv.vidHeight),
 		"-pix_fmt", "rgba",
 		"-",
 	)
+	cmd, err := pv.runner.Cmd(pv.decoderCtx, "ffmpeg", args...)
 	if err != nil {
 		return fmt.Errorf("create ffmpeg command: %w", err)
 	}
@@ -236,75 +573,173 @@ func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 	}
 	pv.decoderCmd = cmd
 
-	isFirstFrameRead := false
-
 	// Local copies for thread safety
 	bytesPerFrame := pv.vidWidth * pv.vidHeight * 4
 	frameTime := pv.vidFrameTime
 	totalFrames := pv.vidTotalFrames
 
 	go func() {
+		defer func() { decoderDone <- struct{}{} }()
 		vidRBuffered := bufio.NewReaderSize(vidR, bytesPerFrame*2)
+		scratch := make([]byte, bytesPerFrame)
+		isFirstFrameRead := false
+		poll := min(frameTime/4, 5*time.Millisecond)
 
-		for range time.Tick(frameTime) {
-			if ctx.Err() != nil {
-				break
-			}
-
+		for ctx.Err() == nil {
 			pv.vidFrame.Lock()
-			{
-				framesLeft := totalFrames - pv.vidFrame.index
-				pv.vidFrame.buffering = vidRBuffered.Buffered() < bytesPerFrame && framesLeft > 0
-			}
+			hold := (pv.vidFrame.paused || pv.vidFrame.sliderActive) && isFirstFrameRead
+			index := pv.vidFrame.index
 			pv.vidFrame.Unlock()
-
-			// We want the io.ReadFull call in the
-			// mutex-guarded block below to be fast,
-			// so we pre-read.
-			_, err := vidRBuffered.Peek(bytesPerFrame * 2)
-			if err != nil {
-				if err == io.EOF {
-					pv.vidFrame.index = -1
-				} else {
-					pv.vidFrame.err = err
-				}
-				break
-			}
-
-			pv.vidFrame.Lock()
-			if (pv.vidFrame.paused || pv.vidFrame.sliderActive) && isFirstFrameRead {
-				pv.vidFrame.Unlock()
+			if hold || index < 0 {
+				time.Sleep(poll)
 				continue
 			}
-			_, err = io.ReadFull(vidRBuffered, pv.vidFrame.buf)
-			if err != nil {
-				if err == io.EOF {
+
+			// The frame that should be on screen now.
+			target := int(pv.clock.now() / frameTime)
+			if isFirstFrameRead && index > target {
+				pv.vidFrame.Lock()
+				pv.vidFrame.buffering = false
+				pv.vidFrame.Unlock()
+				time.Sleep(poll)
+				continue
+			}
+
+			pv.vidFrame.Lock()
+			pv.vidFrame.buffering = index < target-1 && totalFrames-index > 0
+			pv.vidFrame.Unlock()
+
+			// Frames that are already late are read but not shown.
+			dst := scratch
+			late := isFirstFrameRead && index < target
+			if _, err := io.ReadFull(vidRBuffered, dst); err != nil {
+				pv.vidFrame.Lock()
+				if err == io.EOF || err == io.ErrUnexpectedEOF {
 					pv.vidFrame.index = -1
-				} else {
+				} else if ctx.Err() == nil {
 					pv.vidFrame.err = err
 				}
 				pv.vidFrame.Unlock()
-				break
+				return
 			}
-			pv.vidFrame.index++
+			pv.vidFrame.Lock()
+			if !late {
+				copy(pv.vidFrame.buf, dst)
+			}
+			if pv.vidFrame.index >= 0 {
+				pv.vidFrame.index++
+			}
 			isFirstFrameRead = true
 			pv.vidFrame.Unlock()
 		}
-		decoderDone <- struct{}{}
 	}()
 
 	return nil
+}
+
+// soundTitle is the label of sound i in the picker.
+func (pv *BinkPreview) soundTitle(i int) string {
+	if i < 0 || i >= len(pv.sounds) {
+		return "No sound"
+	}
+	return pv.sounds[i].Title
+}
+
+func (pv *BinkPreview) drawSearchAll() {
+	pv.search.Lock()
+	running, all, status, searched := pv.search.running, pv.search.all, pv.search.status, pv.search.searched
+	pv.search.Unlock()
+	imgui.SameLine()
+	switch {
+	case running:
+		imgui.TextUnformatted(status)
+	case pv.FindSounds != nil && searched && !all:
+		if imgui.SmallButton("Search all sound banks") {
+			pv.startSoundSearch(true)
+		}
+		imgui.SetItemTooltip(`Also list Wwise sounds of the video's length from every sound bank, not only the cutscene and logo banks.
+Reading every bank takes a while the first time. Many sounds share common lengths, so check what you hear.`)
+	}
+}
+
+func (pv *BinkPreview) drawSoundBar() {
+	pv.takeSearchResults()
+	if len(pv.sounds) == 0 {
+		imutils.Textf("%v No sound found for this video", fnt.I.VolumeOff)
+		imgui.SetItemTooltip(`This video file has no audio track, and no Wwise sound of the same length was found in the cutscene and logo banks.
+Newer game builds keep video sound in Wwise, not in the video. Some videos (e.g. stratagem previews) play without sound in the game.`)
+		pv.drawSearchAll()
+		return
+	}
+	imgui.AlignTextToFramePadding()
+	imgui.TextUnformatted("Sound")
+	imgui.SameLine()
+	imgui.SetNextItemWidth(imutils.S(260))
+	if imgui.BeginCombo("##sound", pv.soundTitle(pv.soundIdx)) {
+		if imgui.SelectableBoolV(pv.soundTitle(-1), pv.soundIdx == -1, 0, imgui.NewVec2(0, 0)) {
+			pv.selectSound(-1)
+		}
+		for i, s := range pv.sounds {
+			imgui.PushIDInt(int32(i))
+			if imgui.SelectableBoolV(s.Title, pv.soundIdx == i, 0, imgui.NewVec2(0, 0)) && pv.soundIdx != i {
+				pv.selectSound(i)
+			}
+			if s.Note != "" {
+				imgui.SetItemTooltip(s.Note)
+			}
+			imgui.PopID()
+		}
+		imgui.EndCombo()
+	}
+	if pv.soundIdx >= 0 && pv.sounds[pv.soundIdx].Note != "" {
+		imgui.SetItemTooltip(pv.sounds[pv.soundIdx].Note)
+	}
+
+	imgui.SameLine()
+	icon := fnt.I.VolumeUp
+	if pv.muted || pv.volume == 0 {
+		icon = fnt.I.VolumeOff
+	}
+	if imgui.Button(icon) || imgui.Shortcut(imgui.KeyChord(imgui.KeyM)) {
+		pv.muted = !pv.muted
+		pv.updateVolume()
+	}
+	imgui.SetItemTooltip("Mute / unmute (M)")
+	imgui.SameLine()
+	imgui.SetNextItemWidth(imutils.S(100))
+	if imgui.SliderFloatV("##volume", &pv.volume, 0, 100, "%.0f%%", imgui.SliderFlagsNoInput) {
+		pv.muted = false
+		pv.updateVolume()
+	}
+
+	pv.drawSearchAll()
+
+	imgui.SameLine()
+	if a := pv.audio; a != nil {
+		switch {
+		case !a.loaded.Load():
+			imgui.TextUnformatted("Loading sound...")
+		case a.err != nil:
+			imutils.TextError(a.err)
+		case len(a.notes) > 0:
+			imgui.TextUnformatted(fnt.I.Info)
+			if imgui.BeginItemTooltip() {
+				imgui.TextUnformatted("The sound has some inaccuracies in preview mode:")
+				for _, n := range a.notes {
+					imgui.BulletText(n)
+				}
+				imgui.EndTooltip()
+			}
+		}
+	}
 }
 
 func (pv *BinkPreview) Draw() {
 	imgui.PushIDInt(int32(pv.textureID))
 	defer imgui.PopID()
 
-	if pv.haveAudio {
-		imutils.Textf("%v Audio playback not yet implemented", fnt.I.Warning)
-		imgui.SetItemTooltip(`This video has an audio stream, but the video preview doesn't implement audio playback yet.
-Audio will be available if you export the video.`)
-	}
+	pv.startAudioIfReady()
+	pv.drawSoundBar()
 
 	barHeight := imgui.FrameHeightWithSpacing()
 	barPos := imgui.CursorPos()
@@ -315,7 +750,7 @@ Audio will be available if you export the video.`)
 	size.Y -= barHeight
 
 	vidSize := size
-	vidAR := float32(pv.vidWidth) / float32(pv.vidHeight)
+	vidAR := float32(pv.vidWidth) / float32(max(pv.vidHeight, 1))
 	if vidSize.X/vidSize.Y < vidAR {
 		vidSize.Y = vidSize.X / vidAR
 	}
@@ -325,12 +760,25 @@ Audio will be available if you export the video.`)
 
 	restartVideoStreamAtFrame := -1
 
+	// Without pictures the clock alone moves the video on.
+	if !pv.pictures {
+		pv.vidFrame.Lock()
+		if pv.vidFrame.index >= 0 && !pv.vidFrame.sliderActive {
+			pv.vidFrame.index = int(pv.clock.now() / pv.vidFrameTime)
+			if pv.vidFrame.index >= pv.vidTotalFrames {
+				pv.vidFrame.index = -1
+			}
+		}
+		pv.vidFrame.Unlock()
+	}
+
 	pv.vidFrame.Lock()
-	if pv.vidFrame.index == -1 {
-		pv.vidFrame.paused = true
+	ended := pv.vidFrame.index == -1
+	pv.vidFrame.Unlock()
+	if ended {
+		pv.setPaused(true)
 		restartVideoStreamAtFrame = 0
 	}
-	pv.vidFrame.Unlock()
 
 	imgui.SetNextWindowPosV(
 		imgui.CursorScreenPos().Add(size.Div(2)),
@@ -338,21 +786,39 @@ Audio will be available if you export the video.`)
 		imgui.NewVec2(0.5, 0.5),
 	)
 	imgui.SetNextWindowSize(vidSize)
+	togglePause := false
 	if imgui.BeginChildStr("##video") {
 		pv.vidFrame.Lock()
-		if pv.vidFrame.err == nil {
+		switch {
+		case pv.vidFrame.err != nil:
+			imutils.TextError(pv.vidFrame.err)
+		case !pv.pictures:
+			dl := imgui.WindowDrawList()
+			p0 := imgui.CursorScreenPos()
+			dl.AddRectFilled(p0, p0.Add(vidSize), imgui.ColorU32Vec4(imgui.NewVec4(0.05, 0.05, 0.06, 1)))
+			imgui.InvisibleButton("##picture", vidSize)
+			if imgui.IsItemClicked() {
+				togglePause = true
+			}
+			imgui.SetCursorScreenPos(p0.Add(imutils.SVec2(12, 12)))
+			imgui.PushTextWrapPosV(imgui.CursorPosX() + vidSize.X - imutils.S(24))
+			h := pv.header
+			imutils.Textf("%v Bink 2 video (%c revision), %vx%v, %v frames at %.2f fps, %v",
+				fnt.I.Info, h.Revision, h.Width, h.Height, h.Frames,
+				float64(h.FPSNum)/float64(h.FPSDen), formatPlayerTimeF(float32(h.Duration().Seconds()), false))
+			imgui.TextUnformatted("FFmpeg can't decode Bink 2 pictures, so only the timeline and the sound play here. Export as .bk2 to watch the video in RAD Video Tools.")
+			imgui.PopTextWrapPos()
+		default:
 			imgui.Image(pv.textureRef, vidSize)
-			if pv.vidFrame.index != pv.displayedFrameIndex {
+			if pv.vidFrame.index != pv.displayedFrameIndex && len(pv.vidFrame.buf) > 0 {
 				gl.BindTexture(gl.TEXTURE_2D, pv.textureID)
 				gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, int32(pv.vidWidth), int32(pv.vidHeight), 0, gl.RGBA, gl.UNSIGNED_BYTE, unsafe.Pointer(&pv.vidFrame.buf[0]))
 				gl.BindTexture(gl.TEXTURE_2D, 0)
 				pv.displayedFrameIndex = pv.vidFrame.index
 			}
 			if imgui.IsItemClicked() {
-				pv.vidFrame.paused = !pv.vidFrame.paused
+				togglePause = true
 			}
-		} else {
-			imutils.TextError(pv.vidFrame.err)
 		}
 		pv.vidFrame.Unlock()
 	}
@@ -361,29 +827,31 @@ Audio will be available if you export the video.`)
 	imgui.SetCursorPos(barPos)
 
 	pv.vidFrame.Lock()
-	isBuffering := pv.vidFrame.buffering
+	isBuffering := pv.vidFrame.buffering && pv.pictures
+	paused := pv.vidFrame.paused
+	index := pv.vidFrame.index
 	pv.vidFrame.Unlock()
 
-	var playPauseIcon string
-	pv.vidFrame.Lock()
-	if pv.vidFrame.paused {
+	playPauseIcon := fnt.I.Pause
+	if paused {
 		playPauseIcon = fnt.I.PlayArrow
-	} else {
-		playPauseIcon = fnt.I.Pause
 	}
 	if imgui.Button(playPauseIcon) || imgui.Shortcut(imgui.KeyChord(imgui.KeySpace)) {
-		pv.vidFrame.paused = !pv.vidFrame.paused
+		togglePause = true
+	}
+	if togglePause {
+		pv.setPaused(!paused)
 	}
 	shortcutSeekDelta := int(time.Second * 10 / pv.vidFrameTime)
 	if imgui.Shortcut(imgui.KeyChord(imgui.KeyLeftArrow)) {
-		restartVideoStreamAtFrame = pv.vidFrame.index - shortcutSeekDelta
+		restartVideoStreamAtFrame = index - shortcutSeekDelta
 	}
 	if imgui.Shortcut(imgui.KeyChord(imgui.KeyRightArrow)) {
-		restartVideoStreamAtFrame = pv.vidFrame.index + shortcutSeekDelta
+		restartVideoStreamAtFrame = index + shortcutSeekDelta
 	}
 	imgui.SetItemTooltip(fnt.I.PlayPause + ` Left-click or space to play/pause
-` + fnt.I.ArrowsOutward + ` Left/right arrow keys to seek 10s back/forward`)
-	pv.vidFrame.Unlock()
+` + fnt.I.ArrowsOutward + ` Left/right arrow keys to seek 10s back/forward
+M to mute`)
 
 	imgui.SameLine()
 	if pv.sliderFrameIdx == -1 {
@@ -407,7 +875,7 @@ Audio will be available if you export the video.`)
 	if imgui.IsItemDeactivatedAfterEdit() {
 		restartVideoStreamAtFrame = int(pv.sliderFrameIdx)
 	} else if !imgui.IsItemActive() {
-		pv.sliderFrameIdx = int32(pv.vidFrame.index)
+		pv.sliderFrameIdx = int32(max(pv.vidFrame.index-1, 0))
 	}
 	pv.vidFrame.Unlock()
 

@@ -50,7 +50,7 @@ import (
 var typeAliases = map[string][]string{
 	"audio_stream":  {"wwise_stream"},
 	"audio_bank":    {"wwise_bank"},
-	"video":         {"bik"},
+	"video":         {"bik", "bk2"},
 	"model":         {"unit", "geometry_group"},
 	"text":          {"strings", "package", "bones"},
 	"image":         {"texture"},
@@ -218,11 +218,11 @@ Options:`)
 
 	runner := exec.NewRunner()
 	if ok := runner.Add("ffmpeg", "-y", "-hide_banner", "-loglevel", "error"); !ok {
-		if cfg.Video.Format != "bik" && cfg.Video.Format != "raw" {
-			cfg.Video.Format = "bik"
+		if cfg.Video.Format != "bk2" && cfg.Video.Format != "raw" {
+			cfg.Video.Format = "bk2" // the raw video as stored (.bik or .bk2)
 		}
 		if cfg.Audio.Format != "wav" && cfg.Audio.Format != "raw" {
-			cfg.Video.Format = "wav"
+			cfg.Audio.Format = "wav"
 		}
 		prt.Warnf("FFmpeg not installed or found locally. Please install FFmpeg, or place ffmpeg.exe in the current folder to convert videos to MP4 and audio to a variety of formats. Without FFmpeg, videos will be saved as BIK and audio will be saved was WAV.")
 	}

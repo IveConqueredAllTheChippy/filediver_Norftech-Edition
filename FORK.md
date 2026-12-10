@@ -434,6 +434,18 @@ Then upstream master was merged in, and on top of that:
     skies procedurally (atmosphere, cloud and space backdrop shaders), so there is no sky picture per planet;
     the choices are the engine's own equirectangular skies from the data (`midday/skydome`, the skydome_map of
     its two shading environments, and the editor's `sky_neutral_blue`), tone-mapped from HDR.
+73. **sound for videos**: the video preview plays sound in sync (the picture follows the sound's clock), with
+    a sound picker, mute (M) and volume. Sources: the video's own Bink audio tracks (Bink 1 .bik, e.g. the
+    2024 ship ads; copied into an audio-only Bink 1 container by package `bink` and decoded by FFmpeg), and
+    Wwise sounds. Newer builds keep no sound in their videos (8.0.0: 3 of 191 have a track) and nothing names
+    the Wwise sound, but the ship ads and news have a sound of exactly the video's length in the
+    `content/audio/<language>/cutscenes` bank (package `videosound`, which reads bank HIRC sources and .wem
+    headers; "Search all sound banks" widens it). Bink 2 pictures still can't be decoded (no FFmpeg decoder):
+    the preview shows the video's details and plays the timeline and sound. Bink 2's own audio tracks are
+    "Bink Audio 2", which FFmpeg also can't decode; they are listed as such. Also: the CLI's `video` type alias
+    and `--video-format bk2` cover `bik` too (raw .bik export was impossible), and without FFmpeg the CLI falls
+    back to raw video and wav audio (it set an invalid format). `cmd/tools/videoaudio` reports videos, length
+    matches and Wwise event-name checks for a build, and `-find` runs the preview's search.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
