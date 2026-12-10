@@ -116,6 +116,8 @@ func main() {
 	units := flag.String("units", "", "list units whose name contains this")
 	anims := flag.String("anim", "", "dump these clips")
 	users := flag.String("users", "", "units playing this clip")
+	reuse := flag.String("reuse", "", "units sharing geometry, bones, state machine or a material with this unit")
+	bonesF := flag.String("bones", "", "dump this .bones file")
 	raw := flag.Bool("raw", false, "with -anim: list every entry")
 	flag.Parse()
 	e, err := Open(*src, *build)
@@ -134,6 +136,10 @@ func main() {
 		}
 	case *users != "":
 		e.users(e.parse(*users))
+	case *reuse != "":
+		e.reuse(e.parse(*reuse))
+	case *bonesF != "":
+		e.bonesDump(e.parse(*bonesF))
 	default:
 		flag.Usage()
 	}
@@ -418,6 +424,105 @@ func (e *env) users(clip stingray.Hash) {
 		if slices.Contains(e.unitClips(ui), clip) {
 			fmt.Printf("%v\tbones=%d sm=%v\n", e.name(id.Name), len(ui.Bones), e.name(ui.StateMachine))
 		}
+	}
+}
+
+// bonesDump prints a .bones file: its counts, the float/int arrays and the names in order.
+func (e *env) bonesDump(h stingray.Hash) {
+	b, err := e.read(h, typeBones)
+	if err != nil {
+		fmt.Printf("%v: %v\n", e.name(h), err)
+		return
+	}
+	count := binary.LittleEndian.Uint32(b[0:])
+	unk := binary.LittleEndian.Uint32(b[4:])
+	fmt.Printf("== %v size=%d count=%d unkCount=%d\n", e.name(h), len(b), count, unk)
+	off := 8
+	fl := make([]float32, unk)
+	for i := range fl {
+		fl[i] = math.Float32frombits(binary.LittleEndian.Uint32(b[off:]))
+		off += 4
+	}
+	hs := make([]uint32, count)
+	for i := range hs {
+		hs[i] = binary.LittleEndian.Uint32(b[off:])
+		off += 4
+	}
+	ints := make([]uint32, unk)
+	for i := range ints {
+		ints[i] = binary.LittleEndian.Uint32(b[off:])
+		off += 4
+	}
+	fmt.Printf("floats %v\nints %v\n", fl, ints)
+	names := bytes.Split(b[off:], []byte{0})
+	for i := range hs {
+		n := ""
+		if i < len(names) {
+			n = string(names[i])
+		}
+		fmt.Printf("  %2d %08x %s\n", i, hs[i], n)
+	}
+	if rest := len(b) - off; rest > 0 {
+		fmt.Printf("names area %d bytes\n", rest)
+	}
+}
+
+// reuse lists units that share the given unit's geometry group, bones,
+// state machine or any material with it.
+func (e *env) reuse(target stingray.Hash) {
+	load := func(h stingray.Hash) *unit.Info {
+		b, err := e.read(h, typeUnit)
+		if err != nil {
+			return nil
+		}
+		ui, err := unit.LoadInfo(bytes.NewReader(b))
+		if err != nil {
+			return nil
+		}
+		return ui
+	}
+	t := load(target)
+	if t == nil {
+		fmt.Printf("%v: cannot load unit\n", e.name(target))
+		return
+	}
+	mats := map[stingray.Hash]bool{}
+	for _, m := range t.Materials {
+		mats[m] = true
+	}
+	fmt.Printf("target %v geo=%v bones=%v sm=%v meshes=%d\n", e.name(target), e.name(t.GeometryGroup), e.name(t.BonesHash), e.name(t.StateMachine), t.NumMeshes)
+	var lines []string
+	for id := range e.dd.Files {
+		if id.Type != typeUnit || id.Name == target {
+			continue
+		}
+		ui := load(id.Name)
+		if ui == nil {
+			continue
+		}
+		var why []string
+		if ui.GeometryGroup.Value != 0 && ui.GeometryGroup == t.GeometryGroup {
+			why = append(why, "geometry")
+		}
+		if ui.BonesHash.Value != 0 && ui.BonesHash == t.BonesHash {
+			why = append(why, "bones")
+		}
+		if ui.StateMachine.Value != 0 && ui.StateMachine == t.StateMachine {
+			why = append(why, "state_machine")
+		}
+		for _, m := range ui.Materials {
+			if mats[m] {
+				why = append(why, "material "+e.name(m))
+				break
+			}
+		}
+		if len(why) > 0 {
+			lines = append(lines, fmt.Sprintf("%v\t%s\tbones=%d sm=%v", e.name(id.Name), strings.Join(why, ","), len(ui.Bones), e.name(ui.StateMachine)))
+		}
+	}
+	sort.Strings(lines)
+	for _, l := range lines {
+		fmt.Println(l)
 	}
 }
 
