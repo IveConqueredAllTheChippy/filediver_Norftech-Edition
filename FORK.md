@@ -335,7 +335,9 @@ Then upstream master was merged in, and on top of that:
     cut list to that row (the Browser already followed).
 54. **export cut content**: the cut list has tick boxes, "Tick shown"/"Untick shown" and "Export ticked
     cut files", which opens each file's first archived build in turn and exports into the normal output
-    folder, with a progress bar and Cancel.
+    folder, with a progress bar and Cancel. When it ends, a line says how many files were exported, the
+    output folder and the subfolders written (files keep their game path, e.g. content\fac_...), with
+    an "Open output folder" button and the error count.
 55. **inline Types/Archives filters**: the filter buttons open a drop-down under the button instead of a
     separate window.
 56. **mask lists that do not fit the mesh**: a unit's visibility-mask list hides parts by UV tile. When
