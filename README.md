@@ -72,6 +72,11 @@ animations with upstream's animation player) and exports what you pick.
 All of it reads game files offline. Nothing here touches the running game, online services or
 anti-cheat.
 
+### Browser
+- **Folder tree**: the file list as folders, like Windows Explorer: open only what you need, a path bar,
+  arrow keys, and one "Unnamed files" folder (split by type) for files whose names nobody knows yet.
+  Right-click a folder to export everything in it. "List" switches back to the flat list.
+
 ### Game builds and versions
 - **Game version archives**: open any archived game build straight from a deduplicated chunk store
   (`--build`, `--list-builds` in the CLI, a build picker in the GUI) and step through the versions of one

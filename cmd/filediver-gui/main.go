@@ -179,6 +179,8 @@ type guiApp struct {
 	archiveIDs              []widgets.FilterListSection[stingray.Hash]
 	selectedArchives        map[stingray.Hash]struct{}
 	scrollToSelectedFile    bool
+	navTree                 *navTreeState    // Browser folder tree (nav_tree_view.go)
+	browserSel              browserSelection // what the Browser picked, for other windows
 	historyStack            []stingray.FileID
 	historyStackIndex       int
 
@@ -1061,156 +1063,15 @@ func (a *guiApp) drawBrowserWindow() {
 					imgui.SetItemTooltip("Select all currently visible files for export")
 				}
 			}
-			{
-				size := imgui.ContentRegionAvail()
-				size.Y -= imgui.TextLineHeightWithSpacing()
-				imgui.SetNextWindowSize(size)
-			}
-			const tableFlags = imgui.TableFlagsResizable | imgui.TableFlagsBorders | imgui.TableFlagsScrollY | imgui.TableFlagsRowBg
-			if imgui.BeginTableV("##Game Files", 3, tableFlags, imgui.NewVec2(0, 0), 0) {
-				imgui.TableSetupColumnV(fnt.I.FileExport, imgui.TableColumnFlagsWidthFixed|imgui.TableColumnFlagsNoResize, imgui.FrameHeight(), 0)
-				imgui.TableSetupColumnV("Name", imgui.TableColumnFlagsWidthStretch, 3, 0)
-				imgui.TableSetupColumnV("Type", imgui.TableColumnFlagsWidthStretch, 1, 0)
-				imgui.TableSetupScrollFreeze(0, 1)
-				imgui.TableHeadersRow()
-
-				clipper := imgui.NewListClipper()
-				clipper.Begin(int32(len(a.gameData.SortedSearchResultFileIDs)))
-				if a.scrollToSelectedFile {
-					if i := slices.Index(a.gameData.SortedSearchResultFileIDs, newActiveFileID); i != -1 {
-						clipper.IncludeItemByIndex(int32(i))
-					}
-				}
-				for clipper.Step() {
-					for row := clipper.DisplayStart(); row < clipper.DisplayEnd(); row++ {
-						id := a.gameData.SortedSearchResultFileIDs[row]
-						imgui.PushIDStr(id.Name.String() + id.Type.String())
-
-						// Kind of hacky way to not add to checkbox's tooltip
-						ttExport := false
-
-						toggleExport := func(id stingray.FileID) {
-							_, export := a.filesSelectedForExport[id]
-							if export {
-								delete(a.filesSelectedForExport, id)
-							} else {
-								a.filesSelectedForExport[id] = struct{}{}
-							}
-							a.allSelectedForExport = a.calcAllSelectedForExport()
-						}
-
-						imgui.TableNextColumn()
-						imgui.PushItemFlag(imgui.ItemFlagsNoNav, true)
-						_, export := a.filesSelectedForExport[id]
-						if imgui.Checkbox("", &export) {
-							toggleExport(id)
-						}
-						imgui.PopItemFlag()
-						if imgui.IsItemHovered() {
-							ttExport = true
-							if export {
-								imgui.SetTooltip("Deselect for export")
-							} else {
-								imgui.SetTooltip("Select for export")
-							}
-						}
-
-						imgui.TableNextColumn()
-						rowLabel := a.gameData.LookupHash(id.Name)
-						armorLabel, isArmorPart := a.gameData.ArmorPartLabels[id.Name]
-						isArmorPart = isArmorPart && id.Type == stingray.Sum("unit")
-						if isArmorPart {
-							rowLabel += "  (" + armorLabel + ")"
-						}
-						selected := imgui.SelectableBoolV(
-							rowLabel,
-							id == newActiveFileID,
-							imgui.SelectableFlagsSpanAllColumns|imgui.SelectableFlags(imgui.SelectableFlagsSelectOnNav),
-							imgui.NewVec2(0, 0),
-						) || (a.scrollToSelectedFile && id == newActiveFileID)
-						copiedHash := false
-						copiedPath := false
-						if id == newActiveFileID {
-							if imgui.Shortcut(imgui.KeyChord(imgui.ModCtrl | imgui.KeyC)) {
-								copiedHash = true
-							}
-							if imgui.Shortcut(imgui.KeyChord(imgui.ModCtrl | imgui.ModShift | imgui.KeyC)) {
-								copiedPath = true
-							}
-							if imgui.Shortcut(imgui.KeyChord(imgui.KeySpace)) {
-								toggleExport(id)
-							}
-						}
-						if imgui.IsItemClickedV(imgui.MouseButtonRight) {
-							io := imgui.CurrentIO()
-							if io.KeyShift() {
-								copiedPath = true
-							} else {
-								copiedHash = true
-							}
-						}
-						if copiedHash || copiedPath {
-							var text string
-							if copiedPath {
-								text = a.gameData.LookupHash(id.Name)
-							} else {
-								text = id.Name.String()
-							}
-							a.lastBrowserItemCopiedIndex = row
-							a.lastBrowserItemCopiedText = text
-							a.lastBrowserItemCopiedTime = imgui.Time()
-							imgui.SetClipboardText(text)
-						}
-						if !ttExport && imgui.IsItemHovered() {
-							var text strings.Builder
-							if a.lastBrowserItemCopiedIndex == row &&
-								imgui.Time()-a.lastBrowserItemCopiedTime < 1 {
-								fmt.Fprintf(&text, "%v Copied '%v'\n", fnt.I.Check, a.lastBrowserItemCopiedText)
-							} else {
-								copyShiftStr := ""
-								if name, ok := a.gameData.Hashes[id.Name]; ok {
-									fmt.Fprintf(&text, "Name: %v, hash=%v\n", name, id.Name)
-									copyShiftStr = " (+Shift to copy path instead of hash)"
-								} else {
-									fmt.Fprintf(&text, "Name: hash=%v\n", id.Name)
-								}
-								fmt.Fprintf(&text, "Type: %v, hash=%v\n", a.gameData.LookupHash(id.Type), id.Type)
-								if isArmorPart {
-									fmt.Fprintf(&text, "Armor piece: %v\n", armorLabel)
-								}
-								fmt.Fprintf(&text, "%v Select to preview\n", fnt.I.Preview)
-								fmt.Fprintf(&text, "%v Right-click or Ctrl+C to copy name hash to clipboard%s\n", fnt.I.ContentCopy, copyShiftStr)
-								fmt.Fprintf(&text, "%v Down/up arrow keys to select next/previous\n", fnt.I.UnfoldMore)
-								fmt.Fprintf(&text, "%v Use the checkbox or space key to select/deselect for export\n", fnt.I.FileExport)
-							}
-							imgui.SetTooltip(text.String())
-						}
-						imgui.TableNextColumn()
-
-						imgui.TextUnformatted(a.gameData.LookupHash(id.Type))
-						imgui.PopID()
-
-						if selected {
-							newActiveFileID = id
-							if a.scrollToSelectedFile {
-								imgui.SetScrollHereY()
-								// BUG: When using nav (tab/arrow keys) to navigate after
-								// a scrollToNewActiveFileID frame, the nav thinks it's at
-								// the last item that was manually selected, not the one
-								// that was automatically scrolled to.
-							}
-						}
-					}
-				}
-
-				imgui.EndTable()
+			a.drawBrowserViewToggle()
+			if a.preferences.BrowserView == browserViewList {
+				a.drawBrowserList(&newActiveFileID)
+			} else {
+				a.drawBrowserTree(&newActiveFileID)
 			}
 
 			if a.preview != nil && newActiveFileID != a.preview.ActiveID() {
-				if !noPushToHistory {
-					a.historyPush(a.preview.ActiveID(), newActiveFileID)
-				}
-				a.preview.LoadFile(a.ctx, newActiveFileID, a.preferences.PreviewVideoVerticalResolution, a.gameData.ColorGrading, a.gameData.EntityVarMapping)
+				a.selectBrowserFile(newActiveFileID, !noPushToHistory)
 			}
 			if a.preview != nil && a.gameData.AssetOverridesDirty {
 				var entityInfo *entity.Entity

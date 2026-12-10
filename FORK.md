@@ -283,6 +283,16 @@ Then upstream master was merged in, and on top of that:
     shaders no longer cover the model. "Effects too" (on by default) leaves effects solid when off.
     Sorting uses every instance's own position (assembly parts, repeated nodes), additive groups go
     last. Both settings are saved; `gridharness -glass -glassfx=false -glassopacity 0.5`.
+48. **Browser folder tree**: the Browser shows its results as folders, like Windows Explorer or regedit
+    ("Folders", the default; "List" is the original flat list, kept in preferences). Folders come from the
+    known asset paths and are built again when the search, filters, names or build change (300k files in
+    about 0.2 s); only open folders are listed. Files with no known name go into one catch-all folder,
+    "Unnamed files (no name known yet)", split by file type with a plain-words hint ("unit (3D models)").
+    Path bar over the tree (click a part to go there), Left/Right/Enter close and open folders, a search
+    with at most 500 results opens every folder until the search is cleared, right-click a folder to
+    open/close all inside, select all inside for export, show only that folder, or copy its path. A file
+    picked elsewhere (Model Grid, history, links) opens its folders and scrolls to it. One selection hook,
+    `selectBrowserFile`, now serves both views and counts changes in `browserSel` for other windows.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
