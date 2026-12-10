@@ -178,6 +178,8 @@ func DrawViewportLookButton() {
 				imgui.TextUnformatted(fnt.I.Check)
 			}
 		}
+		imgui.Separator()
+		DrawViewportSeeThroughCheckbox()
 		imgui.EndPopup()
 	}
 }

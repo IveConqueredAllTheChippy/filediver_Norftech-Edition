@@ -49,11 +49,13 @@ func main() {
 	measure := flag.Bool("measure", false, "no rendering: measure every unit (Model Grid size figures) and list size mismatches")
 	part := flag.String("part", "", "i/n: only the i-th of n equal slices of the unit list (0-based), for short-lived shells")
 	size := flag.Int("size", 0, "tile render size in pixels (default: the Model Grid's 192)")
-	kits := flag.String("kits", "", "render armour kits with the kit renderer: comma-separated kit ids, or a kit type (cape, helmet, body, ...) for all kits of that type; -out gets <id>.png")
+	kits := flag.String("kits", "", "render armour kits with the kit renderer: comma-separated kit ids, or a kit type (armor, helmet, cape) for all kits of that type; -out gets <id>.png")
 	kitMax := flag.Int("kitmax", 0, "with -kits <type>: at most this many kits")
 	look := flag.String("look", "Classic", "viewport lighting preset (Studio, Bright, Sunset, Dark, Classic). EMPTY detection needs Classic's flat grey")
+	glass := flag.Bool("glass", false, "turn on the see-through glass pass")
 	flag.Parse()
 	previews.SetViewportLook(*look)
+	previews.SetViewportSeeThrough(*glass)
 	previews.HarnessRenderSize = int32(*size)
 
 	var a *app.App
