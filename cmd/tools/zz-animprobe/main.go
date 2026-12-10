@@ -132,6 +132,7 @@ func main() {
 	skinF := flag.String("skin", "", "unit: skinned nodes missing from its .bones")
 	meshesF := flag.String("meshes", "", "unit: list its meshes")
 	unmappedF := flag.Bool("unmapped", false, "units with mesh groups whose material slot is not mapped")
+	orderF := flag.String("order", "", "unit: its .bones order against its node order")
 	fitF := flag.String("fit", "", "unit,clip: compare the clip's first-key local positions with the unit's rest pose, bone by bone")
 	dupsF := flag.String("dups", "", "type[:name part]: files stored in more than one archive")
 	raw := flag.Bool("raw", false, "with -anim: list every entry")
@@ -165,6 +166,8 @@ func main() {
 		e.meshes(e.parse(*meshesF))
 	case *unmappedF:
 		e.unmapped()
+	case *orderF != "":
+		e.order(e.parse(*orderF))
 	case *fitF != "":
 		u, c, _ := strings.Cut(*fitF, ",")
 		e.fit(e.parse(u), e.parse(c))
@@ -803,4 +806,44 @@ func (e *env) unmapped() {
 		}
 	}
 	fmt.Printf("# %d units, %d meshes, %d groups with an unmapped material slot\n", units, meshes, groups)
+}
+
+// order compares a unit's .bones order with its node order: for each .bones
+// index, the node index with the same name. Code that skips the .bones remap
+// only works while the two agree.
+func (e *env) order(u stingray.Hash) {
+	ub, err := e.read(u, typeUnit)
+	if err != nil {
+		fmt.Println("unit:", err)
+		return
+	}
+	ui, err := unit.LoadInfo(bytes.NewReader(ub))
+	if err != nil {
+		fmt.Println("unit:", err)
+		return
+	}
+	bb, err := e.read(ui.BonesHash, typeBones)
+	if err != nil {
+		fmt.Println("bones:", err)
+		return
+	}
+	bi, err := bones.LoadBones(bytes.NewReader(bb))
+	if err != nil {
+		fmt.Println("bones:", err)
+		return
+	}
+	node := map[stingray.ThinHash]int{}
+	for i, b := range ui.Bones {
+		node[b.NameHash] = i
+	}
+	same := 0
+	for i, h := range bi.Hashes {
+		n, ok := node[h]
+		if ok && n == i {
+			same++
+			continue
+		}
+		fmt.Printf("  .bones %2d %-22s node %d\n", i, bi.NameMap[h], n)
+	}
+	fmt.Printf("# %d of %d .bones indices equal the node index\n", same, len(bi.Hashes))
 }
