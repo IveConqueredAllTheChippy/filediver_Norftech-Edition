@@ -103,130 +103,133 @@ func (pv *WwisePreview) LoadStream(title string, wemData []byte, streamErr error
 
 	pv.streamWg.Add(1)
 	go func() {
-		var err error
-		var wem *wwise.Wem
-		var pcm bytes.Buffer
-
 		strm := &wwiseStream{
 			title:            title,
 			playbackPosition: new(atomic.Int64),
 		}
-
 		defer func() {
-			if strm.err == nil {
-				strm.bytesPerSecond = float64(pv.sampleRate * wwisePlayerBytesPerSample)
-				strm.pcmBuf = pcm.Bytes()
-				strm.startPlaying = playWhenDoneLoading
-			}
 			loadableStream.wwiseStream = strm
 			loadableStream.loaded.Store(true)
 			pv.streamWg.Done()
 		}()
-
-		wem, err = wwise.OpenWem(bytes.NewReader(wemData))
+		pcm, notes, err := decodeWemStereoPCM(wemData, pv.sampleRate, loadableStream.cancel.Load)
 		if err != nil {
-			strm.err = fmt.Errorf("loading wwise stream: %w", err)
+			strm.err = err
 			return
 		}
+		strm.qualityInfoTextItems = notes
+		strm.bytesPerSecond = float64(pv.sampleRate * wwisePlayerBytesPerSample)
+		strm.pcmBuf = pcm
+		strm.startPlaying = playWhenDoneLoading
+	}()
+}
 
-		chans := wem.Channels()
-		layout := wem.ChannelLayout()
+// decodeWemStereoPCM decodes a .wem to interleaved stereo float32 PCM at
+// sampleRate (the player's format). canceled is polled between packets.
+// notes lists what was changed for playback (downmix, resampling).
+func decodeWemStereoPCM(wemData []byte, sampleRate int, canceled func() bool) (pcmOut []byte, notes []string, err error) {
+	var wem *wwise.Wem
+	var pcm bytes.Buffer
 
-		// All active speakers in order
-		var speakers []wwise.SpeakerFlag
-		for i := 0; i < 64; i++ {
-			if (layout>>i)&1 != 0 {
-				speakers = append(speakers, 1<<i)
-			}
+	wem, err = wwise.OpenWem(bytes.NewReader(wemData))
+	if err != nil {
+		return nil, nil, fmt.Errorf("loading wwise stream: %w", err)
+	}
+
+	chans := wem.Channels()
+	layout := wem.ChannelLayout()
+
+	// All active speakers in order
+	var speakers []wwise.SpeakerFlag
+	for i := 0; i < 64; i++ {
+		if (layout>>i)&1 != 0 {
+			speakers = append(speakers, 1<<i)
+		}
+	}
+
+	if chans == 0 {
+		return nil, nil, errors.New("expected channel count to be at least 1")
+	}
+
+	shouldResample := wem.SampleRate() != sampleRate
+
+	// NOTE: The data for the whole PCM stream is allocated
+	// as one array here. This can take up a few 100s of MBs
+	// of data for larger audio streams. We should definitely
+	// be able to do all steps piece by piece in the loop, but I
+	// didn't bother.
+	var allSamplesP [2][]float32 // resampler wants planar data
+
+	for {
+		if canceled != nil && canceled() {
+			return nil, nil, errors.New("canceled")
 		}
 
-		if chans == 0 {
-			strm.err = errors.New("expected channel count to be at least 1")
-			return
+		samples, err := wem.Decode()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			return nil, nil, err
+		}
+		if len(samples)%chans != 0 {
+			return nil, nil, errors.New("expected sample count to be divisible by channel count")
 		}
 
-		shouldResample := wem.SampleRate() != pv.sampleRate
-
-		// NOTE: The data for the whole PCM stream is allocated
-		// as one array here. This can take up a few 100s of MBs
-		// of data for larger audio streams. We should definitely
-		// be able to do all steps piece by piece in the loop, but I
-		// didn't bother.
-		var allSamplesP [2][]float32 // resampler wants planar data
-
-		for {
-			if loadableStream.cancel.Load() {
-				strm.err = errors.New("canceled")
-				return
+		// Downmix
+		if chans == 1 {
+			for i := 0; i < len(samples)/chans; i++ {
+				allSamplesP[0] = append(allSamplesP[0], samples[i])
+				allSamplesP[1] = append(allSamplesP[1], samples[i])
 			}
-
-			samples, err := wem.Decode()
-			if err != nil {
-				if errors.Is(err, io.EOF) {
-					break
-				}
-				strm.err = err
-				return
-			}
-			if len(samples)%chans != 0 {
-				strm.err = errors.New("expected sample count to be divisible by channel count")
-				return
-			}
-
-			// Downmix
-			if chans == 1 {
-				for i := 0; i < len(samples)/chans; i++ {
-					allSamplesP[0] = append(allSamplesP[0], samples[i])
-					allSamplesP[1] = append(allSamplesP[1], samples[i])
-				}
-			} else {
-				// TODO: Improve downmixing (we're currently
-				// just sampling front left and front right speakers).
-				for i := 0; i < len(samples)/chans; i++ {
-					for j := 0; j < chans && j < len(speakers); j++ {
-						switch speakers[j] {
-						case wwise.SpeakerFL:
-							allSamplesP[0] = append(allSamplesP[0], samples[i*chans+j])
-						case wwise.SpeakerFR:
-							allSamplesP[1] = append(allSamplesP[1], samples[i*chans+j])
-						}
+		} else {
+			// TODO: Improve downmixing (we're currently
+			// just sampling front left and front right speakers).
+			for i := 0; i < len(samples)/chans; i++ {
+				for j := 0; j < chans && j < len(speakers); j++ {
+					switch speakers[j] {
+					case wwise.SpeakerFL:
+						allSamplesP[0] = append(allSamplesP[0], samples[i*chans+j])
+					case wwise.SpeakerFR:
+						allSamplesP[1] = append(allSamplesP[1], samples[i*chans+j])
 					}
 				}
 			}
 		}
+	}
 
-		if len(allSamplesP[0]) != len(allSamplesP[1]) {
-			panic("expected both audio channels to have same number of samples")
-		}
+	if len(allSamplesP[0]) != len(allSamplesP[1]) {
+		return nil, nil, errors.New("expected both audio channels to have same number of samples")
+	}
 
-		if chans > 2 {
-			strm.qualityInfoTextItems = append(strm.qualityInfoTextItems, fmt.Sprintf("Channel layout truncated from %v to stereo", layout))
-		}
+	if chans > 2 {
+		notes = append(notes, fmt.Sprintf("Channel layout truncated from %v to stereo", layout))
+	}
 
-		// Resample
-		if shouldResample {
-			resampledPBuf := [2][]float32{
-				make([]float32, len(allSamplesP[0])*pv.sampleRate/wem.SampleRate()),
-				make([]float32, len(allSamplesP[1])*pv.sampleRate/wem.SampleRate()),
-			}
-			resamp := resampler.NewWithSkipZeros(2, wem.SampleRate(), pv.sampleRate, 6)
-			for i := 0; i < 2; i++ {
-				_, wr := resamp.ProcessFloat32(i, allSamplesP[i], resampledPBuf[i])
-				resampledPBuf[i] = resampledPBuf[i][:wr]
-			}
-			allSamplesP = resampledPBuf
-			strm.qualityInfoTextItems = append(strm.qualityInfoTextItems, fmt.Sprintf("Resampled from %vHz to %vHz", wem.SampleRate(), pv.sampleRate))
+	// Resample
+	if shouldResample {
+		resampledPBuf := [2][]float32{
+			make([]float32, len(allSamplesP[0])*sampleRate/wem.SampleRate()),
+			make([]float32, len(allSamplesP[1])*sampleRate/wem.SampleRate()),
 		}
+		resamp := resampler.NewWithSkipZeros(2, wem.SampleRate(), sampleRate, 6)
+		for i := 0; i < 2; i++ {
+			_, wr := resamp.ProcessFloat32(i, allSamplesP[i], resampledPBuf[i])
+			resampledPBuf[i] = resampledPBuf[i][:wr]
+		}
+		allSamplesP = resampledPBuf
+		notes = append(notes, fmt.Sprintf("Resampled from %vHz to %vHz", wem.SampleRate(), sampleRate))
+	}
 
-		// Write to PCM
-		pcm.Reset()
-		pcm.Grow(len(allSamplesP[0]) * wwisePlayerBytesPerSample)
-		for i := 0; i < len(allSamplesP[0]); i++ {
-			for j := 0; j < 2; j++ {
-				binary.Write(&pcm, binary.LittleEndian, allSamplesP[j][i])
-			}
+	// Write to PCM
+	pcm.Reset()
+	pcm.Grow(len(allSamplesP[0]) * wwisePlayerBytesPerSample)
+	for i := 0; i < len(allSamplesP[0]); i++ {
+		for j := 0; j < 2; j++ {
+			binary.Write(&pcm, binary.LittleEndian, allSamplesP[j][i])
 		}
-	}()
+	}
+	return pcm.Bytes(), notes, nil
 }
 
 func (pv *WwisePreview) currentStream() *wwiseStream {

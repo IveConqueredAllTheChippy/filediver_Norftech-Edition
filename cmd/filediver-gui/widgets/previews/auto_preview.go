@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/xypwn/filediver/videosound"
 	"io"
 	"maps"
 	"math"
@@ -54,6 +55,11 @@ const (
 )
 
 type AutoPreview struct {
+	// DataDir, if set, gives the data the preview reads from; videos use it
+	// to look for their sound in Wwise (video_sounds.go).
+	DataDir     func() *stingray.DataDir
+	videoSounds videosound.Index
+
 	activeType AutoPreviewType
 	activeID   stingray.FileID
 	previews   struct {
@@ -126,7 +132,7 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 		return nil, err
 	}
 	pv.previews.audio = NewWwisePreview(otoCtx, audioSampleRate)
-	pv.previews.video = NewBinkPreview(runner)
+	pv.previews.video = NewBinkPreview(runner, otoCtx, audioSampleRate)
 	pv.previews.texture = NewImagePreview()
 	pv.previews.texture.Flags = LinearFilteringButton | IgnoreAlphaButton
 	pv.previews.strings = NewStringsPreview()
@@ -167,6 +173,8 @@ func (pv *AutoPreview) NeedCJKFont() bool {
 }
 
 func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, maxVideoVerticalResolution int, colorGrading stingray.FileID, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) {
+	// A video's sound must not keep playing under another file.
+	pv.previews.video.Stop()
 	if fileID == (stingray.FileID{}) {
 		pv.activeID.Name.Value = 0
 		pv.activeID.Type.Value = 0
@@ -338,6 +346,12 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			return
 		}
 
+		if pv.DataDir != nil {
+			dd := pv.DataDir()
+			pv.previews.video.FindSounds = func(length time.Duration, all bool, progress func(string)) []VideoSound {
+				return findVideoSounds(&pv.videoSounds, dd, pv.lookupHash, length, all, progress)
+			}
+		}
 		if err := pv.previews.video.Load(r, maxVideoVerticalResolution); err != nil {
 			cmdNotRegisteredErr := &exec.CommandNotRegisteredError{}
 			if errors.As(err, &cmdNotRegisteredErr) {
