@@ -73,11 +73,24 @@ type unitPreviewObject struct {
 	numVertices        int32
 	numIndices         []int32
 	numInstances       int32
+	uploaded           []float32 // fork: the instance matrices last sent to imbo
 	indexType          []uint32
 	hasVisibilityMasks int32
 
 	// fork: per group, glass drawn by drawSeeThrough (viewport_transparency.go)
 	seeThrough []seeThroughKind
+}
+
+// uploadInstances sends the instance matrices to the GPU when they changed. fork: they were
+// sent only when the number of instances changed, so a node that moves every frame (a Kit
+// Assembler part on its animated attach node, a seated diver) stayed where it was first drawn.
+func (obj *unitPreviewObject) uploadInstances(list []float32, count int32) {
+	if count > 0 && (count != obj.numInstances || !slices.Equal(list, obj.uploaded)) {
+		gl.BindBuffer(gl.ARRAY_BUFFER, obj.imbo)
+		gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.DYNAMIC_DRAW)
+		obj.uploaded = append(obj.uploaded[:0], list...)
+	}
+	obj.numInstances = count
 }
 
 func (obj *unitPreviewObject) genObjects(numIbos int32) {
@@ -2331,13 +2344,7 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 			object := pv.objects[fileId][mesh]
 
 			gl.BindVertexArray(object.vao)
-			if instanceCount > 0 && instanceCount != object.numInstances {
-				gl.BindBuffer(gl.ARRAY_BUFFER, object.imbo)
-				gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.STATIC_DRAW)
-				object.numInstances = instanceCount
-			} else if instanceCount != object.numInstances {
-				object.numInstances = instanceCount
-			}
+			object.uploadInstances(list, instanceCount)
 			pv.objects[fileId][mesh] = object
 			if object.numInstances == 0 {
 				continue
@@ -2420,13 +2427,7 @@ func (pv *UnitPreviewState) drawListsNormalVis(_ imgui.Vec2, model, view, projec
 			object := pv.objects[fileId][mesh]
 
 			gl.BindVertexArray(object.vao)
-			if instanceCount > 0 && instanceCount != object.numInstances {
-				gl.BindBuffer(gl.ARRAY_BUFFER, object.imbo)
-				gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.STATIC_DRAW)
-				object.numInstances = instanceCount
-			} else if instanceCount != object.numInstances {
-				object.numInstances = instanceCount
-			}
+			object.uploadInstances(list, instanceCount)
 			pv.objects[fileId][mesh] = object
 			if object.numInstances == 0 {
 				continue
@@ -2502,13 +2503,7 @@ func (pv *UnitPreviewState) drawListsBoundingBoxes(_ imgui.Vec2, model, view, pr
 			object := pv.boundingBoxes[fileId][mesh]
 
 			gl.BindVertexArray(object.vao)
-			if instanceCount > 0 && instanceCount != object.numInstances {
-				gl.BindBuffer(gl.ARRAY_BUFFER, object.imbo)
-				gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.STATIC_DRAW)
-				object.numInstances = instanceCount
-			} else if instanceCount != object.numInstances {
-				object.numInstances = instanceCount
-			}
+			object.uploadInstances(list, instanceCount)
 			pv.boundingBoxes[fileId][mesh] = object
 			if object.numInstances == 0 {
 				continue
@@ -2552,13 +2547,7 @@ func (pv *UnitPreviewState) drawListsSkeletons(_ imgui.Vec2, model, view, projec
 		object := pv.skeletons[fileId]
 
 		gl.BindVertexArray(object.vao)
-		if instanceCount > 0 && instanceCount != object.numInstances {
-			gl.BindBuffer(gl.ARRAY_BUFFER, object.imbo)
-			gl.BufferData(gl.ARRAY_BUFFER, len(list)*4, gl.Ptr(list), gl.STATIC_DRAW)
-			object.numInstances = instanceCount
-		} else if instanceCount != object.numInstances {
-			object.numInstances = instanceCount
-		}
+		object.uploadInstances(list, instanceCount)
 		pv.skeletons[fileId] = object
 		if object.numInstances == 0 {
 			continue
