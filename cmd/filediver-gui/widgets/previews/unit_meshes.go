@@ -88,7 +88,26 @@ func pickUnitMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.Thin
 		for object := range objects {
 			if !strings.Contains(object, "shadow") && !strings.Contains(object, "coll") && !strings.Contains(object, "cull") {
 				shownDefault[object] = true
+				anyShown = true
 			}
+		}
+	}
+	if !anyShown {
+		// fork: still nothing (a rock or crate whose every mesh is named like a
+		// shadow, collision or cull mesh): show the most detailed one rather than
+		// an empty "no preview" tile. These helper meshes are real shapes, only coarser.
+		best, bestTris := "", -1
+		for object, idx := range picks {
+			tris := 0
+			for _, g := range meshInfos[idx].Groups {
+				tris += int(g.NumIndices) / 3
+			}
+			if tris > bestTris || (tris == bestTris && object < best) {
+				best, bestTris = object, tris
+			}
+		}
+		if best != "" {
+			shownDefault[best] = true
 		}
 	}
 	return picks, shownDefault, nil

@@ -11,6 +11,8 @@ package main
 // list, the grid renders nothing (that would read thousands of old units).
 
 import (
+	"fmt"
+
 	"github.com/AllenDang/cimgui-go/imgui"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
@@ -63,6 +65,23 @@ func (a *guiApp) drawLiveModelGrid() {
 		}
 		imutils.Textf("%v models match the Browser filter (%v rendered)", len(a.modelGridIDs), g.NumCached())
 	}
+	// fork: tabs (grid_tabs.go). The tab bar shows last frame's counts.
+	st := &a.gridTabs
+	st.src = append(st.src[:0], a.modelGridIDs...)
+	allUnits := !inDiff && len(st.src) == a.gameData.unitCount()
+	a.drawGridTabBar(st.src)
+	var pending int
+	a.modelGridIDs, pending = a.splitGridTabs(a.modelGridIDs)
+	if pending > 0 {
+		imgui.TextDisabled(fmt.Sprintf("Sorting units into tabs (reading unit files): %v still to read; they appear as they are sorted", pending))
+	}
+	if st.cur.assembled(st) {
+		a.drawGridFollowBar()
+		a.drawAssembledGrid(st.cur, st.src, allUnits)
+		g.Update()
+		a.gridReadOld = nil
+		return
+	}
 	inSource := a.gridSourceSet(a.modelGridIDs)
 	a.modelGridIDs = a.filterGridIDs(a.modelGridIDs, false, func(id stingray.Hash) bool {
 		_, failed := g.State(id)
@@ -85,6 +104,8 @@ func (a *guiApp) drawLiveModelGrid() {
 		switch {
 		case a.gridFilter.active() && a.gridFilter.total > 0:
 			imgui.TextUnformatted("The grid's filters above hide every unit.")
+		case len(a.gridTabs.src) > 0:
+			imgui.TextUnformatted("No units of the Browser's current results in this tab.")
 		case inDiff:
 			imgui.TextUnformatted("No unit files among the diff rows shown.")
 		default:

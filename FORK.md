@@ -301,6 +301,19 @@ Then upstream master was merged in, and on top of that:
     hash or armour label (all words, -word hides). With the grid focused, arrow keys, Page Up/Down and
     Home/End move the selection (and the Browser follows, as on a click).
 
+50. **Model Grid tabs**: the grid's units are split into tabs, and only the open tab renders: Units, Levels
+    (terrain stamps: the unit file carries terrain data), Buildings & large (a /buildings/ path or shown
+    meshes at least "Large from" metres across, 20 m by default), Armour and Capes (whole kits on a body,
+    Kit Assembler renderer, bigger tiles), Vehicles (vehicles with their mounted parts and default skin,
+    bigger tiles) and No view (units whose tile cannot show anything, grouped by why: no meshes, only
+    collision/shadow meshes, meshes without positions/normals/UVs, dev geometry group, or the render error).
+    Which tab a unit belongs to comes from a background read of the unit files (`previews.ProbeUnit`), no
+    rendering. Follow selected switches to the tab of the selected file (an armour piece to its kit, a vehicle
+    part to its vehicle). A click on a kit or vehicle tile opens it in the Kit Assembler. Units whose every
+    mesh is named like a helper mesh now show the most detailed one instead of nothing; assembly tiles are
+    framed on every part (they showed only the turret). `gridharness -classify` prints every unit's tab
+    reason (`CLASSIFY_MESHES=1` lists meshes and LOD groups).
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

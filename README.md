@@ -97,6 +97,9 @@ anti-cheat.
   kept apart from the build's own tiles.
 - **Grid filters**: Animated only, Named only, armour pieces only / none, Hide "no preview", and the
   diff's added / removed / changed boxes.
+- **Grid tabs**: Units, Levels, Buildings & large, Armour, Capes, Vehicles and No view. Armour, capes and
+  vehicles are drawn whole (kits on a body, vehicles with their guns), with bigger tiles; No view lists the
+  units that cannot show anything and why. Only the open tab renders.
 - **Grid follows the selection**: pick a file in the Browser and the grid scrolls to its tile ("Follow
   selected", "Find selected"); a text box filters the tiles; arrow keys move through the grid.
 - **No empty or white tiles**: visibility masks are applied (vehicles, Chargers, the oil rig and more),

@@ -161,6 +161,7 @@ type guiApp struct {
 	animations         animationsWin
 	isAnimationsOpen   bool
 	kitAssembler       kitAssemblerWindow
+	gridTabs           gridTabsState // Model Grid tabs (grid_tabs.go)
 	kitBatch           kitBatch
 	isKitAssemblerOpen bool
 	gameStats          gameStatsWindow
@@ -285,6 +286,9 @@ func (a *guiApp) Delete() {
 	}
 	if a.cutG.thumbs != nil {
 		a.cutG.thumbs.Delete()
+	}
+	if a.gridTabs.asm != nil {
+		a.gridTabs.asm.Delete()
 	}
 	if a.preview != nil {
 		a.preview.Delete()
@@ -521,31 +525,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 			return fmt.Errorf("creating preview: %w", err)
 		}
 		// Model grid gets its own renderer so it never disturbs the main preview.
-		a.modelGrid, a.modelGridErr = previews.NewUnitThumbnails(
-			func(id stingray.FileID, typ stingray.DataType) (data []byte, exists bool, err error) {
-				id = getOverride(id)
-				dd := a.gameData.DataDir
-				if a.gridReadOld != nil {
-					dd = a.gridReadOld // a removed unit of the build diff
-				}
-				data, err = dd.Read(id, typ)
-				if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
-					return nil, false, nil
-				}
-				if err != nil {
-					return nil, false, err
-				}
-				return data, true, nil
-			},
-			getOverride,
-			preview_common.ExtractorArmorParameters{
-				ArmorSets:        a.gameData.ArmorSets,
-				SelectedArchives: func() []stingray.Hash { return slices.SortedFunc(maps.Keys(a.selectedArchives), stingray.Hash.Cmp) },
-			},
-			a.gameData.LookupHash,
-			a.gameData.LookupThinHash,
-			&a.extractorConfig,
-		)
+		a.modelGrid, a.modelGridErr = a.newGridThumbnails()
 		if a.modelGrid != nil {
 			a.modelGrid.BeforeRender = a.diffGridBeforeRender
 			a.modelGrid.Caption = func(id stingray.Hash) (string, string) {
@@ -558,6 +538,9 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 					tip = strings.TrimPrefix(tip+"\nArmor piece: "+l, "\n")
 				}
 				if f := a.gridFigures(id); f != "" {
+					tip = strings.TrimPrefix(tip+"\n"+f, "\n")
+				}
+				if f := a.gridNoViewCaption(id); f != "" {
 					tip = strings.TrimPrefix(tip+"\n"+f, "\n")
 				}
 				if f := a.gridLabelFigure(id); f != "" {
@@ -573,6 +556,44 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 	}
 	a.kitBatchStep()
 	return nil
+}
+
+// newGridThumbnails makes a Model Grid renderer reading the browsed build
+// (or a removed unit's older build while a.gridReadOld is set).
+func (a *guiApp) newGridThumbnails() (*previews.UnitThumbnails, error) {
+	getOverride := func(fileId stingray.FileID) stingray.FileID {
+		if a.gameData != nil && a.gameData.AssetOverrides != nil && *a.gameData.AssetOverrides != nil {
+			if val, contains := (*a.gameData.AssetOverrides)[fileId]; contains {
+				return val
+			}
+		}
+		return fileId
+	}
+	return previews.NewUnitThumbnails(
+		func(id stingray.FileID, typ stingray.DataType) (data []byte, exists bool, err error) {
+			id = getOverride(id)
+			dd := a.gameData.DataDir
+			if a.gridReadOld != nil {
+				dd = a.gridReadOld // a removed unit of the build diff
+			}
+			data, err = dd.Read(id, typ)
+			if err == stingray.ErrFileNotExist || err == stingray.ErrFileDataTypeNotExist {
+				return nil, false, nil
+			}
+			if err != nil {
+				return nil, false, err
+			}
+			return data, true, nil
+		},
+		getOverride,
+		preview_common.ExtractorArmorParameters{
+			ArmorSets:        a.gameData.ArmorSets,
+			SelectedArchives: func() []stingray.Hash { return slices.SortedFunc(maps.Keys(a.selectedArchives), stingray.Hash.Cmp) },
+		},
+		a.gameData.LookupHash,
+		a.gameData.LookupThinHash,
+		&a.extractorConfig,
+	)
 }
 
 func (a *guiApp) onDraw(state *imgui_wrapper.State) {
