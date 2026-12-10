@@ -154,6 +154,8 @@ type guiApp struct {
 	modelGridIDs    []stingray.Hash
 	gridSort        gridSort
 	gridReadOld     *stingray.DataDir // build the model grid reads the unit being rendered from (nil: the browsed build)
+	gridFilter      gridFilters
+	cutG            cutGrid // cut units in the model grid
 
 	animations         animationsWin
 	isAnimationsOpen   bool
@@ -276,6 +278,9 @@ func (a *guiApp) Delete() {
 	}
 	if a.modelGrid != nil {
 		a.modelGrid.Delete()
+	}
+	if a.cutG.thumbs != nil {
+		a.cutG.thumbs.Delete()
 	}
 	if a.preview != nil {
 		a.preview.Delete()

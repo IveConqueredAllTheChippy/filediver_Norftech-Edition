@@ -87,6 +87,11 @@ anti-cheat.
 - **Model Grid**: a grid of rendered tiles for the units of a build. It follows the build diff (only the
   units in the diff list, coloured like the list; removed units render from the older build), and sorts by
   name, folder, triangles, model size or file size, with a second "then by" key.
+- **Cut content in the Model Grid**: with the cut-content list open, "Render cut units" gives every cut
+  unit a tile, each rendered from the first build that had it, filled in build by build. Preview only,
+  kept apart from the build's own tiles.
+- **Grid filters**: Animated only, Named only, armour pieces only / none, Hide "no preview", and the
+  diff's added / removed / changed boxes.
 - **No empty or white tiles**: visibility masks are applied (vehicles, Chargers, the oil rig and more),
   many more materials find their colour map, character skin and untextured materials are coloured,
   failed textures become a grey placeholder instead of breaking the next mesh. Tiles that still draw
