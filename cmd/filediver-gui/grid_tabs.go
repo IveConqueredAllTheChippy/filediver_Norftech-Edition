@@ -743,8 +743,10 @@ func (a *guiApp) gridOpenAssembled(id stingray.Hash) {
 	st := &a.gridTabs
 	w := &a.kitAssembler
 	q := ""
+	sharedSets := false
 	if k, ok := st.kitByID[uint32(id.Value)]; ok && id.Value>>32 == 0 {
 		q = strconv.FormatUint(uint64(k.Id.Value), 10)
+		sharedSets = true // list the sets sharing its pieces too: the set dropdown, as for a piece
 	} else if i, ok := st.vehByID[id]; ok {
 		q = st.mounted.list[i].Name
 	}
@@ -754,6 +756,7 @@ func (a *guiApp) gridOpenAssembled(id stingray.Hash) {
 	a.isKitAssemblerOpen = true
 	w.query = q
 	w.followPreview = false
+	w.sharedSets = sharedSets
 	if !w.built || w.builtFor != a.gameData || !w.mounted.built {
 		w.searchPending = true // the window builds its indexes on its next draw, then searches
 		return
