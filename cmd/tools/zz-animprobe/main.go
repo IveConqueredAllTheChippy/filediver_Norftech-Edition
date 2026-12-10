@@ -129,6 +129,7 @@ func main() {
 	users := flag.String("users", "", "units playing this clip")
 	reuse := flag.String("reuse", "", "units sharing geometry, bones, state machine or a material with this unit")
 	bonesF := flag.String("bones", "", "dump this .bones file")
+	skinF := flag.String("skin", "", "unit: skinned nodes missing from its .bones")
 	fitF := flag.String("fit", "", "unit,clip: compare the clip's first-key local positions with the unit's rest pose, bone by bone")
 	dupsF := flag.String("dups", "", "type[:name part]: files stored in more than one archive")
 	raw := flag.Bool("raw", false, "with -anim: list every entry")
@@ -156,6 +157,8 @@ func main() {
 		e.dups(stingray.Sum(t), sub)
 	case *bonesF != "":
 		e.bonesDump(e.parse(*bonesF))
+	case *skinF != "":
+		e.skinCheck(e.parse(*skinF))
 	case *fitF != "":
 		u, c, _ := strings.Cut(*fitF, ",")
 		e.fit(e.parse(u), e.parse(c))
@@ -678,4 +681,48 @@ func (e *env) fit(u, c stingray.Hash) {
 		fmt.Printf("  clip bone %2d %-24s clip pos %.3v  rest %.3v  d=%.3f%s\n", i, bi.NameMap[h], t.Position(), ui.Bones[ni].Transform.Translation, d, mark)
 	}
 	fmt.Printf("# %d close, %d off by more than 2 cm, %d not found\n", good, bad, missing)
+}
+
+// skinCheck lists the unit nodes that meshes are skinned to (through the
+// skeleton maps) but that the .bones file does not list. The mesh loader
+// keeps such a node's unit index, which then clashes with .bones indices.
+func (e *env) skinCheck(u stingray.Hash) {
+	ub, err := e.read(u, typeUnit)
+	if err != nil {
+		fmt.Println("unit:", err)
+		return
+	}
+	ui, err := unit.LoadInfo(bytes.NewReader(ub))
+	if err != nil {
+		fmt.Println("unit:", err)
+		return
+	}
+	inBones := map[stingray.ThinHash]int{}
+	if ui.BonesHash.Value != 0 {
+		if bb, err := e.read(ui.BonesHash, typeBones); err == nil {
+			if bi, err := bones.LoadBones(bytes.NewReader(bb)); err == nil {
+				for i, h := range bi.Hashes {
+					inBones[h] = i
+				}
+			}
+		}
+	}
+	missing := map[uint32]bool{}
+	used := 0
+	for _, sm := range ui.SkeletonMaps {
+		for _, ni := range sm.BoneIndices {
+			used++
+			if int(ni) >= len(ui.Bones) {
+				continue
+			}
+			if _, ok := inBones[ui.Bones[ni].NameHash]; !ok {
+				missing[uint32(ni)] = true
+			}
+		}
+	}
+	fmt.Printf("unit %v: %d nodes, %d in .bones, %d skeleton maps, %d skin references\n", e.name(u), len(ui.Bones), len(inBones), len(ui.SkeletonMaps), used)
+	for ni := range missing {
+		fmt.Printf("  skinned node %d %s (%v) is not in .bones: its index %d clashes with .bones bone %d\n", ni, e.thinName(ui.Bones[ni].NameHash), ui.Bones[ni].NameHash, ni, ni)
+	}
+	fmt.Printf("# %d skinned nodes missing from .bones\n", len(missing))
 }
