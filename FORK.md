@@ -50,7 +50,7 @@ Then upstream master was merged in, and on top of that:
 14. **model grid follows the build diff**: while the diff list is open, the Model Grid shows only the
     units among the diff rows shown (so "added" alone shows only new units), labels coloured like the
     list; removed units are rendered from the older build. Clicking a tile selects and previews its
-    row. While the cut-content list is open, the grid shows cut units on request (item 29).
+    row. While the cut-content list is open, the grid shows cut units on request (item 34).
 15. **no more empty Model Grid tiles**: tiles of units with visibility masks (vehicles, Chargers,
     the oil rig and many more) were empty because the grid never applied the default masks; a stale
     OpenGL error could also make a mesh skip its material, and gib-only units started hidden. Tiles
@@ -157,27 +157,7 @@ Then upstream master was merged in, and on top of that:
 28. **GPU found names, round 3**: 212 more names: 184 asset names from the focused run on the
     2026-12-08 build (exact 64-bit file hash matches) and 28 animation state and entity names found
     inside game files by GPU run 1 (64-bit hash matches, checked by eye).
-29. **Kit Assembler parts from any archived build**: with a game version archive open, "Parts from
-    build" picks another build; the "Mounted parts and units" tab then lists that build's assemblies
-    (its own mounts and units: from its tables when plain or a key file opens them, else the built-in
-    entity data) and its single units by name, and assembles them in Preview straight from that
-    build's archived files: the cut APC, the release FRV or the LAV without switching the browser to
-    their build or unpacking it. Only the build's archive list is opened. Preview only, no export.
-30. **animated assemblies**: the Animations window works on a Kit Assembler scene. A part picker
-    lists the assembly's units; each plays its own clips (the base on the preview's player, every
-    other part with a skeleton on one of its own), and mounted parts follow their attach node while
-    the part they hang on moves (a gun on a turning turret, walker arms on the body).
-31. **blend weights from the state's formula**: a blend state's own weight expressions (over the
-    state machine's animation variables) are evaluated: sliders for the variables the formula reads
-    set the clip weights the way the game does. The functions follow Autodesk Stingray's
-    documentation of custom blend states (match, match_range, match_2d, match_range_2d); manual
-    weights remain one tick away.
-32. **kit and entity data of builds with an odd table layout**: when filediver's fixed table structs
-    do not fit a build (2024-05-14), kit data and entity data are read through that build's own
-    typelib instead (same results as before on every layout the structs fit). `kitdata-export` and
-    `entitydata-export` take `-store <archive> <build>` to read a build straight from the archive.
-
-29. **viewport lighting and background** (group A): Preview and Model Grid tiles get a gradient
+29. **viewport lighting and background**: Preview and Model Grid tiles get a gradient
    background and a fixed studio light rig (key, fill and rim light set relative to the camera, plus a
    sky/ground ambient that also shows in reflections) instead of flat grey and a light at the camera. The
    lightbulb button in the Preview toolbar (also Preferences > Viewport lighting) picks Studio (default),
@@ -185,7 +165,7 @@ Then upstream master was merged in, and on top of that:
    constants plus one fullscreen triangle, so frame time does not change. Empty-tile detection now
    reads the depth buffer instead of comparing against the grey. `gridharness -look <preset> -size <px>`
    renders with a preset (default Classic, which its EMPTY count needs).
-30. **accurate capes** (group A): The mesh loader skipped the two [4]float16 items that follow a
+30. **accurate capes**: The mesh loader skipped the two [4]float16 items that follow a
    [4]float16 normal without reading them, so every later item of such a vertex (UVs, bone weights) was
    read 8 bytes early; capes got scrambled UVs. They are the tangent (type 2) and bitangent (type 3);
    they are now read into the mesh, which also gives capes a working tangent frame (before, only the
@@ -193,35 +173,53 @@ Then upstream master was merged in, and on top of that:
    material draws with its own rule: the kit's id mask picks LUT row 0-3 by its R/G/B channels, alpha
    cuts the outline, the inside uses row 4, and column 0 of the row is the colour (the armour
    detail/decal path is skipped). `gridharness -kits <ids|type> -kitmax N` renders kit pictures offline.
-31. **static parts of skeleton units** (group A): A vertex whose bones have no matrix (all zero) was
+31. **static parts of skeleton units**: A vertex whose bones have no matrix (all zero) was
    skinned to the origin, so static meshes of units with a skeleton drew nothing and their tile fell
    back to a wireframe (the playground monkey bars, which now show their blue and yellow paint). Such
    vertices now keep their rest position; one compare per vertex.
-32. **see-through glass** (group A, optional): "See-through glass" in the lightbulb popup (and
+32. **see-through glass** (optional): "See-through glass" in the lightbulb popup (and
    Preferences) draws glass slots, slots on glass base shaders and the hidden "transparent" slots
    (windows, visors) after everything else, blended at 35% and sorted back to front by mesh. Off by
    default, and with it off nothing changes. The material shaders are untouched (constant-alpha
    blend), so the cost is one small sort. Not order-independent: meshes that cross each other can
    blend in the wrong order. `gridharness -glass` renders with it on.
-33. **white materials** (group A): Untextured materials that keep their colour in
+33. **white materials**: Untextured materials that keep their colour in
    concrete_basecolor (big wall kit, tutorial walls) or in basecolor/albedo_color/diffuse_color
    now take it instead of plain white; hologram effect shaders draw hologram blue instead of
    white. The biosphere dome has no glass material: its single material draws its own colour map.
    `HARNESS_MATS` also lists material settings.
-29. **cut content in the Model Grid**: while the cut-content list is open, the button "Render cut
+34. **cut content in the Model Grid**: while the cut-content list is open, the button "Render cut
     units" gives every cut unit the list shows a tile, each rendered from the first build that had it
     (the same build the list's preview uses). It opens one build at a time, oldest first, and only
     the builds the list's current filter needs; the next build opens in the background while one
     renders, and the tiles fill in build by build (Pause stops it, rendered tiles stay). Cut tiles
     have their own renderer and cache, labels in violet, and never mix with the build's own tiles.
     Clicking a tile previews it like a click in the list. Preview only, no export.
-30. **Model Grid filter checkboxes**: "Animated only" (units whose state machine plays at least one
+35. **Model Grid filter checkboxes**: "Animated only" (units whose state machine plays at least one
     clip, found by a background scan once per build; for cut units, while their build is open),
     "Named only", armour pieces only / none, and "Hide no preview". While the grid follows the
     build diff it also has the added / removed / changed boxes of the diff list. A line under the
     controls says how many tiles the filters keep.
-
-29. **name guesser: package-based guessing, thin-hash and Wwise modes, Found names list**:
+36. **Kit Assembler parts from any archived build**: with a game version archive open, "Parts from
+    build" picks another build; the "Mounted parts and units" tab then lists that build's assemblies
+    (its own mounts and units: from its tables when plain or a key file opens them, else the built-in
+    entity data) and its single units by name, and assembles them in Preview straight from that
+    build's archived files: the cut APC, the release FRV or the LAV without switching the browser to
+    their build or unpacking it. Only the build's archive list is opened. Preview only, no export.
+37. **animated assemblies**: the Animations window works on a Kit Assembler scene. A part picker
+    lists the assembly's units; each plays its own clips (the base on the preview's player, every
+    other part with a skeleton on one of its own), and mounted parts follow their attach node while
+    the part they hang on moves (a gun on a turning turret, walker arms on the body).
+38. **blend weights from the state's formula**: a blend state's own weight expressions (over the
+    state machine's animation variables) are evaluated: sliders for the variables the formula reads
+    set the clip weights the way the game does. The functions follow Autodesk Stingray's
+    documentation of custom blend states (match, match_range, match_2d, match_range_2d); manual
+    weights remain one tick away.
+39. **kit and entity data of builds with an odd table layout**: when filediver's fixed table structs
+    do not fit a build (2024-05-14), kit data and entity data are read through that build's own
+    typelib instead (same results as before on every layout the structs fit). `kitdata-export` and
+    `entitydata-export` take `-store <archive> <build>` to read a build straight from the archive.
+40. **name guesser: package-based guessing, thin-hash and Wwise modes, Found names list**:
     - Every file name run now starts with **package-based guessing**: an unnamed file is named after
       the named files of its own package. From the known names the add-on learns, per file type,
       which folder (relative to a neighbour), prefix and ending files get (a material in
@@ -238,7 +236,7 @@ Then upstream master was merged in, and on top of that:
       `cmd/tools/addnames`, which can be run from there (dry run first) on a Filediver source folder.
     - `filediver-nameguess -mode thin|wwise`, and `-holdout 0.05` to measure a strategy: it hides
       that share of the known names and reports how many come back.
-29. **game stats: names kept across patches, real better/worse arrows**: when a patch moves a
+41. **game stats: names kept across patches, real better/worse arrows**: when a patch moves a
     settings table's fields, the stats whose names were lost come back: the column of values a
     stat had before the patch (one value per item) is matched with the column of an unnamed field
     after it, so the stat keeps its name and its history runs on without a break; parents proved by
@@ -252,10 +250,9 @@ Then upstream master was merged in, and on top of that:
     (`gamestats/data/polarity.tsv`) that says, with the game's own description of each field, which
     way is better for the owner; armour passives are read from their in-game description. Stats
     not in the table get a grey arrow (changed, no verdict) instead of a guess.
-
-29. **plain PCM audio**: the few Wwise streams stored as plain PCM (6 in 8.0.0) play in Preview and
+42. **plain PCM audio**: the few Wwise streams stored as plain PCM (6 in 8.0.0) play in Preview and
     convert to WAV/MP3/OGG/AAC like the Vorbis ones, instead of failing with "unsupported audio codec".
-30. **every file shows something readable**: types without a preview of their own (particles, physics,
+43. **every file shows something readable**: types without a preview of their own (particles, physics,
     shader libraries, fonts, Wwise links, ragdoll and IK profiles, Lua...) open in a readable view with
     four tabs: *Readable* (a tree of fields with their offsets), *Names* (64-bit and thin hashes inside
     the file that resolve to known names), *Text* (embedded strings) and *Hex*. Clicking an offset jumps
@@ -265,17 +262,17 @@ Then upstream master was merged in, and on top of that:
     DirectX shader bytecode (stage, shader model, chunks), Lua bytecode, RIFF/Wwise, Bink, DDS, PNG.
     Package `stingray/inspect`; `cmd/tools/inspect` prints the same report offline and checks the readers
     on a whole build (`-summary`).
-31. **physics info (read only)**: physics files read as header and name ending, blocks, actors (name,
+44. **physics info (read only)**: physics files read as header and name ending, blocks, actors (name,
     template, node, flags, mass, shapes with material, filter and position) and vehicle values (chassis
     mass and centre of mass, engine top rpm and peak torque, gear ratios, brake torques, wheel records),
     from the hub's layout notes. Every value is checked for sense and the view says where the layout does
     not fit; nothing is guessed silently. Export writes the raw data plus a `.physics.txt` report.
     Editing physics is left to the hub's vehicle tools.
-32. **state machine tree**: the state machine preview gains a "Readable tree" mode (the default): per
+45. **state machine tree**: the state machine preview gains a "Readable tree" mode (the default): per
     layer every state with its type, loop/additive, clips (with pick chances or blend positions),
     transitions ("on <event>: go to <state>, blend 0.2s, after the clip ends"), end events, driving
     variables, custom blend expressions, masks; plus all variables with defaults and all events.
-33. **Lua export**: lua files (Lua 5.1 bytecode) export as `.luac` (the bare chunk, ready for unluac or
+46. **Lua export**: lua files (Lua 5.1 bytecode) export as `.luac` (the bare chunk, ready for unluac or
     luadec) plus a `.lua.txt` listing of every function: constants, locals, upvalues and a disassembly
     with constants filled in. The preview shows the same listing.
 

@@ -16,7 +16,7 @@ import (
 	"github.com/xypwn/filediver/stingray/unit/material"
 )
 
-// See-through glass (FORK.md item 32): an optional pass that draws glass and the hidden
+// See-through glass (FORK.md item 33): an optional pass that draws glass and the hidden
 // "transparent" material slots after everything else, blended at a fixed opacity and sorted
 // back to front by mesh. Off by default; with it off nothing changes. The materials' shaders
 // stay as they are (the blend uses a constant alpha), so the pass costs one extra sort of the
