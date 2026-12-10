@@ -210,7 +210,8 @@ type UnitPreviewState struct {
 	materialSwaps      map[stingray.FileID]map[stingray.ThinHash]stingray.Hash
 	skin               *datalib.UnitSkinOverride
 	assemblyID         stingray.Hash
-	assemblyNodeBase   []mgl32.Mat4 // per part: its attach node matrix
+	assemblyNodeBase   []mgl32.Mat4  // per part: its attach node matrix
+	asm                *assemblyAnim // fork: animation of the assembly shown (assembly_animation.go)
 	udimsSettingsDrawn bool
 
 	// For dragging selection
@@ -586,6 +587,7 @@ func (pv *UnitPreviewState) Clear() {
 	pv.boneMap = nil
 	pv.forceAnimateRoot = false
 	pv.riders = nil
+	pv.asm = nil
 	pv.stateMachine.Clear()
 	pv.animation.Clear()
 }
@@ -2583,7 +2585,8 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 	gl.ClearColor(0.2, 0.2, 0.2, 1)
 	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 
-	pv.updateRiders() // fork: seated divers follow their seats
+	pv.updateAssembly() // fork: assembly parts follow their (animated) attach nodes
+	pv.updateRiders()   // fork: seated divers follow their seats
 	modelPos, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, true)
 	translation := mgl32.Translate3D(modelPos.Vec3().Elem())
 	sceneModel := pv.model.Mul4(translation)
@@ -3439,8 +3442,11 @@ func (pv *UnitPreviewState) drawKeyframes() {
 
 func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat4) {
 	player := pv.animation
+	own := false
 	if r := pv.riderFor(fileID); r != nil {
 		player = r.anim // fork: a seated diver has its own skeleton and clip
+	} else if p := pv.partPlayer(fileID); p != nil && p != pv.animation {
+		player, own = p, true // fork: an assembly part has its own skeleton and clip
 	}
 	result := player.Sample(fileID.Name, matrix)
 	if result == nil {
@@ -3451,12 +3457,12 @@ func (pv *UnitPreviewState) updateBones(fileID stingray.FileID, matrix mgl32.Mat
 		return
 	}
 	animate := uint32(1)
-	if player.UseRestPose() || pv.animation.UseRestPose() || !pv.enableAnimation {
+	if player.UseRestPose() || (!own && pv.animation.UseRestPose()) || !pv.enableAnimation {
 		animate = 0
 	}
 	if pv.objectsStateMachines != nil {
 		stateMachine, contains := pv.objectsStateMachines[fileID]
-		if (!contains || stateMachine.Name.Value == 0x0) && !(pv.forceAnimateRoot && fileID == pv.rootHash) {
+		if (!contains || stateMachine.Name.Value == 0x0) && !pv.forcedAnimate(fileID) {
 			animate = 0
 		}
 	}

@@ -72,13 +72,17 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 		}
 	}
 	pv.ml.SetEntity(nil)
-	pv.enableAnimation = false
+	// the base plays on the preview's own player, every other part on one of its own
+	pv.enableAnimation = true
+	pv.asm = &assemblyAnim{parts: parts, units: make([]stingray.FileID, len(parts)), nodes: make([]stingray.Hash, len(parts)),
+		offsets: make([][2]mgl32.Vec3, len(parts)), players: map[stingray.FileID]*AnimationPreview{}, forced: map[stingray.FileID]bool{}}
 	res := AssemblyResult{Loaded: make([]bool, len(parts)), NodeFound: make([]bool, len(parts))}
 	bones := make([]map[stingray.ThinHash]mgl32.Mat4, len(parts))
 	nodeIDs := make([]stingray.FileID, len(parts))
 	for i, p := range parts {
 		nodeIDs[i] = stingray.NewFileID(assemblyPartNode(id, i), stingray.Hash{})
 		fileID := stingray.NewFileID(p.Unit, UNIT)
+		pv.asm.units[i], pv.asm.nodes[i], pv.asm.offsets[i] = fileID, nodeIDs[i].Name, [2]mgl32.Vec3{p.Offset, p.RotationOffset}
 		mainData, exists, err := pv.getResource(fileID, stingray.DataMain)
 		if err == nil && !exists {
 			err = fmt.Errorf("%v.unit is not in this game build", pv.lookupHash(p.Unit))
@@ -86,7 +90,11 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 		if err == nil {
 			if _, loaded := pv.objects[fileID]; !loaded {
 				gpuData, _, _ := pv.getResource(fileID, stingray.DataGPU)
-				err = pv.loadUnit(fileID, mainData, gpuData)
+				if i == 0 {
+					err = pv.loadUnit(fileID, mainData, gpuData)
+				} else {
+					err = pv.loadAssemblyPart(fileID, mainData, gpuData)
+				}
 			}
 		}
 		if err == nil {
@@ -263,6 +271,9 @@ func (pv *UnitPreviewState) SetAssemblyPartOffset(i int, offset, rotation mgl32.
 	}
 	n.matrix = partMatrix(pv.assemblyNodeBase[i], AssemblyPart{Offset: offset, RotationOffset: rotation})
 	pv.nodes[key] = n
+	if pv.asm != nil && i < len(pv.asm.offsets) {
+		pv.asm.offsets[i] = [2]mgl32.Vec3{offset, rotation}
+	}
 }
 
 // SetAssemblyPartOffset moves a part of the assembly shown in Preview.
