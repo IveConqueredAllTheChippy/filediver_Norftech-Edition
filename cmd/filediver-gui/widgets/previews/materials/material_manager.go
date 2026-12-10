@@ -197,9 +197,13 @@ var (
 // matrix (see shaders/studio_lights.glsl).
 func (block *UniformBlock) setStudioLights(view mgl32.Mat4) {
 	camToWorld := view.Mat3().Transpose()
-	block.Set("key_dir", camToWorld.Mul3x1(studioKeyDir))
-	block.Set("fill_dir", camToWorld.Mul3x1(studioFillDir))
-	block.Set("rim_dir", camToWorld.Mul3x1(studioRimDir))
+	// Set takes a slice (gl.Ptr), not a plain vector value.
+	key := camToWorld.Mul3x1(studioKeyDir)
+	fill := camToWorld.Mul3x1(studioFillDir)
+	rim := camToWorld.Mul3x1(studioRimDir)
+	block.Set("key_dir", key[:])
+	block.Set("fill_dir", fill[:])
+	block.Set("rim_dir", rim[:])
 }
 
 // SetStudioLightView points the studio light rig for this frame's camera: once per frame
