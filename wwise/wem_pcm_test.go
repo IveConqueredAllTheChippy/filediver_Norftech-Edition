@@ -60,8 +60,8 @@ func TestPCMWem(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !w.IsPCM() || w.Channels() != 2 || w.SampleRate() != 48000 {
-				t.Fatalf("pcm %v ch %v rate %v", w.IsPCM(), w.Channels(), w.SampleRate())
+			if !w.isPCM() || w.Channels() != 2 || w.SampleRate() != 48000 {
+				t.Fatalf("pcm %v ch %v rate %v", w.isPCM(), w.Channels(), w.SampleRate())
 			}
 			if w.ChannelLayout() != ChannelLayout(SpeakerFL|SpeakerFR) {
 				t.Fatalf("layout %v", w.ChannelLayout())

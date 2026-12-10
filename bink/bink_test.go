@@ -40,7 +40,7 @@ func makeBink(magic string, extra int, frames int) []byte {
 	b = append(b, make([]byte, extra)...)
 	b = le.AppendUint32(b, 4096)
 	b = le.AppendUint16(b, 48000)
-	b = le.AppendUint16(b, AudioFlagStereo|AudioFlagUseDCT)
+	b = le.AppendUint16(b, AudioFlagStereo|audioFlagUseDCT)
 	b = le.AppendUint32(b, 7)
 	for i, o := range offs {
 		if i == 0 {

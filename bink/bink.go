@@ -44,11 +44,10 @@ import (
 	"time"
 )
 
-// Audio flags of a track.
+// Audio flags of a track (0x4000 is "16 bits", which no reader here needs).
 const (
-	AudioFlag16Bits = 0x4000
 	AudioFlagStereo = 0x2000
-	AudioFlagUseDCT = 0x1000
+	audioFlagUseDCT = 0x1000
 )
 
 type AudioTrack struct {

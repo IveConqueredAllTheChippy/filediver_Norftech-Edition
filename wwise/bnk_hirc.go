@@ -21,7 +21,6 @@ const (
 	BnkHircObjectMusicTrack    BnkHircObjectType = 0x0B
 	BnkHircObjectMusicSwitch   BnkHircObjectType = 0x0C
 	BnkHircObjectMusicRanSeq   BnkHircObjectType = 0x0D
-	BnkHircActionPlay          uint16            = 0x0403
 	bnkHircSourceDataSizeV150  int               = 4 + 1 + 4 + 4 + 1
 	bnkHircSourceDataSizeLater int               = 4 + 1 + 4 + 4 + 4 + 1
 )
@@ -50,11 +49,17 @@ type Hirc struct {
 
 // ReadHirc reads all HIRC objects of a raw .bnk (as returned by stingray's
 // OpenRawBnk). bkhdKey is the same optional XOR key as for [OpenBnk].
-func ReadHirc(r io.ReadSeeker, bkhdKey *BkhdXorKey) (*Hirc, error) {
+func ReadHirc(r io.Reader, bkhdKey *BkhdXorKey) (*Hirc, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
 	}
+	return ParseHirc(data, bkhdKey)
+}
+
+// ParseHirc is [ReadHirc] on a raw .bnk already in memory. The entries'
+// bodies point into data.
+func ParseHirc(data []byte, bkhdKey *BkhdXorKey) (*Hirc, error) {
 	if len(data) < 16 || string(data[:4]) != "BKHD" {
 		return nil, errors.New("wwise: missing BKHD")
 	}

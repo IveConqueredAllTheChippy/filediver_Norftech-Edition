@@ -81,10 +81,14 @@ func ReadWemInfo(b []byte) (WemInfo, error) {
 		info.Samples = int(int32(endian.Uint32(f[0x18:])))
 	case 0xFFFE, 0x0001:
 		bits := int(endian.Uint16(f[14:]))
-		if !haveData || bits == 0 || info.Channels == 0 {
+		if !haveData {
 			return info, errors.New("wem: PCM without data size")
 		}
-		info.Samples = dataSize / (info.Channels * bits / 8)
+		frame := info.Channels * bits / 8 // bytes per sample frame
+		if frame <= 0 {
+			return info, fmt.Errorf("wem: unsupported PCM layout (%d channels, %d bits)", info.Channels, bits)
+		}
+		info.Samples = dataSize / frame
 	default:
 		return info, fmt.Errorf("wem: unknown codec 0x%04x", info.Codec)
 	}

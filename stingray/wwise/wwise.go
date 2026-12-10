@@ -47,12 +47,16 @@ func OpenBnk(in io.ReadSeeker) (*wwise.Bnk, error) {
 		return nil, err
 	}
 
-	return wwise.OpenBnk(bnkIn, &wwise.BkhdXorKey{
-		/* https://github.com/Xaymar/Hellextractor/issues/25 */
-		// "reverse-engineer" the key in code:
-		Version: 0x0000008c ^ 0x9211bc20,
-		ID:      0x50c63a23 ^ 0xf3d64a1b,
-	})
+	return wwise.OpenBnk(bnkIn, &BkhdKey)
+}
+
+// BkhdKey is the XOR key of the BKHD version and ID of the game's banks.
+// Do not modify it.
+var BkhdKey = wwise.BkhdXorKey{
+	/* https://github.com/Xaymar/Hellextractor/issues/25 */
+	// "reverse-engineer" the key in code:
+	Version: 0x0000008c ^ 0x9211bc20,
+	ID:      0x50c63a23 ^ 0xf3d64a1b,
 }
 
 type StreamDataResult struct {

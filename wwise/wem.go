@@ -618,8 +618,8 @@ func (w *Wem) BufferSize() int {
 	return w.dec.BufferSize()
 }
 
-// IsPCM tells whether the stream holds plain PCM samples instead of Vorbis.
-func (w *Wem) IsPCM() bool { return w.dec == nil }
+// isPCM tells whether the stream holds plain PCM samples instead of Vorbis.
+func (w *Wem) isPCM() bool { return w.dec == nil }
 
 func (w *Wem) decodePCM() ([]float32, error) {
 	if w.pcmPos >= len(w.pcm) {

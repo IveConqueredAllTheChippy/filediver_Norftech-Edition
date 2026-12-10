@@ -23,6 +23,18 @@ func TestReadWemInfoPCMPrefix(t *testing.T) {
 	}
 }
 
+func TestReadWemInfoPCMBadBits(t *testing.T) {
+	// 1..7 bits per sample with one channel used to divide by zero.
+	for _, bits := range []uint16{1, 7} {
+		b := pcmWem(16, 0, 0)
+		binary.LittleEndian.PutUint16(b[22:], 1)    // channels
+		binary.LittleEndian.PutUint16(b[34:], bits) // bits per sample
+		if _, err := ReadWemInfo(b); err == nil {
+			t.Fatalf("bits %d: want error", bits)
+		}
+	}
+}
+
 func TestReadWemInfoVorbis(t *testing.T) {
 	le := binary.LittleEndian
 	fmtc := make([]byte, 0x42)

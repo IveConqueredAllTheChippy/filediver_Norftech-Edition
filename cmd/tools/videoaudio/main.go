@@ -43,7 +43,7 @@ import (
 	"github.com/xypwn/filediver/wwise"
 )
 
-var bkhdKey = &wwise.BkhdXorKey{Version: 0x0000008c ^ 0x9211bc20, ID: 0x50c63a23 ^ 0xf3d64a1b}
+var bkhdKey = &stingray_wwise.BkhdKey
 
 type video struct {
 	id       stingray.FileID

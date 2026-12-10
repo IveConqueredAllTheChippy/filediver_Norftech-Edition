@@ -39,8 +39,6 @@ const (
 	MaxResults  = 8
 )
 
-var videoBkhdKey = &wwise.BkhdXorKey{Version: 0x0000008c ^ 0x9211bc20, ID: 0x50c63a23 ^ 0xf3d64a1b}
-
 // IsVideoBank picks the banks searched by default.
 func IsVideoBank(name string) bool {
 	n := strings.ToLower(name)
@@ -114,7 +112,7 @@ func readBankSources(dd *stingray.DataDir, bankID stingray.FileID, bankName stri
 	if err != nil {
 		return nil
 	}
-	hirc, err := wwise.ReadHirc(bytes.NewReader(rawData), videoBkhdKey)
+	hirc, err := wwise.ParseHirc(rawData, &stingray_wwise.BkhdKey)
 	if err != nil {
 		return nil
 	}
@@ -142,7 +140,7 @@ func readBankSources(dd *stingray.DataDir, bankID stingray.FileID, bankName stri
 				head, _ = dd.ReadAtMost(streamID, typ, 8192)
 			} else {
 				if bnk == nil {
-					bnk, _ = wwise.OpenBnk(bytes.NewReader(rawData), videoBkhdKey)
+					bnk, _ = wwise.OpenBnk(bytes.NewReader(rawData), &stingray_wwise.BkhdKey)
 				}
 				if bnk == nil {
 					continue
@@ -182,12 +180,16 @@ func bankFile(bnk *wwise.Bnk, id uint32, n int64) []byte {
 }
 
 // match lists the indexed sounds whose length is within tol of d, best
-// first.
-func (ix *Index) match(d, tol time.Duration) []Source {
+// first. Sounds of non-video banks (indexed by an earlier search with all)
+// are left out unless all is set.
+func (ix *Index) match(d, tol time.Duration, all bool) []Source {
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	var out []Source
 	for _, s := range ix.sources {
+		if !all && !IsVideoBank(s.Bank) {
+			continue
+		}
 		if diff := s.Duration - d; diff >= -tol && diff <= tol {
 			out = append(out, s)
 		}
@@ -236,7 +238,7 @@ func (ix *Index) Find(dd *stingray.DataDir, lookupHash func(stingray.Hash) strin
 		tol = MatchTolAll
 	}
 	var out []Match
-	for _, s := range ix.match(d, tol) {
+	for _, s := range ix.match(d, tol, all) {
 		out = append(out, Match{Source: s, Diff: s.Duration - d})
 	}
 	return out
