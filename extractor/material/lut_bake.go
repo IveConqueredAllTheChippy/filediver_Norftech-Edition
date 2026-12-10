@@ -73,37 +73,44 @@ func loadLUTTable(ctx *extractor.Context, hash stingray.Hash) (*lutTable, error)
 	if err != nil {
 		return nil, err
 	}
-	mip := tex.Images[0].MipMaps[0]
-	w, h := mip.Width, mip.Height
-	n := w * h
-	t := &lutTable{width: w, height: h, px: make([][4]float32, n)}
+	if len(tex.Images) == 0 || len(tex.Images[0].MipMaps) == 0 {
+		return nil, fmt.Errorf("material LUT has no image")
+	}
 	if tex.Info.DXT10Header == nil {
 		return nil, fmt.Errorf("material LUT is not a DXGI float texture")
 	}
+	var pxSize int // bytes per pixel
 	switch tex.Info.DXT10Header.DXGIFormat {
 	case dds.DXGIFormatR16G16B16A16Float:
-		if len(mip.Raw) < n*8 {
-			return nil, fmt.Errorf("material LUT: short data")
-		}
+		pxSize = 8
+	case dds.DXGIFormatR32G32B32A32Float:
+		pxSize = 16
+	default:
+		return nil, fmt.Errorf("material LUT: unsupported format %v", tex.Info.DXT10Header.DXGIFormat)
+	}
+	mip := tex.Images[0].MipMaps[0]
+	w, h := mip.Width, mip.Height
+	if w < lutNumColsNeeded {
+		return nil, fmt.Errorf("material LUT is %v columns wide, expected at least %v", w, lutNumColsNeeded)
+	}
+	// Checked before allocating from the header's size (and without w*h overflowing).
+	if h <= 0 || len(mip.Raw)/pxSize/w < h {
+		return nil, fmt.Errorf("material LUT: short data")
+	}
+	n := w * h
+	t := &lutTable{width: w, height: h, px: make([][4]float32, n)}
+	if pxSize == 8 {
 		for i := range n {
 			for c := range 4 {
 				t.px[i][c] = float16.Frombits(binary.LittleEndian.Uint16(mip.Raw[(i*4+c)*2:])).Float32()
 			}
 		}
-	case dds.DXGIFormatR32G32B32A32Float:
-		if len(mip.Raw) < n*16 {
-			return nil, fmt.Errorf("material LUT: short data")
-		}
+	} else {
 		for i := range n {
 			for c := range 4 {
 				t.px[i][c] = math.Float32frombits(binary.LittleEndian.Uint32(mip.Raw[(i*4+c)*4:]))
 			}
 		}
-	default:
-		return nil, fmt.Errorf("material LUT: unsupported format %v", tex.Info.DXT10Header.DXGIFormat)
-	}
-	if w < lutNumColsNeeded {
-		return nil, fmt.Errorf("material LUT is %v columns wide, expected at least %v", w, lutNumColsNeeded)
 	}
 	return t, nil
 }

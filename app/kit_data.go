@@ -14,7 +14,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"embed"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +22,7 @@ import (
 	"os"
 
 	datalib "github.com/xypwn/filediver/datalibrary"
+	"github.com/xypwn/filediver/dltables"
 	"github.com/xypwn/filediver/tablekey"
 )
 
@@ -106,13 +106,13 @@ func ExtractBuildKitData(dataFS fs.FS, keys *tablekey.Keys) (*datalib.KitData, e
 	if err != nil {
 		return nil, err
 	}
-	pieceSize, passiveSize := buildTableSizes(dataFS, keys)
+	tl, terr := tablekey.ReadGameFile(dataFS, "dl_library.dl_typelib", keys)
+	pieceSize, passiveSize := typelibTableSizes(tl)
 	d, err := extractKitDataTryingSizes(a, p, pieceSize, passiveSize)
 	if err == nil {
 		return d, nil
 	}
 	// a layout none of the known sizes fits (2024-05-14): read through the build's typelib
-	tl, terr := tablekey.ReadGameFile(dataFS, "dl_library.dl_typelib", keys)
 	if terr == nil {
 		var td *datalib.KitData
 		if td, terr = ExtractKitDataByTypelib(tl, a, p); terr == nil && plausibleKitData(td) {
@@ -169,39 +169,22 @@ func plausibleKitData(d *datalib.KitData) bool {
 	return pieces > 0 && bad*20 < pieces
 }
 
-// buildTableSizes returns the build's sizes of the piece and passive structs (live sizes
-// if its typelib can't be read).
-func buildTableSizes(dataFS fs.FS, keys *tablekey.Keys) (pieceSize, passiveSize int) {
+// typelibTableSizes returns the sizes of the piece and passive structs in a build's
+// plaintext typelib (live sizes for those it can't give, or if tl is nil).
+func typelibTableSizes(tl []byte) (pieceSize, passiveSize int) {
 	pieceSize, passiveSize = datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-	if tl, err := tablekey.ReadGameFile(dataFS, "dl_library.dl_typelib", keys); err == nil {
-		if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
-			pieceSize = n
-		}
-		if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPassiveBonusSettings"))); ok {
-			passiveSize = n
-		}
+	if tl == nil {
+		return
+	}
+	lib, err := dltables.ParseTypelib(tl, nil)
+	if err != nil {
+		return
+	}
+	if t := lib.Types[uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))]; t != nil {
+		pieceSize = int(t.Size)
+	}
+	if t := lib.Types[uint32(datalib.Sum("HelldiverCustomizationPassiveBonusSettings"))]; t != nil {
+		passiveSize = int(t.Size)
 	}
 	return
-}
-
-// typeSizeFromTypelib returns the 64-bit size of a type in a raw dl_typelib (no caching, no
-// strings needed). Layout: header 36 B, type hashes, enum hashes, type descs of 36 B
-// (name offset, flags, size32, size64, ...).
-func typeSizeFromTypelib(tl []byte, typeHash uint32) (int, bool) {
-	if len(tl) < 36 || string(tl[:4]) != "LTLD" {
-		return 0, false
-	}
-	nTypes := int(binary.LittleEndian.Uint32(tl[8:]))
-	nEnums := int(binary.LittleEndian.Uint32(tl[12:]))
-	hashes := 36
-	descs := hashes + 4*nTypes + 4*nEnums
-	if descs+36*nTypes > len(tl) {
-		return 0, false
-	}
-	for i := 0; i < nTypes; i++ {
-		if binary.LittleEndian.Uint32(tl[hashes+4*i:]) == typeHash {
-			return int(binary.LittleEndian.Uint32(tl[descs+36*i+12:])), true
-		}
-	}
-	return 0, false
 }

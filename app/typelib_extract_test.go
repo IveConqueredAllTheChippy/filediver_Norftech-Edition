@@ -56,12 +56,9 @@ func TestEntityDataByTypelibMatchesDatalib(t *testing.T) {
 func TestKitDataByTypelibMatchesDatalib(t *testing.T) {
 	tl := readLive(t, "dl_library.dl_typelib")
 	a, p := readLive(t, kitDataTable), readLive(t, passivesTable)
-	pieceSize, passiveSize := datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize
-	if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPieceInfo"))); ok {
-		pieceSize = n
-	}
-	if n, ok := typeSizeFromTypelib(tl, uint32(datalib.Sum("HelldiverCustomizationPassiveBonusSettings"))); ok {
-		passiveSize = n
+	pieceSize, passiveSize := typelibTableSizes(tl)
+	if pieceSize != datalib.PieceInfoSize || passiveSize != datalib.PassiveBonusSettingsSize {
+		t.Fatalf("typelib sizes %d, %d; live structs %d, %d", pieceSize, passiveSize, datalib.PieceInfoSize, datalib.PassiveBonusSettingsSize)
 	}
 	want, err := datalib.ExtractKitData(a, p, pieceSize, passiveSize)
 	if err != nil {
