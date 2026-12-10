@@ -507,6 +507,16 @@ func (e *Entry) MarshalJSON() ([]byte, error) {
 				Header: e.Header,
 				Data:   scale,
 			})
+		case EntrySubtypeHashFloat:
+			track, v, err := e.HashFloat()
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(struct {
+				Header *EntryHeader `json:"header"`
+				Track  int          `json:"hash_track"`
+				Value  float32      `json:"value"`
+			}{e.Header, track, v})
 		case EntrySubtypeTerminator:
 			return json.Marshal(jsonTerminatorEntry{
 				Terminator: "I'll be back",
