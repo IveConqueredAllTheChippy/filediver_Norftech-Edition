@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
 )
@@ -86,4 +87,43 @@ func TestMountAssemblies(t *testing.T) {
 	}
 	t.Logf("arm options %d, swapped walker bodies %d", armOptions, swapped)
 	t.Logf("%d assemblies, %d combat walkers with both arms", len(list), walkers)
+}
+
+// TestMountAssembliesOf builds the assemblies of "another build" (the live data given
+// explicitly) and checks that has() drops swaps to missing materials and related parts
+// whose unit the build lacks, while the parts stay.
+func TestMountAssembliesOf(t *testing.T) {
+	look := func(h stingray.Hash) string { return h.String() }
+	thin := func(h stingray.ThinHash) string { return h.String() }
+	all, err := MountAssemblies(look, thin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mounts, err := datalib.ParseMountComponents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	units, err := datalib.ParseUnitComponents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &datalib.BuildEntityData{Mounts: mounts, Units: units}
+	same, err := MountAssembliesOf(d, nil, look, thin)
+	if err != nil || len(same) != len(all) {
+		t.Fatalf("explicit data: %d assemblies, want %d (%v)", len(same), len(all), err)
+	}
+	none, err := MountAssembliesOf(d, func(stingray.FileID) bool { return false }, look, thin)
+	if err != nil || len(none) != len(all) {
+		t.Fatalf("empty build: %d assemblies, want %d (%v)", len(none), len(all), err)
+	}
+	for _, asm := range none {
+		if len(asm.Related) > 0 {
+			t.Fatalf("%v: related parts kept although the build has none of their units", asm.Name)
+		}
+		for _, p := range asm.Parts {
+			if len(p.MaterialSwaps) > 0 {
+				t.Fatalf("%v: material swap kept although the build lacks the material", asm.Name)
+			}
+		}
+	}
 }

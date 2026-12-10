@@ -53,14 +53,31 @@ type PartOption struct {
 
 // MountAssemblies lists the entities that have at least one mounted unit, sorted by name.
 func MountAssemblies(lookupHash func(stingray.Hash) string, lookupThinHash func(stingray.ThinHash) string) ([]MountAssembly, error) {
-	mounts, err := datalib.ParseMountComponents()
-	if err != nil {
-		return nil, err
+	return MountAssembliesOf(nil, nil, lookupHash, lookupThinHash)
+}
+
+// MountAssembliesOf is MountAssemblies for another build than the opened one: d holds that
+// build's mounts and units (nil: the opened build's), and has (may be nil) tells whether a
+// file is in that build. Material swaps and related parts come from the live tables, so
+// with has set, swaps to materials and related parts whose unit the build lacks are left out.
+func MountAssembliesOf(d *datalib.BuildEntityData, has func(stingray.FileID) bool, lookupHash func(stingray.Hash) string, lookupThinHash func(stingray.ThinHash) string) ([]MountAssembly, error) {
+	var mounts map[stingray.Hash]datalib.MountComponent
+	var units map[stingray.Hash]datalib.UnitComponent
+	if d != nil {
+		mounts, units = d.Mounts, d.Units
+	} else {
+		var err error
+		if mounts, err = datalib.ParseMountComponents(); err != nil {
+			return nil, err
+		}
+		if units, err = datalib.ParseUnitComponents(); err != nil {
+			return nil, err
+		}
 	}
-	units, err := datalib.ParseUnitComponents()
-	if err != nil {
-		return nil, err
+	if has == nil {
+		has = func(stingray.FileID) bool { return true }
 	}
+	materialType := stingray.Sum("material")
 	unitOf := func(e stingray.Hash) stingray.Hash {
 		if u, ok := units[e]; ok {
 			return u.UnitPath
@@ -79,7 +96,8 @@ func MountAssemblies(lookupHash func(stingray.Hash) string, lookupThinHash func(
 		out := map[stingray.ThinHash]stingray.Hash{}
 		for _, slot := range ms.MaterialSlots {
 			for _, sw := range slot.SwapSettings {
-				if sw.Name.Value != 0 && sw.Material.Value != 0 && slices.Contains(ms.DefaultOverrides[:], sw.Name) {
+				if sw.Name.Value != 0 && sw.Material.Value != 0 && slices.Contains(ms.DefaultOverrides[:], sw.Name) &&
+					has(stingray.NewFileID(sw.Material, materialType)) {
 					out[slot.MaterialSlotName] = sw.Material
 				}
 			}
@@ -140,7 +158,7 @@ func MountAssemblies(lookupHash func(stingray.Hash) string, lookupThinHash func(
 	for e := range attachables {
 		u := unitOf(e)
 		name := lookupHash(e)
-		if u.Value == 0 || !strings.Contains(name, "/") {
+		if u.Value == 0 || !strings.Contains(name, "/") || !has(stingray.NewFileID(u, UNIT)) {
 			continue
 		}
 		if _, isBase := mounts[e]; isBase {

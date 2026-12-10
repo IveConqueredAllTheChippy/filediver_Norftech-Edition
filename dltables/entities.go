@@ -212,6 +212,24 @@ func (e *Entities) Component(res uint64, component string) *Node {
 	return e.ComponentWith(res, component, nil)
 }
 
+// ComponentBase decodes entity res's component as stored in the entity table, without the
+// entity's deltas. nil if the entity has none.
+func (e *Entities) ComponentBase(res uint64, component string) *Node {
+	ct := e.ByName[component]
+	if ct == nil {
+		return nil
+	}
+	idx, ok := ct.lookup[res]
+	if !ok {
+		return nil
+	}
+	off := ct.dataOff + idx*ct.elemSize
+	if off < 0 || off+ct.elemSize > len(ct.data) {
+		return nil
+	}
+	return e.b.Decoder.DecodeStruct(ct.ElemType, ct.data, off)
+}
+
 // ComponentWith is Component with the deltas of further resources applied on top, in order
 // (a weapon's default attachments: their add_path resources key their deltas).
 func (e *Entities) ComponentWith(res uint64, component string, extra []uint64) *Node {

@@ -65,6 +65,12 @@ type kitAssemblerWindow struct {
 	asmStatus   string
 	asmEdit     asmEdit // choices for the selected assembly
 	selectTab   int     // 1: armour, 2: mounted parts (select once)
+
+	// another archived build to read mounted parts and single units from (kit_assembler_builds.go)
+	srcLabel     string // "" = the browsed build
+	src          *asmSource
+	unitHits     []stingray.Hash // single units matching the search
+	unitHitsMore int
 }
 
 func (w *kitAssemblerWindow) setAsmMatches(idx []int) {
@@ -164,6 +170,7 @@ func (w *kitAssemblerWindow) search(gd *GameData) {
 		w.matches = w.matches[:0]
 		w.matchFrom = ""
 		w.setAsmMatches(nil)
+		w.unitHits = nil
 		return
 	}
 	var archives []stingray.Hash
@@ -189,7 +196,15 @@ func (w *kitAssemblerWindow) search(gd *GameData) {
 	}
 	w.setMatches(gd, archives, "search")
 	w.setAsmMatches(w.mounted.search(gd, q))
-	w.pickTab()
+	w.searchUnits(gd, q)
+	switch {
+	case w.otherBuild(): // the armour tab shows the browsed build's kits
+		w.selectTab = 2
+	case len(w.matches) == 0 && len(w.unitHits) > 0:
+		w.selectTab = 2
+	default:
+		w.pickTab()
+	}
 }
 
 func (w *kitAssemblerWindow) pieces(g armorKitGroup) []armorPiece {
@@ -264,12 +279,21 @@ func (a *guiApp) drawKitAssemblerWindow() {
 	if w.builtFor != gd {
 		w.builtFor = gd
 		w.built, w.mounted.built = false, false
+		w.srcLabel, w.src, w.unitHits = "", nil, nil
 	}
 	if !w.built {
 		w.build(gd)
 	}
-	if !w.mounted.built {
-		w.mounted.build(gd)
+	srcReady := a.drawAsmSourcePicker(gd, w)
+	if srcReady && !w.mounted.built {
+		w.buildMounted(gd)
+		if strings.TrimSpace(w.query) != "" && !w.followPreview {
+			w.setAsmMatches(w.mounted.search(gd, w.query))
+			w.searchUnits(gd, w.query)
+		}
+	}
+	if !srcReady {
+		return
 	}
 
 	// ---- input: the piece in Preview, or a search
@@ -294,6 +318,7 @@ func (a *guiApp) drawKitAssemblerWindow() {
 	if w.followPreview && active != w.lastActive {
 		w.lastActive = active
 		if active.Type == unitTypeHash {
+			w.unitHits = nil
 			w.setMatches(gd, w.byPiece[active.Name], "piece "+gd.LookupHash(active.Name))
 			w.setAsmMatches(slices.Clone(w.mounted.byUnit[active.Name]))
 			w.pickTab()
@@ -320,7 +345,7 @@ func (a *guiApp) drawKitAssemblerWindow() {
 		a.drawArmourKitsTab(gd, w, active)
 		imgui.EndTabItem()
 	}
-	mountedOpen := imgui.BeginTabItemV(fmt.Sprintf("Mounted parts (%v)###mountedtab", len(w.asmMatches)), nil, tabFlags(2))
+	mountedOpen := imgui.BeginTabItemV(fmt.Sprintf("Mounted parts and units (%v)###mountedtab", len(w.asmMatches)+len(w.unitHits)), nil, tabFlags(2))
 	if mountedOpen {
 		a.drawMountedTab(gd, w, active)
 		imgui.EndTabItem()

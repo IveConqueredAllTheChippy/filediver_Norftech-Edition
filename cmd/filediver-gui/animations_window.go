@@ -33,6 +33,7 @@ import (
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	vs "github.com/xypwn/filediver/extractor/vehicle_scene"
 	"github.com/xypwn/filediver/stingray"
 )
@@ -61,6 +62,8 @@ type animationsWin struct {
 	divFilter string
 	generic   bool
 	weights   map[int][]float32 // blend index -> weights
+	vars      []float32         // animation variable values the blend formulas read
+	manual    map[int]bool      // blend index -> weights set by hand although it has a formula
 	playing   int               // blend index playing, -1 none
 	noSeating bool              // diver clips play on a diver alone instead of seated
 
@@ -72,11 +75,35 @@ type animationsWin struct {
 	exportErr error
 
 	users animUsers
+
+	// Kit Assembler scene in Preview: the part whose clips are listed (its unit)
+	asmScene stingray.FileID
+	asmPart  stingray.Hash
+}
+
+// player is the animation player of the unit the window lists (an assembly part has its own).
+func (w *animationsWin) player(upv *previews.UnitPreviewState) *previews.AnimationPreview {
+	if upv == nil {
+		return nil
+	}
+	if w.asmScene.Name.Value != 0 {
+		return upv.PartAnimation(w.unit)
+	}
+	if !upv.AnimationReady() {
+		return nil
+	}
+	return upv.Animation()
+}
+
+// isBase tells whether the unit listed is the scene's base (or a unit alone): divers sit on it.
+func (w *animationsWin) isBase(upv *previews.UnitPreviewState) bool {
+	return w.asmScene.Name.Value == 0 || upv == nil || upv.PartIsBase(w.unit)
 }
 
 func (w *animationsWin) load(a *guiApp, h stingray.Hash) {
 	w.unit, w.loading, w.info, w.err = h, true, nil, nil
 	w.sel, w.diverSel, w.weights, w.playing = map[stingray.Hash]bool{}, map[[2]int]bool{}, map[int][]float32{}, -1
+	w.vars, w.manual = nil, map[int]bool{}
 	gd, dd := a.gameData, a.previewDataDir()
 	go func() {
 		info, err := vs.Inspect(dd.Read, gd.LookupHash, gd.LookupThinHash, h)
@@ -96,8 +123,16 @@ func (w *animationsWin) load(a *guiApp, h stingray.Hash) {
 		}
 		w.loading, w.info, w.err = false, info, err
 		if info != nil {
+			for _, v := range info.Vars {
+				w.vars = append(w.vars, v.Default)
+			}
 			for i, b := range info.Blends {
 				w.weights[i] = slices.Clone(b.Weights)
+				if b.Own != nil {
+					if ws, _, err := b.Own.Eval(w.vars); err == nil {
+						w.weights[i] = ws
+					}
+				}
 			}
 			for ci, c := range info.DiverClips {
 				if c.Group == "generic" {
@@ -175,17 +210,29 @@ func (a *guiApp) drawAnimationsWindow() {
 		a.drawClipUsers(w, active.Name)
 		return
 	}
-	if active.Type == unitTypeHash && active.Name != w.unit && !w.exporting {
-		w.load(a, active.Name)
+	listed := stingray.Hash{}
+	switch active.Type {
+	case unitTypeHash:
+		w.asmScene = stingray.FileID{}
+		listed = active.Name
+	case previews.AssemblyTypeHash:
+		listed = a.drawAssemblyPartPicker(w, active)
+	default:
+		w.asmScene = stingray.FileID{}
 	}
-	if w.unit.Value == 0 || active.Type != unitTypeHash {
+	if listed.Value != 0 && listed != w.unit && !w.exporting {
+		w.load(a, listed)
+	}
+	if w.unit.Value == 0 || listed.Value == 0 {
 		imgui.PushTextWrapPos()
 		imgui.TextUnformatted("Open a unit in Preview (a vehicle, an exosuit, an enemy, ...) to list and play its animations, " +
 			"or open an animation file to find the units that play it.")
 		imgui.PopTextWrapPos()
 		return
 	}
-	imgui.TextUnformatted("Unit: " + a.gameData.LookupHash(w.unit))
+	if w.asmScene.Name.Value == 0 {
+		imgui.TextUnformatted("Unit: " + a.gameData.LookupHash(w.unit))
+	}
 	if w.loading {
 		imgui.TextUnformatted("Reading state machines...")
 		return
@@ -221,18 +268,18 @@ func (a *guiApp) drawAnimationsWindow() {
 			a.drawClipTable(w, "loose", info.LooseClips, false)
 		}
 	}
-	if w.unit != vs.Avatar {
+	if w.unit != vs.Avatar && w.isBase(a.preview.Unit()) {
 		a.drawDiverClips(w, info)
 	}
 }
 
 func (a *guiApp) drawTransport(w *animationsWin) {
 	upv := a.preview.Unit()
-	if upv == nil || !upv.AnimationReady() {
+	an := w.player(upv)
+	if an == nil {
 		imgui.TextDisabled("This unit has no skeleton: its clips can be exported, not played here.")
 		return
 	}
-	an := upv.Animation()
 	if an.Playing() {
 		if imgui.Button(fnt.I.Pause + "##animpause") {
 			an.SetPlaying(false)
@@ -279,7 +326,7 @@ func (a *guiApp) drawTransport(w *animationsWin) {
 		}
 	}
 	imgui.TextUnformatted("Playing: " + name)
-	if w.info != nil {
+	if w.info != nil && w.isBase(upv) {
 		for _, st := range w.info.Seats {
 			if h := upv.RiderClip(st.Node); h.Value != 0 {
 				imgui.TextUnformatted(fmt.Sprintf("Diver on %v: %v", shortSeat(st.Name), a.gameData.LookupHash(h)))
@@ -328,8 +375,8 @@ func (a *guiApp) drawClipTable(w *animationsWin, id string, clips []vs.Clip, wit
 		imgui.TableSetupScrollFreeze(0, 1)
 		imgui.TableHeadersRow()
 		playing := stingray.Hash{}
-		if upv := a.preview.Unit(); upv != nil && upv.Animation().Loaded() && !upv.Animation().Blending() {
-			playing = upv.Animation().ClipName()
+		if an := w.player(a.preview.Unit()); an != nil && an.Loaded() && !an.Blending() {
+			playing = an.ClipName()
 		}
 		for i, c := range clips {
 			if !matchFilter(c.Label+" "+c.State, w.filter) {
@@ -352,7 +399,7 @@ func (a *guiApp) drawClipTable(w *animationsWin, id string, clips []vs.Clip, wit
 			}
 			if imgui.SelectableBoolV(fmt.Sprintf("%v##p%d", label, i), c.Anim == playing, imgui.SelectableFlagsNone, imgui.NewVec2(0, 0)) {
 				if upv := a.preview.Unit(); upv != nil {
-					w.playErr = upv.PlayAnimation(c.Anim)
+					w.playErr = upv.PlayAnimationOn(w.unit, c.Anim)
 					w.playing = -1
 				}
 			}
@@ -381,7 +428,8 @@ func (a *guiApp) drawClipTable(w *animationsWin, id string, clips []vs.Clip, wit
 
 func (a *guiApp) drawBlends(w *animationsWin, info *vs.Info) {
 	imgui.PushTextWrapPos()
-	imgui.TextDisabled("A blend state mixes several clips (walk forward + walk left, idle low + idle high...). The game sets the weights from variables while it runs; here you set them by hand. The clips play in step (same phase).")
+	imgui.TextDisabled("A blend state mixes several clips (walk forward + walk left, idle low + idle high...). The game sets the weights from animation variables while it runs: " +
+		"where the state's own formula is understood, set the variables and the weights follow it (match / match_range as in Stingray's documentation); otherwise set the weights by hand. The clips play in step (same phase).")
 	imgui.PopTextWrapPos()
 	upv := a.preview.Unit()
 	for bi, b := range info.Blends {
@@ -393,41 +441,100 @@ func (a *guiApp) drawBlends(w *animationsWin, info *vs.Info) {
 			continue
 		}
 		imgui.PushIDInt(int32(bi))
-		if imgui.TreeNodeExStrV(fmt.Sprintf("%v (%d clips)", b.State, len(b.Clips)), 0) {
+		title := fmt.Sprintf("%v (%d clips)", b.State, len(b.Clips))
+		if b.Own != nil {
+			title += "  [formula]"
+		}
+		if imgui.TreeNodeExStrV(title, 0) {
 			ws := w.weights[bi]
+			useOwn := b.Own != nil && !w.manual[bi]
+			changed := false
+			speed := float32(1)
+			if useOwn {
+				changed = a.drawBlendVars(w, info, b)
+				if nw, sp, err := b.Own.Eval(w.vars); err == nil {
+					copy(ws, nw)
+					speed = sp
+				} else {
+					imutils.TextError(err)
+				}
+			}
 			if imgui.SmallButton(fnt.I.PlayArrow+" Play blend") && upv != nil {
 				hs := make([]stingray.Hash, len(b.Clips))
 				for k, ci := range b.Clips {
 					hs[k] = info.VehicleClips[ci].Anim
 				}
-				w.playErr = upv.PlayBlend(hs, ws)
+				w.playErr = upv.PlayBlendOn(w.unit, hs, ws)
 				if w.playErr == nil {
 					w.playing = bi
 				}
 			}
 			imgui.SameLine()
-			if imgui.SmallButton("Reset weights") {
+			if b.Own != nil {
+				own := !w.manual[bi]
+				if imgui.Checkbox("Weights from the state's formula", &own) {
+					w.manual[bi] = !own
+					changed = true
+				}
+				imgui.SetItemTooltip("On: weights computed from the animation variables above, as the game does.\nOff: set each weight by hand.")
+				imgui.SameLine()
+			}
+			if !useOwn && imgui.SmallButton("Reset weights") {
 				copy(ws, b.Weights)
+				changed = true
 			}
 			if len(b.Formula) > 0 {
 				imgui.SameLine()
 				imgui.TextDisabled("(formula)")
 				imgui.SetItemTooltip(strings.ReplaceAll(strings.Join(b.Formula, "\n"), "%", "%%"))
 			}
-			changed := false
+			if useOwn && speed != 1 {
+				imgui.TextDisabled(fmt.Sprintf("The formula's playback speed: %.2fx (not applied; use the speed slider)", speed))
+			}
 			for k := range b.Clips {
 				imgui.SetNextItemWidth(imutils.S(120))
+				if useOwn {
+					imgui.ProgressBarV(ws[k], imgui.NewVec2(imutils.S(120), 0), fmt.Sprintf("%.2f", ws[k]))
+					imgui.SameLine()
+					imgui.TextUnformatted(names[k])
+					continue
+				}
 				if imgui.SliderFloatV(fmt.Sprintf("%v##w%d", names[k], k), &ws[k], 0, 1, "%.2f", 0) {
 					changed = true
 				}
 			}
-			if changed && w.playing == bi && upv != nil && upv.Animation().Blending() {
-				upv.Animation().SetBlendWeights(ws)
+			if an := w.player(upv); (changed || useOwn) && w.playing == bi && an != nil && an.Blending() {
+				an.SetBlendWeights(ws)
 			}
 			imgui.TreePop()
 		}
 		imgui.PopID()
 	}
+}
+
+// drawBlendVars draws sliders for the animation variables blend b's formula reads.
+func (a *guiApp) drawBlendVars(w *animationsWin, info *vs.Info, b vs.Blend) (changed bool) {
+	for _, vi := range b.Own.Vars {
+		if vi >= len(info.Vars) || vi >= len(w.vars) {
+			continue
+		}
+		v := info.Vars[vi]
+		lo, hi := v.Min, v.Max
+		if hi <= lo {
+			lo, hi = lo-1, hi+1
+		}
+		imgui.SetNextItemWidth(imutils.S(200))
+		if imgui.SliderFloatV(fmt.Sprintf("%v##var%d", v.Name, vi), &w.vars[vi], lo, hi, "%.2f", 0) {
+			changed = true
+		}
+		imgui.SameLine()
+		if imgui.SmallButton(fmt.Sprintf("default##vd%d", vi)) {
+			w.vars[vi] = v.Default
+			changed = true
+		}
+		imgui.SetItemTooltip(fmt.Sprintf("The state machine's default: %.2f", v.Default))
+	}
+	return changed
 }
 
 func (a *guiApp) drawDiverClips(w *animationsWin, info *vs.Info) {
@@ -556,7 +663,8 @@ func (a *guiApp) drawAnimExport(w *animationsWin, info *vs.Info) {
 		format = "glb"
 	}
 	imgui.TextUnformatted(fmt.Sprintf("Export: %d clip(s) of the unit, %d diver(s) on seats. Format: %v (Extractor config > Model)", len(opts.VehicleClips), len(opts.Divers), format))
-	imgui.BeginDisabledV(w.exporting || len(opts.VehicleClips)+len(opts.Divers) == 0)
+	otherBuild := a.versions.previewDir.Load() != nil // the preview shows another build than the browsed one
+	imgui.BeginDisabledV(w.exporting || otherBuild || len(opts.VehicleClips)+len(opts.Divers) == 0)
 	if imgui.ButtonV(fnt.I.FileExport+" Export unit with these clips", imgui.NewVec2(-math.SmallestNonzeroFloat32, 0)) {
 		cfg := a.extractorConfig
 		cfg.Model.Format = format
@@ -577,7 +685,9 @@ func (a *guiApp) drawAnimExport(w *animationsWin, info *vs.Info) {
 		}()
 	}
 	imgui.EndDisabled()
-	if imgui.IsItemHoveredV(imgui.HoveredFlagsAllowWhenDisabled) {
+	if otherBuild && imgui.IsItemHoveredV(imgui.HoveredFlagsAllowWhenDisabled) {
+		imgui.SetTooltip("Preview shows another build than the browsed one: preview only.\nSwitch the browser to that build to export.")
+	} else if imgui.IsItemHoveredV(imgui.HoveredFlagsAllowWhenDisabled) {
 		imgui.SetTooltip("In Blender: File > Import > glTF, then pick each armature's action (NLA / Action editor).\nDiver dummies are named \"diver | <seat>\"; clips \"<seat> | <clip>\" and \"vehicle | <clip>\".")
 	}
 	if w.exporting {
@@ -707,3 +817,43 @@ func (a *guiApp) drawClipUsers(w *animationsWin, clip stingray.Hash) {
 }
 
 // ensure previews is used (UnitPreviewState methods are reached through a.preview.Unit()).
+
+// drawAssemblyPartPicker: a Kit Assembler scene is in Preview; pick the part whose clips are
+// listed and played (the base by default). Returns that part's unit.
+func (a *guiApp) drawAssemblyPartPicker(w *animationsWin, scene stingray.FileID) stingray.Hash {
+	upv := a.preview.Unit()
+	if upv == nil {
+		return stingray.Hash{}
+	}
+	units := upv.AssemblyUnits()
+	if len(units) == 0 {
+		return stingray.Hash{}
+	}
+	if w.asmScene != scene || !slices.ContainsFunc(units, func(u previews.AssemblyUnit) bool { return u.Unit == w.asmPart }) {
+		w.asmScene, w.asmPart = scene, units[0].Unit
+	}
+	label := func(u previews.AssemblyUnit) string {
+		s := u.Label
+		if s == "" {
+			s = a.gameData.LookupHash(u.Unit)
+		}
+		if !u.Skeleton {
+			s += "  (no skeleton)"
+		}
+		return s
+	}
+	cur := slices.IndexFunc(units, func(u previews.AssemblyUnit) bool { return u.Unit == w.asmPart })
+	imgui.TextUnformatted("Kit Assembler part:")
+	imgui.SameLine()
+	imgui.SetNextItemWidth(-math.SmallestNonzeroFloat32)
+	if imgui.BeginCombo("##asmpart", label(units[cur])) {
+		for i, u := range units {
+			if imgui.SelectableBoolV(label(u)+fmt.Sprintf("##p%d", i), i == cur, 0, imgui.NewVec2(0, 0)) {
+				w.asmPart = u.Unit
+			}
+		}
+		imgui.EndCombo()
+	}
+	imgui.SetItemTooltip("Each part of the assembly plays its own clips; mounted parts follow their attach node while the part they hang on moves")
+	return w.asmPart
+}

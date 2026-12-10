@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -25,9 +26,19 @@ type mountAssemblies struct {
 }
 
 func (m *mountAssemblies) build(gd *GameData) {
+	m.buildFrom(gd, nil, nil)
+}
+
+// buildFrom builds the list from another build's entity data d (nil: the opened build's);
+// has tells whether a file is in that build (nil: every file).
+func (m *mountAssemblies) buildFrom(gd *GameData, d *datalib.BuildEntityData, has func(stingray.FileID) bool) {
 	m.built = true
 	m.byUnit = map[stingray.Hash][]int{}
-	m.list, m.err = previews.MountAssemblies(gd.LookupHash, gd.LookupThinHash)
+	if d == nil && has != nil {
+		m.list, m.err = nil, nil // another build without mount data: single units only
+		return
+	}
+	m.list, m.err = previews.MountAssembliesOf(d, has, gd.LookupHash, gd.LookupThinHash)
 	for i, asm := range m.list {
 		seen := map[stingray.Hash]bool{}
 		for _, p := range asm.Parts {

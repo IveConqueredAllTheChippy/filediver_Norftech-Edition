@@ -157,6 +157,25 @@ Then upstream master was merged in, and on top of that:
 28. **GPU found names, round 3**: 212 more names: 184 asset names from the focused run on the
     2026-12-08 build (exact 64-bit file hash matches) and 28 animation state and entity names found
     inside game files by GPU run 1 (64-bit hash matches, checked by eye).
+29. **Kit Assembler parts from any archived build**: with a game version archive open, "Parts from
+    build" picks another build; the "Mounted parts and units" tab then lists that build's assemblies
+    (its own mounts and units: from its tables when plain or a key file opens them, else the built-in
+    entity data) and its single units by name, and assembles them in Preview straight from that
+    build's archived files: the cut APC, the release FRV or the LAV without switching the browser to
+    their build or unpacking it. Only the build's archive list is opened. Preview only, no export.
+30. **animated assemblies**: the Animations window works on a Kit Assembler scene. A part picker
+    lists the assembly's units; each plays its own clips (the base on the preview's player, every
+    other part with a skeleton on one of its own), and mounted parts follow their attach node while
+    the part they hang on moves (a gun on a turning turret, walker arms on the body).
+31. **blend weights from the state's formula**: a blend state's own weight expressions (over the
+    state machine's animation variables) are evaluated: sliders for the variables the formula reads
+    set the clip weights the way the game does. The functions follow Autodesk Stingray's
+    documentation of custom blend states (match, match_range, match_2d, match_range_2d); manual
+    weights remain one tick away.
+32. **kit and entity data of builds with an odd table layout**: when filediver's fixed table structs
+    do not fit a build (2024-05-14), kit data and entity data are read through that build's own
+    typelib instead (same results as before on every layout the structs fit). `kitdata-export` and
+    `entitydata-export` take `-store <archive> <build>` to read a build straight from the archive.
 
 29. **viewport lighting and background** (group A): Preview and Model Grid tiles get a gradient
    background and a fixed studio light rig (key, fill and rim light set relative to the camera, plus a

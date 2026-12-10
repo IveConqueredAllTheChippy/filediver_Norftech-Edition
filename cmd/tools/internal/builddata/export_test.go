@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/xypwn/filediver/buildarchive/buildarchivetest"
 )
 
 type toy struct {
@@ -53,5 +55,39 @@ func TestExport(t *testing.T) {
 	json.Unmarshal(b, &d)
 	if d.Build != "2024-01 .. 2024-02" || len(d.Sums) != 2 {
 		t.Errorf("group file: %+v", d)
+	}
+}
+
+// Builds are read straight from a chunk store with -store (no unpacked build folder).
+func TestExportFromStore(t *testing.T) {
+	store := buildarchivetest.WriteStore(t, map[string]map[string][]byte{
+		"2024-05-08": {"data/game/t": []byte("a")},
+		"2024-05-14": {"data/game/t": []byte("b")},
+	}, 1<<20)
+	read := func(dataFS fs.FS) string { b, _ := fs.ReadFile(dataFS, "game/t"); return string(b) }
+	k := Kind[toy]{
+		IndexName: "index.json", FilePrefix: "toy-", FileExt: ".json",
+		TableSHA256: func(dataFS fs.FS) (string, error) { return "sum-" + read(dataFS), nil },
+		Extract:     func(dataFS fs.FS) (*toy, error) { return &toy{Value: read(dataFS)}, nil },
+		Encode:      func(d *toy) ([]byte, error) { return json.Marshal(d) },
+		Name:        func(d *toy, build string, sums []string) { d.Build, d.Sums = build, sums },
+		Summary:     func(d *toy) string { return d.Value },
+	}
+	srcs, err := StoreSources(store, []string{"2024-05-14"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if err := ExportSources(k, out, srcs); err != nil {
+		t.Fatal(err)
+	}
+	var d toy
+	b, _ := os.ReadFile(filepath.Join(out, "toy-2024-05-14.json"))
+	json.Unmarshal(b, &d)
+	if d.Value != "b" || d.Build != "2024-05-14" {
+		t.Errorf("from store: %+v", d)
+	}
+	if _, err := StoreSources(store, []string{"2023"}); err == nil {
+		t.Error("a build not in the store must fail")
 	}
 }
