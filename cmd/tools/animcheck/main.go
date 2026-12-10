@@ -116,6 +116,10 @@ func Check(b []byte) (checks, details []string) {
 			badBone++
 		}
 		t := en.Header.TimeMS()
+		if en.Header.Type() == animation.EntryTypeExtended && en.Header.Subtype() == animation.EntrySubtypeTimestamp {
+			// timestamp markers carry no transform and may lie past the end of the clip
+			continue
+		}
 		if f := float32(t) / 1000; f > h.AnimationLength+0.05 {
 			late++
 			maxT = max(maxT, f)
