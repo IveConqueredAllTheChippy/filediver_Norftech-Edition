@@ -96,5 +96,18 @@ func (t *UnitThumbnails) NoView(id stingray.Hash) (NoViewKind, string) {
 	if !ok || th.err == nil {
 		return NoViewNone, ""
 	}
-	return noViewFromError(th.err.Error()), th.err.Error()
+	if th.noView != NoViewNone {
+		return th.noView, th.err.Error()
+	}
+	kind := noViewFromError(th.err.Error())
+	if kind == NoViewHelperOnly {
+		// "no visible meshes" also covers units with no meshes at all and
+		// meshes in a geometry group the game does not ship: the main data
+		// tells them apart (cheap, no GPU data read). Worked out once per tile.
+		if k := UnitNoView(MeasureUnit(id, t.getResource, t.pv.lookupThinHash, false)); k != NoViewNone {
+			kind = k
+		}
+	}
+	th.noView = kind
+	return kind, th.err.Error()
 }

@@ -28,7 +28,8 @@ type unitThumb struct {
 	tex       uint32
 	ref       imgui.TextureRef
 	err       error
-	wireframe bool // materials drew nothing; the tile is a wireframe
+	wireframe bool       // materials drew nothing; the tile is a wireframe
+	noView    NoViewKind // fork: why there is no picture, once worked out (no_view.go)
 }
 
 type UnitThumbnails struct {
