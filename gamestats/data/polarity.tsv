@@ -188,3 +188,4 @@ steering_responsiveness	+	"How fast the steering interpolates to the wanted valu
 spawn_radius	=	spawn spread
 equipment_tags	=	tags
 kill_score	=	score
+num_heights_to_try	=	"Number of heights to try (from min to max, evenly spaced)": flight path search

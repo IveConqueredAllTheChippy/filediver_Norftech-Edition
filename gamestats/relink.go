@@ -18,7 +18,7 @@ import (
 // column of the stat that began. Relinking joins such pairs: the stat keeps its name and its
 // history runs on without a break. Joined names are marked Guessed.
 
-var fieldSeg = regexp.MustCompile(`^field_[0-9a-f]+$`)
+var fieldSeg = regexp.MustCompile(`^field_[0-9a-f]+(_bit[0-9]+)?$`)
 
 // segBase splits a key segment "projectile_type>ProjectileType" into its member name and the
 // link suffix (">ProjectileType").
