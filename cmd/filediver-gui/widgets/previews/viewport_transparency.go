@@ -7,6 +7,7 @@ package previews
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.3-core/gl"
@@ -41,6 +42,9 @@ const (
 	seeThroughGlass
 	seeThroughTranslucent
 	seeThroughAdditive
+	// seeThroughShield: energy shields (FORK.md 63), drawn by materials.ShieldMaterial,
+	// which outputs a premultiplied glow; on by default, independent of the glass toggle.
+	seeThroughShield
 )
 
 func (k seeThroughKind) String() string {
@@ -51,6 +55,8 @@ func (k seeThroughKind) String() string {
 		return "translucent"
 	case seeThroughAdditive:
 		return "additive"
+	case seeThroughShield:
+		return "shield"
 	}
 	return "opaque"
 }
@@ -60,6 +66,9 @@ var (
 	viewportSeeThroughFX              = true
 	viewportGlassOpacity      float32 = defaultGlassOpacity
 	viewportSeeThroughVersion         = 1
+	viewportShields                   = true
+	// OnViewportShieldsChanged, when set, is called after the user flips the shields toggle.
+	OnViewportShieldsChanged func(bool)
 	// OnViewportSeeThroughChanged, when set, is called after the user flips the glass toggle.
 	OnViewportSeeThroughChanged func(bool)
 	// OnViewportSeeThroughSettingsChanged, when set, is called after the user changes the
@@ -80,6 +89,21 @@ func SetViewportSeeThrough(on bool) {
 		viewportSeeThroughVersion++
 	}
 }
+
+// SetViewportShields says whether energy shields draw as a see-through glow (on) or are
+// hidden (off).
+func SetViewportShields(on bool) {
+	if on != viewportShields {
+		viewportShields = on
+		viewportSeeThroughVersion++
+	}
+}
+
+// ViewportShields reports whether energy shields are drawn.
+func ViewportShields() bool { return viewportShields }
+
+// shieldClock drives the shields' scrolling noise.
+var shieldClock = time.Now()
 
 // ViewportSeeThrough reports whether the see-through pass is on.
 func ViewportSeeThrough() bool { return viewportSeeThrough }
@@ -145,6 +169,9 @@ func seeThroughKindOf(slot, matName, baseName string) seeThroughKind {
 
 // materialSeeThroughKind classifies one loaded material group.
 func materialSeeThroughKind(slot string, materialName stingray.Hash, mat *material.Material, lookupHash func(stingray.Hash) string) seeThroughKind {
+	if materials.IsShieldMaterial(mat) {
+		return seeThroughShield
+	}
 	var matName, baseName string
 	if lookupHash != nil {
 		if materialName.Value != 0 {
@@ -164,6 +191,8 @@ func (k seeThroughKind) active() bool {
 		return viewportSeeThrough
 	case seeThroughTranslucent, seeThroughAdditive:
 		return viewportSeeThrough && viewportSeeThroughFX
+	case seeThroughShield:
+		return viewportShields
 	}
 	return false
 }
@@ -179,7 +208,15 @@ func (pv *UnitPreviewState) syncSeeThrough() {
 	for _, objs := range pv.objects {
 		for _, obj := range objs {
 			for i, m := range obj.materials {
-				if m == nil || i >= len(obj.seeThrough) || obj.seeThrough[i] == seeThroughNone || materialShown(m.Name()) {
+				if m == nil || i >= len(obj.seeThrough) || obj.seeThrough[i] == seeThroughNone {
+					continue
+				}
+				if obj.seeThrough[i] == seeThroughShield {
+					// shields off: hidden (their shader is meant to be blended)
+					m.SetShown(viewportShields)
+					continue
+				}
+				if materialShown(m.Name()) {
 					continue
 				}
 				m.SetShown(obj.seeThrough[i].active())
@@ -253,7 +290,8 @@ func (pv *UnitPreviewState) meshViewDepth(fileID stingray.FileID, mesh string, o
 // drawSeeThrough draws the see-through groups after the opaque scene: glass and translucent
 // groups blended farthest mesh first, then additive groups added on top.
 func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, viewPosition mgl32.Vec3) {
-	if !viewportSeeThrough {
+	pv.seeThroughDraws = 0
+	if !viewportSeeThrough && !viewportShields {
 		return
 	}
 	var items []seeThroughItem
@@ -319,11 +357,17 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 			case seeThroughTranslucent:
 				gl.BlendColor(0, 0, 0, translucentOpacity)
 				gl.BlendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
+			case seeThroughShield:
+				// premultiplied glow from shaders/shield.frag
+				gl.BlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+				t := float32(time.Since(shieldClock).Seconds())
+				_ = m.SetUniform("time", 1, &t)
 			default:
 				gl.BlendColor(0, 0, 0, viewportGlassOpacity)
 				gl.BlendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
 			}
 			setMaterialUniforms(m, model, view, projection, viewPosition, udims)
+			pv.seeThroughDraws++
 			gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
 			gl.DrawElementsInstanced(gl.TRIANGLES, obj.numIndices[group], obj.indexType[group], nil, obj.numInstances)
 		}
@@ -351,6 +395,14 @@ func setMaterialUniforms(m materials.Material, model, view, projection mgl32.Mat
 // Preferences): the main toggle and, while it is on, the effects toggle and the glass
 // opacity slider.
 func DrawViewportSeeThroughCheckbox() {
+	shields := viewportShields
+	if imgui.Checkbox("Energy shields", &shields) {
+		SetViewportShields(shields)
+		if OnViewportShieldsChanged != nil {
+			OnViewportShieldsChanged(shields)
+		}
+	}
+	imgui.SetItemTooltip("Draw energy shields (Illuminate walkers, gates and ships, the directional shield,\nshield armour) as a see-through glow in their own colour. Off: shields are hidden.")
 	on := viewportSeeThrough
 	if imgui.Checkbox("See-through glass", &on) {
 		SetViewportSeeThrough(on)

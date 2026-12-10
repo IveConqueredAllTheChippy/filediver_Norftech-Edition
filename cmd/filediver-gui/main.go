@@ -449,6 +449,20 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		}
 		previews.SetViewportSeeThroughEffects(!a.preferences.ViewportSeeThroughNoFX)
 		previews.SetViewportGlassOpacity(a.preferences.ViewportGlassOpacity)
+		previews.SetViewportShields(!a.preferences.ViewportShieldsOff)
+		previews.SetViewportSky(a.preferences.ViewportSky)
+		previews.OnViewportSkyChanged = func(name string) {
+			a.preferences.ViewportSky = name
+			if err := a.preferences.Save(a.preferencesPath); err != nil {
+				a.showErrorPopup(err)
+			}
+		}
+		previews.OnViewportShieldsChanged = func(on bool) {
+			a.preferences.ViewportShieldsOff = !on
+			if err := a.preferences.Save(a.preferencesPath); err != nil {
+				a.showErrorPopup(err)
+			}
+		}
 		previews.OnViewportSeeThroughSettingsChanged = func(fx bool, opacity float32) {
 			a.preferences.ViewportSeeThroughNoFX = !fx
 			a.preferences.ViewportGlassOpacity = opacity
@@ -1750,6 +1764,9 @@ resolutions may cause low frame rates and poor responsiveness.`)
 		if previews.DrawViewportLookCombo("Viewport lighting") {
 			a.preferences.ViewportLighting = previews.CurrentViewportLook().Name
 		}
+		if previews.DrawViewportSkyCombo("Viewport sky") { // fork: sky background (FORK.md 64)
+			a.preferences.ViewportSky = previews.SkyName()
+		}
 		previews.DrawViewportSeeThroughCheckbox() // fork: saves through the OnViewportSeeThrough* hooks
 		if runtime.GOOS == "windows" {
 			// TODO(darwin): Add ffmpeg Linux builds so this can also be enabled on Linux
@@ -1775,6 +1792,8 @@ resolutions may cause low frame rates and poor responsiveness.`)
 			previews.SetViewportSeeThrough(a.preferences.ViewportSeeThrough)
 			previews.SetViewportSeeThroughEffects(!a.preferences.ViewportSeeThroughNoFX)
 			previews.SetViewportGlassOpacity(a.preferences.ViewportGlassOpacity)
+			previews.SetViewportShields(!a.preferences.ViewportShieldsOff)
+			previews.SetViewportSky(a.preferences.ViewportSky)
 		}
 		imgui.SetItemTooltip("Reset all preferences\nThis includes export output settings (but not extractor settings)")
 		imgui.EndDisabled()

@@ -296,21 +296,14 @@ func geometryGroupMeshInfos(getResource common.GetResourceFunc, info *unit.Info,
 	meshInfos := make([]unit.MeshInfo, 0, len(geoInfo.MeshHeaders))
 	for idx, header := range geoInfo.MeshHeaders {
 		meshName := geoInfo.MeshNames[idx]
-		var aabb unit.AABB
-		var transformIdx uint32
-		for _, meshInfo := range info.MeshInfos {
-			if meshInfo.Header.MeshName == meshName {
-				aabb = meshInfo.Header.AABB
-				transformIdx = meshInfo.Header.AABBTransformIndex
-				break
-			}
-		}
+		aabb, aabbIdx, transformIdx := geoMeshPlacement(info, meshName)
 		meshInfos = append(meshInfos, unit.MeshInfo{
 			Groups: header.Groups,
 			Header: unit.MeshHeader{
 				MeshName:           meshName,
 				AABB:               aabb,
-				AABBTransformIndex: transformIdx,
+				AABBTransformIndex: aabbIdx,
+				TransformIdx:       transformIdx,
 				MeshType:           unit.MeshTypeUnknown01,
 				LayoutIdx:          int32(header.MeshLayoutIndex),
 			},
@@ -327,6 +320,52 @@ func geometryGroupMeshInfos(getResource common.GetResourceFunc, info *unit.Info,
 		return nil, nil, nil, fmt.Errorf("failed to load %v.geometry_group gpu data: %v", info.GeometryGroup.String(), err)
 	}
 	return meshInfos, geoGroup.MeshLayouts, geoGPU, nil
+}
+
+// geoMeshPlacement returns the box and bones of a geometry-group mesh. Most units also
+// list the mesh in their own mesh table, which holds its box (and the mesh is drawn as
+// before). fork (FORK.md 61): some units list no meshes at all (hellpod_delivery_system,
+// robotics_module_hellpods): the mesh had a zero box, so the camera framed a point and
+// could not move, and it was drawn without its bone, so robotics_module_hellpods' g_ref
+// (a bone scaled 100x) came out 2 cm wide. Those meshes are now placed by the bone named
+// like the mesh (preferably under game_mesh, as the glTF exporter does) and get no box:
+// the caller measures their vertices instead.
+func geoMeshPlacement(info *unit.Info, meshName stingray.ThinHash) (aabb unit.AABB, aabbIdx, transformIdx uint32) {
+	for _, mi := range info.MeshInfos {
+		if mi.Header.MeshName == meshName {
+			return mi.Header.AABB, mi.Header.AABBTransformIndex, 0
+		}
+	}
+	if b := meshNameBone(info, meshName); b >= 0 {
+		return aabb, uint32(b), uint32(b)
+	}
+	return aabb, 0, 0
+}
+
+// meshNameBone is the index of the bone named like the mesh, preferring one under the
+// game_mesh bone; -1 if there is none.
+func meshNameBone(info *unit.Info, meshName stingray.ThinHash) int {
+	gameMesh := -1
+	gameMeshHash := stingray.Sum("game_mesh").Thin()
+	for i, b := range info.Bones {
+		if b.NameHash == gameMeshHash {
+			gameMesh = i
+			break
+		}
+	}
+	found := -1
+	for i, b := range info.Bones {
+		if b.NameHash != meshName {
+			continue
+		}
+		if gameMesh >= 0 && int(b.ParentIndex) == gameMesh {
+			return i
+		}
+		if found < 0 {
+			found = i
+		}
+	}
+	return found
 }
 
 // devGeometryGroup is a "dev assets" geometry group that isn't in the game's
@@ -433,6 +472,12 @@ func MeasureUnit(id stingray.Hash, getResource common.GetResourceFunc, lookupThi
 		}
 		hb := [2]mgl32.Vec3{mi.Header.AABB.Min, mi.Header.AABB.Max}
 		if hb[0] == hb[1] {
+			// fork (FORK.md 61): a geometry-group mesh the unit does not list has no box;
+			// its vertices give the size.
+			if vb, ok := vertexBox(gpuData, mi, layouts); ok {
+				header.add(bone(mi.Header.TransformIdx), vb)
+				real.add(bone(mi.Header.TransformIdx), vb)
+			}
 			continue
 		}
 		header.add(bone(mi.Header.AABBTransformIndex), hb)

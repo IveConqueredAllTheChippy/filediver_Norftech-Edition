@@ -371,6 +371,30 @@ Then upstream master was merged in, and on top of that:
     part to its vehicle). A click on a kit or vehicle tile opens it in the Kit Assembler. Mesh choice: item 58;
     No view reasons: item 57. Assembly tiles are framed on every part (they showed only the turret). `gridharness -classify` prints every unit's tab
     reason (`CLASSIFY_MESHES=1` lists meshes and LOD groups).
+61. **geometry-group meshes the unit does not list** (upstream bug): a few units keep their meshes only in a
+    shared geometry group and list none themselves (`hellpod_delivery_system`, `robotics_module_hellpods`). Their
+    meshes had a zero box, so the camera framed a point and could not move, and were drawn without their bone,
+    so `robotics_module_hellpods`' hellpod reference model (bone `g_ref`, scaled 100x) was a 2 cm yellow blob.
+    Such meshes are now placed by the bone named like the mesh (preferably under `game_mesh`, as the glTF
+    exporter does) and framed and measured by their vertices. `hellpod_delivery_system` really is only its
+    grey `c_culling` box (a 37 m culling volume) plus bones the hellpods hang from.
+62. **flesh materials that are their own shader**: a material with no base material is a base shader itself;
+    the preview now treats it as its own base. The Elite cyborgs' skin (`cyborg_elite_body_bullet`, used
+    directly by the rusher and as the base of the female elite's skin) draws with the flesh shader instead of
+    white, and any unknown shader with the flesh textures (`index_emissive`, `lut_color`, `nar`) does too.
+63. **energy shields**: materials on the game's shield shaders (`uber_shield_base`, `uber_shield_base_skinning`,
+    `energy_shield_base`, `energy_shield_base_illuminate`, `energy_shield_simple_impact_base`, `shield_ring_base`:
+    Illuminate exomechs, gates, landed ship, directional shield, Sting armour kits, the shield bubble meshes)
+    draw as a see-through glow in the material's own colour: brightest at the rim, broken up by the material's
+    own scrolling noise and normal textures (the hex pattern on the bubble shields). Drawn after the opaque
+    scene with the see-through pass (item 47), premultiplied blend, no depth writes. "Energy shields" toggle in
+    the lightbulb popup and Preferences (on by default; off hides them). Grid tiles of shield-only units no longer
+    fall back to a wireframe. An approximation: no hit ripples, intersection glow or health colours.
+64. **sky background**: the lightbulb popup and Preferences have a "Sky" picker that draws a sky behind the
+    interactive viewport (not the Model Grid tiles), turning with the camera. Helldivers 2 builds its mission
+    skies procedurally (atmosphere, cloud and space backdrop shaders), so there is no sky picture per planet;
+    the choices are the engine's own equirectangular skies from the data (`midday/skydome`, the skydome_map of
+    its two shading environments, and the editor's `sky_neutral_blue`), tone-mapped from HDR.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

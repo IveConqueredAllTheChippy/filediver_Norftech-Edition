@@ -8,6 +8,7 @@ import (
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.3-core/gl"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	preview_mats "github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/materials"
 )
 
 // ViewportLook is one viewport lighting and background preset.
@@ -179,7 +180,49 @@ func DrawViewportLookButton() {
 			}
 		}
 		imgui.Separator()
+		DrawViewportSkyCombo("Sky")
+		imgui.Separator()
 		DrawViewportSeeThroughCheckbox()
 		imgui.EndPopup()
 	}
 }
+
+// fork (FORK.md 64): sky background behind the interactive viewport.
+var (
+	viewportSkyIdx int
+	// OnViewportSkyChanged, when set, is called with the sky's name after the user picks one.
+	OnViewportSkyChanged func(name string)
+)
+
+// SetViewportSky picks the sky background by name ("" or unknown: off).
+func SetViewportSky(name string) {
+	viewportSkyIdx = 0
+	for i, c := range preview_mats.SkyChoices {
+		if c.Name == name {
+			viewportSkyIdx = i
+		}
+	}
+}
+
+// DrawViewportSkyCombo draws the sky picker. Returns true if the sky changed.
+func DrawViewportSkyCombo(label string) bool {
+	changed := false
+	imgui.SetNextItemWidth(220)
+	if imgui.BeginCombo(label, preview_mats.SkyChoices[viewportSkyIdx].Name) {
+		for i, c := range preview_mats.SkyChoices {
+			if imgui.SelectableBoolV(c.Name, i == viewportSkyIdx, 0, imgui.NewVec2(0, 0)) && i != viewportSkyIdx {
+				viewportSkyIdx = i
+				changed = true
+			}
+		}
+		imgui.EndCombo()
+	}
+	imgui.SetItemTooltip("Sky behind the model (not in Model Grid tiles). Helldivers 2 draws its\nmission skies procedurally, so these are the engine's own sky pictures\nfrom the game data (the skydome_map of its shading environments).")
+	if changed && OnViewportSkyChanged != nil {
+		OnViewportSkyChanged(preview_mats.SkyChoices[viewportSkyIdx].Name)
+	}
+	return changed
+}
+
+// SkyName is the current sky's name ("Off" when none).
+func SkyName() string { return preview_mats.SkyChoices[viewportSkyIdx].Name }

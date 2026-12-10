@@ -795,6 +795,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		}
 	}()
 
+	if IsShieldMaterial(mat) {
+		// fork (FORK.md 63): energy shields draw as a see-through glow
+		toReturn, ok := existing.(*ShieldMaterial)
+		if existing == nil || !ok {
+			toReturn = NewShieldMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateShieldMaterial(toReturn, mat)
+		return toReturn
+	}
+
 	if isLutMaterial(mat) {
 		toReturn, ok := existing.(*LutMaterial)
 		if existing == nil || !ok {
@@ -959,6 +971,19 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 			ml.updateSpeedtreeUnitMaterial(toReturn, mat)
 			return toReturn
 		}
+	}
+
+	if hasFleshTextures(mat) {
+		// fork (FORK.md 62): an unknown shader with the flesh textures draws as flesh
+		// rather than white.
+		toReturn, ok := existing.(*SquidFleshMaterial)
+		if existing == nil || !ok {
+			toReturn = NewSquidFleshMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateSquidFleshMaterial(toReturn, mat)
+		return toReturn
 	}
 
 	toReturn, ok := existing.(*FallbackMaterial)

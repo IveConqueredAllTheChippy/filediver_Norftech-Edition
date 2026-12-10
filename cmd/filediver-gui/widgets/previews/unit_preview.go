@@ -243,6 +243,9 @@ type UnitPreviewState struct {
 	lookBlock         *preview_mats.UniformBlock
 	background        preview_mats.ViewportBackground
 	seeThroughVersion int
+	sky               preview_mats.SkyBackground // fork: sky background (FORK.md 64)
+	skyAllowed        bool                       // fork: the interactive viewport, not Model Grid tiles
+	seeThroughDraws   int                        // fork: see-through draw calls in the last frame (they write no depth)
 
 	armorSets                map[stingray.Hash]datalib.ArmorSet
 	selectedCamo             enum.CamouflageType
@@ -319,6 +322,7 @@ func NewUnitPreview(
 func (pv *UnitPreviewState) Delete() {
 	pv.fb.Delete()
 	pv.background.Delete()
+	pv.sky.Delete()
 	for hash := range pv.objects {
 		for name := range pv.objects[hash] {
 			pv.objects[hash][name].deleteObjects(pv.ml)
@@ -531,7 +535,14 @@ func loadMaterialInfo(getResource common.GetResourceFunc, materialID stingray.Fi
 	if !ok {
 		return nil, fmt.Errorf("load material %v.material does not exist", materialID.Name)
 	}
-	return material.LoadMain(bytes.NewReader(matData))
+	mat, err := material.LoadMain(bytes.NewReader(matData))
+	if err == nil && mat != nil && mat.BaseMaterial.Value == 0 {
+		// fork (FORK.md 62): a material with no base is a base shader itself
+		// (cyborg_elite_body_bullet, uber_shield_base used directly). Name it as its
+		// own base, so the preview picks the shader family by that name.
+		mat.BaseMaterial = materialID.Name
+	}
+	return mat, err
 }
 
 func (pv *UnitPreviewState) getArmorInfo(name stingray.Hash) (armorInfo *datalib.UnitData) {
@@ -1200,7 +1211,17 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 	for name, mesh := range meshes {
 		pv.aabb[fileID][name] = [2]mgl32.Vec3{mesh.Info.Header.AABB.Min, mesh.Info.Header.AABB.Max}
 		pv.aabbMat[fileID][name] = info.Bones[mesh.Info.Header.AABBTransformIndex].Matrix
-		if box, ok := oversizedAABBFix(pv.aabb[fileID][name], mesh.Positions); ok {
+		if hb := pv.aabb[fileID][name]; hb[0] == hb[1] && len(mesh.Positions) > 0 {
+			// fork (FORK.md 61): a geometry-group mesh the unit does not list has no box
+			// (it framed a point and the camera could not move); measure the vertices,
+			// in the space of the bone that places the mesh.
+			var acc boxAcc
+			for _, p := range mesh.Positions {
+				acc.addPoint(p)
+			}
+			pv.aabb[fileID][name] = acc.box()
+			pv.aabbMat[fileID][name] = info.Bones[mesh.Info.Header.TransformIdx].Matrix
+		} else if box, ok := oversizedAABBFix(pv.aabb[fileID][name], mesh.Positions); ok {
 			// The header box is far larger than the mesh (cyborg_fighter: about 500 m for a
 			// 20 m aircraft), so framing on it shrank the model to a pixel in the Model Grid.
 			// Use the vertices' own box, in the space the mesh is drawn in.
@@ -2621,6 +2642,9 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 	modelPos, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, true)
 	translation := mgl32.Translate3D(modelPos.Vec3().Elem())
 	sceneModel := pv.model.Mul4(translation)
+	if pv.skyAllowed && viewportSkyIdx > 0 {
+		pv.sky.Draw(pv.ml, preview_mats.SkyChoices[viewportSkyIdx], view, pv.vfov, size.X/size.Y)
+	}
 
 	drawNode := pv.getDrawNodeRecursiveFunc(pv.drawObject, sceneModel)
 	drawNodeBoundingBox := pv.getDrawNodeRecursiveFunc(pv.drawBoundingBox, mgl32.Mat4{})
@@ -2763,6 +2787,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 			)
 		},
 		func(pos, size imgui.Vec2) {
+			pv.skyAllowed = true // fork: Model Grid tiles keep the plain background
 			pv.renderScene(size)
 		},
 		func(pos, size imgui.Vec2) {

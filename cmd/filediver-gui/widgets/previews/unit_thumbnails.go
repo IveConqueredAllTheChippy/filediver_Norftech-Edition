@@ -271,7 +271,8 @@ func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewS
 	// next frame; a tile is drawn once, so it stayed empty.
 	drainGLErrors()
 	pv.renderScene(size)
-	if !t.drewSomething() {
+	// fork (FORK.md 63): see-through groups (a shield-only unit) write no depth
+	if !t.drewSomething() && pv.seeThroughDraws == 0 {
 		// Some meshes still draw nothing with their material (e.g. the
 		// shader discards every pixel). Fall back to a wireframe picture
 		// rather than an empty tile.
