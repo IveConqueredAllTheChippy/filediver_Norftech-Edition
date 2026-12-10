@@ -72,14 +72,134 @@ func (t *UnitThumbnails) HarnessRenderAssemblyClip(id stingray.Hash, parts []Ass
 	return
 }
 
+// HarnessRenderRider draws unit id, seats a diver (avatar) on seat as the Animations window
+// does, and draws the same scene again (the selector's masks copied to the shown ones, as
+// the preview does every frame). before/after are the two frames; diff lists what changed
+// in the draw state of the unit's own objects.
+//
+// With unitClip set, the unit plays it (from at) in the second frame, and with riderClip
+// set and seated, the diver plays riderClip with it; seated false leaves the diver out.
+func (t *UnitThumbnails) HarnessRenderRider(id, avatar stingray.Hash, seat stingray.ThinHash, seatName string, unitClip, riderClip stingray.Hash, at float32, seated bool) (before, after []byte, size int, diff string, err error) {
+	snap := func(pv *UnitPreviewState) map[string]string {
+		m := map[string]string{}
+		n := max(int(pv.numUdims), 1)
+		m["selector numUdims"] = fmt.Sprint(pv.numUdims)
+		m["selector names"] = fmt.Sprint(pv.udimNames[:n])
+		m["selector selected"] = fmt.Sprint(pv.udimsSelected[:n])
+		m["selector shown"] = fmt.Sprint(pv.udimsShown[:n])
+		for fid, objs := range pv.objects {
+			key := fid.Name.String()
+			if fid.Name == id {
+				key = "unit"
+			}
+			for name, o := range objs {
+				m[key+" shown "+name] = fmt.Sprint(pv.objectsShown[fid][name])
+				m[key+" hasMasks "+name] = fmt.Sprint(o.hasVisibilityMasks)
+				m[key+" matrix "+name] = fmt.Sprint(o.matrix.Col(3))
+				m[key+" materials "+name] = fmt.Sprint(len(o.materials))
+				for k, mat := range o.materials {
+					if mat == nil {
+						continue
+					}
+					var v int32 = -9
+					if loc := mat.GetUniform("hasVisibilityMasks"); loc >= 0 {
+						gl.GetUniformiv(mat.Program(), loc, &v)
+					}
+					m[fmt.Sprintf("%s glMasks %s/%d", key, name, k)] = fmt.Sprintf("prog %d = %d", mat.Program(), v)
+				}
+			}
+			if u, ok := pv.unitUdims[fid]; ok {
+				m[key+" own masks"] = fmt.Sprint(u[:n])
+			}
+		}
+		return m
+	}
+	var first, second map[string]string
+	harnessRedraw = func(pv *UnitPreviewState) bool {
+		before, size = t.readTex(harnessTex)
+		first = snap(pv)
+		if unitClip.Value != 0 {
+			if perr := pv.PlayAnimation(unitClip); perr != nil {
+				err = perr
+				return false
+			}
+		}
+		if seated {
+			if rerr := pv.AddRider(avatar, seat, seatName); rerr != nil {
+				err = rerr
+				return false
+			}
+			if riderClip.Value != 0 {
+				if rerr := pv.PlayRider(seat, riderClip, true); rerr != nil {
+					err = rerr
+					return false
+				}
+			}
+		}
+		if unitClip.Value != 0 {
+			pv.animation.sampleTime = at
+			pv.animation.play = false
+		}
+		pv.updateRiders()
+		pv.applyDefaultVisibilityMasks()
+		return true
+	}
+	harnessAfterRedraw = func(pv *UnitPreviewState) { second = snap(pv) }
+	defer func() { harnessRedraw, harnessAfterRedraw = nil, nil }()
+	unitID := stingray.NewFileID(id, UNIT)
+	th := t.renderWith(id, func(pv *UnitPreviewState) error {
+		mainData, _, err := t.getResource(unitID, stingray.DataMain)
+		if err != nil {
+			return err
+		}
+		gpuData, _, _ := t.getResource(unitID, stingray.DataGPU)
+		return pv.LoadUnit(id, mainData, gpuData, nil)
+	})
+	if err != nil {
+		return
+	}
+	if th.err != nil {
+		return nil, nil, 0, "", th.err
+	}
+	after, size, err = t.harnessPixels(th)
+	var keys []string
+	for k := range first {
+		keys = append(keys, k)
+	}
+	for k := range second {
+		if _, ok := first[k]; !ok {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		x, okx := first[k]
+		y, oky := second[k]
+		if okx && oky && x != y {
+			diff += fmt.Sprintf("changed %s: %s -> %s\n", k, x, y)
+		} else if okx && !oky {
+			diff += fmt.Sprintf("gone %s: %s\n", k, x)
+		} else if !okx && oky && strings.HasPrefix(k, "unit") {
+			diff += fmt.Sprintf("new %s: %s\n", k, y)
+		}
+	}
+	return
+}
+
 func (t *UnitThumbnails) harnessPixels(th *unitThumb) (pix []byte, size int, err error) {
 	if th.err != nil {
 		return nil, 0, th.err
 	}
 	defer gl.DeleteTextures(1, &th.tex)
+	pix, size = t.readTex(th.tex)
+	return pix, size, nil
+}
+
+// readTex reads a tile texture's RGBA pixels (top row first) and keeps the texture.
+func (t *UnitThumbnails) readTex(tex uint32) (pix []byte, size int) {
 	size = int(t.renderSize)
 	pix = make([]byte, size*size*4)
-	gl.BindTexture(gl.TEXTURE_2D, th.tex)
+	gl.BindTexture(gl.TEXTURE_2D, tex)
 	gl.PixelStorei(gl.PACK_ALIGNMENT, 1)
 	gl.GetTexImage(gl.TEXTURE_2D, 0, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(pix))
 	gl.BindTexture(gl.TEXTURE_2D, 0)
@@ -91,7 +211,7 @@ func (t *UnitThumbnails) harnessPixels(th *unitThumb) (pix []byte, size int, err
 		copy(a, b)
 		copy(b, tmp)
 	}
-	return pix, size, nil
+	return pix, size
 }
 
 // HarnessDescribe prints what the last load put in the scene (debug aid).
