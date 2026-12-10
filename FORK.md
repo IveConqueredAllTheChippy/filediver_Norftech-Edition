@@ -396,6 +396,17 @@ Then upstream master was merged in, and on top of that:
     parts follow the body. Opt-in archive tests: `FD_ARCHIVE=<store> FD_BUILDS=<labels>` runs
     `TestRiderSkinArchive` (seated diver stretch) and `TestAssemblyFollowArchive` (`FD_ASSEMBLY`, default
     combat_walker: the body keeps its size and every arm socket stays on it through each clip).
+66. **Kit Assembler parts follow the clip**: a mesh's instance matrices went to the GPU only when its number
+    of instances changed, so a part on an animated attach node (the combat walker's arm pods, the hulk's guns
+    and flag) kept its first frame's placement while the body played. They are sent whenever they change.
+67. **seated divers keep the vehicle's visibility masks**: materials of one kind share a shader program, and
+    `hasVisibilityMasks` was set on it once at load; loading the diver reset it, so the vehicle's start-hidden
+    damage and cable pieces showed. It is set on every draw, like the masks themselves.
+68. **gridharness frames**: `-twoframes` (with `-clip`) draws the clip's start and then `-at` on the same scene,
+    as the interactive preview's later frames (a one-frame render never showed item 66). `-rider <vehicle>`
+    draws a vehicle, seats a diver (with `-clip <diver clip event>` both play their clips), draws again and
+    prints what changed in the vehicle's draw state; `-noseat` plays the vehicle's clip alone. The assembly
+    archive test also reads built-in entity data (`FD_ENTDATA=<entities-<build>.bin.gz>`).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
