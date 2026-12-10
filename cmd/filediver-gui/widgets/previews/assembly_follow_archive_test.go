@@ -22,6 +22,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/app"
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/extractor/vehicle_scene"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
@@ -59,7 +60,21 @@ func TestAssemblyFollowArchive(t *testing.T) {
 		}
 		return h.String()
 	}
-	list, err := MountAssembliesOf(nil, nil, lookup, lookupThin)
+	// FD_ENTDATA: an entity data file (app/entitydata/entities-<build>.bin.gz) to build the
+	// assemblies from, as the Kit Assembler does for that build; default the live tables
+	var ed *datalib.BuildEntityData
+	if f := os.Getenv("FD_ENTDATA"); f != "" {
+		r, err := os.Open(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ed, err = app.DecodeEntityDataFile(r)
+		r.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := MountAssembliesOf(ed, nil, lookup, lookupThin)
 	if err != nil {
 		t.Fatal(err)
 	}

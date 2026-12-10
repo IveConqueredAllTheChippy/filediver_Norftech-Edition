@@ -39,19 +39,31 @@ func (t *UnitThumbnails) HarnessRenderAssembly(id stingray.Hash, parts []Assembl
 // HarnessRenderAssemblyClip renders an assembly with clip played on its base, paused at
 // at seconds. prime samples the base before the frame, like the interactive preview's
 // earlier frames do; without it the frame shows what a first frame shows.
-func (t *UnitThumbnails) HarnessRenderAssemblyClip(id stingray.Hash, parts []AssemblyPart, clip stingray.Hash, at float32, prime bool) (pix []byte, size int, res AssemblyResult, err error) {
+//
+// With twoFrames the scene is drawn first at the clip's start and then again at at, as
+// the interactive preview draws later frames.
+func (t *UnitThumbnails) HarnessRenderAssemblyClip(id stingray.Hash, parts []AssemblyPart, clip stingray.Hash, at float32, prime, twoFrames bool) (pix []byte, size int, res AssemblyResult, err error) {
 	// the camera is framed on the rest pose; the clip starts after that
 	harnessAfterFrame = func(pv *UnitPreviewState) {
 		if err := pv.PlayAnimation(clip); err != nil {
 			return
 		}
 		pv.animation.sampleTime = at
+		if twoFrames {
+			pv.animation.sampleTime = 0
+		}
 		pv.animation.play = false
 		if prime {
 			pv.animation.Sample(parts[0].Unit, mgl32.Ident4())
 		}
 	}
-	defer func() { harnessAfterFrame = nil }()
+	if twoFrames {
+		harnessRedraw = func(pv *UnitPreviewState) bool {
+			pv.animation.sampleTime = at
+			return true
+		}
+	}
+	defer func() { harnessAfterFrame, harnessRedraw = nil, nil }()
 	th := t.renderWith(id, func(pv *UnitPreviewState) error {
 		res = pv.LoadAssembly(id, "assembly", parts, nil)
 		return nil

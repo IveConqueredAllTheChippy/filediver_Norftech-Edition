@@ -61,6 +61,7 @@ func main() {
 	clip := flag.String("clip", "", "with -assemblies: play this clip (path) on the base")
 	clipAt := flag.Float64("at", 0, "with -clip: seconds into the clip")
 	prime := flag.Bool("prime", true, "with -clip: sample the base before the frame (as later frames of the preview do)")
+	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
 	flag.Parse()
 	previews.SetHarnessMasks(*masks)
 	previews.SetViewportLook(*look)
@@ -209,7 +210,7 @@ func main() {
 					var size int
 					var res previews.AssemblyResult
 					if *clip != "" {
-						pix, size, res, err = th.HarnessRenderAssemblyClip(asm.Entity, asm.Parts, stingray.Sum(*clip), float32(*clipAt), *prime)
+						pix, size, res, err = th.HarnessRenderAssemblyClip(asm.Entity, asm.Parts, stingray.Sum(*clip), float32(*clipAt), *prime, *twoFrames)
 					} else {
 						pix, size, res, err = th.HarnessRenderAssembly(asm.Entity, asm.Parts)
 					}
