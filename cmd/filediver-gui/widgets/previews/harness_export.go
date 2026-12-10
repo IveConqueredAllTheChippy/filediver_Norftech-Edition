@@ -94,6 +94,9 @@ func (t *UnitThumbnails) HarnessMaterials(id stingray.Hash) string {
 					for k, v := range info.Textures {
 						s += fmt.Sprintf("       slot %-36s = %v\n", pv.lookupThinHash(k), t.lookupHash(v))
 					}
+					for k, v := range info.Settings {
+						s += fmt.Sprintf("       set  %-36s = %v\n", pv.lookupThinHash(k), v)
+					}
 				}
 				for _, tx := range m.Textures() {
 					slot, tname, tid, target := tx.Info()

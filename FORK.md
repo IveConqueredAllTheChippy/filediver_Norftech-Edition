@@ -178,6 +178,17 @@ Then upstream master was merged in, and on top of that:
    skinned to the origin, so static meshes of units with a skeleton drew nothing and their tile fell
    back to a wireframe (the playground monkey bars, which now show their blue and yellow paint). Such
    vertices now keep their rest position; one compare per vertex.
+32. **see-through glass** (group A, optional): "See-through glass" in the lightbulb popup (and
+   Preferences) draws glass slots, slots on glass base shaders and the hidden "transparent" slots
+   (windows, visors) after everything else, blended at 35% and sorted back to front by mesh. Off by
+   default, and with it off nothing changes. The material shaders are untouched (constant-alpha
+   blend), so the cost is one small sort. Not order-independent: meshes that cross each other can
+   blend in the wrong order. `gridharness -glass` renders with it on.
+33. **white materials** (group A): Untextured materials that keep their colour in
+   concrete_basecolor (big wall kit, tutorial walls) or in basecolor/albedo_color/diffuse_color
+   now take it instead of plain white; hologram effect shaders draw hologram blue instead of
+   white. The biosphere dome has no glass material: its single material draws its own colour map.
+   `HARNESS_MATS` also lists material settings.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

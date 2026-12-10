@@ -178,6 +178,10 @@ func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, ma
 		defaultColor: []byte{255, 255, 255, 255},
 		filter:       gl.LINEAR,
 	}
+	if albedoSlot == "" && !hasColorSetting && ml.isHologramMaterial(material.id, mat) {
+		// fork: hologram effect shaders have no colour map and drew plain white
+		colorSetting, hasColorSetting = []byte{90, 190, 255, 255}, true
+	}
 	if albedoSlot == "" && hasColorSetting {
 		albedoTexture.defaultColor = colorSetting
 	}
@@ -230,13 +234,24 @@ func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, ma
 	ml.HandleGlobalBlocks(material.BaseMaterial)
 }
 
-// fallbackColorSetting returns the material's base_color setting as an sRGB texel.
+// fallbackColorSettings name the colour settings of untextured materials, best first (fork:
+// concrete walls such as the big wall kit and the tutorial walls keep theirs in
+// concrete_basecolor and drew plain white).
+var fallbackColorSettings = []string{"base_color", "basecolor", "base_colour", "concrete_basecolor", "albedo_color", "diffuse_color"}
+
+// fallbackColorSetting returns the material's colour setting as an sRGB texel.
 func fallbackColorSetting(mat *material.Material) ([]byte, bool) {
 	if mat == nil {
 		return nil, false
 	}
-	c, ok := mat.Settings[stingray.Sum("base_color").Thin()]
-	if !ok || len(c) < 3 {
+	var c []float32
+	for _, name := range fallbackColorSettings {
+		if v, ok := mat.Settings[stingray.Sum(name).Thin()]; ok && len(v) >= 3 {
+			c = v
+			break
+		}
+	}
+	if c == nil {
 		return nil, false
 	}
 	texel := []byte{0, 0, 0, 255}
@@ -261,4 +276,16 @@ func fallbackColorMapOff(mat *material.Material) bool {
 	}
 	v, ok := mat.Settings[stingray.Sum("use_color_map").Thin()]
 	return ok && len(v) > 0 && v[0] == 0
+}
+
+// isHologramMaterial says whether a material (or its base shader) is one of the hologram
+// effect shaders (fork).
+func (ml *MaterialManager) isHologramMaterial(id stingray.Hash, mat *material.Material) bool {
+	if ml.lookupHash == nil {
+		return false
+	}
+	if strings.Contains(ml.lookupHash(id), "/hologram/") {
+		return true
+	}
+	return mat != nil && mat.BaseMaterial.Value != 0 && strings.Contains(ml.lookupHash(mat.BaseMaterial), "/hologram/")
 }
