@@ -123,6 +123,9 @@ func Check(b []byte) (checks, details []string) {
 		k := key{bone, en.Header.Type(), 0}
 		if k.typ == animation.EntryTypeExtended {
 			k.sub = uint16(en.Header.Subtype())
+			if en.Header.Subtype() == animation.EntrySubtypeHashFloat {
+				k.bone = uint16(en.Header.UncompressedBone) // track index
+			}
 		}
 		if p, ok := last[k]; ok && t < p {
 			unsorted++
