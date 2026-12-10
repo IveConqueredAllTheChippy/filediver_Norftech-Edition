@@ -11,6 +11,7 @@ package previews
 import (
 	"errors"
 	"fmt"
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"math"
 	"path"
 	"runtime/debug"
@@ -620,3 +621,7 @@ func (t *UnitThumbnails) drewSomething() bool {
 	}
 	return false
 }
+
+// SetEntityData sets where the grid gets the entity data (visibility masks) of the build it
+// reads a tile from when that is not the browsed one (fork).
+func (t *UnitThumbnails) SetEntityData(f func() *datalib.BuildEntityData) { t.pv.SetEntityData(f) }

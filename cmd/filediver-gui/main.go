@@ -41,6 +41,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	preview_common "github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	"github.com/xypwn/filediver/config"
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/exec"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/entity"
@@ -161,6 +162,7 @@ type guiApp struct {
 	animations         animationsWin
 	isAnimationsOpen   bool
 	kitAssembler       kitAssemblerWindow
+	dirEntities        dirEntityCache // fork: entity data of builds previews read from (preview_entity_data.go)
 	kitBatch           kitBatch
 	isKitAssemblerOpen bool
 	gameStats          gameStatsWindow
@@ -475,6 +477,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 	imutils.GlobalScale = state.GUIScale
 	a.applyPendingBuildSwitch()
+	a.entityDataArrived()
 	if a.gameData != nil && a.preview == nil {
 		getOverride := func(fileId stingray.FileID) stingray.FileID {
 			if a.gameData != nil && a.gameData.AssetOverrides != nil && *a.gameData.AssetOverrides != nil {
@@ -520,6 +523,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 		if err != nil {
 			return fmt.Errorf("creating preview: %w", err)
 		}
+		a.preview.SetEntityData(func() *datalib.BuildEntityData { return a.entityDataFor(a.versions.previewDir.Load()) })
 		// Model grid gets its own renderer so it never disturbs the main preview.
 		a.modelGrid, a.modelGridErr = previews.NewUnitThumbnails(
 			func(id stingray.FileID, typ stingray.DataType) (data []byte, exists bool, err error) {
@@ -547,6 +551,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 			&a.extractorConfig,
 		)
 		if a.modelGrid != nil {
+			a.modelGrid.SetEntityData(func() *datalib.BuildEntityData { return a.entityDataFor(a.gridReadOld) })
 			a.modelGrid.BeforeRender = a.diffGridBeforeRender
 			a.modelGrid.Caption = func(id stingray.Hash) (string, string) {
 				if a.gameData == nil {

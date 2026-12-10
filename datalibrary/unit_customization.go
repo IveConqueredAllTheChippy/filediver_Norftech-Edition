@@ -56,7 +56,9 @@ func (ucct UnitCustomizationCollectionType) Unit() (stingray.Hash, error) {
 	case CollectionTankBastion:
 		return stingray.Sum("content/fac_helldivers/vehicles/tank/tank"), nil
 	case CollectionTankMaelstrom:
-		return stingray.Sum("content/fac_helldivers/vehicles/tank/tank"), nil
+		// fork: the Maelstrom is the storm tank; tank/tank gave the Bastion its skins and
+		// left tank_storm with none
+		return stingray.Sum("content/fac_helldivers/vehicles/tank_storm/tank_storm"), nil
 	}
 	return stingray.Hash{Value: 0}, fmt.Errorf("Unknown unit for UnitCustomizationCollectionType %v", ucct)
 }

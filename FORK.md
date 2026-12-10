@@ -300,6 +300,14 @@ Then upstream master was merged in, and on top of that:
     unit, "Clear grid filters" shows it. The selected tile has an outline. A text box filters tiles by path,
     hash or armour label (all words, -word hides). With the grid focused, arrow keys, Page Up/Down and
     Home/End move the selection (and the Browser follows, as on a click).
+50. **Kit Assembler gaps**: storm tank skins (the game's Maelstrom skin collection was tied to the Bastion's
+    entity, so the Bastion got both skin lists and tank_storm none; this also fixes the storm tank's skin
+    exports). Related parts the data gives no attach node (the game attaches them from scripts) are placed
+    on the base's attach_* node named like them (oilrig_tank -> the oil rig's tank node); parts whose node
+    is missing are hidden instead of sitting at the base's origin, unless "Show unplaced parts at origin" is
+    ticked. Units read from another build (versions slider, cut content, diff grid, "Parts from build") use
+    that build's visibility masks, so cut vehicles with UV-tile damage states (colony rover, LAV/APC) no
+    longer show every panel at once.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
