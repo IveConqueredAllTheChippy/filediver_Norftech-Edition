@@ -180,6 +180,12 @@ func (a *guiApp) drawLiveModelGrid() {
 	if pending > 0 {
 		imgui.TextDisabled(fmt.Sprintf("Sorting units into tabs (reading unit files): %v still to read; they appear as they are sorted", pending))
 	}
+	if a.gridFileTab() {
+		a.drawFileGrid()
+		g.Update()
+		a.gridReadOld = nil
+		return
+	}
 	if st.cur.assembled(st) {
 		a.drawGridFollowBar()
 		a.drawAssembledGrid(st.cur, st.src, allUnits)

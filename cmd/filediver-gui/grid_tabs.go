@@ -18,6 +18,8 @@ package main
 //     the piece units instead.
 //   - Vehicles: vehicles with their mounted parts (Kit Assembler assemblies,
 //     default skin), bigger tiles. "Single units" shows the units instead.
+//   - Decals, Everything else and the Levels tab's .level files are not
+//     units: grid_files.go.
 //   - No view: units whose tile cannot show anything, with the reason: no
 //     meshes (markers, triggers, lights, sounds), only collision/shadow
 //     meshes, meshes without positions/normals/UVs (terrain projectors),
@@ -56,20 +58,24 @@ const (
 	gridTabArmour
 	gridTabCapes
 	gridTabVehicles
+	gridTabDecals
+	gridTabOther
 	gridTabNoView
 	numGridTabs
 	gridTabPending gridTab = -1 // not sorted yet
 )
 
-var gridTabNames = [numGridTabs]string{"Units", "Levels", "Buildings & large", "Armour", "Capes", "Vehicles", "No view"}
+var gridTabNames = [numGridTabs]string{"Units", "Levels", "Buildings & large", "Armour", "Capes", "Vehicles", "Decals", "Everything else", "No view"}
 
 var gridTabTips = [numGridTabs]string{
 	"Every unit not in another tab",
-	"Terrain stamps (level pieces): the unit file carries terrain data, a heightmap with no meshes",
+	"Level files (.level: whole levels and large prefab sets, drawn with every unit placed)\nand terrain stamps (level pieces: a unit file with terrain data, a heightmap with no meshes)",
 	"Units with a /buildings/ path, or whose shown meshes are at least \"Large from\" metres across\n(buildings, big rocks, vistas, space ships). The costly tiles.",
 	"Armour and helmet kits, each drawn as the whole kit (Kit Assembler renderer)",
 	"Cape kits: the shared cape mesh with each kit's own colours",
 	"Vehicles with their mounted parts (Kit Assembler assemblies, default skin)",
+	"Decal sheets: every texture a material uses in a decal slot (found by hash, names not needed),\nwith the models that use each",
+	"Everything else the viewport can show that no other tab has: prefabs and SpeedTree plants",
 	"Units whose tile cannot show anything, grouped by why",
 }
 
@@ -123,6 +129,8 @@ type gridTabsState struct {
 	asmActive stingray.Hash
 
 	nArmourKits, nCapeKits int // armour + helmet kits, cape kits (of kits)
+
+	files gridFilesState // level files, decals, everything else (grid_files.go)
 }
 
 func (st *gridTabsState) init() {
@@ -346,7 +354,20 @@ func (a *guiApp) drawGridTabBar(sourceIDs []stingray.Hash) {
 			if st.switching && st.switchTo == t {
 				flags |= imgui.TabItemFlagsSetSelected
 			}
-			label := fmt.Sprintf("%v (%v)###gridtab%d", gridTabNames[t], st.counts[t], t)
+			n := st.counts[t]
+			switch t {
+			case gridTabLevels, gridTabOther, gridTabDecals:
+				fc := a.gridFileCount(t)
+				if t == gridTabLevels && fc > 0 {
+					n += fc
+				} else if t != gridTabLevels {
+					n = fc
+				}
+			}
+			label := fmt.Sprintf("%v (%v)###gridtab%d", gridTabNames[t], n, t)
+			if n < 0 {
+				label = fmt.Sprintf("%v (?)###gridtab%d", gridTabNames[t], t)
+			}
 			if imgui.BeginTabItemV(label, nil, flags) {
 				if st.switching {
 					if t == st.switchTo {
@@ -362,6 +383,17 @@ func (a *guiApp) drawGridTabBar(sourceIDs []stingray.Hash) {
 		imgui.EndTabBar()
 	}
 	switch st.cur {
+	case gridTabLevels:
+		f := &st.files
+		if imgui.RadioButtonBool(fmt.Sprintf("Level files (%v)", len(f.levels)), !f.levelUnits) {
+			f.levelUnits = false
+		}
+		imgui.SetItemTooltip(".level files: whole levels and large prefab sets, drawn with everything they place")
+		imgui.SameLine()
+		if imgui.RadioButtonBool(fmt.Sprintf("Terrain stamps (%v)", st.counts[gridTabLevels]), f.levelUnits) {
+			f.levelUnits = true
+		}
+		imgui.SetItemTooltip("Terrain stamp units (level pieces: a heightmap, no meshes)")
 	case gridTabBuildings:
 		imgui.SetNextItemWidth(imutils.S(120))
 		if imgui.SliderFloatV("Large from", &st.largeMin, 5, 200, "%.0f m", imgui.SliderFlagsLogarithmic) {
@@ -461,6 +493,9 @@ func (a *guiApp) gridTabsFollow(sourceIDs []stingray.Hash) {
 		return
 	}
 	st.lastActive = active
+	if t == gridTabLevels {
+		st.files.levelUnits = true // the selected file is a terrain stamp unit
+	}
 	if t.assembled(st) {
 		a.gridTabsEnsureAssembled()
 		var target stingray.Hash

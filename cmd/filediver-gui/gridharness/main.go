@@ -64,6 +64,7 @@ func main() {
 	prime := flag.Bool("prime", true, "with -clip: sample the base before the frame (as later frames of the preview do)")
 	riderOn := flag.String("rider", "", "unit path: draw it, seat a diver on its first seat (as the Animations window does), draw again; -out gets <name>-before/-after.png and the draw-state diff is printed")
 	noSeat := flag.Bool("noseat", false, "with -rider: play the unit's clip only, no diver")
+	files := flag.String("files", "", "render these non-unit types as Model Grid tiles instead (comma-separated: level, prefab, speedtree)")
 	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
 	flag.Parse()
 	if *out != "" {
@@ -245,6 +246,10 @@ func main() {
 				}
 				os.Exit(0)
 			}
+			if *files != "" {
+				renderFiles(th, a, *files, *match, *out)
+				os.Exit(0)
+			}
 			if *assemblies != "" {
 				all, err := previews.MountAssemblies(a.LookupHash, a.LookupThinHash)
 				if err != nil {
@@ -423,4 +428,68 @@ func mustWritePNG(path string, img image.Image) {
 		fmt.Fprintln(os.Stderr, "writing", path+":", err)
 		os.Exit(1)
 	}
+}
+
+// renderFiles renders every file of the given types (levels, prefabs, SpeedTree
+// plants) as the Model Grid's non-unit tabs do, and prints a RESULT row each.
+func renderFiles(th *previews.UnitThumbnails, a *app.App, types, match, out string) {
+	want := map[stingray.Hash]bool{}
+	for _, t := range strings.Split(types, ",") {
+		want[stingray.Sum(strings.TrimSpace(t))] = true
+	}
+	var ids []stingray.FileID
+	for id := range a.DataDir.Files {
+		if want[id.Type] && (match == "" || strings.Contains(a.LookupHash(id.Name), match)) {
+			ids = append(ids, id)
+		}
+	}
+	slices.SortFunc(ids, func(x, y stingray.FileID) int { return x.Cmp(y) })
+	byTile := map[stingray.Hash]stingray.FileID{}
+	for _, id := range ids {
+		byTile[stingray.Hash{Value: id.Name.Value ^ id.Type.Value}] = id
+	}
+	th.TileLoad = func(tile stingray.Hash) func(pv *previews.UnitPreviewState) error {
+		id, ok := byTile[tile]
+		if !ok {
+			return nil
+		}
+		return func(pv *previews.UnitPreviewState) error {
+			main, err := a.DataDir.Read(id, stingray.DataMain)
+			if err != nil {
+				return err
+			}
+			switch id.Type {
+			case stingray.Sum("level"):
+				return pv.LoadLevel(id.Name, main, nil)
+			case stingray.Sum("prefab"):
+				return pv.LoadPrefab(id.Name, main, nil)
+			case stingray.Sum("speedtree"):
+				gpu, _ := a.DataDir.Read(id, stingray.DataGPU)
+				return pv.LoadSpeedtree(id.Name, main, gpu, a.ThinHashes, nil)
+			}
+			return fmt.Errorf("type not handled")
+		}
+	}
+	counts := map[string]int{}
+	for _, id := range ids {
+		start := time.Now()
+		pix, size, err := th.HarnessRenderTile(stingray.Hash{Value: id.Name.Value ^ id.Type.Value})
+		kind, detail := "drawn", ""
+		if err != nil {
+			kind, detail = "no preview", err.Error()
+		} else {
+			n := nonBackground(pix)
+			if n == 0 {
+				kind = "EMPTY"
+			}
+			detail = fmt.Sprintf("%d px", n)
+			if out != "" {
+				img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
+				mustWritePNG(filepath.Join(out, strings.ReplaceAll(a.LookupHash(id.Name), "/", "_")+"."+a.LookupHash(id.Type)+".png"), img)
+			}
+		}
+		counts[kind]++
+		fmt.Printf("RESULT\t%v\t%v\t%v.%v\t%v\t%v\n", id.Name, kind, a.LookupHash(id.Name), a.LookupHash(id.Type), detail, time.Since(start).Round(time.Millisecond))
+	}
+	fmt.Printf("SUMMARY\t%v files\t%v\n", len(ids), counts)
 }
