@@ -172,6 +172,8 @@ type guiApp struct {
 	isNameGuesserOpen   bool
 	patchExporter       patchExporterWindow
 	isPatchExporterOpen bool
+	companion           companionWindow
+	isCompanionOpen     bool
 	closeRequested      bool // close Filediver at the next frame
 
 	gameFileSearchQuery     string
@@ -691,6 +693,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawGameStatsWindow()
 	a.drawNameGuesserWindow()
 	a.drawPatchExporterWindow()
+	a.drawCompanionWindow()
 	if a.closeRequested {
 		state.WindowShouldClose = true
 	}
@@ -860,6 +863,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(gameStatsWindowName, "", &a.isGameStatsOpen, true)
 			imgui.MenuItemBoolPtrV(nameGuesserWindowTitle, "", &a.isNameGuesserOpen, true)
 			imgui.MenuItemBoolPtrV(patchExporterWindowTitle, "", &a.isPatchExporterOpen, true)
+			imgui.MenuItemBoolPtrV(companionWindowTitle, "", &a.isCompanionOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {

@@ -1,0 +1,763 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
+package main
+
+// Companion mode (FORK.md item 77): Filediver, BuildArchiver (repository
+// Norftech-HD2-Archive) and the Patch Exporter (Norftech-HD2-Patch-Exporter)
+// in one folder. Filediver ships the cut-content list (hashes and names only,
+// no game data) and the list of game builds (Steam depot manifest ids, which
+// Steam publishes); the user picks cut assets and a build, and
+//
+//   - Download: BuildArchiver signs in with the user's own Steam account and
+//     fetches only the chunks that hold those files and what they use (its
+//     "lean" download) into a local store, which Filediver can open;
+//   - Download as patch: the same, then the Patch Exporter writes the files
+//     as <archive>.patch_N (or a plain archive) into the export folder.
+//
+// The tools only make files. Nothing is copied into a game install; that is
+// up to the user.
+
+import (
+	"bufio"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/AllenDang/cimgui-go/imgui"
+	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
+	"github.com/xypwn/filediver/stingray"
+)
+
+const (
+	companionWindowName = "Cut content downloads"
+	buildArchiverExe    = "BuildArchiver.Cli"
+)
+
+var companionWindowTitle = fnt.I.Download + " " + companionWindowName
+
+// companion-builds.json: the game's builds with their Steam depot manifest ids
+// and patch titles (BuildArchiver's builds.json format). Copied into a new
+// store so BuildArchiver knows which build is which; "Check for new builds"
+// adds newer ones from Steam.
+//
+//go:embed data/companion-builds.json
+var embeddedCompanionBuilds []byte
+
+type companionSettings struct {
+	Store     string
+	User      string
+	BuildMode string // first, last, pick
+	Build     string // the picked build
+	Deps      string // full, direct, none
+	Patch     int
+	Loose     bool
+}
+
+// companionJob is one run: a lean download per build, one after another.
+type companionJob struct {
+	mu       sync.Mutex
+	lines    []string
+	running  bool
+	failed   string
+	done     bool
+	cur      string
+	proc     *os.Process
+	canceled bool
+	patchDir string
+	builds   []string // builds downloaded (for "Open in Filediver")
+}
+
+func (j *companionJob) say(s string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.lines = append(j.lines, s)
+	if len(j.lines) > 2000 {
+		j.lines = slices.Delete(j.lines, 0, len(j.lines)-2000)
+	}
+}
+
+type companionWindow struct {
+	loaded   bool
+	settings companionSettings
+	rows     []cutRow
+	rowsErr  error
+	builds   []string // build labels of the shipped list (and the store's, if newer)
+
+	query     string
+	typ       string
+	types     []string
+	namedOnly bool
+	shown     []int
+	dirty     bool
+	sel       map[stingray.FileID]bool
+
+	job *companionJob
+	msg string
+}
+
+func (a *guiApp) companionDir() string { return filepath.Join(a.downloadsDir, "companion") }
+
+func (w *companionWindow) load(a *guiApp) {
+	w.loaded = true
+	w.settings = companionSettings{
+		Store:     filepath.Join(a.downloadsDir, "companion", "store"),
+		BuildMode: "first",
+		Deps:      "full",
+	}
+	if b, err := os.ReadFile(filepath.Join(a.companionDir(), "settings.json")); err == nil {
+		readJSON(b, &w.settings)
+	}
+	w.rows, w.rowsErr = loadCutContent(builtinCutContent)
+	types := map[string]bool{}
+	for _, r := range w.rows {
+		types[r.typeName] = true
+	}
+	w.types = typeChoices(types)
+	w.builds = companionBuildLabels(embeddedCompanionBuilds)
+	if b, err := os.ReadFile(filepath.Join(w.settings.Store, "builds.json")); err == nil {
+		if l := companionBuildLabels(b); len(l) > len(w.builds) {
+			w.builds = l
+		}
+	}
+	w.dirty = true
+}
+
+func (w *companionWindow) save(a *guiApp) {
+	os.MkdirAll(a.companionDir(), 0777)
+	if b, err := writeJSON(&w.settings); err == nil {
+		os.WriteFile(filepath.Join(a.companionDir(), "settings.json"), b, 0666)
+	}
+}
+
+// companionBuildLabels lists the build labels of a builds.json, as BuildArchiver
+// and the cut list write them ("2024-02-08", "2025-12-02 prod_slim").
+func companionBuildLabels(b []byte) []string {
+	var list map[string]map[string]json.RawMessage
+	if json.Unmarshal(b, &list) != nil {
+		return nil
+	}
+	var out []string
+	for branch, dates := range list {
+		for date := range dates {
+			if branch == "None" {
+				out = append(out, date)
+			} else {
+				out = append(out, date+" "+branch)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// companionToolPath finds BuildArchiver.Cli or patch-exporter: next to
+// Filediver, then (patch-exporter) in the extensions folder.
+func (a *guiApp) companionToolPath(name string) string {
+	exe := name
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	var dirs []string
+	if self, err := os.Executable(); err == nil {
+		dirs = append(dirs, filepath.Dir(self))
+	}
+	dirs = append(dirs, filepath.Join(a.downloadsDir, name))
+	for _, d := range dirs {
+		p := filepath.Join(d, exe)
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			return p
+		}
+	}
+	return ""
+}
+
+// steamAccountName: Steam account names are letters, digits and underscores.
+var steamAccountName = regexp.MustCompile(`^[A-Za-z0-9_]{1,64}$`)
+
+func (w *companionWindow) filter() {
+	w.dirty = false
+	w.shown = w.shown[:0]
+	q := parseQuery(w.query)
+	for i, r := range w.rows {
+		if w.typ != "" && r.typeName != w.typ {
+			continue
+		}
+		if w.namedOnly && r.name == "" {
+			continue
+		}
+		if !q.match(r.searchText) {
+			continue
+		}
+		w.shown = append(w.shown, i)
+	}
+}
+
+// buildOf is the build a ticked row is downloaded from.
+func (w *companionWindow) buildOf(r cutRow) string {
+	switch w.settings.BuildMode {
+	case "last":
+		if r.last != "" {
+			return r.last
+		}
+	case "pick":
+		if w.settings.Build != "" {
+			return w.settings.Build
+		}
+	}
+	return r.first
+}
+
+// inBuild reports whether a row's file exists in a build (by its first and
+// last build; labels start with the date, so they sort by date).
+func inBuild(r cutRow, build string) bool {
+	d := build
+	if len(d) > 10 {
+		d = d[:10]
+	}
+	first, last := r.first, r.last
+	if len(first) > 10 {
+		first = first[:10]
+	}
+	if len(last) > 10 {
+		last = last[:10]
+	}
+	return d >= first && (last == "" || d <= last)
+}
+
+// groups returns the ticked rows by build, oldest build first.
+func (w *companionWindow) groups() (order []string, by map[string][]cutRow) {
+	by = map[string][]cutRow{}
+	for _, r := range w.rows {
+		if w.sel[r.id] {
+			b := w.buildOf(r)
+			by[b] = append(by[b], r)
+		}
+	}
+	for b := range by {
+		order = append(order, b)
+	}
+	sort.Strings(order)
+	return order, by
+}
+
+// start runs BuildArchiver's lean download for each build of the ticked
+// rows; asPatch also writes them as a patch archive.
+func (w *companionWindow) start(a *guiApp, asPatch bool) error {
+	ba := a.companionToolPath(buildArchiverExe)
+	pe := a.companionToolPath(patchExporterExeName)
+	switch {
+	case ba == "":
+		return errors.New(buildArchiverExe + " was not found next to Filediver")
+	case pe == "":
+		return errors.New(patchExporterExeName + " was not found next to Filediver or under Extensions")
+	case !steamAccountName.MatchString(w.settings.User):
+		return errors.New("enter your Steam account name (letters, digits and _)")
+	case strings.TrimSpace(w.settings.Store) == "":
+		return errors.New("choose a folder for the downloads")
+	}
+	store, err := filepath.Abs(w.settings.Store)
+	if err != nil {
+		return err
+	}
+	if err := companionPrepareStore(store); err != nil {
+		return err
+	}
+	order, by := w.groups()
+	if len(order) == 0 {
+		return errors.New("tick some files first")
+	}
+	stamp := time.Now().Format("20060102-150405")
+	jobDir := filepath.Join(a.companionDir(), "jobs", stamp)
+	if err := os.MkdirAll(jobDir, 0777); err != nil {
+		return err
+	}
+	j := &companionJob{running: true}
+	if asPatch {
+		j.patchDir = filepath.Join(a.preferences.ExportOutputDir, "patches", stamp)
+	}
+	type run struct {
+		build string
+		args  []string
+	}
+	var runs []run
+	for i, b := range order {
+		var lines []string
+		for _, r := range by[b] {
+			lines = append(lines, fmt.Sprintf("0x%016x:0x%016x\t# %v", r.id.Type.Value, r.id.Name.Value, cmpOr(r.name, r.typeName)))
+		}
+		list := filepath.Join(jobDir, fmt.Sprintf("files-%d.txt", i+1))
+		if err := os.WriteFile(list, []byte(strings.Join(lines, "\n")+"\n"), 0666); err != nil {
+			return err
+		}
+		args := []string{"lean", "--store", store, "--user", w.settings.User, "--build", b,
+			"--list", list, "--no-cut", "--deps", w.settings.Deps, "--patch-exporter", pe}
+		if asPatch {
+			out := j.patchDir
+			if len(order) > 1 {
+				out = filepath.Join(j.patchDir, strings.ReplaceAll(b, " ", "_"))
+			}
+			args = append(args, "--patch-out", out)
+			if w.settings.Loose {
+				args = append(args, "--loose")
+			} else {
+				args = append(args, "--patch", strconv.Itoa(w.settings.Patch))
+			}
+		}
+		runs = append(runs, run{b, args})
+	}
+	w.job = j
+	logPath := filepath.Join(jobDir, "log.txt")
+	go func() {
+		logf, _ := os.Create(logPath)
+		if logf != nil {
+			defer logf.Close()
+		}
+		say := func(s string) {
+			j.say(s)
+			if logf != nil {
+				fmt.Fprintln(logf, s)
+			}
+		}
+		for _, r := range runs {
+			j.mu.Lock()
+			stop := j.canceled
+			j.cur = r.build
+			j.mu.Unlock()
+			if stop {
+				break
+			}
+			say(fmt.Sprintf("== %v: %v files", r.build, len(by[r.build])))
+			if err := companionRun(j, ba, r.args, say); err != nil {
+				j.mu.Lock()
+				j.failed = fmt.Sprintf("%v: %v", r.build, err)
+				j.running = false
+				j.mu.Unlock()
+				say("FAILED: " + err.Error())
+				return
+			}
+			j.mu.Lock()
+			j.builds = append(j.builds, r.build)
+			j.mu.Unlock()
+		}
+		j.mu.Lock()
+		j.running, j.done = false, !j.canceled
+		j.mu.Unlock()
+		say("Done.")
+	}()
+	return nil
+}
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// companionPrepareStore makes the store folder and gives it the shipped build
+// list when it has none.
+func companionPrepareStore(store string) error {
+	if err := os.MkdirAll(store, 0777); err != nil {
+		return err
+	}
+	p := filepath.Join(store, "builds.json")
+	if _, err := os.Stat(p); err == nil {
+		return nil
+	}
+	return os.WriteFile(p, embeddedCompanionBuilds, 0666)
+}
+
+// companionRun runs one BuildArchiver command without a console window,
+// passing its output to say line by line.
+func companionRun(j *companionJob, exe string, args []string, say func(string)) error {
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = filepath.Dir(exe)
+	hideConsole(cmd)
+	pr, pw := io.Pipe()
+	cmd.Stdout, cmd.Stderr = pw, pw
+	cmd.Stdin = nil // no console: a missing sign-in fails instead of waiting for a password
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	j.mu.Lock()
+	j.proc = cmd.Process
+	j.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(pr)
+		sc.Buffer(make([]byte, 64<<10), 1<<20)
+		for sc.Scan() {
+			say(sc.Text())
+		}
+		close(done)
+	}()
+	err := cmd.Wait()
+	pw.Close()
+	<-done
+	j.mu.Lock()
+	j.proc = nil
+	canceled := j.canceled
+	j.mu.Unlock()
+	switch {
+	case canceled:
+		return errors.New("stopped (downloaded chunks are kept; start again to continue)")
+	case err != nil:
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ee.ExitCode() == 1 {
+			return errors.New("BuildArchiver stopped (see the log above; if it asked for a password, press \"Sign in to Steam\" first)")
+		}
+		return err
+	}
+	return nil
+}
+
+// signIn opens BuildArchiver in a console window of its own to sign in to
+// Steam (password and Steam Guard are typed there, never into Filediver) and
+// to add builds newer than the shipped list. The sign-in is remembered by
+// BuildArchiver for the downloads.
+func (w *companionWindow) signIn(a *guiApp) error {
+	ba := a.companionToolPath(buildArchiverExe)
+	if ba == "" {
+		return errors.New(buildArchiverExe + " was not found next to Filediver")
+	}
+	if !steamAccountName.MatchString(w.settings.User) {
+		return errors.New("enter your Steam account name (letters, digits and _)")
+	}
+	store, err := filepath.Abs(w.settings.Store)
+	if err != nil {
+		return err
+	}
+	if err := companionPrepareStore(store); err != nil {
+		return err
+	}
+	cmd := exec.Command(ba, "check", "--store", store, "--user", w.settings.User)
+	cmd.Dir = filepath.Dir(ba)
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
+func (j *companionJob) cancel() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.canceled = true
+	if j.proc != nil {
+		j.proc.Kill()
+	}
+}
+
+func (a *guiApp) drawCompanionWindow() {
+	if !a.isCompanionOpen {
+		return
+	}
+	imgui.SetNextWindowSizeV(imutils.SVec2(820, 640), imgui.CondFirstUseEver)
+	defer imgui.End()
+	if !imgui.BeginV(companionWindowTitle, &a.isCompanionOpen, 0) {
+		return
+	}
+	w := &a.companion
+	if !w.loaded {
+		w.load(a)
+	}
+	grey := imgui.NewVec4(0.75, 0.75, 0.75, 1)
+	changed := false
+
+	ba := a.companionToolPath(buildArchiverExe)
+	pe := a.companionToolPath(patchExporterExeName)
+	if imgui.CollapsingHeaderBoolPtrV("Tools and Steam", nil, imgui.TreeNodeFlagsDefaultOpen*boolFlag(ba == "" || pe == "" || w.settings.User == "")) {
+		tool := func(name, path, where string) {
+			if path != "" {
+				imutils.Textcf(grey, "%v: %v", name, path)
+			} else {
+				imutils.Textcf(imgui.NewVec4(0.95, 0.6, 0.4, 1), "%v: not found. %v", name, where)
+			}
+		}
+		tool("BuildArchiver", ba, "Put BuildArchiver.Cli.exe next to Filediver (from the Norftech-HD2-Archive release).")
+		tool("Patch Exporter", pe, "Put patch-exporter.exe next to Filediver, or download it under Tools > Patch Exporter.")
+		imgui.SetNextItemWidth(imutils.S(420))
+		if imgui.InputTextWithHint("Download folder##cstore", "a folder of its own", &w.settings.Store, 0, nil) {
+			changed = true
+		}
+		imgui.SetItemTooltip("BuildArchiver keeps what it downloads here (a game version archive that holds\nonly the downloaded parts). Not a game install.")
+		imgui.SetNextItemWidth(imutils.S(200))
+		if imgui.InputTextWithHint("Steam account##cuser", "account name", &w.settings.User, 0, nil) {
+			changed = true
+		}
+		imgui.SetItemTooltip("Your own Steam account, which must own the game. Filediver never sees your password.")
+		imgui.SameLine()
+		imgui.BeginDisabledV(ba == "")
+		if imgui.Button(fnt.I.Login + " Sign in to Steam / check for new builds") {
+			if err := w.signIn(a); err != nil {
+				w.msg = err.Error()
+			} else {
+				w.msg = ""
+			}
+		}
+		imgui.EndDisabled()
+		imgui.SetItemTooltip("Opens BuildArchiver in a window of its own: type your password and Steam Guard code there.\n" +
+			"It remembers the sign-in (a Steam token, never the password) for the downloads,\nand adds game builds newer than Filediver's list.")
+		imutils.Textcf(grey, "Uses your own Steam account and files; Filediver ships only names and hashes. Nothing goes into a game install.")
+	}
+
+	imgui.SeparatorText("Cut content")
+	if w.rowsErr != nil {
+		imutils.TextError(w.rowsErr)
+		return
+	}
+	imgui.SetNextItemWidth(imutils.S(260))
+	if imgui.InputTextWithHint("##cq", fnt.I.Search+" Filter", &w.query, 0, nil) {
+		w.dirty = true
+	}
+	imgui.SameLine()
+	imgui.SetNextItemWidth(imutils.S(140))
+	tl := w.typ
+	if tl == "" {
+		tl = "All types"
+	}
+	if imgui.BeginCombo("##ctype", tl) {
+		for _, t := range w.types {
+			l := t
+			if l == "" {
+				l = "All types"
+			}
+			if imgui.SelectableBoolV(l, w.typ == t, 0, imgui.NewVec2(0, 0)) {
+				w.typ, w.dirty = t, true
+			}
+		}
+		imgui.EndCombo()
+	}
+	imgui.SameLine()
+	if imgui.Checkbox("Named only##cn", &w.namedOnly) {
+		w.dirty = true
+	}
+	if w.dirty {
+		w.filter()
+	}
+	imgui.SameLine()
+	if imgui.Button("Tick shown##c") {
+		if w.sel == nil {
+			w.sel = map[stingray.FileID]bool{}
+		}
+		for _, i := range w.shown {
+			w.sel[w.rows[i].id] = true
+		}
+	}
+	imgui.SameLine()
+	if imgui.Button("Untick all##c") {
+		clear(w.sel)
+	}
+	nSel, size := 0, int64(0)
+	for _, r := range w.rows {
+		if w.sel[r.id] {
+			nSel++
+			size += r.size
+		}
+	}
+	imgui.SameLine()
+	imgui.TextDisabled(fmt.Sprintf("%v shown, %v ticked (%.1f MiB without what they use)", len(w.shown), nSel, float64(size)/(1<<20)))
+
+	tableH := imgui.ContentRegionAvail().Y - imutils.S(230)
+	if imgui.BeginTableV("##ctable", 6, imgui.TableFlagsRowBg|imgui.TableFlagsScrollY|imgui.TableFlagsBordersInnerV|imgui.TableFlagsResizable,
+		imgui.NewVec2(0, max(tableH, imutils.S(120))), 0) {
+		imgui.TableSetupScrollFreeze(0, 1)
+		imgui.TableSetupColumnV("", imgui.TableColumnFlagsWidthFixed, imutils.S(24), 0)
+		imgui.TableSetupColumnV("Name or hash", imgui.TableColumnFlagsWidthStretch, 0, 0)
+		imgui.TableSetupColumnV("Type", imgui.TableColumnFlagsWidthFixed, imutils.S(110), 0)
+		imgui.TableSetupColumnV("First build", imgui.TableColumnFlagsWidthFixed, imutils.S(90), 0)
+		imgui.TableSetupColumnV("Last build", imgui.TableColumnFlagsWidthFixed, imutils.S(90), 0)
+		imgui.TableSetupColumnV("Size", imgui.TableColumnFlagsWidthFixed, imutils.S(70), 0)
+		imgui.TableHeadersRow()
+		clip := imgui.NewListClipper()
+		clip.Begin(int32(len(w.shown)))
+		for clip.Step() {
+			for k := clip.DisplayStart(); k < clip.DisplayEnd(); k++ {
+				r := w.rows[w.shown[k]]
+				imgui.TableNextRow()
+				imgui.TableNextColumn()
+				on := w.sel[r.id]
+				if imgui.Checkbox(fmt.Sprintf("##ct%v%v", r.id.Name.Value, r.id.Type.Value), &on) {
+					if w.sel == nil {
+						w.sel = map[stingray.FileID]bool{}
+					}
+					if on {
+						w.sel[r.id] = true
+					} else {
+						delete(w.sel, r.id)
+					}
+				}
+				imgui.TableNextColumn()
+				imgui.TextUnformatted(cmpOr(r.name, r.id.Name.String()))
+				imgui.TableNextColumn()
+				imgui.TextUnformatted(r.typeName)
+				imgui.TableNextColumn()
+				imgui.TextUnformatted(r.first)
+				imgui.TableNextColumn()
+				imgui.TextUnformatted(r.last)
+				imgui.TableNextColumn()
+				imgui.TextUnformatted(fmt.Sprintf("%.1f KiB", float64(r.size)/1024))
+			}
+		}
+		clip.Destroy()
+		imgui.EndTable()
+	}
+
+	imgui.SeparatorText("Download")
+	imgui.TextUnformatted("Take each file from")
+	for _, c := range [][2]string{{"first", "the first build that had it"}, {"last", "the last build that had it"}, {"pick", "this build:"}} {
+		imgui.SameLine()
+		if imgui.RadioButtonBool(c[1]+"##cbm"+c[0], w.settings.BuildMode == c[0]) {
+			w.settings.BuildMode, changed = c[0], true
+		}
+	}
+	imgui.SameLine()
+	imgui.SetNextItemWidth(imutils.S(170))
+	if imgui.BeginCombo("##cbuild", cmpOr(w.settings.Build, "pick a build")) {
+		for _, b := range w.builds {
+			if imgui.SelectableBoolV(b, w.settings.Build == b, 0, imgui.NewVec2(0, 0)) {
+				w.settings.Build, w.settings.BuildMode, changed = b, "pick", true
+			}
+		}
+		imgui.EndCombo()
+	}
+	if w.settings.BuildMode == "pick" && w.settings.Build != "" {
+		miss := 0
+		for _, r := range w.rows {
+			if w.sel[r.id] && !inBuild(r, w.settings.Build) {
+				miss++
+			}
+		}
+		if miss > 0 {
+			imutils.Textcf(imgui.NewVec4(0.95, 0.6, 0.4, 1), "%v ticked files are not in %v (outside their first..last builds); they will be reported missing.", miss, w.settings.Build)
+		}
+	}
+	imgui.TextUnformatted("With")
+	for _, d := range [][3]string{
+		{"full", "everything they use", "Materials, textures, bones, state machine, animations... all the way down: what Filediver needs to show them."},
+		{"direct", "what they use directly", "Only the files they name themselves."},
+		{"none", "only these files", "Just the ticked files."},
+	} {
+		imgui.SameLine()
+		if imgui.RadioButtonBool(d[1]+"##cdeps"+d[0], w.settings.Deps == d[0]) {
+			w.settings.Deps, changed = d[0], true
+		}
+		imgui.SetItemTooltip(d[2])
+	}
+	if imgui.Checkbox("Patch as a plain archive (opens in Filediver as a game folder, no patch number)##cloose", &w.settings.Loose) {
+		changed = true
+	}
+	if !w.settings.Loose {
+		imgui.SameLine()
+		imgui.SetNextItemWidth(imutils.S(90))
+		p := int32(w.settings.Patch)
+		if imgui.InputInt("Patch number##cpn", &p) {
+			w.settings.Patch, changed = max(0, int(p)), true
+		}
+	}
+	if changed {
+		w.save(a)
+	}
+
+	running := w.job != nil && func() bool { w.job.mu.Lock(); defer w.job.mu.Unlock(); return w.job.running }()
+	imgui.BeginDisabledV(running || nSel == 0 || ba == "" || pe == "")
+	if imgui.Button(fnt.I.Download + " Download") {
+		w.msg = ""
+		if err := w.start(a, false); err != nil {
+			w.msg = err.Error()
+		}
+	}
+	imgui.SetItemTooltip("Fetch only the parts of the game that hold these files (and what they use) into the download folder.\nThen \"Open in Filediver\" shows them.")
+	imgui.SameLine()
+	if imgui.Button(fnt.I.Package2 + " Download as patch") {
+		w.msg = ""
+		if err := w.start(a, true); err != nil {
+			w.msg = err.Error()
+		}
+	}
+	imgui.SetItemTooltip(fmt.Sprintf("Download, then write the files as a patch archive into\n%v", filepath.Join(a.preferences.ExportOutputDir, "patches", "<time>")))
+	imgui.EndDisabled()
+	if running {
+		imgui.SameLine()
+		if imgui.Button(fnt.I.Cancel + " Stop##cstop") {
+			w.job.cancel()
+		}
+	}
+	if w.msg != "" {
+		imutils.TextError(errors.New(w.msg))
+	}
+	if j := w.job; j != nil {
+		w.drawJob(a, j, grey)
+	}
+}
+
+func (w *companionWindow) drawJob(a *guiApp, j *companionJob, grey imgui.Vec4) {
+	j.mu.Lock()
+	lines := slices.Clone(j.lines)
+	running, failed, done, cur, builds, patchDir := j.running, j.failed, j.done, j.cur, slices.Clone(j.builds), j.patchDir
+	j.mu.Unlock()
+	switch {
+	case running:
+		imgui.TextUnformatted(fmt.Sprintf("%v Downloading from %v ...", fnt.I.HourglassEmpty, cur))
+	case failed != "":
+		imutils.TextError(errors.New(failed))
+	case done:
+		imgui.TextUnformatted(fnt.I.CheckCircle + " Done.")
+		if len(builds) > 0 {
+			imgui.SameLine()
+			if imgui.Button(fnt.I.FolderOpen + " Open in Filediver") {
+				a.companionOpenStore(builds[len(builds)-1])
+			}
+			imgui.SetItemTooltip("Browse the download folder as a game version archive, at build " + builds[len(builds)-1] +
+				".\nOnly the downloaded files can be opened; the rest of the build is not there.")
+		}
+		if patchDir != "" {
+			imgui.SameLine()
+			if imgui.Button(fnt.I.FolderOpen + " Open patch folder") {
+				openPath(patchDir)
+			}
+		}
+	}
+	if imgui.BeginChildStrV("##clog", imgui.NewVec2(0, 0), imgui.ChildFlagsBorders, 0) {
+		for _, l := range lines {
+			imutils.Textcf(grey, "%v", l)
+		}
+		if running && imgui.ScrollY() >= imgui.ScrollMaxY()-5 {
+			imgui.SetScrollHereYV(1)
+		}
+	}
+	imgui.EndChild()
+}
+
+// companionOpenStore makes the download folder Filediver's game data, at build.
+func (a *guiApp) companionOpenStore(build string) {
+	store, err := filepath.Abs(a.companion.settings.Store)
+	if err != nil {
+		a.showErrorPopup(err)
+		return
+	}
+	a.extractorConfig.Gamedir = store
+	a.extractorConfig.Build = build
+	if err := a.extractorConfig.Save(a.extractorConfigPath); err != nil {
+		a.showErrorPopup(err)
+	}
+	a.gameData = nil
+	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir, a.extractorConfig.Build, a.cacheDir)
+}
