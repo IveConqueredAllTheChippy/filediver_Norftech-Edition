@@ -15,11 +15,13 @@ package main
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/AllenDang/cimgui-go/imgui"
+	"github.com/adrg/xdg"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/dltables"
@@ -80,7 +82,17 @@ type gameStatsWindow struct {
 
 	histProp *gamestats.HistProp // open history popup
 	openHist bool
+
+	// builds the user added with their own key (gamestats.SaveCatalogue)
+	userAdded  []string
+	userErr    error
+	saveLabel  string // label to save a game folder's build under
+	saveLabelF *GameData
+	saveMsg    string
 }
+
+// gameStatsUserDir holds the builds a key owner added to their stats history.
+func gameStatsUserDir() string { return filepath.Join(xdg.DataHome, "filediver", "stats-builds") }
 
 func (w *gameStatsWindow) loadHistory() {
 	w.started = true
@@ -89,8 +101,15 @@ func (w *gameStatsWindow) loadHistory() {
 	w.sel = -1
 	go func() {
 		h, err := gamestats.EmbeddedHistory()
+		var added []string
+		var userErr error
+		if err == nil {
+			// builds newer than the bundle that the user added with their key
+			added, userErr = h.AddCatalogues(gameStatsUserDir())
+		}
 		w.mu.Lock()
-		w.hist, w.histErr = h, err
+		w.hist, w.histErr, w.userAdded, w.userErr = h, err, added, userErr
+		w.liveFor, w.live, w.liveErr, w.cats, w.diff = nil, nil, nil, nil, nil
 		w.mu.Unlock()
 	}()
 }
@@ -320,6 +339,13 @@ func (a *guiApp) drawGameStatsWindow() {
 		imgui.TextUnformatted(fnt.I.HourglassEmpty + " Reading the opened build's tables...")
 	case w.liveErr != nil:
 		imutils.Textf("Opened build is newer than the bundled stats; reading it failed: %v", w.liveErr)
+	case w.live != nil:
+		if w.drawAddLiveBuild(gd) {
+			return
+		}
+	}
+	if w.userErr != nil {
+		imutils.Textf("Some of your added builds could not be read: %v", w.userErr)
 	}
 
 	cur := w.catalogue(w.sel)
@@ -646,6 +672,68 @@ func (w *gameStatsWindow) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 			}
 		}
 	}
+}
+
+// drawAddLiveBuild offers to keep the build read with the user's key in their own stats
+// history, so it stays in the build slider and history popups after a restart (and a
+// key owner can follow a game patch without a new filediver). Only the stats are saved,
+// never a table or the key. It returns true when the history is being reloaded.
+func (w *gameStatsWindow) drawAddLiveBuild(gd *GameData) bool {
+	label := w.live.Build
+	fromFolder := label == "game folder"
+	if fromFolder && w.saveLabelF != gd {
+		// a game folder has no archive label: use the build's own date
+		w.saveLabelF, w.saveLabel = gd, ""
+		if bi := gd.GameBuildInfo; bi != nil && bi.Year > 0 {
+			w.saveLabel = fmt.Sprintf("%04d-%02d-%02d", bi.Year, bi.Month, bi.Day)
+		}
+	}
+	last := ""
+	if n := len(w.hist.Builds); n > 0 {
+		last = w.hist.Builds[n-1]
+	}
+	if fromFolder && w.hist.Index(strings.TrimSpace(w.saveLabel)) >= 0 {
+		imutils.Textf("This game folder's build is in the stats history as %v.", strings.TrimSpace(w.saveLabel))
+		return false
+	}
+	imgui.TextUnformatted(fnt.I.Key + " This build was read with your key; it is not in the stats history yet.")
+	imgui.SameLine()
+	if fromFolder {
+		imgui.SetNextItemWidth(imutils.S(110))
+		imgui.InputTextWithHint("##statssavelabel", "YYYY-MM-DD", &w.saveLabel, 0, nil)
+		imgui.SetItemTooltip("Name of this build in the history (it sorts by this name, so use its date).")
+		imgui.SameLine()
+		label = strings.TrimSpace(w.saveLabel)
+	}
+	ok := label != "" && label > last
+	imgui.BeginDisabledV(!ok)
+	clicked := imgui.Button(fnt.I.Add + " Add to my stats history")
+	imgui.EndDisabled()
+	tip := "Saves this build's stats (plain values, no tables, no key) to\n" + gameStatsUserDir() +
+		"\nand adds it to the build slider, compare and history of every stat, now and on later starts.\n" +
+		"For a new game patch: archive or open the new build, then press this."
+	if !ok {
+		tip += fmt.Sprintf("\n\nNeeds a name that sorts after the newest build in the history (%v).", last)
+	}
+	imgui.SetItemTooltip(tip)
+	if w.saveMsg != "" {
+		imgui.SameLine()
+		imgui.TextDisabled(w.saveMsg)
+	}
+	if !clicked {
+		return false
+	}
+	c := *w.live
+	c.Build = label
+	path, err := gamestats.SaveCatalogue(gameStatsUserDir(), &c)
+	if err != nil {
+		w.saveMsg = "Saving failed: " + err.Error()
+		return false
+	}
+	w.saveMsg = "Saved " + filepath.Base(path)
+	w.hist = nil // the window shows "Loading" until the history is read again
+	w.loadHistory()
+	return true
 }
 
 func (w *gameStatsWindow) drawHistoryPopup() {

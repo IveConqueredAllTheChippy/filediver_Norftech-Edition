@@ -14,6 +14,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"errors"
 	"path/filepath"
 	"sync"
 	"time"
@@ -97,7 +98,7 @@ func loadNames(path string) *dltables.Names {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: gamestats names|layout|dump|cat|cats|merge|devpack [flags]")
+		fmt.Fprintln(os.Stderr, "usage: gamestats names|layout|dump|cat|cats|merge|add|devpack [flags]")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -404,6 +405,46 @@ func main() {
 			die(err)
 		}
 		fmt.Fprintf(os.Stderr, "%d builds, %d items, %d props\n", len(h.Builds), len(h.Items), len(h.Props))
+	case "add":
+		// Add per-build catalogues (the .cat.gz files Filediver's "Add to my stats history"
+		// saves, or cat's output) newer than the history's last build: -in history.tsv.gz
+		// (default: the bundled one) -out new history, catalogue files as arguments.
+		var h *gamestats.History
+		var err error
+		if *in == "" {
+			h, err = gamestats.EmbeddedHistory()
+		} else {
+			var f *os.File
+			if f, err = os.Open(*in); err == nil {
+				var zr *gzip.Reader
+				if zr, err = gzip.NewReader(f); err == nil {
+					h, err = gamestats.ReadHistory(zr)
+				}
+				f.Close()
+			}
+		}
+		if err != nil {
+			die(err)
+		}
+		var cats []*gamestats.Catalogue
+		for _, fn := range fl.Args() {
+			c, err := gamestats.LoadCatalogue(fn)
+			if err != nil {
+				die(err)
+			}
+			cats = append(cats, c)
+		}
+		added, err := h.AddNewer(cats)
+		if err != nil {
+			die(err)
+		}
+		if *out == "" {
+			die(errors.New("-out is required"))
+		}
+		if err := writeGzip(*out, gzip.BestCompression, h.Write); err != nil {
+			die(err)
+		}
+		fmt.Fprintf(os.Stderr, "added %v; %d builds\n", added, len(h.Builds))
 	case "devpack":
 		// Developer pack of an UNSEALED build only: its plaintext tables and English strings.
 		s := openStore(*storeDir)
