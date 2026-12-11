@@ -2841,6 +2841,7 @@ action/melee_weapon_rifle
 action/melee_weapon_shouldermounted
 action/melee_windup
 action/melee_windup_1
+action/sit_in_hellpod
 action/sleeping
 action/spawn_hellpod
 action/task_eating
@@ -5026,6 +5027,7 @@ content/art_shared/textures/circle_cutout
 content/art_shared/textures/circle_lens_occlusion
 content/art_shared/textures/clearcoat_norm_xy_intensity_roughness_dummy
 content/art_shared/textures/cobweb_tiler
+content/art_shared/textures/customization/camo_library/cam_pattern_tilers/shark_ip_camo_tiler_array
 content/art_shared/textures/customization/camo_library/mat_lut_camo_000
 content/art_shared/textures/customization/camo_library/mat_lut_camo_001
 content/art_shared/textures/customization/decal_library/bot_decals
@@ -7295,6 +7297,7 @@ content/effects/materials/abstract/flare_01
 content/effects/materials/abstract/flare_01_anglefade
 content/effects/materials/abstract/flare_01_anglefade_gunship
 content/effects/materials/abstract/flare_01_cyborg_anglefade
+content/effects/materials/abstract/flare_01_laser_pointer
 content/effects/materials/abstract/flare_02_anglefade
 content/effects/materials/abstract/flare_03
 content/effects/materials/abstract/flare_cyborg_light_red
@@ -8263,6 +8266,7 @@ content/effects/textures/abstract/flicker_ramp_02
 content/effects/textures/abstract/half_moon_mask
 content/effects/textures/abstract/hell_rainbow
 content/effects/textures/abstract/il_sign_home
+content/effects/textures/abstract/il_sign_person
 content/effects/textures/abstract/il_summoner_alpha_01
 content/effects/textures/abstract/il_summoner_alpha_02
 content/effects/textures/abstract/il_summoner_alpha_03
@@ -8465,6 +8469,7 @@ content/effects/textures/ramps/weapon_sweep_01
 content/effects/textures/screen_effects/heathaze_noise
 content/effects/textures/screen_effects/mind_scrambler
 content/effects/textures/smoke/cloud_mask
+content/effects/textures/smoke/shockwave_condense_02
 content/effects/textures/smoke/smoke_03
 content/effects/textures/smoke/smoke_05
 content/effects/textures/smoke/smoke_05_thicker
@@ -41566,6 +41571,7 @@ content/levels/vistas/arctic_vista_03
 content/levels/vistas/arctic_vista_glacier_01
 content/levels/vistas/arctic_vista_island_01
 content/levels/vistas/arctic_vista_mountain_01
+content/levels/vistas/bug_hiveworld_expanse
 content/levels/vistas/coniferous_vista_prime_01
 content/levels/vistas/deciduous_vista_prime_01
 content/levels/vistas/forest_vista_highlands
@@ -43131,6 +43137,9 @@ content/objectives/obj_illuminate/il_stratagem_scrambler/materials/m_il_stratege
 content/objectives/obj_illuminate/il_stratagem_scrambler/textures/il_scrambler_battery_emissive
 content/objectives/obj_illuminate/il_stratagem_scrambler/textures/il_scrambler_battery_mask
 content/objectives/obj_illuminate/il_stratagem_scrambler/textures/il_scrambler_battery_nar
+content/objectives/obj_illuminate/il_stratagem_scrambler/textures/il_srategem_scrambler_emissive
+content/objectives/obj_illuminate/il_stratagem_scrambler/textures/il_srategem_scrambler_mask
+content/objectives/obj_illuminate/il_stratagem_scrambler/textures/il_srategem_scrambler_nar
 content/objectives/obj_illuminate/il_teleporter_01/il_teleporter_01
 content/objectives/obj_super_earth/se_orbital_cannon/animations/extend_barrel
 content/objectives/obj_super_earth/se_orbital_cannon/animations/fire_gun
@@ -49802,6 +49811,7 @@ content/ui/shared/misc/solid_color_minimap
 content/ui/shared/misc/spore_obfuscation
 content/ui/shared/misc/spore_perlin
 content/ui/shared/misc/star
+content/ui/shared/misc/stratagem_slot_border
 content/ui/shared/misc/striped_background_tile_left_dir
 content/ui/shared/misc/striped_background_tile_right_dir
 content/ui/shared/misc/survey_qr_code
@@ -57584,6 +57594,7 @@ packages/generated/stamps/gen_objective_destroy_rogue_research_station_03
 packages/generated/stamps/gen_objective_destroy_rogue_research_station_04
 packages/generated/stamps/gen_objective_investigate_rogue_research_station_01
 packages/generated/stamps/gen_objective_investigate_rogue_research_station_01/cyborg
+packages/generated/stamps/gen_objective_liberate_colony_01
 packages/generated/stamps/gen_objective_locate_escape_pod_01
 packages/generated/stamps/gen_objective_locate_escape_pod_satellite_01
 packages/generated/stamps/gen_objective_locate_escape_pod_satellite_01/arctic
