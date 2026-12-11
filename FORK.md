@@ -460,6 +460,38 @@ Then upstream master was merged in, and on top of that:
     Filediver as a game folder. With an archived build it can leave out what the newest build already has, so
     a patch only adds files. The exporter only makes files and refuses to write into a game install; copying a
     patch into a game is up to the user.
+76. **Model Grid: Decals, level files and Everything else** (Tools > Model Grid): a **Decals** tab shows
+    the build's decal sheets, every texture a material uses in a decal slot (such as `decal_sheet`) or
+    of a decal shader material, found by hash so no names are needed (placeholder "dummy" textures
+    left out); a tile's tooltip names the models that use it and clicking it lists them all (click a
+    model to open it). The **Levels** tab now also shows the `.level` files (whole stamps and large
+    prefab sets, drawn with every unit, SpeedTree plant and prefab they place) next to the terrain
+    stamps. **Everything else** has what the viewport can show and no other tab has: prefabs and
+    SpeedTree plants. These tabs follow the Browser's results and the tile filter; the decal tab lists
+    a sheet when it, or a material or model that uses it, is among the results. Command line:
+    `go run ./cmd/tools/decals -data <data folder>` lists the decal sheets and their models.
+77. **Cut content downloads** (Tools > Cut content downloads), companion mode: with BuildArchiver
+    (`BuildArchiver.Cli`, repository `Norftech-HD2-Archive`) and the Patch Exporter next to Filediver,
+    pick cut assets from the cut-content list that ships with Filediver (names and hashes only) and a
+    build (each file's first or last build, or one build), then **Download** (BuildArchiver signs in
+    with your own Steam account and fetches only the parts of the game that hold those files and what
+    they use, into a download folder that "Open in Filediver" browses) or **Download as patch** (the
+    same, then the Patch Exporter writes them as `<archive>.patch_N` or a plain archive into the export
+    folder's `patches\<time>`). "Sign in to Steam" opens BuildArchiver in its own window for the
+    password and Steam Guard code; Filediver never sees them. Filediver ships the list of game builds
+    (Steam depot manifest ids) for BuildArchiver; it adds newer ones when you sign in. Nothing is
+    copied into a game install.
+78. **Cut content export takes what the files use**: "Export ticked cut files" also exports, from the
+    same build, the files the ticked ones use (materials, textures, bones, state machine, animations,
+    geometry group, same-name physics; a level's or prefab's units, plants and prefabs; a SpeedTree
+    plant's materials), all the way down, cut or not ("With what they use", on by default). The
+    closure is package `stingray/deps`, the same one the Patch Exporter follows.
+79. **Game Stats: add a new build to your history**: when the opened build is newer than the stats
+    history that ships with Filediver and you have a table key (`FILEDIVER_HD2_KEYFILE`), "Add to my
+    stats history" saves that build's stats (values only, no tables, no key) as
+    `<label>.cat.gz` in Filediver's data folder (`stats-builds`). They are added to the build slider,
+    compares and every stat's history on each start, so a game patch can be followed without a new
+    Filediver. A Filediver whose history already has that build skips your copy.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

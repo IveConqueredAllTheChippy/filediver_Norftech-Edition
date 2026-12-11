@@ -90,7 +90,14 @@ anti-cheat.
   Click a row to preview it; removed files preview from the older build.
 - **Cut content browser**: lists assets that are gone from the newest build and previews them from the
   first build that had them. Tick cut files and "Export ticked cut files" exports them from their own
-  builds into the output folder, and says where they went.
+  builds into the output folder, with the files they use (materials, textures, bones, animations...),
+  and says where they went.
+- **Cut content downloads** (Tools menu, companion mode): with BuildArchiver (`BuildArchiver.Cli`,
+  [Norftech-HD2-Archive](https://github.com/IveConqueredAllTheChippy/Norftech-HD2-Archive)) and the
+  Patch Exporter next to Filediver, no archive needed: pick cut assets from the list that ships with
+  Filediver and a build, then **Download** (only the parts of that build which hold them, with your own
+  Steam account) or **Download as patch** (written as a `.patch_N` archive). Nothing is put into a game
+  install.
 - **Release-build support**: fixes so the 2024 release builds of the game load.
 
 ### Model Grid and Preview
@@ -102,9 +109,12 @@ anti-cheat.
   kept apart from the build's own tiles.
 - **Grid filters**: Animated only, Named only, armour pieces only / none, Hide "no preview", and the
   diff's added / removed / changed boxes.
-- **Grid tabs**: Units, Levels, Buildings & large, Armour, Capes, Vehicles and No view. Armour, capes and
-  vehicles are drawn whole (kits on a body, vehicles with their guns), with bigger tiles; No view lists the
-  units that cannot show anything and why. Only the open tab renders.
+- **Grid tabs**: Units, Levels, Buildings & large, Armour, Capes, Vehicles, Decals, Everything else and
+  No view. Armour, capes and vehicles are drawn whole (kits on a body, vehicles with their guns), with
+  bigger tiles; Levels has the `.level` files (whole stamps and prefab sets) and the terrain stamps;
+  **Decals** shows every decal sheet of the build (found by hash) with the models that use it; Everything
+  else has prefabs and SpeedTree plants; No view lists the units that cannot show anything and why. Only
+  the open tab renders.
 - **Grid follows the selection**: pick a file in the Browser and the grid scrolls to its tile ("Follow
   selected", "Find selected"); a text box filters the tiles; arrow keys move through the grid.
 - **No empty or white tiles**: visibility masks are applied (vehicles, Chargers, the oil rig and more),
@@ -174,6 +184,9 @@ anti-cheat.
   no build archive are needed for them. A build slider, a compare build and "changes only" show what a
   patch changed, with green or red arrows for better or worse for the player. Click a stat to see its value
   in every build.
+- **New patches without a new Filediver**: with a key file of your own, open the new build and press
+  "Add to my stats history"; its stats (values only) are kept in Filediver's data folder and join the
+  history from then on.
 
 ### Asset names
 - About 10,500 asset names found by name guessing added to `hashes/`, and `cmd/tools/addnames` to add more
@@ -189,7 +202,7 @@ anti-cheat.
   for new builds; `entitydata-history` shows how entities changed across builds; `gamestats` makes the stats
   history; `archive-check` and `addnames` as above; `inspect` prints the readable view of any files; `animcheck`
 checks every animation clip of one or more builds and `animnames` guesses the names of unnamed clips;
-`videoaudio` finds the sound of a video. Upstream's tools are listed in
+`videoaudio` finds the sound of a video; `decals` lists a build's decal sheets and the models using them. Upstream's tools are listed in
   [cmd/tools/README.md](cmd/tools/README.md).
 
 ### Builds with sealed tables
