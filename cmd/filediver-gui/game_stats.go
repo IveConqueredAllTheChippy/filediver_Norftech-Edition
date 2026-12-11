@@ -263,7 +263,7 @@ func (a *guiApp) drawGameStatsWindow() {
 		} else {
 			lbl = "game folder"
 		}
-		if w.hist.Index(lbl) < 0 {
+		if w.hist.Index(lbl) < 0 && !w.folderSaved(gd) {
 			w.readLive(gd, lbl)
 		} else {
 			w.liveFor, w.live, w.liveErr = gd, nil, nil
@@ -692,10 +692,6 @@ func (w *gameStatsWindow) drawAddLiveBuild(gd *GameData) bool {
 	if n := len(w.hist.Builds); n > 0 {
 		last = w.hist.Builds[n-1]
 	}
-	if fromFolder && w.hist.Index(strings.TrimSpace(w.saveLabel)) >= 0 {
-		imutils.Textf("This game folder's build is in the stats history as %v.", strings.TrimSpace(w.saveLabel))
-		return false
-	}
 	imgui.TextUnformatted(fnt.I.Key + " This build was read with your key; it is not in the stats history yet.")
 	imgui.SameLine()
 	if fromFolder {
@@ -705,14 +701,17 @@ func (w *gameStatsWindow) drawAddLiveBuild(gd *GameData) bool {
 		imgui.SameLine()
 		label = strings.TrimSpace(w.saveLabel)
 	}
-	ok := label != "" && label > last
+	taken := w.hist.Index(label) >= 0
+	ok := label != "" && label > last && !taken
 	imgui.BeginDisabledV(!ok)
 	clicked := imgui.Button(fnt.I.Add + " Add to my stats history")
 	imgui.EndDisabled()
 	tip := "Saves this build's stats (plain values, no tables, no key) to\n" + gameStatsUserDir() +
 		"\nand adds it to the build slider, compare and history of every stat, now and on later starts.\n" +
 		"For a new game patch: archive or open the new build, then press this."
-	if !ok {
+	if taken {
+		tip += fmt.Sprintf("\n\n%v is in the history already: pick another name.", label)
+	} else if !ok {
 		tip += fmt.Sprintf("\n\nNeeds a name that sorts after the newest build in the history (%v).", last)
 	}
 	imgui.SetItemTooltip(tip)
@@ -734,6 +733,21 @@ func (w *gameStatsWindow) drawAddLiveBuild(gd *GameData) bool {
 	w.hist = nil // the window shows "Loading" until the history is read again
 	w.loadHistory()
 	return true
+}
+
+// folderSaved reports whether a game folder's build is in the stats history
+// already: by the name it was saved under, or by its own build date.
+func (w *gameStatsWindow) folderSaved(gd *GameData) bool {
+	if gd.ArchivedBuild != nil {
+		return false
+	}
+	if w.saveLabelF == gd && w.hist.Index(strings.TrimSpace(w.saveLabel)) >= 0 {
+		return true
+	}
+	if bi := gd.GameBuildInfo; bi != nil && bi.Year > 0 {
+		return w.hist.Index(fmt.Sprintf("%04d-%02d-%02d", bi.Year, bi.Month, bi.Day)) >= 0
+	}
+	return false
 }
 
 func (w *gameStatsWindow) drawHistoryPopup() {

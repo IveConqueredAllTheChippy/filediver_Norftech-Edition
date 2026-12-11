@@ -275,10 +275,35 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 	if err != nil {
 		return err
 	}
+	if looksLikeGameInstall(store) {
+		return errors.New("the download folder is inside a game install or Steam library: choose a folder of its own")
+	}
+	switch w.settings.Deps {
+	case "full", "direct", "none":
+	default:
+		w.settings.Deps = "full"
+	}
+	var patchRoot string
+	if asPatch {
+		if strings.TrimSpace(a.preferences.ExportOutputDir) == "" {
+			return errors.New("set an export folder first (the patch goes into its patches folder)")
+		}
+		if patchRoot, err = filepath.Abs(filepath.Join(a.preferences.ExportOutputDir, "patches")); err != nil {
+			return err
+		}
+		if looksLikeGameInstall(patchRoot) {
+			return errors.New("the export folder is inside a game install or Steam library: choose another one")
+		}
+	}
 	if err := companionPrepareStore(store); err != nil {
 		return err
 	}
 	order, by := w.groups()
+	for _, b := range order {
+		if !companionBuildLabel.MatchString(b) {
+			return fmt.Errorf("%q is not a build name like 2024-02-08", b)
+		}
+	}
 	if len(order) == 0 {
 		return errors.New("tick some files first")
 	}
@@ -289,7 +314,7 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 	}
 	j := &companionJob{running: true}
 	if asPatch {
-		j.patchDir = filepath.Join(a.preferences.ExportOutputDir, "patches", stamp)
+		j.patchDir = filepath.Join(patchRoot, stamp)
 	}
 	type run struct {
 		build string
@@ -389,6 +414,9 @@ func companionRun(j *companionJob, exe string, args []string, say func(string)) 
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = filepath.Dir(exe)
 	hideConsole(cmd)
+	// Stop kills BuildArchiver; the patch exporter it started may still hold the
+	// output pipe for a moment: don't wait for it forever.
+	cmd.WaitDelay = 5 * time.Second
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.Stdin = nil // no console: a missing sign-in fails instead of waiting for a password
@@ -398,13 +426,22 @@ func companionRun(j *companionJob, exe string, args []string, say func(string)) 
 	j.mu.Lock()
 	j.proc = cmd.Process
 	j.mu.Unlock()
+	j.mu.Lock()
+	if j.canceled { // Stop pressed while it was starting
+		cmd.Process.Kill()
+	}
+	j.mu.Unlock()
 	done := make(chan struct{})
 	go func() {
 		sc := bufio.NewScanner(pr)
 		sc.Buffer(make([]byte, 64<<10), 1<<20)
+		sc.Split(scanLinesCR)
 		for sc.Scan() {
-			say(sc.Text())
+			if t := strings.TrimSpace(sc.Text()); t != "" {
+				say(sc.Text())
+			}
 		}
+		io.Copy(io.Discard, pr) // a line too long for the scanner must not block the program
 		close(done)
 	}()
 	err := cmd.Wait()
@@ -427,6 +464,45 @@ func companionRun(j *companionJob, exe string, args []string, say func(string)) 
 	return nil
 }
 
+// scanLinesCR splits output at \n or \r (progress lines redrawn with \r).
+func scanLinesCR(data []byte, atEOF bool) (advance int, token []byte, err error) {
+	for i, c := range data {
+		if c == '\n' || c == '\r' {
+			return i + 1, data[:i], nil
+		}
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
+}
+
+// companionBuildLabel is a build label as BuildArchiver writes them: a date,
+// optionally a branch ("2025-12-02 prod_slim").
+var companionBuildLabel = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}( [A-Za-z0-9_]+)?$`)
+
+// looksLikeGameInstall refuses folders inside a Steam library or a game
+// install (the downloads and patches never go there; copying a patch into a
+// game is up to the user).
+func looksLikeGameInstall(dir string) bool {
+	low := strings.ToLower(filepath.ToSlash(dir))
+	if strings.Contains(low, "/steamapps/") || strings.HasSuffix(low, "/steamapps") || strings.Contains(low, "helldivers 2") {
+		return true
+	}
+	for d := dir; ; {
+		for _, marker := range []string{"bin/helldivers2.exe", "data/game.dll", "bin/game.dll", "steam_api64.dll"} {
+			if _, err := os.Stat(filepath.Join(d, filepath.FromSlash(marker))); err == nil {
+				return true
+			}
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			return false
+		}
+		d = up
+	}
+}
+
 // signIn opens BuildArchiver in a console window of its own to sign in to
 // Steam (password and Steam Guard are typed there, never into Filediver) and
 // to add builds newer than the shipped list. The sign-in is remembered by
@@ -442,6 +518,9 @@ func (w *companionWindow) signIn(a *guiApp) error {
 	store, err := filepath.Abs(w.settings.Store)
 	if err != nil {
 		return err
+	}
+	if looksLikeGameInstall(store) {
+		return errors.New("the download folder is inside a game install or Steam library: choose a folder of its own")
 	}
 	if err := companionPrepareStore(store); err != nil {
 		return err
@@ -493,6 +572,7 @@ func (a *guiApp) drawCompanionWindow() {
 		}
 		tool("BuildArchiver", ba, "Put BuildArchiver.Cli.exe next to Filediver (from the Norftech-HD2-Archive release).")
 		tool("Patch Exporter", pe, "Put patch-exporter.exe next to Filediver, or download it under Tools > Patch Exporter.")
+		imutils.Textcf(grey, "Your account name and the download log are kept only in Filediver's data folder (%v).", a.companionDir())
 		imgui.SetNextItemWidth(imutils.S(420))
 		if imgui.InputTextWithHint("Download folder##cstore", "a folder of its own", &w.settings.Store, 0, nil) {
 			changed = true
@@ -736,9 +816,16 @@ func (w *companionWindow) drawJob(a *guiApp, j *companionJob, grey imgui.Vec4) {
 		}
 	}
 	if imgui.BeginChildStrV("##clog", imgui.NewVec2(0, 0), imgui.ChildFlagsBorders, 0) {
-		for _, l := range lines {
-			imutils.Textcf(grey, "%v", l)
+		imgui.PushStyleColorVec4(imgui.ColText, grey)
+		clip := imgui.NewListClipper()
+		clip.Begin(int32(len(lines)))
+		for clip.Step() {
+			for i := clip.DisplayStart(); i < clip.DisplayEnd(); i++ {
+				imgui.TextUnformatted(lines[i])
+			}
 		}
+		clip.Destroy()
+		imgui.PopStyleColor()
 		if running && imgui.ScrollY() >= imgui.ScrollMaxY()-5 {
 			imgui.SetScrollHereYV(1)
 		}

@@ -69,18 +69,22 @@ type gridFilesState struct {
 	// Browser results of the non-unit tabs, made again when the results change
 	srcFor  *GameData
 	srcGen  uint64
-	levels  []stingray.Hash        // tiles
-	others  []stingray.Hash        // tiles
-	inRes   map[stingray.Hash]bool // file names in the Browser's results (nil: every file)
-	ids     []stingray.Hash
+	levels  []stingray.Hash                 // tiles
+	others  []stingray.Hash                 // tiles
+	inRes   map[stingray.Hash]bool          // file names in the Browser's results (nil: every file)
 	decalOf map[stingray.Hash]*decals.Sheet // tile -> sheet
+	// decal tiles for the results, made again when the results or the index change
+	decalIDs []stingray.Hash
+	decalFor *decals.Index
+	decalGen uint64
 
 	decal *decalScan
 
 	imgMu   sync.Mutex
-	imgs    map[stingray.Hash]*image.NRGBA // decal pictures decoded, by tile
+	imgs    map[stingray.Hash]*image.NRGBA // decal pictures decoded, until made into a tile
 	imgErrs map[stingray.Hash]error
 	queued  map[stingray.Hash]bool
+	imgGen  uint64 // bumped on a new build or Re-render: older decodes are dropped
 	work    chan func()
 
 	usedOpen bool
@@ -98,10 +102,10 @@ type decalScan struct {
 	finished bool
 }
 
-func (s *decalScan) state() (idx *decals.Index, err error, done, total int, finished bool) {
+func (s *decalScan) state() (idx *decals.Index, done, total int, finished bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.idx, s.err, s.done, s.total, s.finished
+	return s.idx, s.done, s.total, s.finished, s.err
 }
 
 // gridFileTab reports whether the open tab shows non-unit tiles.
@@ -111,7 +115,16 @@ func (a *guiApp) gridFileTab() bool {
 	case gridTabDecals, gridTabOther:
 		return true
 	case gridTabLevels:
-		return !st.files.levelUnits
+		if st.files.levelUnits {
+			return false
+		}
+		if a.gameData != nil {
+			a.gridFilesSource()
+			if len(st.files.levels) == 0 {
+				return false // a build with no level files: show the terrain stamps
+			}
+		}
+		return true
 	}
 	return false
 }
@@ -129,9 +142,7 @@ func (a *guiApp) gridFilesSource() {
 			f.decal.cancel()
 			f.decal = nil
 		}
-		f.imgMu.Lock()
-		f.imgs, f.imgErrs, f.queued = nil, nil, nil
-		f.imgMu.Unlock()
+		f.dropDecalPictures()
 		if f.g != nil {
 			f.g.ClearCache()
 		}
@@ -160,7 +171,16 @@ func (a *guiApp) gridFilesSource() {
 			f.others = append(f.others, t)
 		}
 	}
-	f.decalOf = nil // made again from the results by gridDecalTiles
+	f.decalFor = nil // decal tiles are made again from the new results
+}
+
+// dropDecalPictures forgets decoded and queued decal pictures; decodes still
+// running for them are thrown away when they finish.
+func (f *gridFilesState) dropDecalPictures() {
+	f.imgMu.Lock()
+	f.imgs, f.imgErrs, f.queued = nil, nil, nil
+	f.imgGen++
+	f.imgMu.Unlock()
 }
 
 // gridDecalScan starts (once per build) and returns the decal index scan.
@@ -201,10 +221,12 @@ func (a *guiApp) gridDecalScan() *decalScan {
 // results or used by a material or unit in them.
 func (a *guiApp) gridDecalTiles(idx *decals.Index) []stingray.Hash {
 	f := &a.gridTabs.files
-	if f.decalOf == nil {
-		f.decalOf = map[stingray.Hash]*decals.Sheet{}
+	if f.decalFor == idx && f.decalGen == f.srcGen && f.decalOf != nil {
+		return f.decalIDs
 	}
-	out := f.ids[:0]
+	f.decalFor, f.decalGen = idx, f.srcGen
+	f.decalOf = map[stingray.Hash]*decals.Sheet{}
+	out := f.decalIDs[:0]
 	for _, s := range idx.Sheets {
 		if f.inRes != nil && !f.inRes[s.Texture] &&
 			!slices.ContainsFunc(s.Units, func(h stingray.Hash) bool { return f.inRes[h] }) &&
@@ -217,6 +239,7 @@ func (a *guiApp) gridDecalTiles(idx *decals.Index) []stingray.Hash {
 		f.decalOf[t] = s
 		out = append(out, t)
 	}
+	f.decalIDs = out
 	return out
 }
 
@@ -236,22 +259,11 @@ func (a *guiApp) gridFileCount(t gridTab) int {
 		if f.decal == nil || f.decal.gd != a.gameData {
 			return -1 // scanned when the tab is first opened
 		}
-		idx, _, _, _, done := f.decal.state()
+		idx, _, _, done, _ := f.decal.state()
 		if !done || idx == nil {
 			return -1
 		}
-		if f.inRes == nil {
-			return len(idx.Sheets)
-		}
-		n := 0
-		for _, s := range idx.Sheets {
-			if f.inRes[s.Texture] ||
-				slices.ContainsFunc(s.Units, func(h stingray.Hash) bool { return f.inRes[h] }) ||
-				slices.ContainsFunc(s.Materials, func(h stingray.Hash) bool { return f.inRes[h] }) {
-				n++
-			}
-		}
-		return n
+		return len(a.gridDecalTiles(idx))
 	}
 	return 0
 }
@@ -288,7 +300,11 @@ func (a *guiApp) gridFilesThumbs() *previews.UnitThumbnails {
 		if err := f.imgErrs[tile]; err != nil {
 			return nil, err
 		}
-		return f.imgs[tile], nil
+		img := f.imgs[tile]
+		// the tile keeps it as a texture from now on; an evicted tile decodes again
+		delete(f.imgs, tile)
+		delete(f.queued, tile)
+		return img, nil
 	}
 	g.TileLoad = func(tile stingray.Hash) func(pv *previews.UnitPreviewState) error {
 		id, ok := f.file[tile]
@@ -400,17 +416,26 @@ func (a *guiApp) gridDecalPictureReady(tile stingray.Hash, id stingray.FileID) b
 	}
 	f.queued[tile] = true
 	dd := a.gameData.DataDir
-	imgs, errs := f.imgs, f.imgErrs // this build's maps (a new build makes new ones)
+	gen := f.imgGen
 	select {
 	case f.work <- func() {
+		f.imgMu.Lock()
+		stale := gen != f.imgGen
+		f.imgMu.Unlock()
+		if stale {
+			return // another build, or Re-render: not wanted any more
+		}
 		img, err := decodeTextureThumb(dd, id, decalTileSize)
 		f.imgMu.Lock()
-		if err != nil {
-			errs[tile] = err
-		} else {
-			imgs[tile] = img
+		defer f.imgMu.Unlock()
+		if gen != f.imgGen {
+			return
 		}
-		f.imgMu.Unlock()
+		if err != nil {
+			f.imgErrs[tile] = err
+		} else {
+			f.imgs[tile] = img
+		}
 	}:
 	default:
 		delete(f.queued, tile) // worker busy: try again in a later frame
@@ -496,7 +521,7 @@ func (a *guiApp) drawFileGrid() {
 		ids, what = f.others, "prefabs and SpeedTree plants"
 	case gridTabDecals:
 		s := a.gridDecalScan()
-		idx, err, done, total, finished := s.state()
+		idx, done, total, finished, err := s.state()
 		switch {
 		case err != nil:
 			imutils.TextError(err)
@@ -508,7 +533,6 @@ func (a *guiApp) drawFileGrid() {
 			return
 		}
 		ids, what = a.gridDecalTiles(idx), "decal sheets"
-		f.ids = ids
 	}
 	ids = a.gridFilesTextFilter(ids)
 	imgui.SetNextItemWidth(imutils.S(140))
@@ -517,6 +541,7 @@ func (a *guiApp) drawFileGrid() {
 	imgui.Checkbox("Names##files", &g.ShowLabels)
 	imgui.SameLine()
 	if imgui.Button(fnt.I.Refresh + " Re-render##files") {
+		f.dropDecalPictures()
 		g.ClearCache()
 	}
 	imgui.SetItemTooltip("Throw away these tiles and render them again")

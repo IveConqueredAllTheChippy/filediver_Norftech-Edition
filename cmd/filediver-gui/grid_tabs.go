@@ -385,12 +385,13 @@ func (a *guiApp) drawGridTabBar(sourceIDs []stingray.Hash) {
 	switch st.cur {
 	case gridTabLevels:
 		f := &st.files
-		if imgui.RadioButtonBool(fmt.Sprintf("Level files (%v)", len(f.levels)), !f.levelUnits) {
+		showFiles := a.gridFileTab() // false also when the build has no level files
+		if imgui.RadioButtonBool(fmt.Sprintf("Level files (%v)", len(f.levels)), showFiles) {
 			f.levelUnits = false
 		}
 		imgui.SetItemTooltip(".level files: whole levels and large prefab sets, drawn with everything they place")
 		imgui.SameLine()
-		if imgui.RadioButtonBool(fmt.Sprintf("Terrain stamps (%v)", st.counts[gridTabLevels]), f.levelUnits) {
+		if imgui.RadioButtonBool(fmt.Sprintf("Terrain stamps (%v)", st.counts[gridTabLevels]), !showFiles) {
 			f.levelUnits = true
 		}
 		imgui.SetItemTooltip("Terrain stamp units (level pieces: a heightmap, no meshes)")
@@ -482,6 +483,10 @@ func (a *guiApp) gridTabsFollow(sourceIDs []stingray.Hash) {
 		st.lastActive = active
 		return
 	}
+	if a.gridTabsFollowFile(active) {
+		st.lastActive = active
+		return
+	}
 	sel, _ := a.gridSelected(sourceIDs)
 	if sel == (stingray.Hash{}) {
 		st.lastActive = active
@@ -522,6 +527,46 @@ func (a *guiApp) gridTabsFollow(sourceIDs []stingray.Hash) {
 		a.gridSetTab(t)
 		st.switchTo, st.switching = t, true
 	}
+}
+
+// gridTabsFollowFile follows a selected level file, prefab, SpeedTree plant or
+// decal sheet to its tile in a non-unit tab. It reports whether it did.
+func (a *guiApp) gridTabsFollowFile(active stingray.FileID) bool {
+	st := &a.gridTabs
+	f := &st.files
+	var t gridTab
+	switch active.Type {
+	case levelTypeHash:
+		t = gridTabLevels
+	case prefabTypeHash, speedtreeTypeHash:
+		t = gridTabOther
+	case textureTypeHash:
+		t = gridTabDecals
+	default:
+		return false
+	}
+	a.gridFilesSource()
+	tile := gridFileTile(active)
+	if t == gridTabDecals {
+		if f.decalFor == nil {
+			return false // decal sheets not found yet (or the tab never opened)
+		}
+		a.gridDecalTiles(f.decalFor)
+		if f.decalOf[tile] == nil {
+			return false // a texture that is no decal sheet
+		}
+	} else if _, ok := f.file[tile]; !ok {
+		return false
+	}
+	if t == gridTabLevels {
+		f.levelUnits = false
+	}
+	f.active, f.scroll = tile, tile
+	if t != st.cur {
+		a.gridSetTab(t)
+		st.switchTo, st.switching = t, true
+	}
+	return true
 }
 
 // ---- assembled tabs

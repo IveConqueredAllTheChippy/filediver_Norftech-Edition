@@ -152,7 +152,8 @@ type cutExport struct {
 
 	noDeps    bool // export only the ticked files, not what they use
 	expanding chan cutExpandResult
-	deps      int // dependencies added so far
+	deps      int // dependencies of the groups exported so far
+	curDeps   int // dependencies in the group being exported
 }
 
 type cutExpandResult struct {
@@ -275,6 +276,9 @@ func (a *guiApp) cutExportStep() {
 			return
 		}
 		e.done += e.cur.NumFiles
+		if !canceled {
+			e.deps += e.curDeps
+		}
 		e.cur = nil
 		if err := a.exportSizes.saveIfDirty(); err != nil {
 			a.logger.Errorf("Saving export sizes: %v", err)
@@ -318,7 +322,6 @@ func (a *guiApp) cutExportStep() {
 			e.expanding = nil
 			g.ids, g.nDeps, g.expanded = r.ids, r.nDeps, true
 			e.total += r.nDeps
-			e.deps += r.nDeps
 		default:
 			e.curFrom = g.build + " (finding what the files use)"
 			return
@@ -339,6 +342,7 @@ func (a *guiApp) cutExportStep() {
 		a.exportSizes.record(typ, format, raw, outPaths)
 		paths.add(outDir, outPaths)
 	}
+	e.curDeps = g.nDeps
 	e.queue = e.queue[1:]
 	e.curFrom = g.build
 	e.cur = gd.GoExport(a.ctx, g.ids, a.preferences.ExportOutputDir, a.extractorConfig, a.runner, nil, a.logger, a.preferences.AllowVideoMP4Export)
@@ -359,8 +363,14 @@ func (a *guiApp) drawCutExportBar() {
 		imgui.ProgressBarV(float32(n)/float32(max(1, e.total)), imgui.NewVec2(imutils.S(260), 0),
 			fmt.Sprintf("Exporting cut files %v/%v from %v", n, e.total, e.curFrom))
 		imgui.SameLine()
-		if imgui.Button(fnt.I.Cancel+" Cancel") && e.cur != nil {
-			e.cur.Cancel()
+		if imgui.Button(fnt.I.Cancel + " Cancel") {
+			if e.cur != nil {
+				e.cur.Cancel()
+			} else {
+				// opening a build or finding what the files use: stop before the next group
+				// (the closure goroutine's channel is buffered, so it ends on its own)
+				e.queue, e.expanding = nil, nil
+			}
 		}
 		return
 	}
@@ -403,7 +413,7 @@ func (a *guiApp) drawCutExportBar() {
 	}
 	if e.lastDir != "" && e.paths != nil {
 		dirs, nFiles := e.paths.top(5)
-		imgui.TextUnformatted(fmt.Sprintf("Last cut export: %v of %v files exported (%v of them used by the ticked ones), %v output files written to %v",
+		imgui.TextUnformatted(fmt.Sprintf("Last cut export: %v of %v files exported (with %v files the ticked ones use), %v output files written to %v",
 			max(0, e.lastDone-e.lastErrs), e.lastTotal, e.lastDeps, nFiles, e.lastDir))
 		if e.lastErrs > 0 {
 			imgui.TextUnformatted(fmt.Sprintf("%v %v errors: see Open extractor logs.", fnt.I.Error, e.lastErrs))
