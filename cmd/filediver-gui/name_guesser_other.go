@@ -7,6 +7,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -17,3 +18,6 @@ func detach(cmd *exec.Cmd) {
 }
 
 func hideConsole(cmd *exec.Cmd) {}
+
+// killTree stops p (on Windows also the programs it started).
+func killTree(p *os.Process) { p.Kill() }

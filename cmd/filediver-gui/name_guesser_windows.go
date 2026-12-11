@@ -7,7 +7,10 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -22,4 +25,17 @@ func detach(cmd *exec.Cmd) {
 // hideConsole keeps a console tool (addnames) from opening a window of its own.
 func hideConsole(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+}
+
+// killTree stops p and the programs it started (BuildArchiver starts the patch exporter).
+func killTree(p *os.Process) {
+	root := os.Getenv("SystemRoot")
+	if root == "" {
+		root = `C:\Windows`
+	}
+	tk := exec.Command(filepath.Join(root, "System32", "taskkill.exe"), "/T", "/F", "/PID", strconv.Itoa(p.Pid))
+	hideConsole(tk)
+	if tk.Run() != nil {
+		p.Kill()
+	}
 }

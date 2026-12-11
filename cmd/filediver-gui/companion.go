@@ -382,10 +382,30 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 		}
 		j.mu.Lock()
 		j.running, j.done = false, !j.canceled
+		stopped := j.canceled
 		j.mu.Unlock()
-		say("Done.")
+		if stopped {
+			say("Stopped.")
+		} else {
+			say("Done.")
+		}
 	}()
 	return nil
+}
+
+// skipLine reads r up to the end of the current line. It reports whether
+// there is more to read.
+func skipLine(r io.Reader) bool {
+	var b [1]byte
+	for {
+		n, err := r.Read(b[:])
+		if n == 1 && (b[0] == '\n' || b[0] == '\r') {
+			return true
+		}
+		if err != nil {
+			return false
+		}
+	}
 }
 
 func cmpOr(a, b string) string {
@@ -428,20 +448,30 @@ func companionRun(j *companionJob, exe string, args []string, say func(string)) 
 	j.mu.Unlock()
 	j.mu.Lock()
 	if j.canceled { // Stop pressed while it was starting
-		cmd.Process.Kill()
+		go killTree(cmd.Process)
 	}
 	j.mu.Unlock()
 	done := make(chan struct{})
 	go func() {
-		sc := bufio.NewScanner(pr)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		sc.Split(scanLinesCR)
-		for sc.Scan() {
-			if t := strings.TrimSpace(sc.Text()); t != "" {
-				say(sc.Text())
+		for {
+			sc := bufio.NewScanner(pr)
+			sc.Buffer(make([]byte, 64<<10), 1<<20)
+			sc.Split(scanLinesCR)
+			for sc.Scan() {
+				if t := strings.TrimSpace(sc.Text()); t != "" {
+					say(sc.Text())
+				}
+			}
+			if !errors.Is(sc.Err(), bufio.ErrTooLong) {
+				break
+			}
+			// a line over 1 MiB: skip the rest of it, keep reading the output
+			say("(a very long line was left out)")
+			if !skipLine(pr) {
+				break
 			}
 		}
-		io.Copy(io.Discard, pr) // a line too long for the scanner must not block the program
+		io.Copy(io.Discard, pr) // never leave the program blocked on a full pipe
 		close(done)
 	}()
 	err := cmd.Wait()
@@ -486,7 +516,7 @@ var companionBuildLabel = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}( [A-Za-z0-9_]+)
 // game is up to the user).
 func looksLikeGameInstall(dir string) bool {
 	low := strings.ToLower(filepath.ToSlash(dir))
-	if strings.Contains(low, "/steamapps/") || strings.HasSuffix(low, "/steamapps") || strings.Contains(low, "helldivers 2") {
+	if strings.Contains(low, "/steamapps/") || strings.HasSuffix(low, "/steamapps") {
 		return true
 	}
 	for d := dir; ; {
@@ -540,7 +570,7 @@ func (j *companionJob) cancel() {
 	defer j.mu.Unlock()
 	j.canceled = true
 	if j.proc != nil {
-		j.proc.Kill()
+		go killTree(j.proc) // BuildArchiver and the patch exporter it started
 	}
 }
 

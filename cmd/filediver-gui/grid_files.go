@@ -64,7 +64,8 @@ type gridFilesState struct {
 	active stingray.Hash
 	scroll stingray.Hash
 
-	levelUnits bool // Levels tab shows the terrain stamp units instead of the level files
+	levelUnits  bool // Levels tab shows the terrain stamp units instead of the level files
+	buildLevels int  // level files in the whole build (not only the Browser's results)
 
 	// Browser results of the non-unit tabs, made again when the results change
 	srcFor  *GameData
@@ -120,7 +121,7 @@ func (a *guiApp) gridFileTab() bool {
 		}
 		if a.gameData != nil {
 			a.gridFilesSource()
-			if len(st.files.levels) == 0 {
+			if st.files.buildLevels == 0 {
 				return false // a build with no level files: show the terrain stamps
 			}
 		}
@@ -147,6 +148,12 @@ func (a *guiApp) gridFilesSource() {
 			f.g.ClearCache()
 		}
 		f.decalOf = nil
+		f.buildLevels = 0
+		for id := range gd.DataDir.Files {
+			if id.Type == levelTypeHash {
+				f.buildLevels++
+			}
+		}
 	}
 	f.srcFor, f.srcGen = gd, gd.SearchGen
 	f.file = map[stingray.Hash]stingray.FileID{}
@@ -558,9 +565,11 @@ func (a *guiApp) drawFileGrid() {
 		g.Update()
 		return
 	}
-	if f.scroll != (stingray.Hash{}) && slices.Contains(ids, f.scroll) {
-		g.ScrollTo(f.scroll, true)
-		f.scroll = stingray.Hash{}
+	if f.scroll != (stingray.Hash{}) {
+		if slices.Contains(ids, f.scroll) {
+			g.ScrollTo(f.scroll, true)
+		}
+		f.scroll = stingray.Hash{} // hidden by the tile filter: don't jump there later
 	}
 	if tile, double, ok := g.Draw(ids, f.active, imutils.GlobalScale); ok {
 		f.active = tile

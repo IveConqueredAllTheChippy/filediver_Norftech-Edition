@@ -562,6 +562,9 @@ func (a *guiApp) gridTabsFollowFile(active stingray.FileID) bool {
 		f.levelUnits = false
 	}
 	f.active, f.scroll = tile, tile
+	// the unit grid's own follow step (which ends a "Find selected") does not run in a file tab
+	fol := &a.gridFol
+	fol.force, fol.last, fol.note, fol.hidden = false, active, "", false
 	if t != st.cur {
 		a.gridSetTab(t)
 		st.switchTo, st.switching = t, true
