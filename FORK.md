@@ -451,6 +451,15 @@ Then upstream master was merged in, and on top of that:
     use the shield glow of item 71. Any material that carries the shield-only `shield_id` setting is also taken
     as a shield, so renamed shield shaders in later builds still glow. Shield shaders that name their slots
     `color_01` / `texture_map_01` instead of `color` / `noise_map_01` (the champion shield) are read too.
+75. **Patch Exporter add-on** (Tools > Patch Exporter): hands the files ticked for export, the cut content
+    ticked for export (each from its first or last build, or the open one) or the file in Preview to the
+    separate Patch Exporter program (repository `Norftech-HD2-Patch-Exporter`, downloaded under Extensions or
+    placed next to Filediver). It writes them, with the materials, textures, bones, state machines and
+    animations they use, into one archive in the game's own format (`<archive>.patch_N` plus `.stream` and
+    `.gpu_resources`) in the export folder's `patches\<time>` folder, or as a plain archive that opens in
+    Filediver as a game folder. With an archived build it can leave out what the newest build already has, so
+    a patch only adds files. The exporter only makes files and refuses to write into a game install; copying a
+    patch into a game is up to the user.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -159,18 +159,20 @@ type guiApp struct {
 	gridFol         gridFollow // Model Grid "Follow selected" (grid_follow.go)
 	cutG            cutGrid    // cut units in the model grid
 
-	animations         animationsWin
-	isAnimationsOpen   bool
-	kitAssembler       kitAssemblerWindow
-	dirEntities        dirEntityCache // fork: entity data of builds previews read from (preview_entity_data.go)
-	gridTabs           gridTabsState  // Model Grid tabs (grid_tabs.go)
-	kitBatch           kitBatch
-	isKitAssemblerOpen bool
-	gameStats          gameStatsWindow
-	isGameStatsOpen    bool
-	nameGuesser        nameGuesserWindow
-	isNameGuesserOpen  bool
-	closeRequested     bool // close Filediver at the next frame
+	animations          animationsWin
+	isAnimationsOpen    bool
+	kitAssembler        kitAssemblerWindow
+	dirEntities         dirEntityCache // fork: entity data of builds previews read from (preview_entity_data.go)
+	gridTabs            gridTabsState  // Model Grid tabs (grid_tabs.go)
+	kitBatch            kitBatch
+	isKitAssemblerOpen  bool
+	gameStats           gameStatsWindow
+	isGameStatsOpen     bool
+	nameGuesser         nameGuesserWindow
+	isNameGuesserOpen   bool
+	patchExporter       patchExporterWindow
+	isPatchExporterOpen bool
+	closeRequested      bool // close Filediver at the next frame
 
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
@@ -688,6 +690,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawKitAssemblerWindow()
 	a.drawGameStatsWindow()
 	a.drawNameGuesserWindow()
+	a.drawPatchExporterWindow()
 	if a.closeRequested {
 		state.WindowShouldClose = true
 	}
@@ -856,6 +859,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(kitAssemblerWindowName, "", &a.isKitAssemblerOpen, true)
 			imgui.MenuItemBoolPtrV(gameStatsWindowName, "", &a.isGameStatsOpen, true)
 			imgui.MenuItemBoolPtrV(nameGuesserWindowTitle, "", &a.isNameGuesserOpen, true)
+			imgui.MenuItemBoolPtrV(patchExporterWindowTitle, "", &a.isPatchExporterOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {
@@ -1690,6 +1694,11 @@ func (a *guiApp) drawExtensionsPopup() {
 			a.nameGuesser.initExtension(a)
 		}
 		a.nameGuesser.drawExtension("Name guesser (optional)")
+		imgui.Separator()
+		if !a.patchExporter.extInit {
+			a.patchExporter.initExtension(a)
+		}
+		a.patchExporter.drawExtension("Patch exporter (optional)")
 		imgui.Separator()
 		if imgui.ButtonV(fnt.I.FolderOpen+" Open extensions folder", imgui.NewVec2(imgui.ContentRegionAvail().X, 0)) {
 			_ = os.MkdirAll(a.downloadsDir, os.ModePerm)
