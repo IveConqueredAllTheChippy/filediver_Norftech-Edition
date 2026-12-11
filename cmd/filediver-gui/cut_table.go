@@ -23,6 +23,7 @@ import (
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/deps"
 )
 
 const (
@@ -146,7 +147,45 @@ type cutExport struct {
 	// set when a run ends: what was written where, for the line under the buttons
 	lastDone, lastTotal, lastErrs int
 	lastDir                       string
+	lastDeps                      int
 	paths                         *cutPaths
+
+	noDeps    bool // export only the ticked files, not what they use
+	expanding chan cutExpandResult
+	deps      int // dependencies added so far
+}
+
+type cutExpandResult struct {
+	ids   []stingray.FileID
+	nDeps int
+}
+
+// cutWithDeps adds the files ids use (materials, textures, bones, state
+// machine, animations, same-name physics...) from dd, all the way down
+// (package deps, the Patch Exporter's closure). Every reference found in the
+// build goes in, cut or not: an exported cut unit needs them.
+func cutWithDeps(dd *stingray.DataDir, ids []stingray.FileID, name func(stingray.Hash) string) cutExpandResult {
+	byName := map[stingray.Hash][]stingray.FileID{}
+	for id := range dd.Files {
+		if id.Type == deps.TypeUnit {
+			continue
+		}
+		byName[id.Name] = append(byName[id.Name], id)
+	}
+	ds, _ := deps.Closure(ids, deps.Options{
+		Read: func(id stingray.FileID) ([]byte, error) { return dd.Read(id, stingray.DataMain) },
+		Has: func(id stingray.FileID) bool {
+			_, ok := dd.Files[id]
+			return ok
+		},
+		ByName: func(h stingray.Hash) []stingray.FileID { return byName[h] },
+		Name:   name,
+	})
+	out := slices.Clone(ids)
+	for _, d := range ds {
+		out = append(out, d.ID)
+	}
+	return cutExpandResult{out, len(ds)}
 }
 
 // cutPaths keeps the folders a cut export wrote to (filled from the export goroutine).
@@ -192,6 +231,10 @@ func (p *cutPaths) top(n int) ([]string, int) {
 type cutExportGroup struct {
 	build string
 	ids   []stingray.FileID
+	// with dependencies: the files the ticked ones use, from the same build
+	// (worked out in the background once the build is open)
+	expanded bool
+	nDeps    int
 }
 
 // startCutExport queues the ticked rows by first build (oldest first, so each build opens once).
@@ -210,9 +253,9 @@ func (a *guiApp) startCutExport() {
 	}
 	slices.Sort(order) // labels are dates
 	e := &a.cutExp
-	*e = cutExport{running: true, paths: &cutPaths{dirs: map[string]int{}}}
+	*e = cutExport{running: true, paths: &cutPaths{dirs: map[string]int{}}, noDeps: e.noDeps}
 	for _, b := range order {
-		e.queue = append(e.queue, cutExportGroup{b, byBuild[b]})
+		e.queue = append(e.queue, cutExportGroup{build: b, ids: byBuild[b]})
 		e.total += len(byBuild[b])
 	}
 	a.logger.Reset()
@@ -244,9 +287,10 @@ func (a *guiApp) cutExportStep() {
 		e.running = false
 		e.lastDone, e.lastTotal, e.lastErrs = e.done, e.total, a.logger.NumErrs()+len(e.errs)
 		e.lastDir = a.preferences.ExportOutputDir
+		e.lastDeps = e.deps
 		return
 	}
-	g := e.queue[0]
+	g := &e.queue[0]
 	_, dd, wait, fail := a.buildDirFor(g.build)
 	if fail != "" {
 		e.errs = append(e.errs, fail)
@@ -257,6 +301,28 @@ func (a *guiApp) cutExportStep() {
 	if wait {
 		e.curFrom = g.build + " (opening)"
 		return
+	}
+	if !e.noDeps && !g.expanded {
+		if e.expanding == nil {
+			src := dd
+			if src == nil {
+				src = a.gameData.DataDir
+			}
+			ch := make(chan cutExpandResult, 1)
+			e.expanding = ch
+			ids, name := g.ids, a.gameData.LookupHash
+			go func() { ch <- cutWithDeps(src, ids, name) }()
+		}
+		select {
+		case r := <-e.expanding:
+			e.expanding = nil
+			g.ids, g.nDeps, g.expanded = r.ids, r.nDeps, true
+			e.total += r.nDeps
+			e.deps += r.nDeps
+		default:
+			e.curFrom = g.build + " (finding what the files use)"
+			return
+		}
 	}
 	// Always a copy: the export hook set below must not replace the live
 	// GameData's hook, which Browser exports use at the same time.
@@ -313,6 +379,14 @@ func (a *guiApp) drawCutExportBar() {
 		"(" + a.preferences.ExportOutputDir + ") with the formats set in the extractor options.\n" +
 		"Opens those builds one after another.")
 	imgui.SameLine()
+	withDeps := !e.noDeps
+	if imgui.Checkbox("With what they use", &withDeps) {
+		e.noDeps = !withDeps
+	}
+	imgui.SetItemTooltip("Also export the files the ticked ones use, from the same build, cut or not:\n" +
+		"a unit's materials, textures, bones, state machine, animations, geometry group\n" +
+		"and its same-name files (physics, ragdoll...), all the way down.")
+	imgui.SameLine()
 	if imgui.Button("Tick shown") {
 		if c.exportSel == nil {
 			c.exportSel = map[stingray.FileID]bool{}
@@ -329,8 +403,8 @@ func (a *guiApp) drawCutExportBar() {
 	}
 	if e.lastDir != "" && e.paths != nil {
 		dirs, nFiles := e.paths.top(5)
-		imgui.TextUnformatted(fmt.Sprintf("Last cut export: %v of %v files exported, %v output files written to %v",
-			max(0, e.lastDone-e.lastErrs), e.lastTotal, nFiles, e.lastDir))
+		imgui.TextUnformatted(fmt.Sprintf("Last cut export: %v of %v files exported (%v of them used by the ticked ones), %v output files written to %v",
+			max(0, e.lastDone-e.lastErrs), e.lastTotal, e.lastDeps, nFiles, e.lastDir))
 		if e.lastErrs > 0 {
 			imgui.TextUnformatted(fmt.Sprintf("%v %v errors: see Open extractor logs.", fnt.I.Error, e.lastErrs))
 		}

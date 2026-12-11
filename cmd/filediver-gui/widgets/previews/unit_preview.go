@@ -1701,7 +1701,10 @@ func (pv *UnitPreviewState) LoadSpeedtree(fileID stingray.Hash, mainData, gpuDat
 	pv.ml.SetEntity(entityInfo)
 	speedtreeID := stingray.NewFileID(fileID, SPEEDTREE)
 
-	pv.loadSpeedtree(speedtreeID, mainData, gpuData)
+	// fork: its error was dropped, leaving an empty view
+	if err := pv.loadSpeedtree(speedtreeID, mainData, gpuData); err != nil {
+		return err
+	}
 
 	if pv.nodes == nil {
 		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
