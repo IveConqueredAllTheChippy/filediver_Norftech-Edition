@@ -21,6 +21,7 @@ type Preferences struct {
 	ViewportShieldsOff             bool    // fork: energy shields hidden instead of glowing
 	ViewportSky                    string  // fork: sky background name, "" = off
 	BrowserView                    string  // fork: "folders" (or empty) or "list"
+	TableKeyFile                   string  // fork: path of the user's own table key file (only the path, never the key)
 
 	// TODO: Consider if it makes sense to have
 	// this with the other preferences, since it

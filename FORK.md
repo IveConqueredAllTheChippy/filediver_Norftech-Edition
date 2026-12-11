@@ -492,6 +492,10 @@ Then upstream master was merged in, and on top of that:
     `<label>.cat.gz` in Filediver's data folder (`stats-builds`). They are added to the build slider,
     compares and every stat's history on each start, so a game patch can be followed without a new
     Filediver. A Filediver whose history already has that build skips your copy.
+80. **Choose the table key file in Game Stats**: when a newer build's tables are sealed, Game Stats
+    shows "Choose key file..." The file is checked, and only its path is kept in Filediver's
+    preferences (`TableKeyFile`); on later starts it is used when `FILEDIVER_HD2_KEYFILE` is not set.
+    The key itself is never copied.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

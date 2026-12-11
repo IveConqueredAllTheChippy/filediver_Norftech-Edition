@@ -45,6 +45,7 @@ import (
 	"github.com/xypwn/filediver/exec"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/entity"
+	"github.com/xypwn/filediver/tablekey"
 	"github.com/xypwn/filediver/util"
 	"golang.design/x/clipboard"
 )
@@ -431,6 +432,10 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		a.preferences = a.defaultPreferences
 		if err := a.preferences.Load(a.preferencesPath); err != nil {
 			return fmt.Errorf("loading preferences: %w", err)
+		}
+		// fork item 80: the table key file chosen in Game Stats (the environment variable wins)
+		if os.Getenv(tablekey.EnvVar) == "" && a.preferences.TableKeyFile != "" {
+			os.Setenv(tablekey.EnvVar, a.preferences.TableKeyFile)
 		}
 		// fork item 53: what earlier exports wrote, for the export size estimate
 		a.exportSizes.load(filepath.Join(filepath.Dir(a.preferencesPath), "export-sizes.json"))

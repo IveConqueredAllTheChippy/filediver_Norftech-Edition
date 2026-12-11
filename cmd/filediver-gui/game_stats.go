@@ -15,6 +15,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/adrg/xdg"
+	"github.com/ncruces/zenity"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/dltables"
@@ -60,6 +62,7 @@ type gameStatsWindow struct {
 	histErr  error
 	live     *gamestats.Catalogue // the opened build, read with the key (not in the bundle)
 	liveErr  error
+	keyMsg   string // result of choosing a table key file
 	liveBusy bool
 	liveFor  *GameData
 
@@ -125,7 +128,7 @@ func (w *gameStatsWindow) readLive(gd *GameData, label string) {
 		c, err := func() (*gamestats.Catalogue, error) {
 			keys, err := tablekey.FromEnvOptional()
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("%w: %w", errStatsKey, err)
 			}
 			names, err := dltables.EmbeddedNames()
 			if err != nil {
@@ -138,7 +141,7 @@ func (w *gameStatsWindow) readLive(gd *GameData, label string) {
 			b, err := dltables.OpenBuild(fsys, keys, names, dltables.TypeNameList(hashes.DLTypeNames), res)
 			if err != nil {
 				if errors.Is(err, tablekey.ErrSealed) {
-					return nil, errors.New("this build's tables are sealed: set FILEDIVER_HD2_KEYFILE to your key file (.hd2key) before starting filediver")
+					return nil, fmt.Errorf("this build's tables are sealed: choose your table key file (.hd2key) below: %w", tablekey.ErrSealed)
 				}
 				return nil, err
 			}
@@ -339,6 +342,9 @@ func (a *guiApp) drawGameStatsWindow() {
 		imgui.TextUnformatted(fnt.I.HourglassEmpty + " Reading the opened build's tables...")
 	case w.liveErr != nil:
 		imutils.Textf("Opened build is newer than the bundled stats; reading it failed: %v", w.liveErr)
+		if errors.Is(w.liveErr, tablekey.ErrSealed) || errors.Is(w.liveErr, errStatsKey) {
+			a.drawTableKeyPicker()
+		}
 	case w.live != nil:
 		if w.drawAddLiveBuild(gd) {
 			return
@@ -523,7 +529,7 @@ func (w *gameStatsWindow) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 	if it == nil {
 		imgui.TextUnformatted("Pick an item on the left.")
 		imgui.Spacing()
-		imgui.TextWrapped("Stats come from the game's settings tables. Builds up to the newest bundled one are read from the history shipped with filediver; a newer opened build is read with your table key (FILEDIVER_HD2_KEYFILE). Names marked ? were carried over from an older table layout and may be off.")
+		imgui.TextWrapped("Stats come from the game's settings tables. Builds up to the newest bundled one are read from the history shipped with filediver; a newer opened build is read with your own table key file (chosen here, or FILEDIVER_HD2_KEYFILE). Names marked ? were carried over from an older table layout and may be off.")
 		return
 	}
 	imgui.TextUnformatted(it.Name)
@@ -806,3 +812,41 @@ var codeArrows = strings.NewReplacer("↑", fnt.I.ArrowUpward, "↓", fnt.I.Arro
 	"←", fnt.I.ArrowBack, "→", fnt.I.ArrowForward)
 
 func statText(v string) string { return codeArrows.Replace(v) }
+
+// errStatsKey marks a table key file that could not be read.
+var errStatsKey = errors.New("the table key file could not be read")
+
+// drawTableKeyPicker lets the user point filediver at their own table key file.
+// Only the path is kept (in the preferences); the key is read when a table is opened.
+func (a *guiApp) drawTableKeyPicker() {
+	w := &a.gameStats
+	imgui.TextUnformatted(fnt.I.Key + " Table key file:")
+	imgui.SameLine()
+	cur := os.Getenv(tablekey.EnvVar)
+	if cur == "" {
+		imgui.TextDisabled("none")
+	} else {
+		imgui.TextUnformatted(cur)
+	}
+	imgui.SameLine()
+	if imgui.Button(fnt.I.FolderOpen + " Choose key file...##statskey") {
+		p, err := zenity.SelectFile(zenity.Title("Table key file"), zenity.FileFilters{{Name: "Key files", Patterns: []string{"*.hd2key", "*.lua", "*.txt"}}, {Name: "All files", Patterns: []string{"*"}}})
+		if err == nil {
+			if _, kerr := tablekey.Load(p); kerr != nil {
+				w.keyMsg = "Not usable: " + kerr.Error()
+			} else {
+				w.keyMsg = ""
+				os.Setenv(tablekey.EnvVar, p)
+				a.preferences.TableKeyFile = p
+				if err := a.preferences.Save(a.preferencesPath); err != nil {
+					w.keyMsg = "Key file OK, but saving the preferences failed: " + err.Error()
+				}
+				w.liveFor = nil // read the opened build again with the key
+			}
+		}
+	}
+	imgui.SetItemTooltip("Your own key file for the sealed settings tables.\nOnly its path is remembered (in filediver's preferences); the key is never copied.\nThe FILEDIVER_HD2_KEYFILE environment variable, if set when filediver starts, is used instead.")
+	if w.keyMsg != "" {
+		imutils.Textf("%v", w.keyMsg)
+	}
+}
