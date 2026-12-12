@@ -496,6 +496,16 @@ Then upstream master was merged in, and on top of that:
     shows "Choose key file..." The file is checked, and only its path is kept in Filediver's
     preferences (`TableKeyFile`); on later starts it is used when `FILEDIVER_HD2_KEYFILE` is not set.
     The key itself is never copied.
+81. **Game Stats patch notes**: "Print patch notes..." next to the filter writes every stat that
+    changed from the compare build to the shown build to a file that reads like the wiki's balance
+    notes ("Durable damage decreased from 120 to 60 (-50%) ▼ worse"), grouped by stratagems, weapons,
+    armour, enemies and so on, with new and removed items. **Markdown** (.md) or a self-contained
+    **web page** (.html: better/worse colours, a filter box, light and dark mode; opens in any
+    browser), remembered in the preferences. Options: one section per patch in between (newest
+    first, builds without changes left out) and stats that are only new to an item (off: those are
+    mostly fields a patch added to a table). Unnamed fields follow the window's toggle; the same
+    "unlimited" sentinel the tables use (4294967295) is written as "unlimited". Also on the command
+    line: `gamestats notes [-from L] [-to L] [-each] [-newstats] [-unnamed] [-out file.md|.html]`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
