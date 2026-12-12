@@ -473,7 +473,11 @@ func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 
 	buildInfo, err := ah_bin.LoadFromDataDir(dataDir)
 	if err != nil && err != ah_bin.NotFound {
-		return nil, fmt.Errorf("error loading game build info: %v", err)
+		// Fork item 75: a folder made from parts of a build (a lean download, an
+		// exported archive) may list the build info file without its data; the
+		// build info is only a label, so carry on without it.
+		fmt.Fprintf(os.Stderr, "[WARNING] game build info: %v\n", err)
+		buildInfo = nil
 	}
 
 	trace("build info")
