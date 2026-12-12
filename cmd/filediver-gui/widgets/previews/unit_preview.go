@@ -2164,13 +2164,12 @@ func (pv *UnitPreviewState) LoadArmorSetByKit(kitID uint32) bool {
 	if found == nil {
 		return false
 	}
-	sets := make([]datalib.ArmorSet, 0)
-	ctx := make([]stingray.Hash, 0)
-	for _, set := range pv.armorSets {
-		if set.SetId == found.SetId && (found.SetId != 0 || set.Id == found.Id) {
-			sets = append(sets, set)
-			ctx = append(ctx, set.Archive)
-		}
+	// fork (FORK.md 81): the kit's own partners, not every kit of a family set id
+	// (B-01 Tactical's starter set holds 38 kits)
+	sets := datalib.KitPartners(pv.armorSets, *found)
+	ctx := make([]stingray.Hash, 0, len(sets))
+	for _, set := range sets {
+		ctx = append(ctx, set.Archive)
 	}
 	slices.SortFunc(ctx, stingray.Hash.Cmp)
 	pv.armorContextArchives = ctx
@@ -2223,12 +2222,17 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		children: []stingray.FileID{},
 		parent:   armorSets[selectedSet].Archive,
 	}
+	loaded := map[stingray.FileID]bool{} // fork (FORK.md 81): a piece shared by two kits is loaded once
 	for _, set := range armorSets {
 		if set.SetId != setId {
 			continue
 		}
 		for childHash := range set.UnitMetadata {
 			fileId := stingray.NewFileID(childHash, UNIT)
+			if loaded[fileId] {
+				continue
+			}
+			loaded[fileId] = true
 			unitMain, exists, err := pv.getResource(fileId, stingray.DataMain)
 			if err != nil || !exists {
 				continue

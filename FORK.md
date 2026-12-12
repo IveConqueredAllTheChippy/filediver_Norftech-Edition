@@ -496,6 +496,13 @@ Then upstream master was merged in, and on top of that:
     shows "Choose key file..." The file is checked, and only its path is kept in Filediver's
     preferences (`TableKeyFile`); on later starts it is used when `FILEDIVER_HD2_KEYFILE` is not set.
     The key itself is never copied.
+81. **Kit Assembler: one colourway at a time**: a few armour set ids hold a whole family of kits
+    (B-01 Tactical's starter set: 38 kits, 11 armour colourways, 20 helmets, 7 capes; FS-05's set: 8
+    helmet colourways). "Assemble in Preview" loaded all of them on one body and crashed. Now a kit
+    is assembled with at most one kit of each other type: the one with its name, else its DLC id
+    (a colourway's armour and helmet share one); in such a family set other colourways are left
+    out. Each colourway is its own entry in the set dropdown (with its kit id), and a piece shared
+    by two kits is loaded once (`datalib.KitPartners`).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
