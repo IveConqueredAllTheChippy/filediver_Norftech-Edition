@@ -92,6 +92,8 @@ type gameStatsWindow struct {
 	saveLabel  string // label to save a game folder's build under
 	saveLabelF *GameData
 	saveMsg    string
+
+	notes patchNotesState // "Print patch notes" popup
 }
 
 // gameStatsUserDir holds the builds a key owner added to their stats history.
@@ -375,8 +377,10 @@ func (a *guiApp) drawGameStatsWindow() {
 		return
 	}
 
-	imgui.SetNextItemWidth(-1)
+	imgui.SetNextItemWidth(-imutils.S(190))
 	imgui.InputTextWithHint("##statsquery", fnt.I.Search+" Filter items or stats", &w.query, 0, nil)
+	imgui.SameLine()
+	a.drawPatchNotesButton(ci)
 	q := strings.ToLower(strings.TrimSpace(w.query))
 	if f := fmt.Sprint(q, "\x00", w.changes); f != w.lastFilter {
 		w.lastFilter = f
@@ -394,6 +398,7 @@ func (a *guiApp) drawGameStatsWindow() {
 	}
 	imgui.EndChild()
 	w.drawHistoryPopup()
+	a.drawPatchNotesPopup(ci)
 }
 
 func changeColor(c gamestats.Change) (imgui.Vec4, string, bool) {

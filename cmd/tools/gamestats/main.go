@@ -6,6 +6,7 @@
 //
 //	gamestats names   -store DIR -out names.txt         field names from the builds whose typelib has them
 //	gamestats dump    -store DIR -build LABEL [-table generated_x.dl_bin] [-names names.txt]
+//	gamestats notes   [-from LABEL] [-to LABEL] [-each] [-out notes.md|notes.html]   patch notes from the history
 //
 // Sealed tables need FILEDIVER_HD2_KEYFILE (see package tablekey); the key is only read.
 package main
@@ -98,7 +99,7 @@ func loadNames(path string) *dltables.Names {
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: gamestats names|layout|dump|cat|cats|merge|add|devpack [flags]")
+		fmt.Fprintln(os.Stderr, "usage: gamestats names|layout|dump|cat|cats|merge|add|notes|devpack [flags]")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
@@ -113,6 +114,11 @@ func main() {
 	budget := fl.Int("budget", 0, "cats: stop after this many seconds (0 = no limit)")
 	in := fl.String("in", "", "merge: folder of per-build catalogues (<build>.cat.gz, as cats writes them to its -out)")
 	report := fl.String("report", "", "merge: write the stats joined across layout changes to this file")
+	from := fl.String("from", "", "notes: older build label (default: the one before -to)")
+	to := fl.String("to", "", "notes: newer build label (default: the newest)")
+	each := fl.Bool("each", false, "notes: one section per patch between -from and -to")
+	newStats := fl.Bool("newstats", false, "notes: also list stats an item did not have before")
+	unnamed := fl.Bool("unnamed", false, "notes: include stats whose field names are unknown")
 	stringsTSV := fl.String("strings", "", "strings-en.tsv of a developer pack (cat with -game)")
 	fl.Parse(os.Args[2:])
 	typeNames := dltables.TypeNameList(hashes.DLTypeNames)
@@ -445,6 +451,73 @@ func main() {
 			die(err)
 		}
 		fmt.Fprintf(os.Stderr, "added %v; %d builds\n", added, len(h.Builds))
+	case "notes":
+		// Patch notes from the bundled history (or -in history.tsv.gz): every stat that
+		// changed from -from to -to, as Markdown, or HTML when -out ends in .htm(l).
+		var h *gamestats.History
+		var err error
+		if *in == "" {
+			h, err = gamestats.EmbeddedHistory()
+		} else {
+			var f *os.File
+			if f, err = os.Open(*in); err == nil {
+				var zr *gzip.Reader
+				if zr, err = gzip.NewReader(f); err == nil {
+					h, err = gamestats.ReadHistory(zr)
+				}
+				f.Close()
+			}
+		}
+		if err != nil {
+			die(err)
+		}
+		ti := len(h.Builds) - 1
+		if *to != "" {
+			if ti = h.Index(*to); ti < 0 {
+				die(fmt.Errorf("build %q not in the history", *to))
+			}
+		}
+		fi := ti - 1
+		if *from != "" {
+			if fi = h.Index(*from); fi < 0 {
+				die(fmt.Errorf("build %q not in the history", *from))
+			}
+		}
+		if fi < 0 || fi == ti {
+			die(errors.New("need two different builds"))
+		}
+		cat := func(i int) *gamestats.Catalogue {
+			c := h.Catalogue(i)
+			if !*unnamed {
+				c = c.Named()
+			}
+			return c
+		}
+		var patches []*gamestats.Patch
+		if *each {
+			patches = gamestats.PatchRange(fi, ti, *newStats, cat)
+		} else {
+			patches = []*gamestats.Patch{gamestats.PatchNotesOpts(cat(ti), cat(fi), *newStats)}
+		}
+		w := io.Writer(os.Stdout)
+		if *out != "" {
+			f, err := os.Create(*out)
+			if err != nil {
+				die(err)
+			}
+			defer f.Close()
+			w = f
+		}
+		title := gamestats.PatchNotesTitle(h.Builds[fi], h.Builds[ti])
+		lo := strings.ToLower(*out)
+		if strings.HasSuffix(lo, ".html") || strings.HasSuffix(lo, ".htm") {
+			err = gamestats.WriteHTML(w, title, patches)
+		} else {
+			err = gamestats.WriteMarkdown(w, title, patches)
+		}
+		if err != nil {
+			die(err)
+		}
 	case "devpack":
 		// Developer pack of an UNSEALED build only: its plaintext tables and English strings.
 		s := openStore(*storeDir)

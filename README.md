@@ -187,6 +187,8 @@ anti-cheat.
 - **New patches without a new Filediver**: with a key file of your own, open the new build and press
   "Add to my stats history"; its stats (values only) are kept in Filediver's data folder and join the
   history from then on.
+- **Print patch notes**: every stat that changed between two builds, written like the wiki's patch notes,
+  as Markdown or as a web page anyone can open in a browser. One list, or one section per patch.
 
 ### Asset names
 - About 10,500 asset names found by name guessing added to `hashes/`, and `cmd/tools/addnames` to add more

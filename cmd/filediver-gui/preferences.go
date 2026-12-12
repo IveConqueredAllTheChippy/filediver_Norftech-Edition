@@ -22,6 +22,8 @@ type Preferences struct {
 	ViewportSky                    string  // fork: sky background name, "" = off
 	BrowserView                    string  // fork: "folders" (or empty) or "list"
 	TableKeyFile                   string  // fork: path of the user's own table key file (only the path, never the key)
+	PatchNotesHTML                 bool    // fork: Game Stats patch notes as HTML instead of Markdown
+	PatchNotesDir                  string  // fork: folder the last patch notes were saved to
 
 	// TODO: Consider if it makes sense to have
 	// this with the other preferences, since it
