@@ -498,6 +498,11 @@ Then upstream master was merged in, and on top of that:
     shows "Choose key file..." The file is checked, and only its path is kept in Filediver's
     preferences (`TableKeyFile`); on later starts it is used when `FILEDIVER_HD2_KEYFILE` is not set.
     The key itself is never copied.
+81. **Cut content downloads: one patch from many builds**: "Download as patch" downloads each build's
+    files with BuildArchiver, then writes ONE patch (or plain archive) in a single patch exporter run,
+    each file (and what it uses) from its own build ("@build" list entries). A plain archive is a game
+    folder (data\ with data\game\ and the tables of the build most files come from), so "Open the
+    plain archive in Filediver" opens it directly; "Open the download folder at build" picks a build.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

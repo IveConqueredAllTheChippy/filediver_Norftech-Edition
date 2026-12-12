@@ -80,6 +80,7 @@ type companionJob struct {
 	proc     *os.Process
 	canceled bool
 	patchDir string
+	looseDir string   // set when the plain archive was written as a game folder (opens in Filediver)
 	builds   []string // builds downloaded (for "Open in Filediver")
 }
 
@@ -93,11 +94,12 @@ func (j *companionJob) say(s string) {
 }
 
 type companionWindow struct {
-	loaded   bool
-	settings companionSettings
-	rows     []cutRow
-	rowsErr  error
-	builds   []string // build labels of the shipped list (and the store's, if newer)
+	loaded    bool
+	settings  companionSettings
+	rows      []cutRow
+	rowsErr   error
+	builds    []string // build labels of the shipped list (and the store's, if newer)
+	openBuild string   // build "Open the download folder" opens
 
 	query     string
 	typ       string
@@ -316,6 +318,12 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 	if asPatch {
 		j.patchDir = filepath.Join(patchRoot, stamp)
 	}
+	// One patch for every build: BuildArchiver only downloads, then the patch
+	// exporter writes each file from its own build (entries named "@build").
+	// Build names with a space can't be written that way: then each build
+	// gets its own patch, as before.
+	onePatch := asPatch && !slices.ContainsFunc(order, func(b string) bool { return strings.ContainsAny(b, " \t,#@") })
+	var combined []string
 	type run struct {
 		build string
 		args  []string
@@ -326,13 +334,16 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 		for _, r := range by[b] {
 			lines = append(lines, fmt.Sprintf("0x%016x:0x%016x\t# %v", r.id.Type.Value, r.id.Name.Value, cmpOr(r.name, r.typeName)))
 		}
+		for _, r := range by[b] {
+			combined = append(combined, fmt.Sprintf("0x%016x:0x%016x@%v\t# %v", r.id.Type.Value, r.id.Name.Value, b, cmpOr(r.name, r.typeName)))
+		}
 		list := filepath.Join(jobDir, fmt.Sprintf("files-%d.txt", i+1))
 		if err := os.WriteFile(list, []byte(strings.Join(lines, "\n")+"\n"), 0666); err != nil {
 			return err
 		}
 		args := []string{"lean", "--store", store, "--user", w.settings.User, "--build", b,
 			"--list", list, "--no-cut", "--deps", w.settings.Deps, "--patch-exporter", pe}
-		if asPatch {
+		if asPatch && !onePatch {
 			out := j.patchDir
 			if len(order) > 1 {
 				out = filepath.Join(j.patchDir, strings.ReplaceAll(b, " ", "_"))
@@ -345,6 +356,32 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 			}
 		}
 		runs = append(runs, run{b, args})
+	}
+	var exportArgs []string
+	if onePatch {
+		list := filepath.Join(jobDir, "files-all-builds.txt")
+		if err := os.WriteFile(list, []byte(strings.Join(combined, "\n")+"\n"), 0666); err != nil {
+			return err
+		}
+		if w.settings.Loose {
+			// the patch exporter (0.1.1 on) writes a game folder layout: data\ with
+			// data\game\ and the build's tables, so Filediver opens it as it is
+			j.looseDir = j.patchDir
+		}
+		exportArgs = []string{"export", "-source", store, "-list", list, "-deps", w.settings.Deps, "-out", j.patchDir}
+		if w.settings.Loose {
+			// Kits, mounts and masks come from one build's tables: the build most
+			// of the ticked files come from (the newest of equals).
+			main := order[len(order)-1]
+			for _, b := range order {
+				if len(by[b]) > len(by[main]) {
+					main = b
+				}
+			}
+			exportArgs = append(exportArgs, "-loose", "-tables", main)
+		} else {
+			exportArgs = append(exportArgs, "-patch", strconv.Itoa(w.settings.Patch))
+		}
 	}
 	w.job = j
 	logPath := filepath.Join(jobDir, "log.txt")
@@ -379,6 +416,27 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 			j.mu.Lock()
 			j.builds = append(j.builds, r.build)
 			j.mu.Unlock()
+		}
+		j.mu.Lock()
+		stop := j.canceled
+		j.mu.Unlock()
+		if exportArgs != nil && !stop {
+			j.mu.Lock()
+			j.cur = "the patch"
+			j.mu.Unlock()
+			say(fmt.Sprintf("== writing one %v with the files of %v build(s), each from its own build", map[bool]string{true: "plain archive", false: "patch"}[w.settings.Loose], len(order)))
+			err := companionRun(j, pe, exportArgs, say)
+			if err == nil && j.looseDir != "" {
+				err = companionLooseLayout(j.looseDir)
+			}
+			if err != nil {
+				j.mu.Lock()
+				j.failed = "writing the patch: " + err.Error()
+				j.running = false
+				j.mu.Unlock()
+				say("FAILED: " + err.Error())
+				return
+			}
 		}
 		j.mu.Lock()
 		j.running, j.done = false, !j.canceled
@@ -821,7 +879,7 @@ func (a *guiApp) drawCompanionWindow() {
 func (w *companionWindow) drawJob(a *guiApp, j *companionJob, grey imgui.Vec4) {
 	j.mu.Lock()
 	lines := slices.Clone(j.lines)
-	running, failed, done, cur, builds, patchDir := j.running, j.failed, j.done, j.cur, slices.Clone(j.builds), j.patchDir
+	running, failed, done, cur, builds, patchDir, looseDir := j.running, j.failed, j.done, j.cur, slices.Clone(j.builds), j.patchDir, j.looseDir
 	j.mu.Unlock()
 	switch {
 	case running:
@@ -830,13 +888,37 @@ func (w *companionWindow) drawJob(a *guiApp, j *companionJob, grey imgui.Vec4) {
 		imutils.TextError(errors.New(failed))
 	case done:
 		imgui.TextUnformatted(fnt.I.CheckCircle + " Done.")
-		if len(builds) > 0 {
+		if looseDir != "" {
 			imgui.SameLine()
-			if imgui.Button(fnt.I.FolderOpen + " Open in Filediver") {
-				a.companionOpenStore(builds[len(builds)-1])
+			if imgui.Button(fnt.I.FolderOpen + " Open the plain archive in Filediver") {
+				a.companionOpenFolder(looseDir)
 			}
-			imgui.SetItemTooltip("Browse the download folder as a game version archive, at build " + builds[len(builds)-1] +
-				".\nOnly the downloaded files can be opened; the rest of the build is not there.")
+			imgui.SetItemTooltip("Open the written archive as a game folder: just the downloaded files (and what they use), from every build.")
+		}
+		if len(builds) > 0 {
+			if w.openBuild == "" || !slices.Contains(builds, w.openBuild) {
+				w.openBuild = builds[len(builds)-1]
+			}
+			imgui.SameLine()
+			if imgui.Button(fnt.I.FolderOpen + " Open the download folder at build") {
+				a.companionOpenStore(w.openBuild)
+			}
+			imgui.SetItemTooltip("Browse the download folder as a game version archive, at one build.\nOnly the files downloaded for that build can be opened; the rest of the build is not there.")
+			if len(builds) > 1 {
+				imgui.SameLine()
+				imgui.SetNextItemWidth(imutils.S(150))
+				if imgui.BeginCombo("##copenbuild", w.openBuild) {
+					for _, b := range builds {
+						if imgui.SelectableBoolV(b, b == w.openBuild, 0, imgui.NewVec2(0, 0)) {
+							w.openBuild = b
+						}
+					}
+					imgui.EndCombo()
+				}
+			} else {
+				imgui.SameLine()
+				imgui.TextUnformatted(w.openBuild)
+			}
 		}
 		if patchDir != "" {
 			imgui.SameLine()
@@ -861,6 +943,42 @@ func (w *companionWindow) drawJob(a *guiApp, j *companionJob, grey imgui.Vec4) {
 		}
 	}
 	imgui.EndChild()
+}
+
+// companionLooseLayout gives a plain archive written by an older patch
+// exporter (archive files right in dir) the game folder layout Filediver opens:
+// dir\data\<archive files> and an empty dir\data\game.
+func companionLooseLayout(dir string) error {
+	data := filepath.Join(dir, "data")
+	if _, err := os.Stat(filepath.Join(data, "game")); err == nil {
+		return nil // written that way already
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(data, "game"), 0777); err != nil {
+		return err
+	}
+	for _, e := range ents {
+		if e.Type().IsRegular() {
+			if err := os.Rename(filepath.Join(dir, e.Name()), filepath.Join(data, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// companionOpenFolder makes a written plain archive (a game folder layout) Filediver's game data.
+func (a *guiApp) companionOpenFolder(dir string) {
+	a.extractorConfig.Gamedir = dir
+	a.extractorConfig.Build = ""
+	if err := a.extractorConfig.Save(a.extractorConfigPath); err != nil {
+		a.showErrorPopup(err)
+	}
+	a.gameData = nil
+	a.gameDataLoad.GoLoadGameData(a.ctx, a.extractorConfig.Gamedir, a.extractorConfig.Build, a.cacheDir)
 }
 
 // companionOpenStore makes the download folder Filediver's game data, at build.

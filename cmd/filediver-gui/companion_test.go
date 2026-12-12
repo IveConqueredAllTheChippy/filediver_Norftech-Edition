@@ -68,3 +68,24 @@ func TestCompanionRun(t *testing.T) {
 		t.Error("account name check")
 	}
 }
+
+func TestCompanionLooseLayout(t *testing.T) {
+	dir := t.TempDir()
+	for _, n := range []string{"9ba626afa44a3aa3", "9ba626afa44a3aa3.stream", "contents.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := companionLooseLayout(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"data/9ba626afa44a3aa3", "data/9ba626afa44a3aa3.stream", "data/game"} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(n))); err != nil {
+			t.Error(err)
+		}
+	}
+	// already laid out: left alone
+	if err := companionLooseLayout(dir); err != nil {
+		t.Fatal(err)
+	}
+}
