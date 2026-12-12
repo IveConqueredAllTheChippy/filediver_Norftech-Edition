@@ -352,7 +352,7 @@ func (a *guiApp) drawPatchExporterWindow() {
 	if imgui.Checkbox("Plain archive for viewing in Filediver (no patch number)", &w.settings.Loose) {
 		changed = true
 	}
-	imgui.SetItemTooltip("Writes <archive> instead of <archive>.patch_N; open the folder as a game folder in Filediver.")
+	imgui.SetItemTooltip("Writes <time>\\data\\9ba626afa44a3aa3 (no patch number) plus the build's type library, entity\nand armour kit tables in data\\game, so the <time> folder opens in Filediver as a game folder\nwith the visibility masks and mounts of the build the files came from.")
 	imgui.SetNextItemWidth(imutils.S(180))
 	if imgui.InputTextWithHint("Archive name##arch", "9ba626afa44a3aa3", &w.settings.Archive, 0, nil) {
 		changed = true

@@ -456,8 +456,10 @@ Then upstream master was merged in, and on top of that:
     separate Patch Exporter program (repository `Norftech-HD2-Patch-Exporter`, downloaded under Extensions or
     placed next to Filediver). It writes them, with the materials, textures, bones, state machines and
     animations they use, into one archive in the game's own format (`<archive>.patch_N` plus `.stream` and
-    `.gpu_resources`) in the export folder's `patches\<time>` folder, or as a plain archive that opens in
-    Filediver as a game folder. With an archived build it can leave out what the newest build already has, so
+    `.gpu_resources`) in the export folder's `patches\<time>` folder, or as a folder that opens in Filediver as
+    a game folder (`data\9ba626afa44a3aa3` plus the build's type library, entity and armour kit tables in
+    `data\game`, so old models get their own visibility masks and mounts). A game folder without `data\game`
+    now opens too, and an unreadable build info file is only a warning. With an archived build it can leave out what the newest build already has, so
     a patch only adds files. The exporter only makes files and refuses to write into a game install; copying a
     patch into a game is up to the user.
 
