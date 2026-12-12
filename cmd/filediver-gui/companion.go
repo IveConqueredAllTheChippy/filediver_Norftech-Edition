@@ -334,9 +334,6 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 		for _, r := range by[b] {
 			lines = append(lines, fmt.Sprintf("0x%016x:0x%016x\t# %v", r.id.Type.Value, r.id.Name.Value, cmpOr(r.name, r.typeName)))
 		}
-		for _, r := range by[b] {
-			combined = append(combined, fmt.Sprintf("0x%016x:0x%016x@%v\t# %v", r.id.Type.Value, r.id.Name.Value, b, cmpOr(r.name, r.typeName)))
-		}
 		list := filepath.Join(jobDir, fmt.Sprintf("files-%d.txt", i+1))
 		if err := os.WriteFile(list, []byte(strings.Join(lines, "\n")+"\n"), 0666); err != nil {
 			return err
@@ -359,6 +356,20 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 	}
 	var exportArgs []string
 	if onePatch {
+		// Kits, mounts and masks of a plain archive come from one build's tables:
+		// the exporter takes the build of the first file listed, so the build
+		// most of the ticked files come from (the newest of equals) goes first.
+		main := order[len(order)-1]
+		for _, b := range order {
+			if len(by[b]) > len(by[main]) {
+				main = b
+			}
+		}
+		for _, b := range append([]string{main}, slices.DeleteFunc(slices.Clone(order), func(x string) bool { return x == main })...) {
+			for _, r := range by[b] {
+				combined = append(combined, fmt.Sprintf("0x%016x:0x%016x@%v\t# %v", r.id.Type.Value, r.id.Name.Value, b, cmpOr(r.name, r.typeName)))
+			}
+		}
 		list := filepath.Join(jobDir, "files-all-builds.txt")
 		if err := os.WriteFile(list, []byte(strings.Join(combined, "\n")+"\n"), 0666); err != nil {
 			return err
@@ -370,15 +381,7 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 		}
 		exportArgs = []string{"export", "-source", store, "-list", list, "-deps", w.settings.Deps, "-out", j.patchDir}
 		if w.settings.Loose {
-			// Kits, mounts and masks come from one build's tables: the build most
-			// of the ticked files come from (the newest of equals).
-			main := order[len(order)-1]
-			for _, b := range order {
-				if len(by[b]) > len(by[main]) {
-					main = b
-				}
-			}
-			exportArgs = append(exportArgs, "-loose", "-tables", main)
+			exportArgs = append(exportArgs, "-loose")
 		} else {
 			exportArgs = append(exportArgs, "-patch", strconv.Itoa(w.settings.Patch))
 		}
@@ -424,7 +427,7 @@ func (w *companionWindow) start(a *guiApp, asPatch bool) error {
 			j.mu.Lock()
 			j.cur = "the patch"
 			j.mu.Unlock()
-			say(fmt.Sprintf("== writing one %v with the files of %v build(s), each from its own build", map[bool]string{true: "plain archive", false: "patch"}[w.settings.Loose], len(order)))
+			say(fmt.Sprintf("== writing one %v with the files of %v build(s), each from its own build", map[bool]string{true: "plain archive", false: "patch"}[j.looseDir != ""], len(order)))
 			err := companionRun(j, pe, exportArgs, say)
 			if err == nil && j.looseDir != "" {
 				err = companionLooseLayout(j.looseDir)
@@ -545,6 +548,9 @@ func companionRun(j *companionJob, exe string, args []string, say func(string)) 
 	case err != nil:
 		var ee *exec.ExitError
 		if errors.As(err, &ee) && ee.ExitCode() == 1 {
+			if strings.Contains(strings.ToLower(filepath.Base(exe)), "patch-exporter") {
+				return errors.New("the patch exporter stopped (see the log above)")
+			}
 			return errors.New("BuildArchiver stopped (see the log above; if it asked for a password, press \"Sign in to Steam\" first)")
 		}
 		return err
