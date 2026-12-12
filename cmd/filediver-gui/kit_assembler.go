@@ -34,9 +34,10 @@ type armorPiece struct {
 	kit  stingray.Hash // kit archive
 }
 
-type armorKitGroup struct { // one set: every kit sharing a set id
+type armorKitGroup struct { // one assembly: a kit and its partners (datalib.KitPartners)
 	setID uint32
-	kits  []datalib.ArmorSet // armor, helmet (and more for multi-variant sets)
+	kit   datalib.ArmorSet   // the kit the group was made from; Assemble starts from it
+	kits  []datalib.ArmorSet // armor, helmet (cape): at most one of each
 	name  string
 }
 
@@ -44,7 +45,6 @@ type kitAssemblerWindow struct {
 	built     bool
 	builtFor  *GameData                         // indexes are rebuilt when another build is opened
 	byPiece   map[stingray.Hash][]stingray.Hash // piece unit -> kit archives using it
-	bySet     map[uint32][]stingray.Hash        // set id -> kit archives
 	useCount  map[stingray.Hash]int             // piece unit -> number of kits using it
 	kitByName []datalib.ArmorSet                // sorted for search
 
@@ -97,7 +97,6 @@ func (w *kitAssemblerWindow) pickTab() {
 
 func (w *kitAssemblerWindow) build(gd *GameData) {
 	w.byPiece = map[stingray.Hash][]stingray.Hash{}
-	w.bySet = map[uint32][]stingray.Hash{}
 	w.useCount = map[stingray.Hash]int{}
 	w.kitByName = w.kitByName[:0]
 	for archive, set := range gd.ArmorSets {
@@ -105,7 +104,6 @@ func (w *kitAssemblerWindow) build(gd *GameData) {
 			w.byPiece[unit] = append(w.byPiece[unit], archive)
 			w.useCount[unit]++
 		}
-		w.bySet[set.SetId] = append(w.bySet[set.SetId], archive)
 		w.kitByName = append(w.kitByName, set)
 	}
 	slices.SortFunc(w.kitByName, func(a, b datalib.ArmorSet) int {
@@ -119,22 +117,11 @@ func (w *kitAssemblerWindow) build(gd *GameData) {
 	w.replaceExport = true
 }
 
-// group collects the kits that share the set id of this kit (cape kits have set id 0 and stand alone).
+// group collects the kits assembled with this kit: the kits sharing its set id, or in a
+// family set id (B-01 Tactical's starter set holds 38 kits) the kits of its own colourway
+// (datalib.KitPartners; FORK.md 82). Cape kits (set id 0) stand alone.
 func (w *kitAssemblerWindow) group(gd *GameData, kit datalib.ArmorSet) armorKitGroup {
-	g := armorKitGroup{setID: kit.SetId}
-	if kit.SetId == 0 {
-		g.kits = []datalib.ArmorSet{kit}
-	} else {
-		for _, a := range w.bySet[kit.SetId] {
-			g.kits = append(g.kits, gd.ArmorSets[a])
-		}
-	}
-	slices.SortFunc(g.kits, func(a, b datalib.ArmorSet) int {
-		if a.Type != b.Type {
-			return int(a.Type) - int(b.Type) // Armor, Helmet, Cape
-		}
-		return a.Archive.Cmp(b.Archive)
-	})
+	g := armorKitGroup{setID: kit.SetId, kit: kit, kits: datalib.KitPartners(gd.ArmorSets, kit)}
 	g.name = g.kits[0].Name
 	for _, k := range g.kits {
 		if len(k.Name) > len(g.name) {
@@ -145,17 +132,14 @@ func (w *kitAssemblerWindow) group(gd *GameData, kit datalib.ArmorSet) armorKitG
 }
 
 func (w *kitAssemblerWindow) setMatches(gd *GameData, archives []stingray.Hash, from string) {
-	seen := map[uint32]bool{}
+	seen := map[string]bool{}
 	w.matches = w.matches[:0]
 	for _, a := range archives {
 		kit, ok := gd.ArmorSets[a]
 		if !ok {
 			continue
 		}
-		key := kit.SetId
-		if key == 0 {
-			key = kit.Id.Value
-		}
+		key := datalib.KitGroupKey(gd.ArmorSets, kit) // one entry per assembly
 		if seen[key] {
 			continue
 		}
@@ -185,13 +169,12 @@ func (w *kitAssemblerWindow) search(gd *GameData) {
 		}
 		archives = append(archives, w.byPiece[h]...)
 	} else if n, err := strconv.ParseUint(q, 10, 32); err == nil {
-		var keep uint32 // kit or set id of the clicked kit, to select it in the dropdown
+		var keep stingray.Hash // the clicked kit, to select its assembly in the dropdown
 		for a, kit := range gd.ArmorSets {
 			if uint64(kit.Id.Value) == n || uint64(kit.SetId) == n {
 				archives = append(archives, a)
-				keep = kit.SetId
-				if keep == 0 {
-					keep = kit.Id.Value
+				if uint64(kit.Id.Value) == n {
+					keep = a
 				}
 			}
 		}
@@ -205,7 +188,7 @@ func (w *kitAssemblerWindow) search(gd *GameData) {
 			}
 			w.setMatches(gd, archives, "kit "+q+" and the sets sharing its pieces")
 			for i, g := range w.matches {
-				if id := g.setID; id == keep || (id == 0 && g.kits[0].Id.Value == keep) {
+				if slices.ContainsFunc(g.kits, func(k datalib.ArmorSet) bool { return k.Archive == keep }) {
 					w.selectedSet = i
 				}
 			}
@@ -417,8 +400,15 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 			imutils.Textf("%v sets use this (shared mesh; the unique pieces below tell sets apart):", len(w.matches))
 		}
 		names := make([]string, len(w.matches))
+		count := map[string]int{}
 		for i, g := range w.matches {
 			names[i] = fmt.Sprintf("%v  (set %v)", g.name, g.setID)
+			count[names[i]]++
+		}
+		for i, g := range w.matches {
+			if count[names[i]] > 1 { // colourways of a family set: tell them apart by kit id
+				names[i] = fmt.Sprintf("%v  (set %v, kit %v)", g.name, g.setID, g.kit.Id.Value)
+			}
 		}
 		if w.selectedSet >= len(names) {
 			w.selectedSet = 0
@@ -465,7 +455,7 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 
 	// ---- actions
 	if imgui.Button(fnt.I.Preview + " Assemble in Preview") {
-		kit := g.kits[0]
+		kit := g.kit
 		if a.preview.ShowArmorSet(kit.Id.Value, kit.Archive) {
 			w.lastActive = a.preview.ActiveID()
 			w.status = "Assembled " + g.name + " in Preview (Tree View shows the Any / Stocky / Slim groups)"
