@@ -255,6 +255,10 @@ extracted from known builds (kits, mounted parts, stats). For a newer build, poi
 - `uv pip install -r scripts/requirements.txt`
 - `set FILEDIVER_BLENDER_IMPORTER_COMMAND=uv run scripts/hd2_accurate_blender_importer.py` (CMD) or `$env:FILEDIVER_BLENDER_IMPORTER_COMMAND="uv run scripts/hd2_accurate_blender_importer.py"` (PowerShell)
 
+## Support Norftech
+If you like my work, consider supporting me on [Ko-fi](https://ko-fi.com/fatchippyman).
+Every donation goes straight to Norftech R&D (mostly chippy teas). Up the Norf.
+
 ## License
 - Upstream Filediver: Copyright (c) filediver contributors, 3-Clause BSD License ([LICENSE](LICENSE)).
 - This fork's additions: Copyright (C) 2026 IveConqueredAllTheChippy, GNU General Public License v3.0 or
