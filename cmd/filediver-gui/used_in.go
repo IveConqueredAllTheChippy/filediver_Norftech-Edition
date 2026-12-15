@@ -46,9 +46,12 @@ type usedInWindow struct {
 	took     time.Duration
 	fromDisk bool
 
-	pinned  bool // keep the shown file (do not follow the Browser)
-	seenSeq uint64
-	target  stingray.FileID
+	pinned   bool              // keep the shown file (do not follow the Browser)
+	back     []stingray.FileID // files shown before a click in this window (Back button)
+	seenSeq  uint64
+	copied   string  // last text copied from the window
+	copiedAt float64 // imgui.Time() of the copy
+	target   stingray.FileID
 
 	// raw search of every file
 	scanFor      stingray.FileID
@@ -204,14 +207,62 @@ func (a *guiApp) usedInLink(id stingray.FileID, label string) {
 	exists := len(a.gameData.DataDir.Files[id]) > 0
 	if !exists {
 		imgui.TextDisabled(label)
-		imgui.SetItemTooltip("Not in this build")
+		a.usedInCopyOnRightClick(id)
+		if imgui.IsItemHovered() {
+			imgui.SetTooltip(a.usedInTooltip(id, "Not in this build"))
+		}
 		return
 	}
 	if imgui.TextLink(label + "##" + id.Name.String() + id.Type.String()) {
-		a.selectBrowserFile(id, true)
-		a.scrollToSelectedFile = true
+		a.usedInGo(id)
 	}
-	imgui.SetItemTooltip("Pick in the Browser\n" + id.Name.String() + " " + a.gameData.LookupHash(id.Type))
+	a.usedInCopyOnRightClick(id)
+	if imgui.IsItemHovered() {
+		imgui.SetTooltip(a.usedInTooltip(id, "Click: show it here and pick it in the Browser"))
+	}
+}
+
+// usedInGo shows id in the window and picks it in the Browser (Back returns).
+func (a *guiApp) usedInGo(id stingray.FileID) {
+	w := &a.usedIn
+	if w.target != (stingray.FileID{}) && w.target != id {
+		w.back = append(w.back, w.target)
+	}
+	w.target = id
+	a.selectBrowserFile(id, true)
+	a.scrollToSelectedFile = true
+	w.seenSeq = a.browserSel.seq
+}
+
+// usedInCopyOnRightClick copies the last item's file name (path, or hash if unnamed) on a
+// right-click, its hash on Shift+right-click, like the Browser rows.
+func (a *guiApp) usedInCopyOnRightClick(id stingray.FileID) {
+	hovered := imgui.IsItemHovered()
+	if !imgui.IsItemClickedV(imgui.MouseButtonRight) && !(hovered && imgui.Shortcut(imgui.KeyChord(imgui.ModCtrl|imgui.KeyC))) {
+		return
+	}
+	text := a.gameData.LookupHash(id.Name)
+	if _, named := a.gameData.Hashes[id.Name]; named {
+		text += "." + a.gameData.LookupHash(id.Type)
+	}
+	if imgui.CurrentIO().KeyShift() {
+		text = id.Name.String()
+	}
+	imgui.SetClipboardText(text)
+	a.usedIn.copied, a.usedIn.copiedAt = text, imgui.Time()
+}
+
+func (a *guiApp) usedInTooltip(id stingray.FileID, first string) string {
+	if a.usedIn.copied != "" && imgui.Time()-a.usedIn.copiedAt < 1.5 {
+		return fnt.I.Check + " Copied '" + a.usedIn.copied + "'"
+	}
+	var b strings.Builder
+	if first != "" {
+		b.WriteString(first + "\n")
+	}
+	fmt.Fprintf(&b, "%v Right-click or Ctrl+C: copy the name\n%v Shift+right-click: copy the hash (%v)\nType: %v",
+		fnt.I.ContentCopy, fnt.I.ContentCopy, id.Name, a.gameData.LookupHash(id.Type))
+	return b.String()
 }
 
 // drawUsedInButton is a small button (Metadata window) that opens the window for the previewed file.
@@ -304,9 +355,26 @@ func (a *guiApp) drawUsedInWindow() {
 		imgui.TextUnformatted("Pick a file in the Browser.")
 		return
 	}
+	if len(w.back) > 0 {
+		if imgui.SmallButton(fnt.I.ArrowBack + " Back") {
+			prev := w.back[len(w.back)-1]
+			w.back = w.back[:len(w.back)-1]
+			w.target = prev
+			a.selectBrowserFile(prev, true)
+			a.scrollToSelectedFile = true
+			w.seenSeq = a.browserSel.seq
+			id = prev
+		}
+		imgui.SetItemTooltip("Show " + a.usedInFileLabel(w.back[len(w.back)-1]) + " again")
+		imgui.SameLine()
+	}
 	imgui.PushTextWrapPos()
 	imgui.TextUnformatted(a.usedInFileLabel(id))
 	imgui.PopTextWrapPos()
+	a.usedInCopyOnRightClick(id)
+	if imgui.IsItemHovered() {
+		imgui.SetTooltip(a.usedInTooltip(id, ""))
+	}
 	imutils.Textcf(grey, "%v", id.Name)
 
 	if imgui.BeginChildStrV("##usedin", imgui.NewVec2(0, 0), 0, 0) {
@@ -349,7 +417,8 @@ func (a *guiApp) drawUsedInTree(id stingray.FileID, users []usedin.Use, depth in
 		}
 		imgui.PushIDStr(fmt.Sprintf("%d_%v_%v_%d", depth, u.By.Name, u.By.Type, u.Kind))
 		sub := a.usedIn.idx.UsersOf(u.By)
-		flags := imgui.TreeNodeFlagsSpanAvailWidth | imgui.TreeNodeFlagsOpenOnArrow
+		// the node is only its arrow: a full-width node took the clicks meant for the name link
+		flags := imgui.TreeNodeFlagsOpenOnArrow | imgui.TreeNodeFlagsOpenOnDoubleClick
 		if len(sub) == 0 || path[u.By] || depth >= 12 {
 			flags |= imgui.TreeNodeFlagsLeaf | imgui.TreeNodeFlagsNoTreePushOnOpen
 		}
