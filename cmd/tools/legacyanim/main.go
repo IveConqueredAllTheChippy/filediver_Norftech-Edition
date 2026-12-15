@@ -301,6 +301,8 @@ func main() {
 	u := flag.String("unit", "", "unit (hash or path)")
 	clip := flag.String("clip", "", "with -unit: only this clip")
 	scan := flag.Bool("scan", false, "every unit with clips: one line for each that is hit")
+	boneF := flag.String("bone", "", "units whose .bones names a bone containing this, and whether their clips move it")
+	findF := flag.String("find", "", "clips whose name contains this (or tracks=N): track count, which tracks move")
 	flag.Parse()
 	ctx := context.Background()
 	var dd *stingray.DataDir
@@ -322,6 +324,10 @@ func main() {
 		e.thin[stingray.Sum(s).Thin()] = s
 	}
 	switch {
+	case *boneF != "":
+		e.withBone(*boneF)
+	case *findF != "":
+		e.find(*findF)
 	case *scan:
 		e.scan()
 	case *u != "":
@@ -375,4 +381,89 @@ func bindSpaces(info *unit.Info) map[int]bindSpace {
 		out[si] = bs
 	}
 	return out
+}
+
+// find lists the .animation files whose name contains sub (or, with sub "tracks=N", every
+// clip with N tracks), with track count, length and how many keys each track has past the
+// first frame, so clips that never reach the state machine still show up.
+func (e *env) find(sub string) {
+	want := -1
+	fmt.Sscanf(sub, "tracks=%d", &want)
+	for id := range e.dd.Files {
+		if id.Type != typeAnim {
+			continue
+		}
+		n := e.name(id.Name)
+		if want < 0 && !strings.Contains(n, sub) {
+			continue
+		}
+		b, err := e.read(id.Name, typeAnim)
+		if err != nil {
+			continue
+		}
+		a, err := animation.LoadAnimation(bytes.NewReader(b))
+		if err != nil {
+			fmt.Printf("%v\tdecode error %v\n", n, err)
+			continue
+		}
+		if want >= 0 && int(a.Header.BoneCount) != want {
+			continue
+		}
+		keys := map[int]int{}
+		for _, en := range a.Entries {
+			keys[int(en.Header.Bone())]++
+		}
+		var moving []string
+		for t := 0; t < int(a.Header.BoneCount); t++ {
+			if keys[t] > 2 {
+				moving = append(moving, fmt.Sprintf("%d:%d", t, keys[t]))
+			}
+		}
+		fmt.Printf("%v\ttracks=%d len=%.2f\tmoving tracks (track:keys) %s\n", n, a.Header.BoneCount, a.Header.AnimationLength, strings.Join(moving, " "))
+	}
+}
+
+// withBone lists the .bones files that name a bone whose name contains sub, the units
+// using each, and for each unit's clips which of those tracks move.
+func (e *env) withBone(sub string) {
+	for id := range e.dd.Files {
+		if id.Type != typeUnit {
+			continue
+		}
+		l, err := e.load(id.Name)
+		if err != nil || l.bones == nil {
+			continue
+		}
+		var tracks []int
+		for i, h := range l.bones.Hashes {
+			if strings.Contains(l.bones.NameMap[h], sub) {
+				tracks = append(tracks, i)
+			}
+		}
+		if len(tracks) == 0 {
+			continue
+		}
+		fmt.Printf("%v\tbones=%v\t%d matching tracks\n", e.name(id.Name), e.name(l.info.BonesHash), len(tracks))
+		for _, c := range l.clips {
+			b, err := e.read(c, typeAnim)
+			if err != nil {
+				continue
+			}
+			a, err := animation.LoadAnimation(bytes.NewReader(b))
+			if err != nil {
+				continue
+			}
+			keys := map[int]int{}
+			for _, en := range a.Entries {
+				keys[int(en.Header.Bone())]++
+			}
+			moving := 0
+			for _, t := range tracks {
+				if keys[t] > 2 {
+					moving++
+				}
+			}
+			fmt.Printf("\t%v\tlen=%.2f\t%d of %d matching tracks move\n", e.name(c), a.Header.AnimationLength, moving, len(tracks))
+		}
+	}
 }
