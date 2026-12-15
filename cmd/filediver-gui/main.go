@@ -40,6 +40,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	preview_common "github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
+	"github.com/xypwn/filediver/cmd/internal/statsview"
 	"github.com/xypwn/filediver/config"
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/exec"
@@ -167,7 +168,8 @@ type guiApp struct {
 	gridTabs            gridTabsState  // Model Grid tabs (grid_tabs.go)
 	kitBatch            kitBatch
 	isKitAssemblerOpen  bool
-	gameStats           gameStatsWindow
+	gameStats           statsview.Window
+	gameStatsSrc        *statsview.Source // opened game data as the Game Stats window sees it
 	isGameStatsOpen     bool
 	nameGuesser         nameGuesserWindow
 	isNameGuesserOpen   bool
