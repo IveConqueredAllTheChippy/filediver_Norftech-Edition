@@ -64,8 +64,13 @@ type gridFilesState struct {
 	active stingray.Hash
 	scroll stingray.Hash
 
-	levelUnits  bool // Levels tab shows the terrain stamp units instead of the level files
-	buildLevels int  // level files in the whole build (not only the Browser's results)
+	levelUnits bool // Levels tab shows the terrain stamp units instead of the level files
+
+	// fork (FORK.md 93): a level tile loads every unit the level places, on the
+	// GUI thread, so level tiles are drawn only once clicked unless levelAuto.
+	levelAuto   bool
+	levelClick  map[stingray.Hash]bool // level tiles asked for by a click
+	buildLevels int                    // level files in the whole build (not only the Browser's results)
 
 	// Browser results of the non-unit tabs, made again when the results change
 	srcFor  *GameData
@@ -292,10 +297,22 @@ func (a *guiApp) gridFilesThumbs() *previews.UnitThumbnails {
 	g.ShowLabels = true
 	g.CanRender = func(tile stingray.Hash) bool {
 		id, ok := f.file[tile]
-		if !ok || id.Type != textureTypeHash {
+		if !ok {
 			return true
 		}
-		return a.gridDecalPictureReady(tile, id)
+		switch id.Type {
+		case textureTypeHash:
+			return a.gridDecalPictureReady(tile, id)
+		case levelTypeHash:
+			return f.levelAuto || f.levelClick[tile]
+		}
+		return true
+	}
+	g.WaitLabel = func(tile stingray.Hash) string {
+		if id, ok := f.file[tile]; ok && id.Type == levelTypeHash && !f.levelAuto && !f.levelClick[tile] {
+			return "Level\n(click to draw)"
+		}
+		return ""
 	}
 	g.TileImage = func(tile stingray.Hash) (*image.NRGBA, error) {
 		id, ok := f.file[tile]
@@ -554,7 +571,12 @@ func (a *guiApp) drawFileGrid() {
 	imgui.SetItemTooltip("Throw away these tiles and render them again")
 	imgui.SameLine()
 	imgui.TextDisabled(fmt.Sprintf("%v %v (%v drawn). Click: show in the Browser and Preview", len(ids), what, g.NumCached()))
-	if st.cur == gridTabLevels || st.cur == gridTabOther {
+	if st.cur == gridTabLevels && !f.levelUnits {
+		imgui.Checkbox("Draw all level tiles##files", &f.levelAuto)
+		imgui.SetItemTooltip("Off: a level tile is drawn only when you click it, because a level\nloads every unit it places and the window stalls while it draws.\nOn: draw every visible level tile, one per frame.")
+		imgui.SameLine()
+		imgui.TextDisabled("Big levels take a while to draw: every unit they place is loaded.")
+	} else if st.cur == gridTabLevels || st.cur == gridTabOther {
 		imgui.TextDisabled("Big levels take a while to draw: every unit they place is loaded.")
 	}
 	if st.cur == gridTabDecals {
@@ -573,6 +595,10 @@ func (a *guiApp) drawFileGrid() {
 	}
 	if tile, double, ok := g.Draw(ids, f.active, imutils.GlobalScale); ok {
 		f.active = tile
+		if f.levelClick == nil {
+			f.levelClick = make(map[stingray.Hash]bool)
+		}
+		f.levelClick[tile] = true
 		if id, ok := f.file[tile]; ok {
 			widgets.JumpToGamefile(id)
 		}
