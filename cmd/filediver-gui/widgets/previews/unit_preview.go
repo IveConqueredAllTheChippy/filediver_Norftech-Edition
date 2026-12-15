@@ -288,6 +288,7 @@ type UnitPreviewState struct {
 	capeKit    *datalib.UnitData      // fork (FORK.md 98): cape kit picked in the Kit Assembler (nil: the set's own)
 	capeOwn    *datalib.UnitData      // fork (FORK.md 98): cape kit of the assembled set, if it has one
 	capeUnits  map[stingray.Hash]bool // fork (FORK.md 98): cape-slot units of the assembly shown
+	kitMix     bool                   // fork (FORK.md 99): loadArmorSet takes kits of different sets
 }
 
 func NewUnitPreview(
@@ -2266,6 +2267,10 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		matrix:   mgl32.Ident4(),
 		children: []stingray.FileID{},
 		parent:   armorSets[selectedSet].Archive,
+	}
+	if pv.kitMix { // fork (FORK.md 99): mixed kits come from different sets
+		setId = mixSetID
+		armorSets = mixedKits(armorSets)
 	}
 	capeFrom := capeSourceKit(armorSets, setId)
 	// fork (FORK.md 98): the set's own cape kit colours its cape

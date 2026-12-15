@@ -9,8 +9,11 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/AllenDang/cimgui-go/imgui"
+	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
@@ -98,4 +101,159 @@ func (w *kitAssemblerWindow) capeFiles(gd *GameData, have []stingray.FileID) []s
 		}
 	}
 	return out
+}
+
+// kitMix is the Mix and match tab (FORK.md 99): one armour kit and one helmet kit from any
+// sets, with the cape picker's cape.
+type kitMix struct {
+	armour, helmet stingray.Hash // kit archives; zero = none
+	filter         [2]string     // combo filters
+	status         string
+}
+
+func (m *kitMix) fromGroup(g armorKitGroup) {
+	m.armour, m.helmet = stingray.Hash{}, stingray.Hash{}
+	for _, k := range g.kits {
+		switch k.Type {
+		case datalib.KitArmor:
+			m.armour = k.Archive
+		case datalib.KitHelmet:
+			m.helmet = k.Archive
+		}
+	}
+	m.status = ""
+}
+
+// kits gives the mix's kits that exist in the build, armour first.
+func (m *kitMix) kits(gd *GameData) []datalib.ArmorSet {
+	var out []datalib.ArmorSet
+	for _, a := range []stingray.Hash{m.armour, m.helmet} {
+		if k, ok := gd.ArmorSets[a]; ok && a != (stingray.Hash{}) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func kitLabel(k datalib.ArmorSet) string {
+	name := k.Name
+	if name == "" {
+		name = "(unnamed)"
+	}
+	return fmt.Sprintf("%v  (kit %v, set %v)", name, k.Id.Value, k.SetId)
+}
+
+// drawKitCombo draws a filterable combo of the build's kits of one type.
+func drawKitCombo(id string, w *kitAssemblerWindow, typ datalib.CustomizationKitType, sel *stingray.Hash, filter *string, none string) bool {
+	label := none
+	for _, k := range w.kitByName {
+		if k.Archive == *sel && *sel != (stingray.Hash{}) {
+			label = kitLabel(k)
+		}
+	}
+	changed := false
+	imgui.SetNextItemWidth(-1)
+	if imgui.BeginCombo(id, label) {
+		imgui.SetNextItemWidth(-1)
+		if imgui.IsWindowAppearing() {
+			imgui.SetKeyboardFocusHere()
+		}
+		imgui.InputTextWithHint("##filter", fnt.I.Search+" Filter by name or kit id...", filter, 0, nil)
+		f := strings.ToLower(strings.TrimSpace(*filter))
+		if imgui.SelectableBoolV(none, *sel == (stingray.Hash{}), 0, imgui.NewVec2(0, 0)) {
+			*sel, changed = stingray.Hash{}, true
+		}
+		for _, k := range w.kitByName {
+			if k.Type != typ {
+				continue
+			}
+			l := kitLabel(k)
+			if f != "" && !strings.Contains(strings.ToLower(l), f) {
+				continue
+			}
+			imgui.PushIDStr(k.Archive.String())
+			if imgui.SelectableBoolV(l, k.Archive == *sel, 0, imgui.NewVec2(0, 0)) {
+				*sel, changed = k.Archive, true
+			}
+			imgui.PopID()
+		}
+		imgui.EndCombo()
+	}
+	return changed
+}
+
+// drawMixTab draws the Mix and match tab: armour + helmet + cape from any sets.
+func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
+	m := &w.mix
+	imgui.PushTextWrapPos()
+	imgui.TextDisabled("Put together an armour, a helmet and a cape from different sets. Pick kits below (or press \"Mix from this set\" on the Armour kits tab), then assemble.")
+	imgui.PopTextWrapPos()
+	if imgui.BeginTableV("##mix", 2, imgui.TableFlagsSizingStretchProp, imgui.NewVec2(0, 0), 0) {
+		imgui.TableSetupColumnV("", imgui.TableColumnFlagsWidthFixed, 0, 0)
+		imgui.TableSetupColumnV("", imgui.TableColumnFlagsWidthStretch, 0, 0)
+		row := func(name string) {
+			imgui.TableNextRow()
+			imgui.TableNextColumn()
+			imgui.AlignTextToFramePadding()
+			imgui.TextUnformatted(name)
+			imgui.TableNextColumn()
+		}
+		row("Armour")
+		drawKitCombo("##mixarmour", w, datalib.KitArmor, &m.armour, &m.filter[0], "No armour")
+		row("Helmet")
+		drawKitCombo("##mixhelmet", w, datalib.KitHelmet, &m.helmet, &m.filter[1], "No helmet")
+		imgui.EndTable()
+	}
+	a.drawCapePicker(gd, w)
+	kits := m.kits(gd)
+	imgui.BeginDisabledV(len(kits) == 0)
+	if imgui.Button(fnt.I.Preview + " Assemble mix in Preview") {
+		ids := make([]uint32, len(kits))
+		for i, k := range kits {
+			ids[i] = k.Id.Value
+		}
+		if a.preview.ShowKitMix(ids, kits[0].Archive) {
+			w.lastActive = a.preview.ActiveID()
+			m.status = "Assembled the mix in Preview (Tree View: Any / Stocky / Slim / Cape)"
+		} else {
+			m.status = "Could not assemble the mix"
+		}
+	}
+	imgui.SetItemTooltip("Load the picked armour and helmet (all body types) and the armour's cape in Preview, each with its own kit's colours")
+	imgui.SameLine()
+	a.drawCapeToggle(w)
+	imgui.SameLine()
+	if imgui.Button(fnt.I.FileExport + " Select mix files for export") {
+		files, missing := w.setFiles(gd, armorKitGroup{kits: kits})
+		files = append(files, w.capeFiles(gd, files)...)
+		if w.replaceExport {
+			clear(a.filesSelectedForExport)
+		}
+		for _, id := range files {
+			a.filesSelectedForExport[id] = struct{}{}
+		}
+		m.status = fmt.Sprintf("%v files selected for export", len(files))
+		if missing > 0 {
+			m.status += fmt.Sprintf(" (%v named in the table are not in this game build)", missing)
+		}
+		m.status += ". Use the Export window to write them."
+	}
+	imgui.EndDisabled()
+	if m.status != "" {
+		imgui.PushTextWrapPos()
+		imgui.TextUnformatted(m.status)
+		imgui.PopTextWrapPos()
+	}
+	if len(kits) > 0 {
+		imgui.Separator()
+		for _, k := range kits {
+			imutils.Textf("%v %v", k.Type.String(), k.Name)
+			imgui.SameLine()
+			imgui.TextDisabled(fmt.Sprintf("kit %v  set %v  rarity %v", k.Id.Value, k.SetId, k.Rarity.String()))
+			if k.Passive != nil && k.Passive.Name != "" {
+				imgui.SameLine()
+				imgui.TextDisabled(" passive " + k.Passive.Name)
+			}
+		}
+	}
 }

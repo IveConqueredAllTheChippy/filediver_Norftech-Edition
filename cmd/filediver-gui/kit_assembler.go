@@ -58,6 +58,7 @@ type kitAssemblerWindow struct {
 	hideCape      bool               // FORK.md 97: "Show cape" off
 	capeKit       stingray.Hash      // FORK.md 98: archive of the cape kit picked for the cape's colours (zero: the set's own)
 	capeKits      []datalib.ArmorSet // FORK.md 98: cape kits of the build, by name
+	mix           kitMix             // FORK.md 99: Mix and match tab
 	status        string
 	lastActive    stingray.FileID
 
@@ -375,6 +376,10 @@ func (a *guiApp) drawKitAssemblerWindow() {
 		a.drawMountedTab(gd, w, active)
 		imgui.EndTabItem()
 	}
+	if imgui.BeginTabItemV("Mix and match###mixtab", nil, tabFlags(3)) { // FORK.md 99
+		a.drawMixTab(gd, w)
+		imgui.EndTabItem()
+	}
 	w.selectTab = 0
 	imgui.EndTabBar()
 }
@@ -475,6 +480,12 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 	imgui.SetItemTooltip("Load every piece of the set (armor + helmet, all body types) in Preview with the set's own colours")
 	imgui.SameLine()
 	a.drawCapeToggle(w)
+	imgui.SameLine()
+	if imgui.Button("Mix from this set") { // FORK.md 99
+		w.mix.fromGroup(g)
+		w.selectTab = 3
+	}
+	imgui.SetItemTooltip("Take this set's armour and helmet into the Mix and match tab, to swap pieces from other sets")
 	a.drawCapePicker(gd, w)
 	imgui.SameLine()
 	if imgui.Button(fnt.I.FileExport + " Select set files for export") {

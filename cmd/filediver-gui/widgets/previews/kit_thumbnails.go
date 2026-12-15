@@ -370,7 +370,9 @@ func (t *UnitThumbnails) RenderAssembly(kitIDs []uint32, capeKitID uint32, w, h,
 		}
 		pv.selectedSet = int64(kitIDs[0])
 		pv.kitMaxEdge = 0.45
+		pv.kitMix = true // FORK.md 99: any kits together, as the Kit Assembler's Mix and match
 		pv.loadArmorSet(sets)
+		pv.kitMix = false
 		pv.kitMaxEdge = 0
 		if len(pv.objects) == 0 {
 			return fmt.Errorf("no meshes (%d kits)", len(sets))

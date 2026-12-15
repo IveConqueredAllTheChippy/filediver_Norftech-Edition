@@ -129,3 +129,56 @@ func (pv *UnitPreviewState) SetCapeKit(colours *datalib.UnitData) {
 
 // CapeOwnKit reports whether the assembly shown has a cape kit of its own.
 func (pv *UnitPreviewState) CapeOwnKit() bool { return pv.capeOwn != nil }
+
+// mixSetID stands in for the set id of a mixed assembly (FORK.md 99); no real set uses it.
+const mixSetID = ^uint32(0)
+
+// mixedKits gives copies of the kits with the shared stand-in set id, so a mixed assembly
+// loads every kit; the cape is the armour's (capeSourceKit), coloured by the picked cape kit.
+func mixedKits(sets []datalib.ArmorSet) []datalib.ArmorSet {
+	out := make([]datalib.ArmorSet, len(sets))
+	for i, s := range sets {
+		s.SetId = mixSetID
+		out[i] = s
+	}
+	return out
+}
+
+// LoadKitMix assembles kits of different sets together (Kit Assembler "Mix and match"):
+// typically one armour and one helmet. The cape follows SetCapeKit / SetCapeShown. The first
+// kit names the assembly. Returns false if none of the kits is known.
+func (pv *UnitPreviewState) LoadKitMix(kitIDs []uint32) bool {
+	var sets []datalib.ArmorSet
+	for _, id := range kitIDs {
+		for _, s := range pv.armorSets {
+			if s.Id.Value == id {
+				sets = append(sets, s)
+			}
+		}
+	}
+	if len(sets) == 0 {
+		return false
+	}
+	ctx := make([]stingray.Hash, 0, len(sets))
+	for _, s := range sets {
+		ctx = append(ctx, s.Archive)
+	}
+	slices.SortFunc(ctx, stingray.Hash.Cmp)
+	pv.armorContextArchives = ctx
+	pv.selectedSet = int64(sets[0].Id.Value)
+	pv.kitMix = true
+	defer func() { pv.kitMix = false }()
+	pv.loadArmorSet(sets)
+	return true
+}
+
+// ShowKitMix assembles kits of different sets in the unit preview (FORK.md 99).
+func (pv *AutoPreview) ShowKitMix(kitIDs []uint32, archive stingray.Hash) bool {
+	if !pv.previews.unit.LoadKitMix(kitIDs) {
+		return false
+	}
+	pv.err = nil
+	pv.activeType = AutoPreviewUnit
+	pv.activeID = stingray.NewFileID(archive, ArmorSetTypeHash)
+	return true
+}

@@ -647,6 +647,12 @@ Then upstream master was merged in, and on top of that:
     cape mesh (it showed nothing: cape kits list no unit). `gridharness -kitset` renders assemblies
     (`ids,...` with `cId` for the cape kit; `;` between pictures) from behind and in front.
 
+99. **Kit Assembler: Mix and match**: a third tab puts an armour kit and a helmet kit of any sets together
+    (filterable lists by name or kit id, "No helmet" / "No armour" allowed) with the cape picker's cape; "Mix from
+    this set" on the Armour kits tab copies the set shown into it. "Assemble mix in Preview" loads every body type,
+    each piece with its own kit's colours; the cape is the armour's. "Select mix files for export" ticks the
+    mix's units and textures plus the picked cape kit's. The normal set assembly is unchanged.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section
