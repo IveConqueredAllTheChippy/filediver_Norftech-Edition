@@ -524,6 +524,14 @@ Then upstream master was merged in, and on top of that:
     any other file had been previewed, crashed ("Missing EndTabBar()" after a nil map write in the set
     loader). The preview now makes its node map itself, skips the Helldiver skeleton and state
     machine if the avatar unit can't be read, and ignores an empty set list.
+85. **Cape emblems**: capes now show their emblems and stickers. Each cape kit's `cape_lut` holds up
+    to four emblem layers per colour region (columns 4-6, 7-9, 10-12, 13-15: where on the cape, which
+    part of the shared `decal_sheet` atlas with rotation and zoom, opacity/mirror); `lut.frag` draws
+    them over the region colour on the outside of the cape, cut at half alpha like the game. Layers
+    with opacity 0 are off. Maths after the fork's Blender cape shader (`create_cape_layer`, which
+    draws layer 1 only). Not done: the cape gradient and the stitching/overlay columns 0-3.
+    There are two cape meshes: `medium_cape` (every kit without a unit of its own) and
+    `shock_trooper_cape` (5 kits); different cape shapes come from each kit's alpha mask.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

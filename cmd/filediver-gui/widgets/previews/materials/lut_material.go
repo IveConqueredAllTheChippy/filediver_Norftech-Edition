@@ -19,6 +19,7 @@ var lutTextureNames = []string{
 	"pattern_masks_array",
 	"id_masks_array",
 	"ibl_brdf_lut",
+	"cape_lut", // fork: cape emblem layers (lut.frag capeEmblemLayer)
 }
 
 var lutShaderSources = []string{
