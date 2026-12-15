@@ -308,7 +308,7 @@ func (a *guiApp) drawUsedInWindow() {
 		}
 		w.scanning, w.scanResult = false, nil
 		w.scanFor, w.scanHits, w.scanErr, w.scanFinished = stingray.FileID{}, nil, nil, false
-		w.back, w.target = nil, stingray.FileID{}
+		w.back, w.target, w.pinned = nil, stingray.FileID{}, false
 		a.startUsedInIndex(false)
 	}
 	a.pollUsedIn()

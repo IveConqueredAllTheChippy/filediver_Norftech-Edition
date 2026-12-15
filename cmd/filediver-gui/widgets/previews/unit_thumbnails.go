@@ -354,8 +354,8 @@ again:
 			if _, ok := pv.objects[hash]; !ok {
 				continue
 			}
-			if !withSky && pv.skyUnits[hash] != skyUnitNone {
-				continue
+			if kind := pv.skyUnits[hash]; kind != skyUnitNone && (!withSky || kind == skyUnitDome) {
+				continue // in the retry only domes stay out (they stay hidden, see below)
 			}
 			m := world(nodeName)
 			for name := range pv.objects[hash] {
@@ -369,10 +369,17 @@ again:
 		}
 	}
 	if !box.any && !withSky && len(pv.skyUnits) != 0 {
-		// nothing but sky units: the tile draws them as placed (sky mode would hide
-		// the dome and move the planets with the camera, away from this framing)
+		// nothing but sky units: the tile draws the sky objects as placed (sky mode
+		// would move them with the camera, away from this framing); domes stay in the
+		// map, so they stay hidden unless the mode is As placed
 		withSky = true
-		pv.skyUnits = nil
+		domes := map[stingray.FileID]skyUnitKind{}
+		for id, kind := range pv.skyUnits {
+			if kind == skyUnitDome && viewportSkyUnitsMode != SkyUnitsPlaced {
+				domes[id] = kind
+			}
+		}
+		pv.skyUnits = domes
 		goto again
 	}
 	if !box.any {
