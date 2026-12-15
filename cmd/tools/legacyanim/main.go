@@ -296,7 +296,7 @@ func (e *env) scan() {
 }
 
 func main() {
-	src := flag.String("src", `C:\hd2-archive-backup`, "game data folder or archive store")
+	src := flag.String("src", "", "game data folder or archive store (required)")
 	build := flag.String("build", "", "archived build label")
 	u := flag.String("unit", "", "unit (hash or path)")
 	clip := flag.String("clip", "", "with -unit: only this clip")
@@ -304,6 +304,10 @@ func main() {
 	boneF := flag.String("bone", "", "units whose .bones names a bone containing this, and whether their clips move it")
 	findF := flag.String("find", "", "clips whose name contains this (or tracks=N): track count, which tracks move")
 	flag.Parse()
+	if *src == "" {
+		fmt.Fprintln(os.Stderr, "legacyanim: -src is required (game data folder or archive store)")
+		os.Exit(2)
+	}
 	ctx := context.Background()
 	var dd *stingray.DataDir
 	var err error
