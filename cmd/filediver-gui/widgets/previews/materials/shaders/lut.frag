@@ -20,6 +20,7 @@ uniform sampler2D base_data;
 uniform sampler2D material_lut;
 uniform sampler2DArray pattern_masks_array;
 uniform sampler2DArray id_masks_array;
+uniform sampler2D cape_lut;
 
 layout(shared, binding = 0) uniform LutSettingsBlock {
     uint seed;
@@ -74,6 +75,59 @@ uint getCapeLutRow() {
     return min(row, uint(textureSize(material_lut, 0).y - 1));
 }
 
+// fork: cape emblems. The kit's cape_lut (16x5, one row per material_lut row) holds four
+// emblem layers in columns 4-6, 7-9, 10-12 and 13-15:
+//   a = where on the cape (decal UV set): centre xy, size zw
+//   b = which part of decal_sheet (the shared emblem atlas): centre xy in -1..1, rotation z
+//       (radians), zoom w (a negative zoom turns the emblem a quarter turn)
+//   c = y: opacity, 0 = layer off, a negative value mirrors the emblem
+// Maths after the cape layer of the fork's Blender cape shader (create_cape_layer), which
+// draws layer 1 only; the opacity/off rule comes from the data (unused layers have c.y 0).
+vec4 capeEmblemLayer(uint row, int col) {
+    vec4 a = texelFetch(cape_lut, ivec2(col, row), 0);
+    vec4 b = texelFetch(cape_lut, ivec2(col + 1, row), 0);
+    vec4 c = texelFetch(cape_lut, ivec2(col + 2, row), 0);
+    float opacity = abs(c.y);
+    if (opacity <= 0.0) {
+        return vec4(0.0);
+    }
+    vec2 size = max(a.zw, vec2(0.0001));
+    // 0..1 inside the placement box
+    vec2 box = (fragUV2 - (a.xy - a.zw * 0.5)) / size;
+    float s = sin(b.z);
+    float co = cos(b.z);
+    vec2 centred = (box - 0.5) * a.zw;
+    vec2 turned = vec2(dot(centred, vec2(co, s)), dot(centred, vec2(-s, co))) / size;
+    if (abs(turned.x) >= 0.5 || abs(turned.y) >= 0.5) {
+        return vec4(0.0);
+    }
+    vec2 m = (box * 2.0 - 1.0) * a.zw;
+    vec2 r = vec2(dot(m, vec2(co, s)), dot(m, vec2(-s, co)));
+    if (b.w < 0.0) {
+        r = vec2(-r.y, r.x);
+    }
+    r /= max(abs(b.w), 0.0001);
+    if (c.y < 0.0) {
+        r.x = -r.x;
+    }
+    vec2 atlas = (b.xy + r) * 0.5;
+    if (abs(atlas.x) >= 0.5 || abs(atlas.y) >= 0.5) {
+        return vec4(0.0);
+    }
+    vec4 emblem = texture(decal_sheet, atlas + 0.5);
+    // the game cuts emblems at half alpha; a narrow ramp keeps the edge from stair-stepping
+    float alpha = smoothstep(0.45, 0.55, emblem.a) * min(opacity, 1.0);
+    return vec4(emblem.rgb, alpha);
+}
+
+vec3 applyCapeEmblems(vec3 color, uint row) {
+    for (int layer = 0; layer < 4; layer++) {
+        vec4 emblem = capeEmblemLayer(row, 4 + layer * 3);
+        color = mix(color, emblem.rgb, emblem.a);
+    }
+    return color;
+}
+
 uint getMaterialLutRow() {
     if (cape_mask) {
         return getCapeLutRow();
@@ -118,6 +172,10 @@ void main() {
         // fork: capes use column 0 of their LUT row as the colour (display values, as the
         // game's cape mod guides use it); the armour detail/camo path darkened them to brown.
         vec4 cape_color = vec4(texelFetch(material_lut, ivec2(0, material_lut_row), 0).rgb, 1.0);
+        if (!gl_FrontFacing && textureSize(cape_lut, 0).x >= 16) {
+            // emblems on the outside only (see cape_mask for why this is !gl_FrontFacing)
+            cape_color.rgb = applyCapeEmblems(cape_color.rgb, material_lut_row);
+        }
         float cape_roughness = clamp(texelFetch(material_lut, ivec2(10, material_lut_row), 0).x, 0.35, 1.0);
         fragColor = calculateLighting(cape_color, cape_roughness, 0.0, 0.0, base_data_sample.z, normal, 1.0, 1.0);
         return;
