@@ -574,6 +574,14 @@ Then upstream master was merged in, and on top of that:
     files whose every part is in the folder; untick it for the whole build. With `lean-sizes.tsv.gz`
     next to Filediver (made by `patch-exporter sizes` on a full archive; sizes and build names
     only), Cut content downloads says **about how many MiB** the ticked files take before you start.
+90. **Game Stats on its own (`hd2stats`) and a Videos group**: the Game Stats window moved to
+    `cmd/internal/statsview`, shared by Filediver and a new small program `cmd/hd2stats` that is only
+    the stats: bundled history of every archived build, compare, history of each stat, patch notes,
+    "Add to my stats history" (same folder as Filediver's), and File > Read a game folder for a build
+    newer than the bundle (your own key file, path only). Filediver's window is unchanged. Game Stats
+    gains a **Videos** group from the video flow settings table (what the ship's screens play): one
+    item per video segment with its video, random video playlist, voice lines (text in the tooltip)
+    and start/stop sound keys; the stripped 8.0.x segment is named by offset (marked ?).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

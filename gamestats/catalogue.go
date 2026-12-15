@@ -33,11 +33,12 @@ const (
 	GroupPassives   = "Armour passives"
 	GroupHelldiver  = "Helldiver"
 	GroupEnemies    = "Enemies"
+	// GroupVideos (videos.go): what the ship's screens play.
 )
 
 // Groups lists the groups in display order.
 var Groups = []string{GroupStratagems, GroupPrimaries, GroupSidearms, GroupSupport, GroupThrowables, GroupBackpacks, GroupOther,
-	GroupArmour, GroupPassives, GroupHelldiver, GroupEnemies}
+	GroupArmour, GroupPassives, GroupHelldiver, GroupEnemies, GroupVideos}
 
 // KeyStats is the section of an item's headline stats.
 const KeyStats = "Key stats"
@@ -124,6 +125,7 @@ func Read(b *dltables.Build, label string, text Text, names Names) (*Catalogue, 
 	c.Items = append(c.Items, r.armour()...)
 	c.Items = append(c.Items, r.helldiver()...)
 	c.Items = append(c.Items, r.enemies()...)
+	c.Items = append(c.Items, r.videos()...)
 	rekeyStratagems(c.Items)
 	SortItems(c.Items)
 	return c, nil

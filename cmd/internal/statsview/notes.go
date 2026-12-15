@@ -2,7 +2,7 @@
 // Copyright (C) 2026 IveConqueredAllTheChippy
 // Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
 
-package main
+package statsview
 
 // Game Stats "Print patch notes": writes every stat that changed between the compare
 // build and the shown build to a file, the way the wiki's balance notes read, as
@@ -17,6 +17,7 @@ import (
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/ncruces/zenity"
+	"github.com/skratchdot/open-golang/open"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/gamestats"
@@ -24,7 +25,7 @@ import (
 
 const notesPopup = "Print patch notes"
 
-// patchNotesState is the popup's state (kept in gameStatsWindow, guarded by its mu).
+// patchNotesState is the popup's state (kept in Window, guarded by its mu).
 type patchNotesState struct {
 	open     bool
 	each     bool // one section per patch between the two builds
@@ -35,8 +36,7 @@ type patchNotesState struct {
 }
 
 // drawPatchNotesButton draws the button that opens the popup; ci is the compare build.
-func (a *guiApp) drawPatchNotesButton(ci int) {
-	w := &a.gameStats
+func (w *Window) drawPatchNotesButton(ci int) {
 	imgui.BeginDisabledV(ci < 0 || w.notes.busy)
 	if imgui.Button(fnt.I.Print + " Print patch notes...") {
 		w.notes.open = true
@@ -51,8 +51,7 @@ func (a *guiApp) drawPatchNotesButton(ci int) {
 	}
 }
 
-func (a *guiApp) drawPatchNotesPopup(ci int) {
-	w := &a.gameStats
+func (w *Window) drawPatchNotesPopup(ci int) {
 	n := &w.notes
 	if n.open {
 		n.open = false
@@ -76,15 +75,15 @@ func (a *guiApp) drawPatchNotesPopup(ci int) {
 
 	imgui.TextUnformatted("Format:")
 	imgui.SameLine()
-	if imgui.RadioButtonBool("Markdown (.md)", !a.preferences.PatchNotesHTML) && a.preferences.PatchNotesHTML {
-		a.preferences.PatchNotesHTML = false
-		a.preferences.Save(a.preferencesPath)
+	if imgui.RadioButtonBool("Markdown (.md)", !*w.Prefs.PatchNotesHTML) && *w.Prefs.PatchNotesHTML {
+		*w.Prefs.PatchNotesHTML = false
+		w.Prefs.save()
 	}
 	imgui.SetItemTooltip("Plain text with headings and lists; reads well in Obsidian, VS Code, GitHub or Discord.")
 	imgui.SameLine()
-	if imgui.RadioButtonBool("Web page (.html)", a.preferences.PatchNotesHTML) && !a.preferences.PatchNotesHTML {
-		a.preferences.PatchNotesHTML = true
-		a.preferences.Save(a.preferencesPath)
+	if imgui.RadioButtonBool("Web page (.html)", *w.Prefs.PatchNotesHTML) && !*w.Prefs.PatchNotesHTML {
+		*w.Prefs.PatchNotesHTML = true
+		w.Prefs.save()
 	}
 	imgui.SetItemTooltip("One file that opens in any browser: coloured better/worse marks, a filter box,\nlight and dark mode. Nothing to install to read it.")
 
@@ -103,7 +102,7 @@ func (a *guiApp) drawPatchNotesPopup(ci int) {
 
 	imgui.BeginDisabledV(n.busy)
 	if imgui.Button(fnt.I.Save + " Save...") {
-		a.savePatchNotes(from, to)
+		w.savePatchNotes(from, to)
 	}
 	imgui.EndDisabled()
 	if n.busy {
@@ -115,28 +114,27 @@ func (a *guiApp) drawPatchNotesPopup(ci int) {
 	}
 	if n.path != "" && !n.busy {
 		if imgui.Button(fnt.I.OpenInNew + " Open file") {
-			openPath(n.path)
+			open.Start(n.path)
 		}
 		imgui.SameLine()
 		if imgui.Button(fnt.I.FolderOpen + " Open folder") {
-			openPath(filepath.Dir(n.path))
+			open.Start(filepath.Dir(n.path))
 		}
 	}
 }
 
 // savePatchNotes asks where to save and writes the notes in the background.
-func (a *guiApp) savePatchNotes(from, to int) {
-	w := &a.gameStats
+func (w *Window) savePatchNotes(from, to int) {
 	n := &w.notes
-	html := a.preferences.PatchNotesHTML
+	html := *w.Prefs.PatchNotesHTML
 	ext := ".md"
 	if html {
 		ext = ".html"
 	}
 	name := "patch-notes_" + fileSafe(w.label(from)) + "_to_" + fileSafe(w.label(to)) + ext
-	dir := a.preferences.PatchNotesDir
+	dir := *w.Prefs.PatchNotesDir
 	if dir == "" {
-		dir = a.preferences.ExportOutputDir
+		dir = w.Prefs.DefaultDir
 	}
 	if dir != "" {
 		name = filepath.Join(dir, name)
@@ -155,8 +153,8 @@ func (a *guiApp) savePatchNotes(from, to int) {
 	if filepath.Ext(path) == "" {
 		path += ext
 	}
-	a.preferences.PatchNotesDir = filepath.Dir(path)
-	a.preferences.Save(a.preferencesPath)
+	*w.Prefs.PatchNotesDir = filepath.Dir(path)
+	w.Prefs.save()
 
 	// Everything the writer needs, so it does not touch the window's caches.
 	hist, live, named, each, newStats := w.hist, w.live, !w.showUnnamed, n.each && to-from > 1, n.newStats
