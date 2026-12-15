@@ -90,6 +90,7 @@ func usedInCachePath(fp uint64) string {
 func (a *guiApp) startUsedInIndex(rebuild bool) {
 	w := &a.usedIn
 	dir := a.gameData.DataDir
+	lean := a.gameData.Held != nil // a lean download (FORK.md 89)
 	w.dir = dir
 	w.idx, w.err = nil, nil
 	w.building = true
@@ -127,8 +128,9 @@ func (a *guiApp) startUsedInIndex(rebuild bool) {
 			idx.Fingerprint = fp
 			// an index with unreadable files (a lean download: parts not in the store yet) is
 			// not saved, so later downloads of the same build get a fresh index; files that
-			// were read but not parsed don't change between runs and don't stop the save
-			if path != "" && idx.Unreadable == 0 && os.MkdirAll(filepath.Dir(path), 0o755) == nil {
+			// were read but not parsed, or unreadable files of a full build, don't change
+			// between runs and don't stop the save
+			if path != "" && (idx.Unreadable == 0 || !lean) && os.MkdirAll(filepath.Dir(path), 0o755) == nil {
 				if f, err := os.Create(path + ".tmp"); err == nil {
 					serr := idx.Save(f)
 					f.Close()
@@ -282,7 +284,29 @@ func (a *guiApp) drawUsedInButton(sameLine bool) {
 	imgui.SetItemTooltip("List every file that uses this one (levels, prefabs, units, materials...)")
 }
 
+// usedInDropOldBuild runs every frame, with the window open or not: when another build
+// was opened it cancels the old build's index and scan and clears the window's state
+// (startUsedInIndex gives a new result channel, so a late result of the old one is never
+// read). The window indexes the new build when it is next drawn.
+func (a *guiApp) usedInDropOldBuild() {
+	w := &a.usedIn
+	if w.dir == nil || a.gameData == nil || a.gameData.DataDir == nil || w.dir == a.gameData.DataDir {
+		return
+	}
+	if w.cancel != nil {
+		w.cancel()
+	}
+	if w.scanCancel != nil {
+		w.scanCancel()
+	}
+	w.dir, w.idx, w.err, w.building, w.result = nil, nil, nil, false, nil
+	w.scanning, w.scanResult = false, nil
+	w.scanFor, w.scanHits, w.scanErr, w.scanFinished = stingray.FileID{}, nil, nil, false
+	w.back, w.target, w.pinned = nil, stingray.FileID{}, false
+}
+
 func (a *guiApp) drawUsedInWindow() {
+	a.usedInDropOldBuild()
 	if !a.isUsedInOpen {
 		return
 	}
@@ -297,18 +321,6 @@ func (a *guiApp) drawUsedInWindow() {
 		return
 	}
 	if w.dir != a.gameData.DataDir {
-		// another build was opened: drop the old build's index, scan and history (a running
-		// index or scan is cancelled; startUsedInIndex gives it a new result channel, so a
-		// late result of the old one is never read)
-		if w.cancel != nil {
-			w.cancel()
-		}
-		if w.scanCancel != nil {
-			w.scanCancel()
-		}
-		w.scanning, w.scanResult = false, nil
-		w.scanFor, w.scanHits, w.scanErr, w.scanFinished = stingray.FileID{}, nil, nil, false
-		w.back, w.target, w.pinned = nil, stingray.FileID{}, false
 		a.startUsedInIndex(false)
 	}
 	a.pollUsedIn()
