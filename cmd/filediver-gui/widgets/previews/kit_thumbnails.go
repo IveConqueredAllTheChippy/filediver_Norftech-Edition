@@ -258,7 +258,7 @@ func (t *UnitThumbnails) frameKit(hiddenBody stingray.Hash, aspect, widthFit flo
 	var pts []mgl32.Vec3
 	var box boxAcc
 	units := 0
-	for _, body := range []string{"body_any", "body_male", "body_female"} {
+	for _, body := range []string{"body_any", "body_male", "body_female", "body_cape"} { // body_cape: FORK.md 97
 		bodyHash := stingray.Sum(body)
 		node, ok := pv.nodes[bodyHash]
 		if !ok || bodyHash == hiddenBody {

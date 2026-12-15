@@ -146,6 +146,7 @@ var armorCamos = []enum.CamouflageType{
 
 type UnitPreviewState struct {
 	kitInfoOverride *datalib.UnitData // set only by the batch kit renderer
+	capeHidden      bool              // fork (FORK.md 97): Kit Assembler "Show cape" off: the Cape group starts hidden
 	kitMaxEdge      float32           // batch kit renderer: drop triangles with an edge longer than this (metres), 0 = keep all
 	fb              *widgets.GLViewState
 	ml              *preview_mats.MaterialManager
@@ -2251,12 +2252,23 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		children: []stingray.FileID{},
 		parent:   armorSets[selectedSet].Archive,
 	}
+	pv.nodes[bodyCapeNode] = unitPreviewNode{ // fork (FORK.md 97)
+		name:     "Cape",
+		shown:    !pv.capeHidden,
+		matrix:   mgl32.Ident4(),
+		children: []stingray.FileID{},
+		parent:   armorSets[selectedSet].Archive,
+	}
+	capeFrom := capeSourceKit(armorSets, setId)
 	loaded := map[stingray.FileID]bool{} // fork (FORK.md 82): a piece shared by two kits is loaded once
 	for _, set := range armorSets {
 		if set.SetId != setId {
 			continue
 		}
 		for childHash := range set.UnitMetadata {
+			if set.UnitMetadata[childHash].Slot == datalib.SlotCape && set.Archive != capeFrom {
+				continue // fork (FORK.md 97): one cape per assembly
+			}
 			fileId := stingray.NewFileID(childHash, UNIT)
 			if loaded[fileId] {
 				continue
@@ -2274,6 +2286,13 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 				pv.objectsStateMachines = make(map[stingray.FileID]stingray.FileID)
 			}
 			pv.objectsStateMachines[fileId] = stingray.NewFileID(avatarStateMachine, STATEMACHINE)
+			// fork (FORK.md 97): cape-slot pieces get a group of their own, so the cape can be hidden
+			if set.UnitMetadata[childHash].Slot == datalib.SlotCape {
+				node := pv.nodes[bodyCapeNode]
+				node.children = append(node.children, fileId)
+				pv.nodes[bodyCapeNode] = node
+				continue
+			}
 			switch set.UnitMetadata[childHash].BodyType {
 			case datalib.BodyTypeAny:
 				node := pv.nodes[stingray.Sum("body_any")]
@@ -2298,6 +2317,7 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 			stingray.NewFileID(stingray.Sum("body_any"), stingray.Hash{}),
 			stingray.NewFileID(stingray.Sum("body_male"), stingray.Hash{}),
 			stingray.NewFileID(stingray.Sum("body_female"), stingray.Hash{}),
+			stingray.NewFileID(bodyCapeNode, stingray.Hash{}),
 		},
 		parent: stingray.Hash{},
 	}

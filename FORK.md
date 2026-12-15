@@ -633,6 +633,12 @@ Then upstream master was merged in, and on top of that:
     GUI thread, so level tiles are now drawn only once clicked ("Level (click to draw)"); the Levels tab's
     "Draw all level tiles" switch draws every visible one as before. Prefab and SpeedTree tiles are unchanged.
 
+97. **Kit Assembler: cape on/off**: an armour kit lists its cape mesh (`medium_cape`, or `shock_trooper_cape`
+    for a few sets) as a cape-slot piece. Assembled kits now put cape-slot pieces in a "Cape" group of their own
+    (Tree View: Any / Stocky / Slim / Cape), and the Kit Assembler's "Show cape" checkbox hides or shows it at
+    once; the choice holds for later assemblies. Only one kit's cape is loaded per assembly (the armour's
+    first; two helmet kits list a cape too, which could put two capes on top of each other).
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

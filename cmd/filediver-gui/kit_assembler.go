@@ -55,6 +55,7 @@ type kitAssemblerWindow struct {
 	matchFrom     string
 	selectedSet   int // index into matches
 	replaceExport bool
+	hideCape      bool // FORK.md 97: "Show cape" off
 	status        string
 	lastActive    stingray.FileID
 
@@ -464,6 +465,8 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 		}
 	}
 	imgui.SetItemTooltip("Load every piece of the set (armor + helmet, all body types) in Preview with the set's own colours")
+	imgui.SameLine()
+	a.drawCapeToggle(w)
 	imgui.SameLine()
 	if imgui.Button(fnt.I.FileExport + " Select set files for export") {
 		files, missing := w.setFiles(gd, g)
