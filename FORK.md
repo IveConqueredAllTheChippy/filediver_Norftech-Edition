@@ -529,8 +529,8 @@ Then upstream master was merged in, and on top of that:
     prefabs that place it and the levels that place those). Read from every unit (bones, state
     machine, geometry group, materials), material (base material, textures), state machine
     (animations, with the state's name), level (placed units and prefabs with their object names,
-    embedded prefabs, plants, particle effects, material overrides), prefab (units, nested prefabs)
-    SpeedTree plant (materials) and package (every file it loads). The index is built in the background the first time (about a
+    embedded prefabs, plants, particle effects, material overrides), prefab (units, nested prefabs),
+    SpeedTree plant (materials) and package (every file it loads). The index is built in the background the first time (a
     second or two on 8.0.x) and saved per build in the user cache folder (`filediver\used-in\`). Also shows the
     archives that hold the file, and for ship videos and the cutscene sound banks the video -> voice
     line -> subtitles -> Wwise event links found in the 8.0.1 VideoFlowSettings table (seed in
