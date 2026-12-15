@@ -335,7 +335,7 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 	viewModel := view.Mul4(model)
 	for _, it := range pv.seeThroughMeshes {
 		obj, ok := pv.objects[it.fileID][it.mesh]
-		if !ok || obj.numInstances <= 0 {
+		if !ok || obj.numInstances <= 0 || pv.skyUnitInSkyPass(it.fileID) { // fork: sky objects stay opaque (FORK.md 90)
 			continue
 		}
 		it.depth = pv.meshViewDepth(it.fileID, it.mesh, &obj, viewModel)

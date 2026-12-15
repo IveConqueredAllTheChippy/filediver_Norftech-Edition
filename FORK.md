@@ -524,6 +524,22 @@ Then upstream master was merged in, and on top of that:
     any other file had been previewed, crashed ("Missing EndTabBar()" after a nil map write in the set
     loader). The preview now makes its node map itself, skips the Helldiver skeleton and state
     machine if the avatar unit can't be read, and ignores an empty set list.
+89. **post-processing** (lightbulb popup and Preferences, "Post-processing"): an optional stack for the
+    interactive preview in the spirit of the old ReShade presets: ambient occlusion from the depth buffer,
+    bloom on bright parts, a filmic tone curve (Narkowicz's published ACES fit) or a soft one, exposure,
+    saturation, contrast, warmth, vignette, sharpening and edge smoothing. Presets Off (default),
+    Game-like, Cinematic, Clean and Custom (sliders, saved in preferences). Own shaders, no ReShade code.
+    Off leaves the render loop as it was; Model Grid tiles never use it. When on, the scene draws into a
+    float framebuffer, so colours above white survive for bloom and the tone curve.
+    `gridharness/postcheck` draws a made-up scene with every preset (no game data needed).
+90. **sky spheres in levels**: levels place their sky as units from `content/art_shared/skydome/` (the
+    dome `skydome_custom` / mesh `g_skydome`, and planets, moons, rings, suns, asteroid belts). Drawn as
+    placed they were big spheres in the middle of the map that hid it and pushed the zoom far out. New
+    "Sky spheres" picker (lightbulb popup, Preferences): Sky mode (default) hides the dome (the Sky picker
+    of item 72 shows instead) and draws the sky objects around the camera, behind the level, like the
+    game's sky layer; As placed (as before); Hidden. Sky units no longer set the level's zoom limit or
+    auto zoom. Found by unit name, mesh `g_skydome`, or a material under that folder. Single units always
+    draw as placed. The game's procedural atmosphere, cloud and space backdrop shaders are not done.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

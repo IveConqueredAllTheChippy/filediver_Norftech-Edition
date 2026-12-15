@@ -181,6 +181,9 @@ func DrawViewportLookButton() {
 		}
 		imgui.Separator()
 		DrawViewportSkyCombo("Sky")
+		DrawViewportSkyUnitsCombo("Sky spheres") // fork: FORK.md 90
+		imgui.Separator()
+		DrawViewportPostCombo("Post-processing") // fork: FORK.md 89
 		imgui.Separator()
 		DrawViewportSeeThroughCheckbox()
 		imgui.EndPopup()

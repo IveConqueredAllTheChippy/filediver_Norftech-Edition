@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,16 +15,19 @@ type Preferences struct {
 	AutoCheckForUpdates            bool
 	PreviewVideoVerticalResolution int
 	AllowVideoMP4Export            bool
-	ViewportLighting               string  // fork: viewport lighting preset name
-	ViewportSeeThrough             bool    // fork: see-through glass pass
-	ViewportSeeThroughNoFX         bool    // fork: see-through pass leaves effects solid
-	ViewportGlassOpacity           float32 // fork: glass opacity, 0 = default 35%
-	ViewportShieldsOff             bool    // fork: energy shields hidden instead of glowing
-	ViewportSky                    string  // fork: sky background name, "" = off
-	BrowserView                    string  // fork: "folders" (or empty) or "list"
-	TableKeyFile                   string  // fork: path of the user's own table key file (only the path, never the key)
-	PatchNotesHTML                 bool    // fork: Game Stats patch notes as HTML instead of Markdown
-	PatchNotesDir                  string  // fork: folder the last patch notes were saved to
+	ViewportLighting               string                // fork: viewport lighting preset name
+	ViewportSeeThrough             bool                  // fork: see-through glass pass
+	ViewportSeeThroughNoFX         bool                  // fork: see-through pass leaves effects solid
+	ViewportGlassOpacity           float32               // fork: glass opacity, 0 = default 35%
+	ViewportShieldsOff             bool                  // fork: energy shields hidden instead of glowing
+	ViewportSky                    string                // fork: sky background name, "" = off
+	ViewportSkyUnits               int                   // fork: sky spheres in levels: 0 sky mode, 1 as placed, 2 hidden (FORK.md 90)
+	ViewportPost                   string                // fork: post-processing preset name, "" = off (FORK.md 89)
+	ViewportPostCustom             previews.PostSettings // fork: the Custom post preset's settings
+	BrowserView                    string                // fork: "folders" (or empty) or "list"
+	TableKeyFile                   string                // fork: path of the user's own table key file (only the path, never the key)
+	PatchNotesHTML                 bool                  // fork: Game Stats patch notes as HTML instead of Markdown
+	PatchNotesDir                  string                // fork: folder the last patch notes were saved to
 
 	// TODO: Consider if it makes sense to have
 	// this with the other preferences, since it
