@@ -38,6 +38,11 @@ jobs:
       # The GUI's Settings > Extensions downloads filediver-nameguess-<os>.zip from the release with the
       # same tag as the GUI and unpacks it as it is, so the program must sit at the top of the zip.
       run: cd filediver-nameguess && zip ../filediver-nameguess-linux.zip filediver-nameguess
+    - name: Build Game Stats add-on (hd2stats)
+      run: |
+        mkdir hd2stats
+        go build -ldflags="-s -w -X main.version=${{github.ref_name}}" -o hd2stats/hd2stats ./cmd/hd2stats
+        cd hd2stats && zip ../hd2stats-linux.zip hd2stats
     - name: Upload release files
       uses: softprops/action-gh-release@v3
       if: startsWith(github.ref, 'refs/tags/')
@@ -49,6 +54,7 @@ jobs:
           filediver-gui/filediver-gui-linux
           filediver-cli-linux.zip
           filediver-nameguess-linux.zip
+          hd2stats-linux.zip
 
   release-windows:
     name: Release Windows Binaries
@@ -86,6 +92,13 @@ jobs:
       # The GUI's Settings > Extensions downloads filediver-nameguess-<os>.zip from the release with the
       # same tag as the GUI and unpacks it as it is, so the program must sit at the top of the zip.
       run: 7z a filediver-nameguess-windows.zip ./filediver-nameguess/filediver-nameguess.exe
+    - name: Build Game Stats add-on (hd2stats)
+      shell: bash
+      run: |
+        mkdir hd2stats
+        go build -ldflags="-s -w -X main.version=${{github.ref_name}} -H=windowsgui -extldflags=-static" -o hd2stats/hd2stats.exe ./cmd/hd2stats
+    - name: Create Game Stats add-on archive
+      run: 7z a hd2stats-windows.zip ./hd2stats/hd2stats.exe
     - name: Upload release files
       uses: softprops/action-gh-release@v3
       if: startsWith(github.ref, 'refs/tags/')
@@ -97,6 +110,7 @@ jobs:
           filediver-gui/filediver-gui-windows.exe
           filediver-cli-windows.zip
           filediver-nameguess-windows.zip
+          hd2stats-windows.zip
 
   release-scripts-dist-windows:
     name: Release Windows Helper Scripts

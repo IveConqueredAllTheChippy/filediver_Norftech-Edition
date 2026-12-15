@@ -45,6 +45,12 @@ downloads the Blender helper scripts from the upstream release the fork is based
 Install it from **Settings > Extensions** in the GUI, or unpack it next to Filediver. Filediver works
 without it; it is only needed for **Tools > Name Guesser**.
 
+### Game Stats on its own (hd2stats, optional)
+`hd2stats.exe` is the Game Stats window as a small program of its own: every stat of every patch since
+launch, compare builds, export patch notes. It is in the release zip and as `hd2stats-windows.zip` on the
+same release. It needs no game files for the shipped history; File > Read the Steam install (or a game
+folder) adds the stats of the installed build. It shares Filediver's added builds.
+
 ### Filediver CLI (command-line interface)
 The CLI is in the release zip. The program is called `filediver.exe` (or just `filediver` on Linux).
 See [usage](#usage).
@@ -97,10 +103,16 @@ anti-cheat.
   Patch Exporter next to Filediver, no archive needed: pick cut assets from the list that ships with
   Filediver and a build, then **Download** (only the parts of that build which hold them, with your own
   Steam account) or **Download as patch** (written as a `.patch_N` archive). Nothing is put into a game
-  install.
+  install. The window says **about how many MiB** a download takes before it starts (from
+  `lean-sizes.tsv.gz`, shipped next to Filediver), and a lean download opens with **"Only what this
+  download holds"** ticked, so the Browser lists only the files that were downloaded.
 - **Release-build support**: fixes so the 2024 release builds of the game load.
 
 ### Model Grid and Preview
+- **Used in** (Tools menu, or "Used in" in the Metadata window): every file that uses the picked file,
+  as a tree (a marker unit leads to the prefabs that place it and the levels that place those), from units,
+  materials, state machines, levels, prefabs, plants and packages; click a name to jump there, Back to
+  return. "Search every file" finds the name hash in any file's data. Also `cmd/tools/usedin`.
 - **Model Grid**: a grid of rendered tiles for the units of a build. It follows the build diff (only the
   units in the diff list, coloured like the list; removed units render from the older build), and sorts by
   name, folder, triangles, model size or file size, with a second "then by" key.
@@ -114,7 +126,8 @@ anti-cheat.
   bigger tiles; Levels has the `.level` files (whole stamps and prefab sets) and the terrain stamps;
   **Decals** shows every decal sheet of the build (found by hash) with the models that use it; Everything
   else has prefabs and SpeedTree plants; No view lists the units that cannot show anything and why. Only
-  the open tab renders.
+  the open tab renders. Level tiles load every unit the level places, so they draw when clicked
+  ("Draw all level tiles" draws every visible one).
 - **Grid follows the selection**: pick a file in the Browser and the grid scrolls to its tile ("Follow
   selected", "Find selected"); a text box filters the tiles; arrow keys move through the grid.
 - **No empty or white tiles**: visibility masks are applied (vehicles, Chargers, the oil rig and more),
@@ -134,7 +147,15 @@ anti-cheat.
   smoke and glowing effects blend or glow instead of covering the model.
 - **Energy shields** glow see-through in their own colour (Illuminate shields, the champion's hand shield,
   the mothership dome, gates, the directional shield, Sting kits); a toggle hides them.
-- **Fewer white or broken models**: capes with correct UVs and colours, building colours and decals,
+- **Post-processing** (optional, off by default): ambient occlusion, bloom, tone curve and sharpening for
+  the Preview, with Game-like, Cinematic and Clean presets or your own sliders.
+- **Sky spheres in levels**: the sky dome and the planets, moons and suns a level places are drawn behind
+  the level around the camera, like the game (or as placed, or hidden), instead of big spheres in the middle
+  of the map.
+- **Capes with their emblems** and colour fades, from each cape's own colour table.
+- **Ambient critters** (swamp bugs, alien dragonflies, jellyfish) draw half see-through with their glow.
+- **Fewer white or broken models**: screens, planets and props whose only picture is a generic texture,
+  capes with correct UVs and colours, building colours and decals,
   meshes the unit does not list (hellpod rigs), static parts of skeleton units, own-shader flesh (elite
   cyborg), meshes without UVs, black models after the archive filter.
 
@@ -147,8 +168,8 @@ anti-cheat.
 - **State machines** as a readable tree: states, clips, transitions, blend variables and events.
 - **Lua** exports as `.luac` for outside decompilers plus a readable listing; **plain PCM audio** plays.
 - **Video sound**: videos play with sound in sync (mute, volume, sound picker). Newer builds keep no
-  sound in their videos, so Filediver finds the matching sound in the game's cutscene sound banks by its
-  exact length.
+  sound in their videos: Filediver takes the sound the game's own video table names (ship ads and
+  segments), else the cutscene sound of the video's exact length.
 
 ### Export fixes
 - glTF/glb: armour, vehicle and weapon colours baked into a base colour texture; valid files, large glb
@@ -175,12 +196,14 @@ anti-cheat.
 - With an animation file open, it lists the units that play it and plays it on one of them.
 - Clips of the 8.0.0 builds play correctly (hashed float tracks, the 91-bone diver skeleton, skinning with
   the skin's own bind pose: no more stretched "noodle" limbs), and Kit Assembler parts follow the clip.
+- Clips of the release-day builds play on the right bones too (the resupply and support weapon pods);
+  `cmd/tools/legacyanim` checks a build's units for the two causes.
 
 ### Game Stats (Tools menu)
 - The game's settings tables as a catalogue: stratagems, weapons, throwables, backpacks and other gear,
   enemies (health, body zones, attacks), armour and passives, and the Helldiver. Key stats first, then every
   field of the components, projectiles, explosions and damage rows.
-- **Patch history**: stats of 103 past builds (2024-02-08 .. 2026-12-08) ship as plain text, so no key and
+- **Patch history**: stats of 104 past builds (2024-02-08 .. 2026-12-10), including the ship videos, ship as plain text, so no key and
   no build archive are needed for them. A build slider, a compare build and "changes only" show what a
   patch changed, with green or red arrows for better or worse for the player. Click a stat to see its value
   in every build.
