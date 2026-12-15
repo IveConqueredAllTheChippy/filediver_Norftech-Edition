@@ -11,6 +11,7 @@ import (
 	"math"
 	"path"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
@@ -293,6 +294,14 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			return
 		}
 		pv.previews.audio.Title = fileID.Name.String()
+		if name, ok := pv.hashes[fileID.Name]; ok {
+			// Streams are named <bank dir>/<source id>: label a video's sound (FORK.md item 85).
+			if id, err := strconv.ParseUint(path.Base(name), 10, 32); err == nil {
+				if label, ok := videosound.SourceLabel(uint32(id)); ok {
+					pv.previews.audio.Title += " - " + label
+				}
+			}
+		}
 		pv.previews.audio.LoadStream(fileID.Name.String(), data[stingray.DataStream], nil, true)
 	case stingray.Sum("wwise_bank"):
 		pv.previews.audio.ClearStreams()
@@ -324,7 +333,11 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 		}
 		for _, id := range slices.Sorted(maps.Keys(streams)) {
 			stream := streams[id]
-			pv.previews.audio.LoadStream(fmt.Sprint(id), stream.Data, stream.Err, false)
+			title := fmt.Sprint(id)
+			if label, ok := videosound.SourceLabel(id); ok {
+				title += " - " + label // FORK.md item 85
+			}
+			pv.previews.audio.LoadStream(title, stream.Data, stream.Err, false)
 		}
 	case stingray.Sum("bik"), stingray.Sum("bk2"):
 		pv.activeType = AutoPreviewVideo
@@ -348,8 +361,9 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 
 		if pv.DataDir != nil {
 			dd := pv.DataDir()
+			file, name := fileID.Name, pv.hashes[fileID.Name] // name "" if unknown
 			pv.previews.video.FindSounds = func(length time.Duration, all bool, progress func(string)) []VideoSound {
-				return findVideoSounds(&pv.videoSounds, dd, pv.lookupHash, length, all, progress)
+				return findVideoSounds(&pv.videoSounds, dd, pv.lookupHash, file, name, length, all, progress)
 			}
 		}
 		if err := pv.previews.video.Load(r, maxVideoVerticalResolution); err != nil {

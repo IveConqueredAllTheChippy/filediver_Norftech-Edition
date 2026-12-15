@@ -51321,9 +51321,31 @@ g_bomb_sting_detonator_shadow_LOD2
 g_bomb_sting_detonator_shadow_LOD3
 // Found by name guessing (IveConqueredAllTheChippy's HD2 tools fork), added with cmd/tools/addnames
 Gloom
+acidstorm
 activate_external_switches
 activate_oil_valves
 activate_switch
+ad_fl_armor_a
+ad_fl_concealment_a
+ad_fl_cover_a
+ad_fl_eaglesweat_stolen_a
+ad_fl_eaglesweat_stranded_a
+ad_fl_equality_a
+ad_fl_firingmodes_a
+ad_fl_hardwork_a
+ad_fl_healthsystem_a
+ad_fl_morgunsonhunting_a
+ad_fl_realoading_a
+ad_fl_taggingsystem_a
+ad_fl_teamweapons_a
+ad_fl_thegiftofhelldivers_a
+ad_szl_eaglesweat_sweat_a
+ad_szl_faction_bots_heartless_a
+ad_szl_faction_bots_work_a
+ad_szl_faction_bugs_economy_a
+ad_szl_faction_bugs_family_a
+ad_szl_selife01_a
+ad_szl_selife02_a
 additional
 aim1
 aim_root_target
@@ -52323,6 +52345,7 @@ damaged_flashing_02
 damaged_flashing_03
 damaged_flashing_04
 damaged_sparks_03
+day
 dead_pipe_large_01
 dead_pipe_launcher3_01
 dead_pipe_small_01
@@ -52829,6 +52852,7 @@ hole_slip
 horde
 hull_dead
 hull_extras
+idle_flag
 il_container_05
 installing_level_02
 installing_level_03
@@ -52958,12 +52982,15 @@ middle_left_wheel_fine
 middle_right_wheel_damaged
 middle_right_wheel_fine
 mission
+misty
 moor_arid
 navigation_overhang
 navigation_rubble
 navigation_rubble_02
 navigation_volumes
 neck_armor_destroyed
+news_fl_arc7_beat1_a
+night
 no_attack
 notify_pressed
 oasis_base
@@ -53150,6 +53177,7 @@ projectile_bot_passby_plasma_medium
 projectile_bot_passby_plasma_small
 projectile_bot_passby_rocket_medium
 propaganda_warbond_13_1_name
+propagandacallout_superearth_a
 puke_vfx_gloom
 r_back_cornerflap
 r_back_leg_blob
@@ -53263,6 +53291,7 @@ rubble_actor
 rubble_navigation
 sample_pouch_d
 sample_pouch_upper
+sandstorm
 sandy_acid
 sandy_base
 sandy_tutorial
@@ -53310,6 +53339,7 @@ silo_left
 silo_open
 silo_right
 smoke_04
+snowstorm
 snowy_forest
 soldier_body
 soldier_crawl
@@ -53810,6 +53840,7 @@ weapon_throwable_luring_mine_fluff
 weapon_throwable_mine_shark_fluff
 weapon_throwable_molotov_grenade_fluff
 weapon_throwable_sticky_stun_grenade_fluff
+weather
 winddown
 yellow_5
 yellow_6

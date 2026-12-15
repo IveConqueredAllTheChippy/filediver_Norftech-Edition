@@ -37,6 +37,8 @@ type VideoSound struct {
 	Unplayable string
 	// For a Wwise sound: returns the .wem data.
 	Wem func() ([]byte, error)
+	// .wem source id of a Wwise sound, to list each sound once.
+	sourceID uint32
 }
 
 type BinkPreview struct {
