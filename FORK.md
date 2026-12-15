@@ -547,6 +547,14 @@ Then upstream master was merged in, and on top of that:
     (`use_data_tex`) or the albedo's brightness (`luminocity_exp`, `lum_min_remap`), glow from
     `emissive_mult`; jellyfish as a cool glow masked by their data texture. A look-alike built from the
     material settings, not the game's shader. Always on (not tied to the glass toggle).
+92. **render sweep, white materials**: `gridharness -matsurvey` (no GL) reads every unit's materials and
+    lists which preview shader each gets, and the plain-fallback ones that draw pure white, grouped by base
+    shader with their texture slots (2026-12-10 build: 249 white materials; most are collision/shadow
+    helpers the preview never shows). The fallback shader now tries a few last-resort colour slots when no
+    usual one exists: `texture_map` / `texture_map_<hash>`, `emissive_map` (ship screens and terminals),
+    `basemap_lowlands` (planets and hologram planets), `biome_a_*` (moons), `base` (eyes). Materials that
+    had a colour before are unchanged. Effect shaders (volcano plume, waterfall, thrusters, fog planes,
+    scope lenses) are still listed, not drawn.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

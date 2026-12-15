@@ -66,6 +66,7 @@ func main() {
 	noSeat := flag.Bool("noseat", false, "with -rider: play the unit's clip only, no diver")
 	files := flag.String("files", "", "render these non-unit types as Model Grid tiles instead (comma-separated: level, prefab, speedtree)")
 	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
+	matSurvey := flag.Bool("matsurvey", false, "no rendering: list the material families (base shaders) the preview draws with its plain fallback, by how many units use them (FORK.md 91 sweep)")
 	flag.Parse()
 	if *out != "" {
 		if err := os.MkdirAll(*out, 0o777); err != nil {
@@ -139,6 +140,10 @@ func main() {
 			return nil, false, err
 		}
 		return data, true, nil
+	}
+	if *matSurvey {
+		materialSurvey(units, getResource, a.LookupHash, a.LookupThinHash)
+		os.Exit(0)
 	}
 	if *classify {
 		start := time.Now()
