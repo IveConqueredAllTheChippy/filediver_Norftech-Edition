@@ -524,6 +524,10 @@ Then upstream master was merged in, and on top of that:
     any other file had been previewed, crashed ("Missing EndTabBar()" after a nil map write in the set
     loader). The preview now makes its node map itself, skips the Helldiver skeleton and state
     machine if the avatar unit can't be read, and ignores an empty set list.
+85. **No ScriptsDist popup at start**: the "Missing or out of date extensions" popup no longer
+    lists ScriptsDist (the upstream .blend export, frozen in this fork in favour of glTF), so it only
+    opens when FFmpeg is missing or out of date. ScriptsDist can still be downloaded and used from
+    Settings -> Extensions.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
