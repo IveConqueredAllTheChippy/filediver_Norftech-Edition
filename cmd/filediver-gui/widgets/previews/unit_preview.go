@@ -1261,7 +1261,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			pv.aabbMat[fileID][name] = info.Bones[mesh.Info.Header.TransformIdx].Matrix
 		} else if boxBoneScaleMismatch(info.Bones[mesh.Info.Header.AABBTransformIndex].Matrix,
 			info.Bones[mesh.Info.Header.TransformIdx].Matrix) {
-			// fork (FORK.md 93): sky planets and moons (isosphere_planet/_moon,
+			// fork (FORK.md 96): sky planets and moons (isosphere_planet/_moon,
 			// asteroid_moon) keep a 2 cm mesh, a box bone scaled 100x and a draw bone
 			// that is not; the game sizes them in its sky shader. Framing on the box
 			// bone fitted a 2 m sphere around a 2 cm model (a dot in the Model Grid).

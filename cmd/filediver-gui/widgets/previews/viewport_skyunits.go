@@ -83,7 +83,7 @@ const (
 
 const skydomeFolder = "art_shared/skydome/"
 
-// editorSkydomeFolder holds the editor's stand-in sky dome unit (fork, FORK.md 93).
+// editorSkydomeFolder holds the editor's stand-in sky dome unit (fork, FORK.md 96).
 const editorSkydomeFolder = "core/editor_slave/units/skydome/"
 
 // classifySkyUnit says whether a unit belongs to the sky, from its name, its mesh names
@@ -96,7 +96,7 @@ func classifySkyUnit(unitName string, meshNames, materialNames []string) skyUnit
 	}
 	unitName = strings.ToLower(unitName)
 	if strings.Contains(unitName, editorSkydomeFolder) {
-		// fork (FORK.md 93): the editor's stand-in sky (core/editor_slave/units/skydome/skydome).
+		// fork (FORK.md 96): the editor's stand-in sky (core/editor_slave/units/skydome/skydome).
 		return skyUnitDome
 	}
 	if strings.Contains(unitName, skydomeFolder) {

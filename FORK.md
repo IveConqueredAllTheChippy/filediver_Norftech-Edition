@@ -624,7 +624,7 @@ Then upstream master was merged in, and on top of that:
     `basemap_lowlands` (planets and hologram planets), `biome_a_*` (moons), `base` (eyes). Materials that
     had a colour before are unchanged. Effect shaders (volcano plume, waterfall, thrusters, fog planes,
     scope lenses) are still listed, not drawn.
-93. **sky pieces and level tiles in the Model Grid**: sky planets and moons (`isosphere_planet`,
+96. **Sky pieces and level tiles in the Model Grid**: sky planets and moons (`isosphere_planet`,
     `isosphere_moon`, `asteroid_moon`) keep a 2 cm mesh on a bone scaled 100x (the game sizes them in its
     sky shader), so their tiles framed a 2 m sphere around the 2 cm model and showed a dot; framing now
     uses the bone the mesh is drawn with when the two scale more than 4x apart. The editor's stand-in

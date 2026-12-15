@@ -72,7 +72,7 @@ type UnitThumbnails struct {
 	// in a later frame.
 	CanRender func(stingray.Hash) bool
 
-	// fork (FORK.md 93): WaitLabel, if set, gives the text of a tile that
+	// fork (FORK.md 96): WaitLabel, if set, gives the text of a tile that
 	// CanRender holds back on purpose (e.g. a level file that is drawn only
 	// when clicked); "" keeps the usual "..." tile.
 	WaitLabel func(stingray.Hash) string
@@ -341,7 +341,7 @@ func (t *UnitThumbnails) frame() bool {
 		}
 		return m
 	}
-	// fork (FORK.md 93): a level's sky dome and planets are left out of the
+	// fork (FORK.md 96): a level's sky dome and planets are left out of the
 	// framing (the dome framed the whole sky, the level was a speck); only a tile
 	// with nothing but sky units frames them.
 	withSky := false

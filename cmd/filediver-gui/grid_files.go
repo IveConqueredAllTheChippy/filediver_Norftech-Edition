@@ -66,7 +66,7 @@ type gridFilesState struct {
 
 	levelUnits bool // Levels tab shows the terrain stamp units instead of the level files
 
-	// fork (FORK.md 93): a level tile loads every unit the level places, on the
+	// fork (FORK.md 96): a level tile loads every unit the level places, on the
 	// GUI thread, so level tiles are drawn only once clicked unless levelAuto.
 	levelAuto   bool
 	levelClick  map[stingray.Hash]bool // level tiles asked for by a click
