@@ -2181,6 +2181,9 @@ func (pv *UnitPreviewState) LoadArmorSetByKit(kitID uint32) bool {
 // Loads the specified armor set and any others in the armor set list that share the armor set id
 // Therefore this can load the armor and helmet at the same time
 func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
+	if len(armorSets) == 0 {
+		return
+	}
 	pv.Clear()
 	var selectedSet int
 	for idx := range armorSets {
@@ -2193,11 +2196,20 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 	avatarHash := stingray.Sum("content/fac_helldivers/cha_avatar/avatar_helldiver")
 	avatarUnit := stingray.NewFileID(avatarHash, UNIT)
 	pv.loadBones(avatarHash)
-	data, _, _ := pv.getResource(avatarUnit, stingray.DataMain)
-	info, _ := unit.LoadInfo(bytes.NewReader(data))
-	avatarStateMachine := info.StateMachine
-	pv.animation.LoadSkeleton(info, pv.boneMap)
-	pv.loadStateMachine(avatarStateMachine)
+	// fork (FORK.md 84): the node map is nil until some other preview has been shown, so assembling
+	// a set straight from the Kit Assembler wrote to a nil map and panicked
+	if pv.nodes == nil {
+		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
+	}
+	var avatarStateMachine stingray.Hash
+	data, exists, err := pv.getResource(avatarUnit, stingray.DataMain)
+	if err == nil && exists {
+		if info, err := unit.LoadInfo(bytes.NewReader(data)); err == nil && info != nil {
+			avatarStateMachine = info.StateMachine
+			pv.animation.LoadSkeleton(info, pv.boneMap)
+			pv.loadStateMachine(avatarStateMachine)
+		}
+	}
 	pv.enableAnimation = true
 
 	setId := armorSets[selectedSet].SetId

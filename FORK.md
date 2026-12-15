@@ -520,6 +520,10 @@ Then upstream master was merged in, and on top of that:
     mostly fields a patch added to a table). Unnamed fields follow the window's toggle; the same
     "unlimited" sentinel the tables use (4294967295) is written as "unlimited". Also on the command
     line: `gamestats notes [-from L] [-to L] [-each] [-newstats] [-unnamed] [-out file.md|.html]`.
+84. **Kit Assembler crash fix**: "Assemble in Preview" on an armour set right after starting, before
+    any other file had been previewed, crashed ("Missing EndTabBar()" after a nil map write in the set
+    loader). The preview now makes its node map itself, skips the Helldiver skeleton and state
+    machine if the avatar unit can't be read, and ignores an empty set list.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
