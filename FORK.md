@@ -567,6 +567,13 @@ Then upstream master was merged in, and on top of that:
     videos of their sound's length. `videoaudio -pairs` checks every pair on a build and lists the
     unnamed videos. 25 video base names that are ids in the video tables, and 6 Wwise state names checked
     by both hashes, are added to `hashes/thinhashes.txt`.
+89. **Lean downloads: what the download holds, and its size up front**: when Filediver opens a
+    build that BuildArchiver downloaded lean (Tools > Cut content downloads, or BuildArchiver's own
+    Lean download), the folder has every table of contents of the build but only some files. The
+    browser then shows **Only what this download holds (N of M files)**, ticked: it lists only the
+    files whose every part is in the folder; untick it for the whole build. With `lean-sizes.tsv.gz`
+    next to Filediver (made by `patch-exporter sizes` on a full archive; sizes and build names
+    only), Cut content downloads says **about how many MiB** the ticked files take before you start.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -65,6 +65,11 @@ type GameData struct {
 	SearchBase []stingray.FileID
 	ColumnPass func(i int, id stingray.FileID) bool
 
+	// Held (fork item 89) lists, for a lean download, the files whose every
+	// part is in the store (nil: not a lean download); OnlyHeld hides the rest.
+	Held     map[stingray.FileID]bool
+	OnlyHeld bool
+
 	// OnFileExported (may be nil) is told, from the export goroutine, what each
 	// exported file wrote, for the export size estimate.
 	OnFileExported func(typ, format string, raw int64, outPaths []string)
@@ -122,6 +127,9 @@ func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Ha
 
 	// returns whether to continue
 	maybeAdd := func(fileID stingray.FileID) bool {
+		if gd.OnlyHeld && gd.Held != nil && !gd.Held[fileID] {
+			return true
+		}
 		if len(allowedTypes) > 0 {
 			if _, allowed := allowedTypes[fileID.Type]; !allowed {
 				return true
@@ -360,6 +368,10 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheD
 
 	res := NewGameData(a)
 	res.ArchivedBuild = archivedBuild
+	if res.Held = heldFiles(a.DataDir, archivedBuild); res.Held != nil {
+		res.OnlyHeld = true
+		res.UpdateSearchQuery("", nil, nil)
+	}
 	if kitBatchMode {
 		fmt.Fprintf(os.Stderr, "[load] NewGameData done, %.0f s after program start\n", time.Since(kitBatchProcessStart).Seconds())
 	}

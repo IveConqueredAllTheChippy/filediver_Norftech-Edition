@@ -111,6 +111,8 @@ type companionWindow struct {
 
 	job *companionJob
 	msg string
+
+	sizes *leanSizeTable // FORK.md item 89 (nil: no table next to Filediver)
 }
 
 func (a *guiApp) companionDir() string { return filepath.Join(a.downloadsDir, "companion") }
@@ -126,6 +128,7 @@ func (w *companionWindow) load(a *guiApp) {
 		readJSON(b, &w.settings)
 	}
 	w.rows, w.rowsErr = loadCutContent(builtinCutContent)
+	w.sizes = loadLeanSizes()
 	types := map[string]bool{}
 	for _, r := range w.rows {
 		types[r.typeName] = true
@@ -848,6 +851,11 @@ func (a *guiApp) drawCompanionWindow() {
 	}
 	if changed {
 		w.save(a)
+	}
+
+	if nSel > 0 {
+		order, by := w.groups()
+		imutils.Textcf(grey, "%v", companionSizeText(w.sizes, order, by, w.settings.Deps))
 	}
 
 	running := w.job != nil && func() bool { w.job.mu.Lock(); defer w.job.mu.Unlock(); return w.job.running }()
