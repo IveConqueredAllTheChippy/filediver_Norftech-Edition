@@ -51,14 +51,14 @@ type usedInWindow struct {
 	target  stingray.FileID
 
 	// raw search of every file
-	scanFor     stingray.FileID
-	scanning    bool
-	scanDone    atomic.Int64
-	scanTotal   atomic.Int64
-	scanCancel  context.CancelFunc
-	scanResult  chan usedInScanned
-	scanHits    []usedin.ScanHit
-	scanErr     error
+	scanFor      stingray.FileID
+	scanning     bool
+	scanDone     atomic.Int64
+	scanTotal    atomic.Int64
+	scanCancel   context.CancelFunc
+	scanResult   chan usedInScanned
+	scanHits     []usedin.ScanHit
+	scanErr      error
 	scanFinished bool
 }
 
@@ -290,7 +290,7 @@ func (a *guiApp) drawUsedInWindow() {
 			how = "loaded"
 		}
 		imutils.Textcf(grey, "Index %s in %.1fs: %d files read, %d links", how, w.took.Seconds(), w.idx.Read, w.idx.Edges())
-		imgui.SetItemTooltip(fmt.Sprintf("Units, materials, state machines, levels, prefabs and SpeedTree plants are read.\n%d could not be read.", w.idx.Failed))
+		imgui.SetItemTooltip(fmt.Sprintf("Units, materials, state machines, levels, prefabs, SpeedTree plants and packages are read.\n%d could not be read.", w.idx.Failed))
 		imgui.SameLine()
 		if imgui.SmallButton(fnt.I.Refresh) {
 			a.startUsedInIndex(true)
@@ -332,7 +332,7 @@ func (a *guiApp) drawUsedInUsers(id stingray.FileID) {
 		return
 	}
 	if len(users) == 0 {
-		imgui.TextDisabled("No unit, material, state machine, level, prefab or plant names this file.")
+		imgui.TextDisabled("No unit, material, state machine, level, prefab, plant or package names this file.")
 		imgui.TextDisabled("\"Search every file\" below also finds names in other data (entities, settings...).")
 		return
 	}

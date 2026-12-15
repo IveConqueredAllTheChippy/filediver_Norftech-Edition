@@ -4,7 +4,7 @@
 
 // Package usedin answers "which files use this one?": a reverse reference
 // index of a game build. It reads every unit, material, state machine, level,
-// prefab and SpeedTree plant once (the same readers package deps follows
+// prefab, SpeedTree plant and package once (the readers package deps follows
 // forward) and records, for every file they name, who names it and how: a
 // level places a unit as an object called x, a material samples a texture, a
 // state machine plays an animation in state y. Archive membership comes for
@@ -27,6 +27,7 @@ import (
 
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/level"
+	stingray_package "github.com/xypwn/filediver/stingray/package"
 	"github.com/xypwn/filediver/stingray/prefab"
 	"github.com/xypwn/filediver/stingray/speedtree"
 	"github.com/xypwn/filediver/stingray/state_machine"
@@ -46,6 +47,7 @@ var (
 	typePrefab        = stingray.Sum("prefab")
 	typeSpeedtree     = stingray.Sum("speedtree")
 	typeParticles     = stingray.Sum("particles")
+	typePackage       = stingray.Sum("package")
 )
 
 // Kind says how a file uses another.
@@ -69,6 +71,7 @@ const (
 	KindParticles             // level -> particle effect
 	KindMaterialOverride      // level -> material put on a placed unit
 	KindPlantMaterial         // SpeedTree plant -> material
+	KindPackage               // package -> any file it loads
 	numKinds
 )
 
@@ -90,6 +93,7 @@ var kindText = [numKinds]string{
 	KindParticles:        "effect in",
 	KindMaterialOverride: "material override in",
 	KindPlantMaterial:    "material of plant",
+	KindPackage:          "loaded by package",
 }
 
 // String is how the use reads before the user's name ("texture of" material x).
@@ -123,7 +127,7 @@ type ReadMain func(id stingray.FileID) ([]byte, error)
 // Indexed reports whether Build reads files of a type.
 func Indexed(typ stingray.Hash) bool {
 	switch typ {
-	case typeUnit, typeMaterial, typeStateMachine, typeLevel, typePrefab, typeSpeedtree:
+	case typeUnit, typeMaterial, typeStateMachine, typeLevel, typePrefab, typeSpeedtree, typePackage:
 		return true
 	}
 	return false
@@ -261,6 +265,14 @@ func refs(main []byte, id stingray.FileID) (out []edge, err error) {
 		for _, n := range p.NestedPrefabs {
 			add(n.Path, typePrefab, KindNestedPrefab, n.Name.Value)
 		}
+	case typePackage:
+		p, err := stingray_package.LoadPackage(bytes.NewReader(main))
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range p.Items {
+			add(it.Name, it.Type, KindPackage, 0)
+		}
 	case typeSpeedtree:
 		st, err := speedtree.LoadSpeedTree(bytes.NewReader(main))
 		if err != nil {
@@ -357,6 +369,12 @@ func Build(ctx context.Context, ids []stingray.FileID, read ReadMain, progress f
 
 func sortUses(us []Use) {
 	slices.SortFunc(us, func(a, b Use) int {
+		if (a.Kind == KindPackage) != (b.Kind == KindPackage) { // packages last
+			if a.Kind == KindPackage {
+				return 1
+			}
+			return -1
+		}
 		if a.By.Type != b.By.Type {
 			return cmpU64(a.By.Type.Value, b.By.Type.Value)
 		}

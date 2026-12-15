@@ -26,17 +26,17 @@ type ScanHit struct {
 // ScanSkip lists types Scan does not read: media and bulk data that never hold
 // resource names (textures, videos, audio, meshes...).
 var ScanSkip = map[stingray.Hash]bool{
-	stingray.Sum("texture"):      true,
-	stingray.Sum("bik"):          true,
-	stingray.Sum("bk2"):          true,
-	stingray.Sum("wwise_stream"): true,
-	stingray.Sum("wwise_bank"):   true,
-	stingray.Sum("animation"):    true,
-	stingray.Sum("strings"):      true,
-	stingray.Sum("font"):         true,
-	stingray.Sum("ttf"):          true,
+	stingray.Sum("texture"):        true,
+	stingray.Sum("bik"):            true,
+	stingray.Sum("bk2"):            true,
+	stingray.Sum("wwise_stream"):   true,
+	stingray.Sum("wwise_bank"):     true,
+	stingray.Sum("animation"):      true,
+	stingray.Sum("strings"):        true,
+	stingray.Sum("font"):           true,
+	stingray.Sum("ttf"):            true,
 	stingray.Sum("geometry_group"): true,
-	stingray.Sum("bones"):        true,
+	stingray.Sum("bones"):          true,
 }
 
 // Scan reads the main data of every file of ids (except ScanSkip types and
