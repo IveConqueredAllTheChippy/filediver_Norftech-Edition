@@ -90,7 +90,7 @@ func usedInCachePath(fp uint64) string {
 func (a *guiApp) startUsedInIndex(rebuild bool) {
 	w := &a.usedIn
 	dir := a.gameData.DataDir
-	lean := a.gameData.Held != nil // a lean download (FORK.md 89)
+	lean := a.gameData.ArchivedBuild != nil && a.gameData.ArchivedBuild.IsLean() // a lean download (FORK.md 89)
 	w.dir = dir
 	w.idx, w.err = nil, nil
 	w.building = true
@@ -290,9 +290,10 @@ func (a *guiApp) drawUsedInButton(sameLine bool) {
 // read). The window indexes the new build when it is next drawn.
 func (a *guiApp) usedInDropOldBuild() {
 	w := &a.usedIn
-	if w.dir == nil || a.gameData == nil || a.gameData.DataDir == nil || w.dir == a.gameData.DataDir {
-		return
+	if w.dir == nil || (a.gameData != nil && w.dir == a.gameData.DataDir) {
+		return // nothing indexed yet, or still the same build
 	}
+	// no game data (a new build is loading) or another build
 	if w.cancel != nil {
 		w.cancel()
 	}
