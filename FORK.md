@@ -524,6 +524,19 @@ Then upstream master was merged in, and on top of that:
     any other file had been previewed, crashed ("Missing EndTabBar()" after a nil map write in the set
     loader). The preview now makes its node map itself, skips the Helldiver skeleton and state
     machine if the avatar unit can't be read, and ignores an empty set list.
+85. **Used in** (Tools > Used in, or "Used in" in the Metadata window): for the file picked in the
+    Browser, every file that uses it, each one unfolding to its own users (a marker unit leads to the
+    prefabs that place it and the levels that place those). Read from every unit (bones, state
+    machine, geometry group, materials), material (base material, textures), state machine
+    (animations, with the state's name), level (placed units and prefabs with their object names,
+    embedded prefabs, plants, particle effects, material overrides), prefab (units, nested prefabs)
+    and SpeedTree plant (materials). The index is built in the background the first time (about a
+    minute) and saved per build in the user cache folder (`filediver\used-in\`). Also shows the
+    archives that hold the file, and for ship videos and the cutscene sound banks the video -> voice
+    line -> subtitles -> Wwise event links found in the 8.0.1 VideoFlowSettings table (seed in
+    `stingray/usedin/video_links.tsv`). "Search every file" reads every file's data for the 64-bit
+    name hash, for references no reader knows (entity data, settings). Package `stingray/usedin`;
+    command line: `cmd/tools/usedin -g GAMEDIR -n NAME [-t TYPE] [-d DEPTH] [-s] [-c index.gob]`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
