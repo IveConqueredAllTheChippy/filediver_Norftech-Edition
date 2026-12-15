@@ -1,0 +1,42 @@
+# Video -> sound pairs from the game's video flow settings (generated_video_flow_settings,
+# build 8.0.1 of 2026-12-10). HD2 tools fork, FORK.md item 85. Only the derived ids are kept
+# here: the table itself and its key are not part of Filediver.
+#
+# video    resource path of the video, or 0x<thin> while its name is unknown
+# thin     the table's video id: Stingray thin hash (upper 32 bits of murmur64a) of the base name
+# how      segment = the segment's own start/stop sound (game key -> Wwise event through the
+#                    hash_lookup resource; exact)
+#          voiceline = ship ad with a voice line id; the event is the one cutscene event whose stored
+#                    length (wwise_metadata) equals the video's (strong evidence, not a stored link)
+#          length = no key in the table; cutscene event of the same stored length
+# start    Wwise event id that plays the sound (hex), stop = event that stops it
+# line     voice line id (strings_voiceovers_<lang>.strings)
+# length   stored event length in seconds
+# sources  .wem source ids the event plays (bank hint, used when the event can't be followed)
+# bank     bank holding the event
+# file     for a video whose name is unknown: the 64-bit file name hash of the video in 8.0.1, picked
+#          because it is the only unnamed video of the sound's length (0x0ee8e3d3: 30.033 s video,
+#          30.000 s sound; 0xe8fc297b: 15.033 s video, 15.000 s sound)
+#video	thin	how	start	stop	line	length	sources	bank	file
+content/videos/ship/news_fl_arc7_beat1_a	3824edcd	length	028c59c4			67.400	356970125	content/audio/us/cutscenes	
+0x0ee8e3d3	0ee8e3d3	segment	2f1e43b9	45416b13		30.000	347725912	content/audio/cutscenes_sfx	bf7bb605640bb621
+content/videos/ship/propagandacallout_superearth_a	1127b25e	segment	6744ee51			6.374	798004306	content/audio/cutscenes_sfx	
+content/videos/ship/propagandacallout_superearth_a	1127b25e	length	3cd10370			6.500	973554601	content/audio/cutscenes_sfx	
+content/videos/ship/ad_szl_faction_bugs_family_a	0299ee05	voiceline	0267f137		3560948686	18.767	995308242	content/audio/us/cutscenes	
+content/videos/ship/ad_szl_faction_bugs_economy_a	7be62bd0	voiceline	175f4905		3830871816	25.367	391242953	content/audio/us/cutscenes	
+content/videos/ship/ad_szl_faction_bots_heartless_a	33a52e67	voiceline	2d43a8cd		2085399875	26.367	181662109	content/audio/us/cutscenes	
+content/videos/ship/ad_szl_faction_bots_work_a	ab4557f9	voiceline	7af243fd		1389706302	29.167	139104850	content/audio/us/cutscenes	
+0xe8fc297b	e8fc297b	segment	2fc54b31	7d7ee9ab		15.000	71219367	content/audio/cutscenes_sfx	ac900eedf0987ed3
+content/videos/ship/ad_szl_selife02_a	0b732ded	voiceline	60516782		4250367065	10.167	885073828	content/audio/us/cutscenes	
+content/videos/ship/ad_fl_hardwork_a	28d1d861	voiceline	860adc17		1155808605	39.933	1020482606	content/audio/us/cutscenes	
+content/videos/ship/ad_fl_morgunsonhunting_a	777468cf	voiceline	8b3a2bfe		1758955071	45.767	476860586	content/audio/us/cutscenes	
+content/videos/ship/ad_fl_cover_a	c30d46da	voiceline			3587970463				
+content/videos/ship/ad_fl_firingmodes_a	55f8fd72	voiceline	ee758c7e		3876947490	50.833	732896261	content/audio/us/cutscenes	
+content/videos/ship/ad_fl_healthsystem_a	d2b8f08f	voiceline	4fb8bb12		2206392325	47.567	12414207	content/audio/us/cutscenes	
+content/videos/ship/ad_fl_realoading_a	3c61159f	voiceline			1232891664				
+content/videos/ship/ad_fl_taggingsystem_a	33738b7e	voiceline	4fc33f4a		3737760211	42.467	773317694	content/audio/us/cutscenes	
+content/videos/ship/ad_fl_teamweapons_a	ab0bc781	voiceline	19099cd8		4051168013	39.567	417192977	content/audio/us/cutscenes	
+content/videos/ship/ad_fl_armor_a	fc66155f	voiceline	5a6ddf30		745076479	53.800	810915361	content/audio/us/cutscenes	
+content/videos/ship/ad_fl_concealment_a	ed0cc918	voiceline	5de6723e		3591226446	39.233	30816347	content/audio/us/cutscenes	
+content/videos/ship_small/liberty_day	b44a249b	segment							
+content/videos/ship_small/idle_flag	acf0ab7a	segment	8733af2d			0.000	879887329	content/audio/cutscenes_sfx	

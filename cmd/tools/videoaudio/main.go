@@ -69,6 +69,8 @@ type source struct {
 var (
 	videosOnly bool
 	findMode   bool
+	pairsMode  bool
+	allBanks   bool
 )
 
 func main() {
@@ -78,6 +80,8 @@ func main() {
 	tol := flag.Float64("tol", 0.6, "length match tolerance in seconds")
 	flag.BoolVar(&videosOnly, "videos-only", false, "skip the sound banks")
 	flag.BoolVar(&findMode, "find", false, "instead of the full report: run the GUI's search (package videosound) for every video and decode each video's best sound, to check it")
+	flag.BoolVar(&pairsMode, "pairs", false, "instead of the full report: check the video flow settings pairs (videosound/pairs.tsv) against the build: video found, event followed to its sounds, lengths (pairs.tsv)")
+	flag.BoolVar(&allBanks, "all-banks", false, "with -pairs: look for events in every sound bank, not only the cutscene and logo banks (slow)")
 	flag.Parse()
 	if *gameDir == "" {
 		flag.Usage()
@@ -104,6 +108,13 @@ func run(gameDir, build, outDir string, tol float64) error {
 			return s
 		}
 		return h.String()
+	}
+
+	if pairsMode {
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			return err
+		}
+		return runPairs(dd, nameOf, outDir)
 	}
 
 	// Videos
@@ -436,4 +447,105 @@ func decodeSeconds(wem []byte) (float64, error) {
 		n += len(s) / w.Channels()
 	}
 	return float64(n) / float64(w.SampleRate()), nil
+}
+
+// runPairs checks every pair of videosound/pairs.tsv against the build
+// (FORK.md item 85) and lists the videos whose name is unknown, with their
+// lengths, to place the pairs that still have only a thin hash.
+func runPairs(dd *stingray.DataDir, nameOf func(stingray.Hash) string, outDir string) error {
+	// Only the videos the check needs are read: the paired ones and the
+	// unnamed ones (reading every video header from an archive is slow).
+	readVideo := func(id stingray.FileID) video {
+		v := video{id: id, name: nameOf(id.Name)}
+		b, err := readPrefix(dd, id, 16+64)
+		if err != nil {
+			v.err = err.Error()
+		} else if h, n, err := bink.ParseBasic(b[16:]); err != nil {
+			v.err = err.Error()
+		} else {
+			v.frames, v.duration, v.tracks, v.w, v.h = h.Frames, h.Duration(), n, h.Width, h.Height
+		}
+		return v
+	}
+	paired := map[uint32]bool{}
+	for _, p := range videosound.Pairs() {
+		paired[p.Thin] = true
+	}
+	var videos []video
+	byThin := map[uint32]video{}
+	for id := range dd.Files {
+		if id.Type != stingray.Sum("bik") && id.Type != stingray.Sum("bk2") {
+			continue
+		}
+		name := nameOf(id.Name)
+		if strings.HasPrefix(name, "0x") {
+			v := readVideo(id)
+			videos = append(videos, v)
+			for _, p := range videosound.PairsFor(id.Name, "") {
+				byThin[p.Thin] = v // unnamed video placed by its file hash
+			}
+		} else if paired[videosound.VideoThin(name)] {
+			byThin[videosound.VideoThin(name)] = readVideo(id)
+		}
+	}
+	sort.Slice(videos, func(i, j int) bool { return videos[i].name < videos[j].name })
+	var u strings.Builder
+	u.WriteString("file\tframes\tseconds\twidth\theight\taudio_tracks\n")
+	for _, v := range videos {
+		if strings.HasPrefix(v.name, "0x") {
+			fmt.Fprintf(&u, "%v\t%v\t%.3f\t%v\t%v\t%v\n", v.name, v.frames, v.duration.Seconds(), v.w, v.h, v.tracks)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(outDir, "unnamed-videos.tsv"), []byte(u.String()), 0o644); err != nil {
+		return err
+	}
+	var ix videosound.Index
+	var b strings.Builder
+	b.WriteString("video\thow\tevent\tvideo_seconds\ttable_seconds\tbank\tsource_id\tsound_seconds\tdecoded_seconds\tnote\n")
+	ok := 0
+	for _, p := range videosound.Pairs() {
+		v, have := byThin[p.Thin]
+		vs := ""
+		if have {
+			vs = fmt.Sprintf("%.3f", v.duration.Seconds())
+		}
+		if p.Start == 0 {
+			fmt.Fprintf(&b, "%v\t%v\t\t%v\t\t\t\t\t\tno event in the table\n", p.Video, p.How, vs)
+			continue
+		}
+		fmt.Printf("%v %08x\n", p.Video, p.Start)
+		srcs := ix.FindEvent(dd, nameOf, p.Start, allBanks, nil)
+		note := "event followed"
+		if len(srcs) == 0 {
+			note = "event not followed; source hint"
+			for _, id := range p.Sources {
+				if s, found := ix.FindSource(dd, nameOf, id, allBanks, nil); found {
+					srcs = append(srcs, s)
+				}
+			}
+		}
+		if len(srcs) == 0 {
+			fmt.Fprintf(&b, "%v\t%v\t%08x\t%v\t%.3f\t\t\t\t\tno sound found\n", p.Video, p.How, p.Start, vs, p.Length.Seconds())
+			continue
+		}
+		ok++
+		for i, s := range srcs {
+			if i >= 3 {
+				break
+			}
+			dec := ""
+			if i == 0 {
+				if wem, err := s.Wem(dd); err != nil {
+					dec = "error: " + err.Error()
+				} else if secs, err := decodeSeconds(wem); err != nil {
+					dec = "error: " + err.Error()
+				} else {
+					dec = fmt.Sprintf("%.3f", secs)
+				}
+			}
+			fmt.Fprintf(&b, "%v\t%v\t%08x\t%v\t%.3f\t%v\t%v\t%.3f\t%v\t%v (%v sounds)\n", p.Video, p.How, p.Start, vs, p.Length.Seconds(), s.Bank, s.SourceID, s.Duration.Seconds(), dec, note, len(srcs))
+		}
+	}
+	fmt.Printf("pairs: %v, with a sound found: %v\n", len(videosound.Pairs()), ok)
+	return os.WriteFile(filepath.Join(outDir, "pairs.tsv"), []byte(b.String()), 0o644)
 }

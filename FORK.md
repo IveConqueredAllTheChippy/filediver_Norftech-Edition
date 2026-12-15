@@ -524,6 +524,21 @@ Then upstream master was merged in, and on top of that:
     any other file had been previewed, crashed ("Missing EndTabBar()" after a nil map write in the set
     loader). The preview now makes its node map itself, skips the Helldiver skeleton and state
     machine if the avatar unit can't be read, and ignores an empty set list.
+85. **Video sound from the game's video table**: the video preview now picks a video's sound from the
+    game's own video flow settings (`generated_video_flow_settings`) before the length search of item 73.
+    `videosound/pairs.tsv` holds only the derived ids (build 8.0.1, 2026-12-10): per video its table id
+    (thin hash of the base name), the Wwise start/stop events, the ad's voice line id, the stored event
+    length and the .wem sources. The table and its key are not part of Filediver. Segment sounds are exact
+    (the table's sound keys resolved through the game's `hash_lookup`, whose keys are the thin hash of the
+    lower-case Wwise name); ship ads carry only a voice line id, so their event is the cutscene event of
+    the video's stored length (13 of 15 ads; ad_fl_cover_a and ad_fl_realoading_a have no such event). Each
+    event is followed to its sounds (Event -> Play actions -> containers -> Sounds, `wwise.Hirc.EventSources`).
+    The sound picker lists them first as "Game table: ..." with a tooltip saying how sure the pair is.
+    Sound bank and stream previews label a sound that belongs to a video ("sound of video ..."). The two
+    unnamed table videos (0x0ee8e3d3, 0xe8fc297b) are placed by file hash, as they are the only unnamed
+    videos of their sound's length. `videoaudio -pairs` checks every pair on a build and lists the
+    unnamed videos. 25 video base names that are ids in the video tables, and 6 Wwise state names checked
+    by both hashes, are added to `hashes/thinhashes.txt`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

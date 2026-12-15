@@ -64,6 +64,13 @@ type Index struct {
 	dd      *stingray.DataDir
 	scanned map[stingray.FileID]bool // banks already read
 	sources []Source
+	// events: Wwise event id -> the sounds it plays, per bank read
+	events map[uint32][]eventSounds
+}
+
+type eventSounds struct {
+	bankID  stingray.FileID
+	sources []uint32
 }
 
 func (ix *Index) reset(dd *stingray.DataDir) {
@@ -71,6 +78,7 @@ func (ix *Index) reset(dd *stingray.DataDir) {
 		ix.dd = dd
 		ix.scanned = map[stingray.FileID]bool{}
 		ix.sources = nil
+		ix.events = map[uint32][]eventSounds{}
 	}
 }
 
@@ -95,26 +103,32 @@ func (ix *Index) scan(dd *stingray.DataDir, lookupHash func(stingray.Hash) strin
 			progress(fmt.Sprintf("Reading sound banks %v/%v", i, len(banks)))
 		}
 		ix.scanned[id] = true
-		ix.sources = append(ix.sources, readBankSources(dd, id, lookupHash(id.Name))...)
+		srcs, events := readBankSources(dd, id, lookupHash(id.Name))
+		ix.sources = append(ix.sources, srcs...)
+		for ev, s := range events {
+			ix.events[ev] = append(ix.events[ev], eventSounds{bankID: id, sources: s})
+		}
 	}
 }
 
-func readBankSources(dd *stingray.DataDir, bankID stingray.FileID, bankName string) []Source {
+// readBankSources returns the bank's sounds with their lengths, and what
+// sources each of its events plays.
+func readBankSources(dd *stingray.DataDir, bankID stingray.FileID, bankName string) ([]Source, map[uint32][]uint32) {
 	data, err := dd.Read(bankID, stingray.DataMain)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	raw, err := stingray_wwise.OpenRawBnk(bytes.NewReader(data))
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	rawData, err := io.ReadAll(raw)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	hirc, err := wwise.ParseHirc(rawData, &stingray_wwise.BkhdKey)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var bnk *wwise.Bnk // opened only if a sound lives in the bank
 	var out []Source
@@ -155,7 +169,7 @@ func readBankSources(dd *stingray.DataDir, bankID stingray.FileID, bankName stri
 			out = append(out, info)
 		}
 	}
-	return out
+	return out, hirc.EventSources()
 }
 
 // bankFile returns (up to n bytes of) the bank-embedded .wem with this ID.
@@ -267,4 +281,49 @@ func (s Source) Wem(dd *stingray.DataDir) ([]byte, error) {
 		return nil, fmt.Errorf("sound %v not found in bank", s.SourceID)
 	}
 	return b, nil
+}
+
+// FindEvent returns the sounds a Wwise event plays. Only the cutscene and
+// logo banks are read unless all is set (reading every bank takes a while
+// the first time, hence progress).
+func (ix *Index) FindEvent(dd *stingray.DataDir, lookupHash func(stingray.Hash) string, event uint32, all bool, progress func(string)) []Source {
+	if dd == nil || event == 0 {
+		return nil
+	}
+	ix.scan(dd, lookupHash, all, progress)
+	out, _ := ix.eventSources(event)
+	return out
+}
+
+// eventSources looks up an event in the banks read so far. ok is false
+// when no bank read holds the event.
+func (ix *Index) eventSources(event uint32) (out []Source, ok bool) {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	hits, ok := ix.events[event]
+	for _, h := range hits {
+		for _, id := range h.sources {
+			if i := slices.IndexFunc(ix.sources, func(s Source) bool { return s.BankID == h.bankID && s.SourceID == id }); i >= 0 {
+				out = append(out, ix.sources[i])
+			}
+		}
+	}
+	return out, ok
+}
+
+// FindSource returns the indexed sound with this .wem source id, or
+// false. Only the cutscene and logo banks are read unless all is set.
+func (ix *Index) FindSource(dd *stingray.DataDir, lookupHash func(stingray.Hash) string, sourceID uint32, all bool, progress func(string)) (Source, bool) {
+	if dd == nil {
+		return Source{}, false
+	}
+	ix.scan(dd, lookupHash, all, progress)
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	for _, s := range ix.sources {
+		if s.SourceID == sourceID {
+			return s, true
+		}
+	}
+	return Source{}, false
 }
