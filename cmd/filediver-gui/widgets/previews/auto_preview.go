@@ -295,7 +295,7 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 		}
 		pv.previews.audio.Title = fileID.Name.String()
 		if name, ok := pv.hashes[fileID.Name]; ok {
-			// Streams are named <bank dir>/<source id>: label a video's sound (FORK.md item 85).
+			// Streams are named <bank dir>/<source id>: label a video's sound (FORK.md item 88).
 			if id, err := strconv.ParseUint(path.Base(name), 10, 32); err == nil {
 				if label, ok := videosound.SourceLabel(uint32(id)); ok {
 					pv.previews.audio.Title += " - " + label
@@ -335,7 +335,7 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			stream := streams[id]
 			title := fmt.Sprint(id)
 			if label, ok := videosound.SourceLabel(id); ok {
-				title += " - " + label // FORK.md item 85
+				title += " - " + label // FORK.md item 88
 			}
 			pv.previews.audio.LoadStream(title, stream.Data, stream.Err, false)
 		}

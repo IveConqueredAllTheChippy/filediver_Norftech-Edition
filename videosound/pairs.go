@@ -17,7 +17,7 @@ import (
 )
 
 // The game names the sound of a video in its video flow settings table
-// (FORK.md item 85). pairs.tsv keeps only the ids derived from it; see the
+// (FORK.md item 88). pairs.tsv keeps only the ids derived from it; see the
 // header of that file for what each column means.
 //
 //go:embed pairs.tsv

@@ -1,5 +1,5 @@
 # Video -> sound pairs from the game's video flow settings (generated_video_flow_settings,
-# build 8.0.1 of 2026-12-10). HD2 tools fork, FORK.md item 85. Only the derived ids are kept
+# build 8.0.1 of 2026-12-10). HD2 tools fork, FORK.md item 88. Only the derived ids are kept
 # here: the table itself and its key are not part of Filediver.
 #
 # video    resource path of the video, or 0x<thin> while its name is unknown

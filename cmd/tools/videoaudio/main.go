@@ -450,7 +450,7 @@ func decodeSeconds(wem []byte) (float64, error) {
 }
 
 // runPairs checks every pair of videosound/pairs.tsv against the build
-// (FORK.md item 85) and lists the videos whose name is unknown, with their
+// (FORK.md item 88) and lists the videos whose name is unknown, with their
 // lengths, to place the pairs that still have only a thin hash.
 func runPairs(dd *stingray.DataDir, nameOf func(stingray.Hash) string, outDir string) error {
 	// Only the videos the check needs are read: the paired ones and the

@@ -15,7 +15,7 @@ import (
 )
 
 // findVideoSounds lists the sounds of a video: first the ones the game's
-// video flow settings name for it (FORK.md item 85), then Wwise sounds of
+// video flow settings name for it (FORK.md item 88), then Wwise sounds of
 // the video's length (FORK.md item 73; how and why: package videosound).
 // file is the video's file name hash, name its resource path ("" if unknown).
 func findVideoSounds(ix *videosound.Index, dd *stingray.DataDir, lookupHash func(stingray.Hash) string, file stingray.Hash, name string, d time.Duration, all bool, progress func(string)) []VideoSound {
