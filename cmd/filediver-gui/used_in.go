@@ -125,7 +125,9 @@ func (a *guiApp) startUsedInIndex(rebuild bool) {
 		})
 		if err == nil {
 			idx.Fingerprint = fp
-			if path != "" && os.MkdirAll(filepath.Dir(path), 0o755) == nil {
+			// an index with unreadable files (a lean download: parts not in the store yet) is
+			// not saved, so later downloads of the same build get a fresh index
+			if path != "" && idx.Failed == 0 && os.MkdirAll(filepath.Dir(path), 0o755) == nil {
 				if f, err := os.Create(path + ".tmp"); err == nil {
 					serr := idx.Save(f)
 					f.Close()
@@ -356,6 +358,7 @@ func (a *guiApp) drawUsedInWindow() {
 		return
 	}
 	if len(w.back) > 0 {
+		backLabel := a.usedInFileLabel(w.back[len(w.back)-1]) // before a click pops it
 		if imgui.SmallButton(fnt.I.ArrowBack + " Back") {
 			prev := w.back[len(w.back)-1]
 			w.back = w.back[:len(w.back)-1]
@@ -365,7 +368,7 @@ func (a *guiApp) drawUsedInWindow() {
 			w.seenSeq = a.browserSel.seq
 			id = prev
 		}
-		imgui.SetItemTooltip("Show " + a.usedInFileLabel(w.back[len(w.back)-1]) + " again")
+		imgui.SetItemTooltip("Show " + backLabel + " again")
 		imgui.SameLine()
 	}
 	imgui.PushTextWrapPos()

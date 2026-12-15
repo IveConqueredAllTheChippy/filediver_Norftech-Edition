@@ -2446,8 +2446,8 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 					}
 				}
 				for group, ibo := range object.ibos {
-					if !pv.showWireframe && object.isSeeThroughGroup(group) {
-						continue // fork: drawn blended by drawSeeThrough
+					if !pv.showWireframe && !(skyPass && pass == 0) && object.isSeeThroughGroup(group) {
+						continue // fork: drawn blended by drawSeeThrough (sky objects keep them opaque, FORK.md 93)
 					}
 					if !pv.showWireframe {
 						if group >= len(object.materials) {

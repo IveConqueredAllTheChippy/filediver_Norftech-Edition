@@ -73,12 +73,14 @@ var fallbackAlbedoSlots = []string{
 // generic texture_map or texture_map_<hash>.
 var fallbackAlbedoLastResort = []string{"texture_map", "emissive_map", "basemap_lowlands", "base"}
 
-// pickFallbackAlbedo picks the colour slot of a material for the fallback shader.
-func (ml *MaterialManager) pickFallbackAlbedo(mat *material.Material) (string, stingray.Hash) {
+// pickFallbackAlbedo picks the colour slot of a material for the fallback shader. The
+// last-resort slots are tried only when lastResort is set (the material has no colour
+// setting of its own, so it would otherwise draw white).
+func (ml *MaterialManager) pickFallbackAlbedo(mat *material.Material, lastResort bool) (string, stingray.Hash) {
 	slot, name := ml.pickFallbackSlot(mat, fallbackAlbedoSlots,
 		[]string{"albedo", "base_color", "basecolor", "diffuse", "color_map"},
 		[]string{"lut", "lookup", "mask", "tint", "detail"})
-	if slot != "" {
+	if slot != "" || !lastResort {
 		return slot, name
 	}
 	return ml.pickFallbackSlot(mat, fallbackAlbedoLastResort,
@@ -159,7 +161,7 @@ func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, ma
 	// colour in the base_color setting.
 	colorSetting, hasColorSetting := fallbackColorSetting(mat)
 
-	albedoSlot, albedoName := ml.pickFallbackAlbedo(mat)
+	albedoSlot, albedoName := ml.pickFallbackAlbedo(mat, !hasColorSetting)
 	normalSlot, normalName := ml.pickFallbackSlot(mat, fallbackNormalSlots,
 		[]string{"normal"},
 		[]string{"lut", "lookup", "vertex_normal", "detail", "dirt"})

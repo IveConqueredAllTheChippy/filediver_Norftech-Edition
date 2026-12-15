@@ -69,7 +69,7 @@ func FallbackColourSource(mat *material.Material, lookupThinHash func(stingray.T
 		return "lut"
 	}
 	_, hasSetting := fallbackColorSetting(mat)
-	slot, _ := ml.pickFallbackAlbedo(mat)
+	slot, _ := ml.pickFallbackAlbedo(mat, !hasSetting)
 	if hasSetting && (slot == "" || fallbackColorMapOff(mat)) {
 		return "setting"
 	}
