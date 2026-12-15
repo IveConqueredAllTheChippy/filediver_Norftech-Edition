@@ -37,15 +37,62 @@ func (b *Build) IsLean() bool {
 	return false
 }
 
+// ChunkSet answers whether the store holds a chunk (SHA-1 hex).
+type ChunkSet interface {
+	Has(sha string) bool
+}
+
+// ListedChunks is a ChunkSet read by listing the store's chunk folders.
+type ListedChunks map[string]bool
+
+// Has implements [ChunkSet].
+func (l ListedChunks) Has(sha string) bool { return l[strings.ToLower(sha)] }
+
+// statChunks is a ChunkSet that looks each chunk up on disk (memoised), for
+// stores too big to list.
+type statChunks struct {
+	dir  string
+	seen map[string]bool
+}
+
+func (c *statChunks) Has(sha string) bool {
+	sha = strings.ToLower(sha)
+	if v, ok := c.seen[sha]; ok {
+		return v
+	}
+	v := false
+	if len(sha) == 40 {
+		base := filepath.Join(c.dir, sha[:2], sha)
+		if _, err := os.Stat(base + ".z"); err == nil {
+			v = true
+		} else if _, err := os.Stat(base + ".raw"); err == nil {
+			v = true
+		}
+	}
+	c.seen[sha] = v
+	return v
+}
+
+// leanOnly reports whether every build of the store is a lean download (so
+// its chunk folders are small enough to list).
+func (s *Store) leanOnly() bool {
+	for _, b := range s.Builds {
+		if !b.IsLean() {
+			return false
+		}
+	}
+	return len(s.Builds) > 0
+}
+
 // StoredChunks lists the chunks the store holds (meant for lean stores,
 // which hold few; a full archive holds millions).
-func (s *Store) StoredChunks() (map[string]bool, error) {
+func (s *Store) StoredChunks() (ListedChunks, error) {
 	dir := filepath.Join(s.Dir, "chunks")
 	subs, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	have := map[string]bool{}
+	have := ListedChunks{}
 	for _, sub := range subs {
 		if !sub.IsDir() || len(sub.Name()) != 2 {
 			continue
@@ -66,10 +113,20 @@ func (s *Store) StoredChunks() (map[string]bool, error) {
 	return have, nil
 }
 
+// Chunks gives the store's chunk lookup for [Build.Holds]: a listing when
+// every build is lean, else a per-chunk lookup on disk, so a lean build kept
+// in a full archive's store does not list millions of chunks.
+func (s *Store) Chunks() (ChunkSet, error) {
+	if s.leanOnly() {
+		return s.StoredChunks()
+	}
+	return &statChunks{dir: filepath.Join(s.Dir, "chunks"), seen: map[string]bool{}}, nil
+}
+
 // Holds reports whether every chunk holding bytes [off, off+size) of the
 // build file name (slash separated, relative to the build root, e.g.
-// "data/9ba626afa44a3aa3") is in have (see [Store.StoredChunks]).
-func (b *Build) Holds(have map[string]bool, name string, off, size int64) bool {
+// "data/9ba626afa44a3aa3") is in have (see [Store.Chunks]).
+func (b *Build) Holds(have ChunkSet, name string, off, size int64) bool {
 	if b.load() != nil {
 		return false
 	}
@@ -80,7 +137,7 @@ func (b *Build) Holds(have map[string]bool, name string, off, size int64) bool {
 	chunks := fe.Chunks
 	i := sort.Search(len(chunks), func(i int) bool { return chunks[i].Offset+chunks[i].Length > off })
 	for ; i < len(chunks) && chunks[i].Offset < off+size; i++ {
-		if !have[strings.ToLower(chunks[i].SHA)] {
+		if !have.Has(chunks[i].SHA) {
 			return false
 		}
 	}

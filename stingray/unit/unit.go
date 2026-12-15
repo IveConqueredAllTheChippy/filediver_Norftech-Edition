@@ -821,7 +821,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 					}
 					// Remap the bone indices
 					for valIdx, value := range val {
-						if int(info.Header.SkeletonMapIdx) >= len(unitInfo.SkeletonMaps) {
+						if info.Header.SkeletonMapIdx < 0 || int(info.Header.SkeletonMapIdx) >= len(unitInfo.SkeletonMaps) {
 							break
 						}
 						skeletonMap := unitInfo.SkeletonMaps[info.Header.SkeletonMapIdx]

@@ -52,3 +52,35 @@ func TestHeldInLeanStore(t *testing.T) {
 		t.Fatal("missing file or range past the end is held")
 	}
 }
+
+func TestHeldInMixedStore(t *testing.T) {
+	dir := writeStore(t, map[string]map[string][]byte{
+		"2024-02-08": {"data/a": randBytes(5000, 1)},
+		"2026-12-08": {"data/b": []byte("x")},
+	}, 1000)
+	os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"done":[],"lean":["2024-02-08|None"]}`), 0o644)
+	s, err := Open(dir, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	have, err := s.Chunks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, listed := have.(ListedChunks); listed {
+		t.Fatal("a store with a full build is listed")
+	}
+	b, _ := s.Find("2024-02-08")
+	if !b.Holds(have, "data/a", 0, 5000) {
+		t.Fatal("stored file not held")
+	}
+	b.load()
+	sha := b.files["data/a"].Chunks[2].SHA
+	base := filepath.Join(dir, "chunks", sha[:2], sha)
+	os.Remove(base + ".z")
+	os.Remove(base + ".raw")
+	have, _ = s.Chunks()
+	if b.Holds(have, "data/a", 0, 5000) || !b.Holds(have, "data/a", 0, 2000) {
+		t.Fatal("missing chunk not seen")
+	}
+}

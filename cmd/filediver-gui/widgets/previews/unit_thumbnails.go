@@ -369,7 +369,10 @@ again:
 		}
 	}
 	if !box.any && !withSky && len(pv.skyUnits) != 0 {
+		// nothing but sky units: the tile draws them as placed (sky mode would hide
+		// the dome and move the planets with the camera, away from this framing)
 		withSky = true
+		pv.skyUnits = nil
 		goto again
 	}
 	if !box.any {

@@ -352,7 +352,10 @@ func geoMeshPlacement(info *unit.Info, meshName stingray.ThinHash) (aabb unit.AA
 func geoMeshSkeletonMap(info *unit.Info, meshName stingray.ThinHash) int32 {
 	for _, mi := range info.MeshInfos {
 		if mi.Header.MeshName == meshName {
-			return mi.Header.SkeletonMapIdx
+			if idx := mi.Header.SkeletonMapIdx; idx >= 0 && int(idx) < len(info.SkeletonMaps) {
+				return idx
+			}
+			break // unskinned (-1) or out of range in the unit table: keep map 0 as before
 		}
 	}
 	return 0

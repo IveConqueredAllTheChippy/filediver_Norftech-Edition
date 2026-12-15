@@ -25,7 +25,7 @@ func heldFiles(dd *stingray.DataDir, b *buildarchive.Build) map[stingray.FileID]
 	if dd == nil || b == nil || !b.IsLean() {
 		return nil
 	}
-	have, err := b.Store().StoredChunks()
+	have, err := b.Store().Chunks()
 	if err != nil {
 		return nil
 	}

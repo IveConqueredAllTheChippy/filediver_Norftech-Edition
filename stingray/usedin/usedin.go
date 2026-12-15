@@ -151,6 +151,9 @@ func Fingerprint(dir *stingray.DataDir) uint64 {
 		v := id.Name.Value*31 + id.Type.Value
 		v ^= f.ArchiveID.Value * 0x9e3779b97f4a7c15
 		v += uint64(f.Files[stingray.DataMain].Size) << 1
+		// the offset too: a patch that rewrites a file in place at the same size still
+		// moves something in its archive more often than not
+		v ^= f.Files[stingray.DataMain].Offset * 0xc2b2ae3d27d4eb4f
 		sum += v * 0xff51afd7ed558ccd // order-free
 	}
 	mix(sum)

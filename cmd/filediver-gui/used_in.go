@@ -295,11 +295,19 @@ func (a *guiApp) drawUsedInWindow() {
 		imgui.TextUnformatted("Loading game data...")
 		return
 	}
-	if w.dir != a.gameData.DataDir && !w.building {
+	if w.dir != a.gameData.DataDir {
+		// another build was opened: drop the old build's index, scan and history (a running
+		// index or scan is cancelled; startUsedInIndex gives it a new result channel, so a
+		// late result of the old one is never read)
 		if w.cancel != nil {
 			w.cancel()
 		}
-		w.scanHits, w.scanFinished = nil, false
+		if w.scanCancel != nil {
+			w.scanCancel()
+		}
+		w.scanning, w.scanResult = false, nil
+		w.scanFor, w.scanHits, w.scanErr, w.scanFinished = stingray.FileID{}, nil, nil, false
+		w.back, w.target = nil, stingray.FileID{}
 		a.startUsedInIndex(false)
 	}
 	a.pollUsedIn()
