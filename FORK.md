@@ -537,6 +537,10 @@ Then upstream master was merged in, and on top of that:
     `stingray/usedin/video_links.tsv`). "Search every file" reads every file's data for the 64-bit
     name hash, for references no reader knows (entity data, settings). Package `stingray/usedin`;
     command line: `cmd/tools/usedin -g GAMEDIR -n NAME [-t TYPE] [-d DEPTH] [-s] [-c index.gob]`.
+86. **No ScriptsDist popup at start**: the "Missing or out of date extensions" popup no longer
+    lists ScriptsDist (the upstream .blend export, frozen in this fork in favour of glTF), so it only
+    opens when FFmpeg is missing or out of date. ScriptsDist can still be downloaded and used from
+    Settings -> Extensions.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

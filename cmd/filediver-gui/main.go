@@ -413,8 +413,9 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 	a.prevScriptsDistDownloaded = a.scriptsDistExtensionWidget.HaveRequestedVersion()
 	a.redetectRunnerProgs()
 	if version != "" {
-		a.popupManager.Open["Missing or out of date extensions"] =
-			!a.ffmpegExtensionWidget.HaveRequestedVersion() || !a.scriptsDistExtensionWidget.HaveRequestedVersion()
+		// Fork: ScriptsDist (.blend export) is not recommended any more (glTF is the route),
+		// so only a missing FFmpeg opens this popup. ScriptsDist stays in Settings->Extensions.
+		a.popupManager.Open["Missing or out of date extensions"] = !a.ffmpegExtensionWidget.HaveRequestedVersion()
 		a.popupManager.Open["Welcome to Filediver GUI"] = true
 	}
 
@@ -1676,12 +1677,6 @@ func (a *guiApp) drawExtensionsWarningPopup() {
 			imgui.TextWrapped("FFmpeg")
 			imgui.Indent()
 			imgui.TextWrapped(ffmpegFeatures)
-			imgui.Unindent()
-		}
-		if !a.scriptsDistExtensionWidget.HaveRequestedVersion() {
-			imgui.TextWrapped("ScriptsDist")
-			imgui.Indent()
-			imgui.TextWrapped(scriptsDistFeatures)
 			imgui.Unindent()
 		}
 		imgui.TextUnformatted("You can download these extensions by clicking \"Manage extensions\", or by going to Settings->Extensions.")
