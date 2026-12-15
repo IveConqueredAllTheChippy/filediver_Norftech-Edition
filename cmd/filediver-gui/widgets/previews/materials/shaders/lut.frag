@@ -21,6 +21,7 @@ uniform sampler2D material_lut;
 uniform sampler2DArray pattern_masks_array;
 uniform sampler2DArray id_masks_array;
 uniform sampler2D cape_lut;
+uniform sampler2D cape_gradient;
 
 layout(shared, binding = 0) uniform LutSettingsBlock {
     uint seed;
@@ -75,20 +76,26 @@ uint getCapeLutRow() {
     return min(row, uint(textureSize(material_lut, 0).y - 1));
 }
 
-// fork: cape emblems. The kit's cape_lut (16x5, one row per material_lut row) holds four
-// emblem layers in columns 4-6, 7-9, 10-12 and 13-15:
+// fork: cape emblems. The kit's cape_lut has a row per colour region (the material_lut row the
+// id mask picks, 0-4; a short cape_lut, 1-4 rows, leaves the higher regions plain) with four
+// emblem layers in columns 4-6, 7-9, 10-12 and 13-15.
 //   a = where on the cape (decal UV set): centre xy, size zw
 //   b = which part of decal_sheet (the shared emblem atlas): centre xy in -1..1, rotation z
 //       (radians), zoom w (a negative zoom turns the emblem a quarter turn)
-//   c = y: opacity, 0 = layer off, a negative value mirrors the emblem
+//   c = y: 0 = layer off, a negative value mirrors the emblem
+// (checked against the wiki's renders: the unused "skull slot" many capes carry has c.y 0 and
+// does not show in game, e.g. United in Equality, Agent of Oblivion, Reckoning's Cheer).
 // Maths after the cape layer of the fork's Blender cape shader (create_cape_layer), which
-// draws layer 1 only; the opacity/off rule comes from the data (unused layers have c.y 0).
+// draws layer 1 only. Unused layers keep the template placement (centre 0,0, size 1x1),
+// which would print the whole atlas over a quarter of the cape: they are skipped.
 vec4 capeEmblemLayer(uint row, int col) {
     vec4 a = texelFetch(cape_lut, ivec2(col, row), 0);
     vec4 b = texelFetch(cape_lut, ivec2(col + 1, row), 0);
     vec4 c = texelFetch(cape_lut, ivec2(col + 2, row), 0);
-    float opacity = abs(c.y);
-    if (opacity <= 0.0) {
+    if (a.z >= 1.0 && a.w >= 1.0) {
+        return vec4(0.0);
+    }
+    if (c.y == 0.0) {
         return vec4(0.0);
     }
     vec2 size = max(a.zw, vec2(0.0001));
@@ -116,11 +123,34 @@ vec4 capeEmblemLayer(uint row, int col) {
     }
     vec4 emblem = texture(decal_sheet, atlas + 0.5);
     // the game cuts emblems at half alpha; a narrow ramp keeps the edge from stair-stepping
-    float alpha = smoothstep(0.45, 0.55, emblem.a) * min(opacity, 1.0);
+    float alpha = smoothstep(0.45, 0.55, emblem.a);
     return vec4(emblem.rgb, alpha);
 }
 
+
+// fork: cape gradient. Column 3 of the region's cape_lut row is a tint colour (rgb) and a
+// strength (w): the region blends towards the tint by cape_gradient (bright at the top of the
+// cape, dark at the bottom), or by its inverse when w is negative. Checked against the wiki's
+// renders: United in Equality (black to purple at the top), Eternal Corona (gold stripe going
+// dark brown at the bottom).
+vec3 applyCapeGradient(vec3 color, uint region) {
+    if (region >= uint(textureSize(cape_lut, 0).y)) {
+        return color;
+    }
+    vec4 tint = texelFetch(cape_lut, ivec2(3, region), 0);
+    if (tint.w == 0.0) {
+        return color;
+    }
+    float g = texture(cape_gradient, fragUV0).r;
+    float k = tint.w > 0.0 ? g * tint.w : (1.0 - g) * -tint.w;
+    return mix(color, tint.rgb, clamp(k, 0.0, 1.0));
+}
+
 vec3 applyCapeEmblems(vec3 color, uint row) {
+    // no emblems without a real atlas (some kits point at a 1x1 or 4x4 placeholder)
+    if (textureSize(decal_sheet, 0).x < 64 || row >= uint(textureSize(cape_lut, 0).y)) {
+        return color;
+    }
     for (int layer = 0; layer < 4; layer++) {
         vec4 emblem = capeEmblemLayer(row, 4 + layer * 3);
         color = mix(color, emblem.rgb, emblem.a);
@@ -172,6 +202,9 @@ void main() {
         // fork: capes use column 0 of their LUT row as the colour (display values, as the
         // game's cape mod guides use it); the armour detail/camo path darkened them to brown.
         vec4 cape_color = vec4(texelFetch(material_lut, ivec2(0, material_lut_row), 0).rgb, 1.0);
+        if (textureSize(cape_lut, 0).x >= 16) {
+            cape_color.rgb = applyCapeGradient(cape_color.rgb, material_lut_row);
+        }
         if (!gl_FrontFacing && textureSize(cape_lut, 0).x >= 16) {
             // emblems on the outside only (see cape_mask for why this is !gl_FrontFacing)
             cape_color.rgb = applyCapeEmblems(cape_color.rgb, material_lut_row);

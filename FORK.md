@@ -541,14 +541,17 @@ Then upstream master was merged in, and on top of that:
     lists ScriptsDist (the upstream .blend export, frozen in this fork in favour of glTF), so it only
     opens when FFmpeg is missing or out of date. ScriptsDist can still be downloaded and used from
     Settings -> Extensions.
-87. **Cape emblems**: capes now show their emblems and stickers. Each cape kit's `cape_lut` holds up
-    to four emblem layers per colour region (columns 4-6, 7-9, 10-12, 13-15: where on the cape, which
-    part of the shared `decal_sheet` atlas with rotation and zoom, opacity/mirror); `lut.frag` draws
-    them over the region colour on the outside of the cape, cut at half alpha like the game. Layers
-    with opacity 0 are off. Maths after the fork's Blender cape shader (`create_cape_layer`, which
-    draws layer 1 only). Not done: the cape gradient and the stitching/overlay columns 0-3.
-    There are two cape meshes: `medium_cape` (every kit without a unit of its own) and
-    `shock_trooper_cape` (5 kits); different cape shapes come from each kit's alpha mask.
+87. **Cape emblems and gradient**: capes now show their emblems, stickers and colour fades. Each cape
+    kit's `cape_lut` has a row per colour region (the row the id mask picks; a short LUT leaves the
+    higher regions plain). Column 3 is a tint that the region fades towards by `cape_gradient` (top to
+    bottom, inverted when its strength is negative); columns 4-6, 7-9, 10-12, 13-15 are four emblem
+    layers (where on the cape, which part of the shared `decal_sheet` atlas with rotation and zoom,
+    on/mirror), drawn on the outside of the cape and cut at half alpha. Layers with c.y 0, the
+    template placement or a placeholder atlas are off. Emblem maths after the fork's Blender cape
+    shader (`create_cape_layer`); the on/off and gradient rules were checked against the wiki's cape
+    renders. Not done: the stitching/overlay columns 0-2. There are two cape meshes: `medium_cape`
+    (every kit without a unit of its own) and `shock_trooper_cape` (5 kits); different cape shapes
+    come from each kit's alpha mask.
 88. **Video sound from the game's video table**: the video preview now picks a video's sound from the
     game's own video flow settings (`generated_video_flow_settings`) before the length search of item 73.
     `videosound/pairs.tsv` holds only the derived ids (build 8.0.1, 2026-12-10): per video its table id

@@ -19,7 +19,8 @@ var lutTextureNames = []string{
 	"pattern_masks_array",
 	"id_masks_array",
 	"ibl_brdf_lut",
-	"cape_lut", // fork: cape emblem layers (lut.frag capeEmblemLayer)
+	"cape_lut",      // fork: cape emblem layers and gradient tint (lut.frag)
+	"cape_gradient", // fork: cape gradient (lut.frag applyCapeGradient)
 }
 
 var lutShaderSources = []string{
