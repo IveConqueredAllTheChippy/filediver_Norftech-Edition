@@ -1,0 +1,57 @@
+name: Upload to Nexus Mods
+
+# Sends a release's download to its existing Nexus Mods page as a new version of the same file.
+# Nexus page: https://www.nexusmods.com/helldivers2/mods/19703
+# Does nothing until the repository has the secret NEXUS_API_KEY (https://www.nexusmods.com/settings/api-keys).
+# The page's mod id and file id are below; the variables NEXUS_MOD_ID / NEXUS_FILE_ID override them.
+# Runs when a release is published (drafts and pre-releases are skipped) or by hand from the Actions tab.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to upload
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  nexus:
+    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      NEXUS_API_KEY_SET: ${{ secrets.NEXUS_API_KEY != '' }}
+      ASSET: 'filediver-hd2tools-*-windows.zip'
+    steps:
+      - name: Download the release file
+        id: get
+        if: ${{ env.NEXUS_API_KEY_SET == 'true' }}
+        run: |
+          # Files attached by hand can land a little after the release is published: wait up to 10 minutes.
+          for i in $(seq 1 20); do
+            if gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$ASSET" -D upload --clobber 2>/dev/null \
+               && [ -n "$(ls upload)" ]; then break; fi
+            echo "waiting for $ASSET on $TAG..."; sleep 30
+          done
+          file=$(find upload -type f 2>/dev/null | head -n 1 || true)
+          [ -n "$file" ] || { echo "::error::no file matching $ASSET on release $TAG"; exit 1; }
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "version=$(echo "$TAG" | sed -E 's/^v//')" >> "$GITHUB_OUTPUT"
+      - name: Upload to Nexus Mods
+        if: ${{ steps.get.outputs.file != '' }}
+        uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUS_API_KEY }}
+          file_id: ${{ vars.NEXUS_FILE_ID || '77283' }}
+          mod_id: ${{ vars.NEXUS_MOD_ID || '19703' }}
+          filename: ${{ steps.get.outputs.file }}
+          version: ${{ steps.get.outputs.version }}
+          display_name: 'Filediver HD2 Tools Fork'
+          description: 'GUI, CLI, name guesser, addnames and gamestats tools, README, FORK.md and licences. Windows 64-bit.'
+          changelog: "${{ format('Release notes: {0}/{1}/releases/tag/{2}', github.server_url, github.repository, env.TAG) }}"
+          archive_existing_version: true
+          update_mod_version: true
