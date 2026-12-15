@@ -126,8 +126,9 @@ func (a *guiApp) startUsedInIndex(rebuild bool) {
 		if err == nil {
 			idx.Fingerprint = fp
 			// an index with unreadable files (a lean download: parts not in the store yet) is
-			// not saved, so later downloads of the same build get a fresh index
-			if path != "" && idx.Failed == 0 && os.MkdirAll(filepath.Dir(path), 0o755) == nil {
+			// not saved, so later downloads of the same build get a fresh index; files that
+			// were read but not parsed don't change between runs and don't stop the save
+			if path != "" && idx.Unreadable == 0 && os.MkdirAll(filepath.Dir(path), 0o755) == nil {
 				if f, err := os.Create(path + ".tmp"); err == nil {
 					serr := idx.Save(f)
 					f.Close()

@@ -115,8 +115,10 @@ type Use struct {
 // Index is the reverse reference index of one build.
 type Index struct {
 	Users map[stingray.FileID][]Use
-	// Read is how many files were read, Failed how many could not be read.
-	Read, Failed int
+	// Read is how many files were read, Failed how many could not be read or parsed;
+	// Unreadable is the part of Failed whose data could not be read at all (a lean
+	// download without that file's chunks).
+	Read, Failed, Unreadable int
 	// Fingerprint names the build the index was made from (see Fingerprint).
 	Fingerprint uint64
 }
@@ -136,7 +138,7 @@ func Indexed(typ stingray.Hash) bool {
 // Fingerprint is a cheap id of a build's indexed files (names, archives and
 // sizes), so a saved index is only reused for the same files.
 func Fingerprint(dir *stingray.DataDir) uint64 {
-	var h uint64 = 1469598103934665603
+	var h uint64 = 1469598103934665603 ^ indexVersion
 	mix := func(v uint64) {
 		h ^= v
 		h *= 1099511628211
@@ -160,6 +162,10 @@ func Fingerprint(dir *stingray.DataDir) uint64 {
 	mix(uint64(len(dir.Files)))
 	return h
 }
+
+// indexVersion is mixed into Fingerprint: raise it whenever the readers (refs) or Use
+// change, so indexes saved by an older Filediver are not loaded.
+const indexVersion = 2
 
 // edge is one reference found while reading a file.
 type edge struct {
@@ -298,9 +304,10 @@ func Build(ctx context.Context, ids []stingray.FileID, read ReadMain, progress f
 		}
 	}
 	type result struct {
-		from  stingray.FileID
-		edges []edge
-		ok    bool
+		from       stingray.FileID
+		edges      []edge
+		ok         bool
+		unreadable bool
 	}
 	results := make([]result, len(todo))
 	var next, done atomic.Int64
@@ -321,6 +328,8 @@ func Build(ctx context.Context, ids []stingray.FileID, read ReadMain, progress f
 					if es, err := refs(main, id); err == nil {
 						results[i].edges, results[i].ok = es, true
 					}
+				} else {
+					results[i].unreadable = true
 				}
 				d := int(done.Add(1))
 				if progress != nil {
@@ -342,6 +351,9 @@ func Build(ctx context.Context, ids []stingray.FileID, read ReadMain, progress f
 	for _, r := range results {
 		if !r.ok {
 			idx.Failed++
+			if r.unreadable {
+				idx.Unreadable++
+			}
 			continue
 		}
 		idx.Read++
