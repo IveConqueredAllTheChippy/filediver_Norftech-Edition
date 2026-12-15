@@ -995,6 +995,7 @@ func (a *guiApp) drawBrowserWindow() {
 			a.gameDataLoad.Unlock()
 		} else {
 			a.drawBuildPicker()
+			a.drawHeldToggle()
 			if !a.diff.active && a.drawCutContentToggle() {
 				a.drawCutContentList()
 				imgui.End()
