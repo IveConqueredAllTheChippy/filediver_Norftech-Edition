@@ -55,7 +55,9 @@ type kitAssemblerWindow struct {
 	matchFrom     string
 	selectedSet   int // index into matches
 	replaceExport bool
-	hideCape      bool // FORK.md 97: "Show cape" off
+	hideCape      bool               // FORK.md 97: "Show cape" off
+	capeKit       stingray.Hash      // FORK.md 98: archive of the cape kit picked for the cape's colours (zero: the set's own)
+	capeKits      []datalib.ArmorSet // FORK.md 98: cape kits of the build, by name
 	status        string
 	lastActive    stingray.FileID
 
@@ -113,6 +115,12 @@ func (w *kitAssemblerWindow) build(gd *GameData) {
 		}
 		return a.Archive.Cmp(b.Archive)
 	})
+	w.capeKits = w.capeKits[:0] // FORK.md 98
+	for _, set := range w.kitByName {
+		if set.Type == datalib.KitCape {
+			w.capeKits = append(w.capeKits, set)
+		}
+	}
 	w.built = true
 	w.followPreview = true
 	w.replaceExport = true
@@ -467,9 +475,11 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 	imgui.SetItemTooltip("Load every piece of the set (armor + helmet, all body types) in Preview with the set's own colours")
 	imgui.SameLine()
 	a.drawCapeToggle(w)
+	a.drawCapePicker(gd, w)
 	imgui.SameLine()
 	if imgui.Button(fnt.I.FileExport + " Select set files for export") {
 		files, missing := w.setFiles(gd, g)
+		files = append(files, w.capeFiles(gd, files)...) // FORK.md 98
 		if w.replaceExport {
 			clear(a.filesSelectedForExport)
 		}

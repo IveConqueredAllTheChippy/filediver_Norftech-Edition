@@ -50,6 +50,64 @@ func (t *UnitThumbnails) RenderKit(kitID uint32, w, h, ss int, yaw, pitch float3
 	if set == nil {
 		return nil, errors.New("unknown kit id")
 	}
+	return t.renderKitScene(kitID, w, h, ss, yaw, pitch, slim, func() error {
+		pv.Clear()
+		if pv.nodes == nil {
+			pv.nodes = make(map[stingray.Hash]unitPreviewNode)
+		}
+		pv.ml.WaitMaterialDetailer()
+		pv.kitInfoOverride = nil
+		if _, noUnit := set.UnitMetadata[stingray.Hash{}]; noUnit && len(set.UnitMetadata) == 1 {
+			// Capes list no unit of their own: every cape is the shared cape mesh with this kit's textures.
+			data := set.UnitMetadata[stingray.Hash{}]
+			data.BodyType = datalib.BodyTypeAny
+			pv.kitInfoOverride = &data
+			set.UnitMetadata = map[stingray.Hash]datalib.UnitData{stingray.Sum("content/fac_helldivers/capes/medium_cape"): data}
+		}
+		if kitDebug {
+			for unit, d := range set.UnitMetadata {
+				fmt.Printf("[kit render]   unit %v slot=%v type=%v body=%v lut=%v capeLut=%v\n", t.lookupHash(unit), d.Slot, d.Type, d.BodyType, d.MaterialLut.Value != 0, d.CapeLut.Value != 0)
+				if dir := os.Getenv("FILEDIVER_RENDER_DUMPTEX"); dir != "" && d.CapeLut.Value != 0 {
+					for n, h := range map[string]stingray.Hash{"cape_lut": d.CapeLut, "cape_gradient": d.CapeGradient, "cape_nac": d.CapeNac, "decal_sheet": d.DecalSheet, "base_data": d.BaseData, "scalar_fields": d.DecalScalarFields, "material_lut": d.MaterialLut, "pattern_lut": d.PatternLut} {
+						if h.Value != 0 {
+							fmt.Printf("[kit render]   texture %v: %v\n", n, pv.ml.DumpTexturePNG(h, fmt.Sprintf("%v/%v_%v.png", dir, kitID, n)))
+						}
+					}
+				}
+			}
+		}
+		if len(set.UnitMetadata) > 1 {
+			// an armor's picture shows the armor only: leave out cape-slot pieces
+			units := make(map[stingray.Hash]datalib.UnitData, len(set.UnitMetadata))
+			for unit, d := range set.UnitMetadata {
+				if d.Slot != datalib.SlotCape {
+					units[unit] = d
+				}
+			}
+			if len(units) > 0 {
+				set.UnitMetadata = units
+			}
+		}
+		pv.armorContextArchives = []stingray.Hash{set.Archive}
+		pv.selectedSet = int64(kitID)
+		pv.kitMaxEdge = 0.45
+		pv.loadArmorSet([]datalib.ArmorSet{*set})
+		pv.kitMaxEdge = 0
+		pv.kitInfoOverride = nil
+		if len(pv.objects) == 0 {
+			return fmt.Errorf("no meshes (%d units in kit)", len(set.UnitMetadata))
+		}
+		if kitDebug {
+			fmt.Printf("[kit render] %v: %d units in kit, %d nodes, %d units with meshes\n", kitID, len(set.UnitMetadata), len(pv.nodes), len(pv.objects))
+		}
+		return nil
+	})
+}
+
+// renderKitScene renders what load puts in the preview (one kit, or an assembly of kits),
+// framed on the shown body, to an image with a transparent background.
+func (t *UnitThumbnails) renderKitScene(kitID uint32, w, h, ss int, yaw, pitch float32, slim bool, load func() error) (img *image.NRGBA, err error) {
+	pv := t.pv
 	if ss < 1 {
 		ss = 1
 	}
@@ -77,54 +135,8 @@ func (t *UnitThumbnails) RenderKit(kitID uint32, w, h, ss int, yaw, pitch float3
 		pv.Clear()
 	}()
 
-	pv.Clear()
-	if pv.nodes == nil {
-		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
-	}
-	pv.ml.WaitMaterialDetailer()
-	pv.kitInfoOverride = nil
-	if _, noUnit := set.UnitMetadata[stingray.Hash{}]; noUnit && len(set.UnitMetadata) == 1 {
-		// Capes list no unit of their own: every cape is the shared cape mesh with this kit's textures.
-		data := set.UnitMetadata[stingray.Hash{}]
-		data.BodyType = datalib.BodyTypeAny
-		pv.kitInfoOverride = &data
-		set.UnitMetadata = map[stingray.Hash]datalib.UnitData{stingray.Sum("content/fac_helldivers/capes/medium_cape"): data}
-	}
-	if kitDebug {
-		for unit, d := range set.UnitMetadata {
-			fmt.Printf("[kit render]   unit %v slot=%v type=%v body=%v lut=%v capeLut=%v\n", t.lookupHash(unit), d.Slot, d.Type, d.BodyType, d.MaterialLut.Value != 0, d.CapeLut.Value != 0)
-			if dir := os.Getenv("FILEDIVER_RENDER_DUMPTEX"); dir != "" && d.CapeLut.Value != 0 {
-				for n, h := range map[string]stingray.Hash{"cape_lut": d.CapeLut, "cape_gradient": d.CapeGradient, "cape_nac": d.CapeNac, "decal_sheet": d.DecalSheet, "base_data": d.BaseData, "scalar_fields": d.DecalScalarFields, "material_lut": d.MaterialLut, "pattern_lut": d.PatternLut} {
-					if h.Value != 0 {
-						fmt.Printf("[kit render]   texture %v: %v\n", n, pv.ml.DumpTexturePNG(h, fmt.Sprintf("%v/%v_%v.png", dir, kitID, n)))
-					}
-				}
-			}
-		}
-	}
-	if len(set.UnitMetadata) > 1 {
-		// an armor's picture shows the armor only: leave out cape-slot pieces
-		units := make(map[stingray.Hash]datalib.UnitData, len(set.UnitMetadata))
-		for unit, d := range set.UnitMetadata {
-			if d.Slot != datalib.SlotCape {
-				units[unit] = d
-			}
-		}
-		if len(units) > 0 {
-			set.UnitMetadata = units
-		}
-	}
-	pv.armorContextArchives = []stingray.Hash{set.Archive}
-	pv.selectedSet = int64(kitID)
-	pv.kitMaxEdge = 0.45
-	pv.loadArmorSet([]datalib.ArmorSet{*set})
-	pv.kitMaxEdge = 0
-	pv.kitInfoOverride = nil
-	if len(pv.objects) == 0 {
-		return nil, fmt.Errorf("no meshes (%d units in kit)", len(set.UnitMetadata))
-	}
-	if kitDebug {
-		fmt.Printf("[kit render] %v: %d units in kit, %d nodes, %d units with meshes\n", kitID, len(set.UnitMetadata), len(pv.nodes), len(pv.objects))
+	if err := load(); err != nil {
+		return nil, err
 	}
 	hide := stingray.Sum("body_female")
 	if slim {
@@ -313,4 +325,56 @@ func (t *UnitThumbnails) frameKit(hiddenBody stingray.Hash, aspect, widthFit flo
 	pv.viewDistance = d * 1.04
 	pv.maxViewDistance = max(pv.maxViewDistance, pv.viewDistance*2)
 	return true
+}
+
+// RenderAssembly renders kits together as the Kit Assembler assembles them (cape included),
+// with the cape coloured by capeKitID (0: the set's own cape kit). Used by gridharness -kitset.
+func (t *UnitThumbnails) RenderAssembly(kitIDs []uint32, capeKitID uint32, w, h, ss int, yaw, pitch float32, slim bool) (img *image.NRGBA, err error) {
+	pv := t.pv
+	var sets []datalib.ArmorSet
+	for _, id := range kitIDs {
+		for _, s := range pv.armorSets {
+			if s.Id.Value == id {
+				sets = append(sets, s)
+			}
+		}
+	}
+	if len(sets) == 0 {
+		return nil, errors.New("unknown kit ids")
+	}
+	var cape *datalib.UnitData
+	if capeKitID != 0 {
+		for _, s := range pv.armorSets {
+			if s.Id.Value == capeKitID {
+				if c, ok := CapeKitColours(s); ok {
+					cape = &c
+				}
+			}
+		}
+		if cape == nil {
+			return nil, errors.New("unknown cape kit id")
+		}
+	}
+	defer func() { pv.capeKit = nil }()
+	return t.renderKitScene(kitIDs[0], w, h, ss, yaw, pitch, slim, func() error {
+		pv.Clear()
+		if pv.nodes == nil {
+			pv.nodes = make(map[stingray.Hash]unitPreviewNode)
+		}
+		pv.ml.WaitMaterialDetailer()
+		pv.kitInfoOverride = nil
+		pv.capeKit = cape
+		pv.armorContextArchives = pv.armorContextArchives[:0]
+		for _, s := range sets {
+			pv.armorContextArchives = append(pv.armorContextArchives, s.Archive)
+		}
+		pv.selectedSet = int64(kitIDs[0])
+		pv.kitMaxEdge = 0.45
+		pv.loadArmorSet(sets)
+		pv.kitMaxEdge = 0
+		if len(pv.objects) == 0 {
+			return fmt.Errorf("no meshes (%d kits)", len(sets))
+		}
+		return nil
+	})
 }

@@ -639,6 +639,14 @@ Then upstream master was merged in, and on top of that:
     once; the choice holds for later assemblies. Only one kit's cape is loaded per assembly (the armour's
     first; two helmet kits list a cape too, which could put two capes on top of each other).
 
+98. **Kit Assembler: capes in assembled kits**: the cape of an assembly now takes a cape kit's colours
+    (base colours, gradient, emblems as in the cape preview, FORK.md 87). Four sets have a cape kit of their own
+    (same set id): it colours their cape by default. The "Cape colours" picker puts any cape kit of the build
+    on the cape at once (the armour still decides the shape) and stays for later assemblies; "Select set
+    files for export" then adds that cape kit's textures. Assembling a cape kit on its own now shows the shared
+    cape mesh (it showed nothing: cape kits list no unit). `gridharness -kitset` renders assemblies
+    (`ids,...` with `cId` for the cape kit; `;` between pictures) from behind and in front.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

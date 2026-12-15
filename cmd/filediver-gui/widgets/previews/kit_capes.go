@@ -59,3 +59,73 @@ func (pv *UnitPreviewState) HasCape() bool {
 	n, ok := pv.nodes[bodyCapeNode]
 	return ok && len(n.children) > 0
 }
+
+// mediumCapeUnit is the cape mesh of cape kits, which list the zero hash as their unit.
+var mediumCapeUnit = stingray.Sum("content/fac_helldivers/capes/medium_cape")
+
+// ownCapeKit gives the colours of the set's own cape kit (4 sets have one), or nil.
+func ownCapeKit(sets []datalib.ArmorSet, setID uint32) *datalib.UnitData {
+	for _, s := range sets {
+		if s.Type != datalib.KitCape || s.SetId != setID {
+			continue
+		}
+		for _, d := range s.UnitMetadata {
+			if d.Slot == datalib.SlotCape {
+				c := d
+				return &c
+			}
+		}
+	}
+	return nil
+}
+
+// CapeKitColours gives the colours (LUTs, emblems) of a cape kit: its one cape-slot piece.
+func CapeKitColours(kit datalib.ArmorSet) (datalib.UnitData, bool) {
+	for _, d := range kit.UnitMetadata {
+		if d.Slot == datalib.SlotCape {
+			return d, true
+		}
+	}
+	return datalib.UnitData{}, false
+}
+
+// capeColours is what the cape of the assembly is coloured with: the cape kit picked in the
+// Kit Assembler, else the set's own cape kit; nil leaves the armour's plain cape piece.
+func (pv *UnitPreviewState) capeColours() *datalib.UnitData {
+	if pv.capeKit != nil {
+		return pv.capeKit
+	}
+	return pv.capeOwn
+}
+
+// SetCapeKit colours the cape with this cape kit (nil: the set's own cape kit, or plain). The
+// choice also applies to kits assembled later. Only the cape's materials are reloaded.
+func (pv *UnitPreviewState) SetCapeKit(colours *datalib.UnitData) {
+	if colours != nil {
+		c := *colours
+		colours = &c
+	}
+	pv.capeKit = colours
+	if len(pv.capeUnits) == 0 {
+		return
+	}
+	for hash := range pv.objects {
+		if !pv.capeUnits[hash.Name] {
+			continue
+		}
+		for name := range pv.objects[hash] {
+			armorInfo := pv.getArmorInfo(pv.objects[hash][name].name)
+			for group := range pv.objects[hash][name].materials {
+				material := pv.objects[hash][name].materials[group]
+				mat, _ := loadMaterialInfo(pv.getResource, material.ID())
+				overrideLUTMaterial(mat, armorInfo, pv.selectedCamo)
+				material = pv.ml.LoadMaterial(material.ID(), material.Name(), material.Shown(), mat, material, hash)
+				pv.objects[hash][name].materials[group] = material
+			}
+		}
+	}
+	pv.finalizeObjectMaterials()
+}
+
+// CapeOwnKit reports whether the assembly shown has a cape kit of its own.
+func (pv *UnitPreviewState) CapeOwnKit() bool { return pv.capeOwn != nil }

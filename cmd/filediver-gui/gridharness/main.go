@@ -54,6 +54,7 @@ func main() {
 	size := flag.Int("size", 0, "tile render size in pixels (default: the Model Grid's 192)")
 	kits := flag.String("kits", "", "render armour kits with the kit renderer: comma-separated kit ids, or a kit type (armor, helmet, cape) for all kits of that type; -out gets <id>.png")
 	kitMax := flag.Int("kitmax", 0, "with -kits <type>: at most this many kits")
+	kitSet := flag.String("kitset", "", "render kits assembled together as the Kit Assembler does (cape included): comma-separated kit ids; ;-separated for several pictures. A kit id prefixed with c is the cape kit that colours the cape (FORK.md 98-99)")
 	look := flag.String("look", "Classic", "viewport lighting preset (Studio, Bright, Sunset, Dark, Classic). EMPTY detection needs Classic's flat grey")
 	glass := flag.Bool("glass", false, "turn on the see-through glass pass")
 	glassFX := flag.Bool("glassfx", true, "with -glass: blend effect materials (water, smoke, glow) too")
@@ -199,7 +200,10 @@ func main() {
 					return err
 				}
 			}
-			if *kits != "" {
+			if *kitSet != "" {
+				renderKitSets(th, *kitSet, *out)
+				os.Exit(0)
+			} else if *kits != "" {
 				renderKits(th, *kits, *kitMax, *out)
 				os.Exit(0)
 			}
@@ -429,6 +433,40 @@ func renderKits(th *previews.UnitThumbnails, sel string, maxN int, out string) {
 		fmt.Printf("KIT\t%v\t%v\t%q\terr %v\t%v\n", k.Id.Value, k.Type, k.Name, err, time.Since(start).Round(time.Millisecond))
 		if err == nil && out != "" {
 			mustWritePNG(filepath.Join(out, fmt.Sprintf("%d.png", k.Id.Value)), img)
+		}
+	}
+}
+
+// renderKitSets renders assemblies of kits (gridharness -kitset), from behind so the cape shows.
+func renderKitSets(th *previews.UnitThumbnails, sel, out string) {
+	for _, one := range strings.Split(sel, ";") {
+		var ids []uint32
+		var cape uint32
+		for _, f := range strings.Split(one, ",") {
+			f = strings.TrimSpace(f)
+			isCape := strings.HasPrefix(f, "c")
+			v, err := strconv.ParseUint(strings.TrimPrefix(f, "c"), 10, 32)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "bad kit id", f)
+				os.Exit(2)
+			}
+			if isCape {
+				cape = uint32(v)
+			} else {
+				ids = append(ids, uint32(v))
+			}
+		}
+		name := strings.NewReplacer(",", "_", " ", "").Replace(one)
+		for _, view := range []struct {
+			tag      string
+			yaw, pit float32
+		}{{"back", 0.35, -0.08}, {"front", float32(math.Pi + 0.45), -0.08}} {
+			start := time.Now()
+			img, err := th.RenderAssembly(ids, cape, 384, 576, 2, view.yaw, view.pit, false)
+			fmt.Printf("KITSET\t%v\t%v\terr %v\t%v\n", one, view.tag, err, time.Since(start).Round(time.Millisecond))
+			if err == nil && out != "" {
+				mustWritePNG(filepath.Join(out, name+"-"+view.tag+".png"), img)
+			}
 		}
 	}
 }

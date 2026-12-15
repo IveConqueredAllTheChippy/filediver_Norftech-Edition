@@ -146,7 +146,6 @@ var armorCamos = []enum.CamouflageType{
 
 type UnitPreviewState struct {
 	kitInfoOverride *datalib.UnitData // set only by the batch kit renderer
-	capeHidden      bool              // fork (FORK.md 97): Kit Assembler "Show cape" off: the Cape group starts hidden
 	kitMaxEdge      float32           // batch kit renderer: drop triangles with an edge longer than this (metres), 0 = keep all
 	fb              *widgets.GLViewState
 	ml              *preview_mats.MaterialManager
@@ -284,6 +283,11 @@ type UnitPreviewState struct {
 	armorContextArchives []stingray.Hash
 	lookupThinHash       func(stingray.ThinHash) string
 	lookupHash           func(stingray.Hash) string
+
+	capeHidden bool                   // fork (FORK.md 97): Kit Assembler "Show cape" off: the Cape group starts hidden
+	capeKit    *datalib.UnitData      // fork (FORK.md 98): cape kit picked in the Kit Assembler (nil: the set's own)
+	capeOwn    *datalib.UnitData      // fork (FORK.md 98): cape kit of the assembled set, if it has one
+	capeUnits  map[stingray.Hash]bool // fork (FORK.md 98): cape-slot units of the assembly shown
 }
 
 func NewUnitPreview(
@@ -578,6 +582,9 @@ func (pv *UnitPreviewState) getArmorInfo(name stingray.Hash) (armorInfo *datalib
 		// batch kit renderer: one kit at a time, its data applies to whatever unit is loaded (capes)
 		return pv.kitInfoOverride
 	}
+	if c := pv.capeColours(); c != nil && pv.capeUnits[name] {
+		return c // fork (FORK.md 98): the cape mesh takes the cape kit's colours
+	}
 	selected := pv.getSelectedArchives()
 	for _, set := range pv.armorSets {
 		if !slices.Contains(selected, set.Archive) && !slices.Contains(pv.armorContextArchives, set.Archive) {
@@ -629,6 +636,7 @@ func (pv *UnitPreviewState) removeRenderedObject(nodeId stingray.Hash) {
 }
 
 func (pv *UnitPreviewState) Clear() {
+	pv.capeOwn, pv.capeUnits = nil, nil // fork (FORK.md 98)
 	pv.unitMasks = nil
 	pv.unitUdims = nil
 	pv.skyUnits = nil // fork: FORK.md 93
@@ -2260,6 +2268,8 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		parent:   armorSets[selectedSet].Archive,
 	}
 	capeFrom := capeSourceKit(armorSets, setId)
+	// fork (FORK.md 98): the set's own cape kit colours its cape
+	pv.capeOwn, pv.capeUnits = ownCapeKit(armorSets, setId), map[stingray.Hash]bool{}
 	loaded := map[stingray.FileID]bool{} // fork (FORK.md 82): a piece shared by two kits is loaded once
 	for _, set := range armorSets {
 		if set.SetId != setId {
@@ -2269,7 +2279,15 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 			if set.UnitMetadata[childHash].Slot == datalib.SlotCape && set.Archive != capeFrom {
 				continue // fork (FORK.md 97): one cape per assembly
 			}
-			fileId := stingray.NewFileID(childHash, UNIT)
+			meta := set.UnitMetadata[childHash]
+			unitHash := childHash
+			if unitHash == (stingray.Hash{}) && set.Type == datalib.KitCape {
+				unitHash = mediumCapeUnit // fork (FORK.md 98): cape kits list no unit: the shared cape mesh
+			}
+			if meta.Slot == datalib.SlotCape {
+				pv.capeUnits[unitHash] = true
+			}
+			fileId := stingray.NewFileID(unitHash, UNIT)
 			if loaded[fileId] {
 				continue
 			}
@@ -2287,13 +2305,13 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 			}
 			pv.objectsStateMachines[fileId] = stingray.NewFileID(avatarStateMachine, STATEMACHINE)
 			// fork (FORK.md 97): cape-slot pieces get a group of their own, so the cape can be hidden
-			if set.UnitMetadata[childHash].Slot == datalib.SlotCape {
+			if meta.Slot == datalib.SlotCape {
 				node := pv.nodes[bodyCapeNode]
 				node.children = append(node.children, fileId)
 				pv.nodes[bodyCapeNode] = node
 				continue
 			}
-			switch set.UnitMetadata[childHash].BodyType {
+			switch meta.BodyType {
 			case datalib.BodyTypeAny:
 				node := pv.nodes[stingray.Sum("body_any")]
 				node.children = append(node.children, fileId)
