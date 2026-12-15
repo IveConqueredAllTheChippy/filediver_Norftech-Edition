@@ -255,6 +255,7 @@ type Bone struct {
 	TargetIndex    int
 	RestLocal      mgl32.Mat4 // fork: bind pose relative to the parent, for nodes no clip animates
 	InvRest        mgl32.Mat4 // fork: inverse of the rest pose (Matrix), for nodes the mesh's skeleton map does not bind
+	Slot           int        // fork: bone matrix slot (unit.SkinSlots)
 }
 
 var speedOptions = []float32{
@@ -406,7 +407,11 @@ func (a *AnimationPreview) LoadSkeleton(info *unit.Info, boneMap map[stingray.Th
 	a.names = make(map[uint32]stingray.ThinHash)
 	// fork: meshes skin with their skeleton map's bind matrices (see SampleMesh)
 	a.skinBinds = info.SkinBinds()
+	// fork: nodes missing from .bones get matrix slots of their own (unit.SkinSlots), the
+	// same ones the mesh loader gives their vertices
+	slots := unit.SkinSlots(info, boneMap)
 	for i := range remapped {
+		remapped[i].Slot = slots[i]
 		remapped[i].Bone.Index = info.Bones[i].Index
 		remapped[i].Bone.Matrix = info.Bones[i].Matrix
 		remapped[i].InvRest = info.Bones[i].Matrix.Inv()
@@ -481,10 +486,8 @@ func (a *AnimationPreview) SampleMesh(hash stingray.Hash, offset mgl32.Mat4, ski
 		} else {
 			boneMatrix = globalTransform.Mul4(curr.InvRest.Mul4(offset))
 		}
-		if curr.TargetIndex != -1 {
-			a.boneMatrices[curr.TargetIndex] = boneMatrix
-		} else {
-			a.boneMatrices[curr.Index] = boneMatrix
+		if curr.Slot >= 0 && curr.Slot < len(a.boneMatrices) {
+			a.boneMatrices[curr.Slot] = boneMatrix
 		}
 		for _, child := range curr.Children {
 			recurse(int(child), globalTransform)

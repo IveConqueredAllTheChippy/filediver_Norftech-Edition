@@ -1595,18 +1595,16 @@ func (pv *UnitPreviewState) loadSkeleton(info *unit.Info, fileID stingray.FileID
 	skeletonBoneWeights := make([]mgl32.Vec4, 0)
 	skeletonBoneIndices := make([][4]uint8, 0)
 	skeletonIndices := make([]uint32, 0)
+	slots := unit.SkinSlots(info, pv.boneMap)
 	root := info.Bones[0]
 	var recurseSkeleton func(unit.Bone) uint32
 	recurseSkeleton = func(curr unit.Bone) uint32 {
 		currentVertex := uint32(len(skeletonVertices))
 		skeletonVertices = append(skeletonVertices, curr.Matrix.Mul4x1(mgl32.Vec4{0.0, 0.0, 0.0, 1.0}).Vec3())
-		if boneIdx, contains := pv.boneMap[curr.NameHash]; contains {
-			skeletonBoneWeights = append(skeletonBoneWeights, mgl32.Vec4{1.0, 0.0, 0.0, 0.0})
-			skeletonBoneIndices = append(skeletonBoneIndices, [4]uint8{boneIdx})
-		} else {
-			skeletonBoneWeights = append(skeletonBoneWeights, mgl32.Vec4{1.0, 0.0, 0.0, 0.0})
-			skeletonBoneIndices = append(skeletonBoneIndices, [4]uint8{0})
-		}
+		// fork: every node follows its own matrix slot (unit.SkinSlots); nodes missing from
+		// .bones used to follow slot 0
+		skeletonBoneWeights = append(skeletonBoneWeights, mgl32.Vec4{1.0, 0.0, 0.0, 0.0})
+		skeletonBoneIndices = append(skeletonBoneIndices, [4]uint8{uint8(slots[curr.Index])})
 		for _, idx := range curr.Children {
 			childVertexIdx := recurseSkeleton(info.Bones[idx])
 			skeletonIndices = append(skeletonIndices, currentVertex, childVertexIdx)
