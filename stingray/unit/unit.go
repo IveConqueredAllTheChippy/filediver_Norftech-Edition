@@ -597,6 +597,10 @@ type Info struct {
 
 func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayout, boneMap map[stingray.ThinHash]uint8) (Mesh, error) {
 	var mesh Mesh
+	var skinSlots []int
+	if boneMap != nil {
+		skinSlots = SkinSlots(unitInfo, boneMap)
+	}
 	var uvCoordLayers uint32 = 1
 	var boneIdxLayers uint32 = 1
 	var colorLayers uint32 = 1
@@ -829,12 +833,10 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 						}
 						remapIdx := skeletonMap.RemapList[groupIdx][value]
 						val[valIdx] = uint8(skeletonMap.BoneIndices[remapIdx])
-						boneHash := unitInfo.Bones[val[valIdx]].NameHash
-						if boneMap != nil {
-							boneval, ok := boneMap[boneHash]
-							if ok {
-								val[valIdx] = boneval
-							}
+						// fork: .bones index, or a slot of its own for a node missing from
+						// .bones (see SkinSlots); the node index clashed with .bones indices
+						if boneMap != nil && int(val[valIdx]) < len(skinSlots) {
+							val[valIdx] = uint8(skinSlots[val[valIdx]])
 						}
 					}
 					mesh.BoneIndices[item.Layer] = append(mesh.BoneIndices[item.Layer], val)

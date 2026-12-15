@@ -200,6 +200,23 @@ func main() {
 			}
 			if *riderOn != "" {
 				u := stingray.Sum(*riderOn)
+				if h, err := stingray.ParseHash(*riderOn); err == nil && strings.HasPrefix(*riderOn, "0x") {
+					u = h
+				}
+				if *noSeat && *clip != "" {
+					// any unit, no seats needed: play clip (path or 0x hash) on it, paused at -at
+					c := stingray.Sum(*clip)
+					if h, err := stingray.ParseHash(*clip); err == nil && strings.HasPrefix(*clip, "0x") {
+						c = h
+					}
+					before, after, size, _, err := th.HarnessRenderRider(u, vehicle_scene.Avatar, stingray.ThinHash{}, "", c, stingray.Hash{}, float32(*clipAt), false)
+					fmt.Printf("UNITCLIP\t%v\t%v\tat %.3f\terr %v\tbefore %d px\tafter %d px\n", *riderOn, *clip, *clipAt, err, nonBackground(before), nonBackground(after))
+					if *out != "" && after != nil {
+						img := &image.RGBA{Pix: after, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
+						mustWritePNG(filepath.Join(*out, fmt.Sprintf("%s-%s-%.2f.png", strings.ReplaceAll(*riderOn, "/", "_"), filepath.Base(*clip), *clipAt)), img)
+					}
+					os.Exit(0)
+				}
 				info, err := vehicle_scene.Inspect(a.DataDir.Read, a.LookupHash, a.LookupThinHash, u)
 				if err != nil || len(info.Seats) == 0 {
 					fmt.Printf("RIDER\t%v\tno seats (%v)\n", *riderOn, err)

@@ -582,6 +582,17 @@ Then upstream master was merged in, and on top of that:
     gains a **Videos** group from the video flow settings table (what the ship's screens play): one
     item per video segment with its video, random video playlist, voice lines (text in the tooltip)
     and start/stop sound keys; the stripped 8.0.x segment is named by offset (marked ?).
+91. **Legacy animations play on the right bones**: two preview bugs made clips play on the wrong
+    bones, worst in the release-day builds (the hellpod ammo_rack and weapon_rack flew apart).
+    (1) A node missing from the unit's .bones file kept its node index as its bone matrix slot, and
+    that index could be another node's .bones index, so both wrote one matrix and meshes followed the
+    wrong bone. Such nodes now get slots of their own after the .bones entries (`unit.SkinSlots`),
+    in the mesh loader, the animation player and the skeleton overlay alike. (2) Meshes from a
+    geometry group were always skinned with skeleton map 0; they now take the map the unit's own
+    mesh table gives them (as the glTF exporter already did). Before 2024-03-06 the weapon rack's
+    main mesh used map 3. `cmd/tools/legacyanim` checks one unit (nodes, slots, clashes, bind space,
+    clip fit) or scans a build; `gridharness -rider <unit> -noseat -clip <clip> -at <s>` renders any
+    unit with a clip. Item number may move when merged with the 85-88 batch.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
