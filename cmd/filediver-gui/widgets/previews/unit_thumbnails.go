@@ -72,6 +72,11 @@ type UnitThumbnails struct {
 	// in a later frame.
 	CanRender func(stingray.Hash) bool
 
+	// fork (FORK.md 93): WaitLabel, if set, gives the text of a tile that
+	// CanRender holds back on purpose (e.g. a level file that is drawn only
+	// when clicked); "" keeps the usual "..." tile.
+	WaitLabel func(stingray.Hash) string
+
 	// Prefetch lists units to render even while they are scrolled out of
 	// view, after the visible ones (e.g. every unit of a build while that
 	// build is open). Rendered ones are dropped from it.
@@ -336,12 +341,20 @@ func (t *UnitThumbnails) frame() bool {
 		}
 		return m
 	}
+	// fork (FORK.md 93): a level's sky dome and planets are left out of the
+	// framing (the dome framed the whole sky, the level was a speck); only a tile
+	// with nothing but sky units frames them.
+	withSky := false
+again:
 	for nodeName, node := range pv.nodes {
 		if !node.shown {
 			continue
 		}
 		for _, hash := range node.children {
 			if _, ok := pv.objects[hash]; !ok {
+				continue
+			}
+			if !withSky && pv.skyUnits[hash] != skyUnitNone {
 				continue
 			}
 			m := world(nodeName)
@@ -354,6 +367,10 @@ func (t *UnitThumbnails) frame() bool {
 				}
 			}
 		}
+	}
+	if !box.any && !withSky && len(pv.skyUnits) != 0 {
+		withSky = true
+		goto again
 	}
 	if !box.any {
 		return false
@@ -532,7 +549,13 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 					pressed = imgui.ButtonV(label+"##thumb", imgui.NewVec2(tile+2*style.FramePadding().X, tile+2*style.FramePadding().Y))
 				default:
 					t.pending = append(t.pending, id)
-					pressed = imgui.ButtonV("...##thumb", imgui.NewVec2(tile+2*style.FramePadding().X, tile+2*style.FramePadding().Y))
+					label := "..."
+					if t.WaitLabel != nil {
+						if l := t.WaitLabel(id); l != "" {
+							label = l
+						}
+					}
+					pressed = imgui.ButtonV(label+"##thumb", imgui.NewVec2(tile+2*style.FramePadding().X, tile+2*style.FramePadding().Y))
 				}
 				if isActive {
 					imgui.PopStyleColor()

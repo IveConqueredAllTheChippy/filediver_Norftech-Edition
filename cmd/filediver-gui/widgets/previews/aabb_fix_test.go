@@ -55,3 +55,16 @@ func TestVertexBox(t *testing.T) {
 		t.Fatal("out of range must fail")
 	}
 }
+
+func TestBoxBoneScaleMismatch(t *testing.T) {
+	id := mgl32.Ident4()
+	if boxBoneScaleMismatch(id, id) {
+		t.Error("same bone reported as mismatch")
+	}
+	if !boxBoneScaleMismatch(mgl32.Scale3D(100, 100, 100), id) {
+		t.Error("100x box bone (sky planet) not reported")
+	}
+	if boxBoneScaleMismatch(mgl32.Scale3D(2, 2, 2).Mul4(mgl32.Translate3D(5, 0, 0)), id) {
+		t.Error("2x box bone reported")
+	}
+}

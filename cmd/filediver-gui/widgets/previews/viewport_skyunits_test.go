@@ -22,6 +22,7 @@ func TestClassifySkyUnit(t *testing.T) {
 		{"0x1234567890abcdef", []string{"g_skydome"}, nil, skyUnitDome},
 		{"content/art_shared/skydome/planets/isosphere_planet", nil, nil, skyUnitObject},
 		{"content/art_shared/skydome/planets/skydome_sun", nil, nil, skyUnitObject},
+		{"core/editor_slave/units/skydome/skydome", []string{"skydome"}, nil, skyUnitDome},
 		{"content/art_shared/skydome/planets/asteroid_belt_01", nil, nil, skyUnitObject},
 		{"0xdeadbeefdeadbeef", []string{"g_planet"}, []string{"content/art_shared/skydome/materials/planets/ring_red"}, skyUnitObject},
 		{"content/fac_bugs/chaff/bug_warrior", []string{"g_body"}, []string{"content/fac_bugs/x"}, skyUnitNone},

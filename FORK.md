@@ -624,6 +624,14 @@ Then upstream master was merged in, and on top of that:
     `basemap_lowlands` (planets and hologram planets), `biome_a_*` (moons), `base` (eyes). Materials that
     had a colour before are unchanged. Effect shaders (volcano plume, waterfall, thrusters, fog planes,
     scope lenses) are still listed, not drawn.
+93. **sky pieces and level tiles in the Model Grid**: sky planets and moons (`isosphere_planet`,
+    `isosphere_moon`, `asteroid_moon`) keep a 2 cm mesh on a bone scaled 100x (the game sizes them in its
+    sky shader), so their tiles framed a 2 m sphere around the 2 cm model and showed a dot; framing now
+    uses the bone the mesh is drawn with when the two scale more than 4x apart. The editor's stand-in
+    dome `core/editor_slave/units/skydome/skydome` counts as a sky dome in level view, and Model Grid tiles
+    of levels leave sky units out of the framing. A level tile loads every unit the level places on the
+    GUI thread, so level tiles are now drawn only once clicked ("Level (click to draw)"); the Levels tab's
+    "Draw all level tiles" switch draws every visible one as before. Prefab and SpeedTree tiles are unchanged.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

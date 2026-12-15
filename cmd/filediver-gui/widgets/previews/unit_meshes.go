@@ -573,6 +573,20 @@ func oversizedAABBFix(header [2]mgl32.Vec3, positions [][3]float32) (box [2]mgl3
 	return box, boxTooLarge(header, box)
 }
 
+// boxBoneScaleMismatch reports whether the bone a mesh's header box hangs on
+// scales more than 4 times differently from the bone the mesh is drawn with
+// (fork, FORK.md 93).
+func boxBoneScaleMismatch(boxBone, drawBone mgl32.Mat4) bool {
+	scale := func(m mgl32.Mat4) float32 {
+		return max(m.Col(0).Vec3().Len(), m.Col(1).Vec3().Len(), m.Col(2).Vec3().Len())
+	}
+	b, d := scale(boxBone), scale(drawBone)
+	if b <= 0 || d <= 0 {
+		return false
+	}
+	return b > 4*d || d > 4*b
+}
+
 // boxTooLarge reports whether header is more than 4 times larger than real on
 // its longest side.
 func boxTooLarge(header, real [2]mgl32.Vec3) bool {
