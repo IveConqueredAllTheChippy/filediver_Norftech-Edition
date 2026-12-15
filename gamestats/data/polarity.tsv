@@ -202,3 +202,5 @@ loop_until_vo_done	=	the video repeats until the voice line ends
 padding_after_vo	=	pause after the voice line
 ui_ids	=	text overlay shown on the video
 req_story_beat_id	=	story beat the segment waits for
+video_category	=	kind of video slot
+position	=	where the segment is in the list

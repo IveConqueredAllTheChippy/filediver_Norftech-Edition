@@ -21,9 +21,27 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/xypwn/filediver/dltables"
+	"github.com/xypwn/filediver/hashes"
+	"github.com/xypwn/filediver/stingray"
 )
+
+// videoBaseNames maps the thin hash of every known video's base name to that name
+// (content/videos/ship/ad_fl_hardwork_a -> thin("ad_fl_hardwork_a")), which is how the
+// video flow table names its videos.
+var videoBaseNames = sync.OnceValue(func() map[uint32]string {
+	m := map[uint32]string{}
+	for _, s := range hashes.ParseHashes(hashes.Hashes) {
+		if !strings.HasPrefix(s, "content/videos/") {
+			continue
+		}
+		base := s[strings.LastIndexByte(s, '/')+1:]
+		m[stingray.Sum(base).Thin().Value] = base
+	}
+	return m
+})
 
 // GroupVideos is the group of video flow segments.
 const GroupVideos = "Videos"
@@ -46,7 +64,7 @@ var videoEntryNames = map[uint32]string{
 	0x0c: "vo_line_id",
 }
 
-// nameUnnamed gives unnamed members of n (a struct of the given type) the names in m.
+// nameUnnamed gives unnamed members of n the names in m, by offset.
 func nameUnnamed(n *dltables.Node, m map[uint32]string) {
 	for _, c := range n.Children {
 		if c.Member == nil || c.Member.Name != "" {
@@ -54,6 +72,27 @@ func nameUnnamed(n *dltables.Node, m map[uint32]string) {
 		}
 		if name, ok := m[c.Member.Offset]; ok {
 			c.Name, c.NameGuessed = name, true
+		}
+	}
+}
+
+// nameByOffset names the members of n by offset from m, also over names that were
+// carried from the 2024 layout by shape (those land on the wrong fields of the grown
+// 8.0.x segment). A carried name that m puts at another offset falls back to the
+// field's offset name, so no two fields share a name.
+func nameByOffset(n *dltables.Node, m map[uint32]string) {
+	taken := map[string]bool{}
+	for _, name := range m {
+		taken[name] = true
+	}
+	for _, c := range n.Children {
+		if c.Member == nil || (c.Member.Name != "" && !c.NameGuessed) {
+			continue
+		}
+		if name, ok := m[c.Member.Offset]; ok {
+			c.Name, c.NameGuessed = name, true
+		} else if taken[c.Name] {
+			c.Name, c.NameGuessed = fmt.Sprintf("field_%x", c.Member.Offset), false
 		}
 	}
 }
@@ -83,7 +122,6 @@ func (r *reader) videos() []*Item {
 
 func (r *reader) videosFrom(nodes []*dltables.Node) []*Item {
 	var out []*Item
-	used := map[string]bool{}
 	list := 0
 	for _, root := range nodes {
 		for _, c := range root.Children {
@@ -100,15 +138,20 @@ func (r *reader) videosFrom(nodes []*dltables.Node) []*Item {
 				if c.Member != nil {
 					elemSize = r.typeSize(c.Member.TypeID)
 				}
+				seen := map[string]int{}
 				for i, seg := range c.Children {
 					if elemSize == 112 {
-						nameUnnamed(seg, videoSegmentNames)
+						nameByOffset(seg, videoSegmentNames)
 					}
-					it := r.videoSegment(seg, sub, i)
-					if used[it.Key] {
-						it.Key += fmt.Sprintf(" #%d", i+1)
+					it, id := r.videoSegment(seg, sub, i)
+					// Keyed by what the segment plays, so it stays the same item when a
+					// patch reorders the list; a video listed twice gets (2), (3)...
+					seen[id]++
+					it.Key = "video:" + sub + ":" + id
+					if n := seen[id]; n > 1 {
+						it.Key += fmt.Sprintf(" (%d)", n)
+						it.Name += fmt.Sprintf(" (%d)", n)
 					}
-					used[it.Key] = true
 					out = append(out, it)
 				}
 			case dltables.KindStruct:
@@ -123,8 +166,8 @@ func (r *reader) videosFrom(nodes []*dltables.Node) []*Item {
 	return out
 }
 
-// videoSegment makes the item of one VideoSegment.
-func (r *reader) videoSegment(seg *dltables.Node, sub string, i int) *Item {
+// videoSegment makes the item of one VideoSegment, and the id it is keyed by.
+func (r *reader) videoSegment(seg *dltables.Node, sub string, i int) (*Item, string) {
 	it := &Item{Group: GroupVideos, Sub: sub}
 	video := ""
 	if v := seg.Child("video_id"); v != nil && v.Raw != 0 {
@@ -145,10 +188,10 @@ func (r *reader) videoSegment(seg *dltables.Node, sub string, i int) *Item {
 	if vo != nil {
 		nVO = len(vo.Children)
 	}
+	id := ""
 	switch {
 	case video != "":
-		it.Name = video
-		it.Key = "video:" + sub + ":" + video
+		it.Name, id = video, video
 	case nRandom > 0:
 		first := ""
 		if e := randoms.Children[0]; e.Kind == dltables.KindLeaf {
@@ -157,17 +200,16 @@ func (r *reader) videoSegment(seg *dltables.Node, sub string, i int) *Item {
 			first = r.videoName(uint32(v.Raw))
 		}
 		it.Name = fmt.Sprintf("Random video from %d (first: %s)", nRandom, first)
-		// the key stays put when the playlist changes: its position in the list
-		it.Key = fmt.Sprintf("video:%s:random #%d", sub, i+1)
+		id = "random:" + first
 	default:
-		it.Name = fmt.Sprintf("Segment #%d", i+1)
-		it.Key = fmt.Sprintf("video:%s:#%d", sub, i+1)
+		it.Name, id = "Segment without a video", "none"
 	}
 	it.add(Prop{Section: KeyStats, Key: "video", Label: "Video", Value: orDash(video)})
 	it.add(Prop{Section: KeyStats, Key: "random_videos", Label: "Random videos", Value: strconv.Itoa(nRandom), Num: float64(nRandom), IsNum: true})
 	it.add(Prop{Section: KeyStats, Key: "voice_lines", Label: "Voice lines", Value: strconv.Itoa(nVO), Num: float64(nVO), IsNum: true})
+	it.add(Prop{Section: KeyStats, Key: "position", Label: "Position in the list", Value: strconv.Itoa(i + 1), Num: float64(i + 1), IsNum: true})
 	r.videoProps(it, "Segment", "seg", seg, 0)
-	return it
+	return it, id
 }
 
 // videoLabels are friendlier labels for the segment's fields.
@@ -205,6 +247,9 @@ func orDash(s string) string {
 func (r *reader) videoName(id uint32) string {
 	if id == 0 {
 		return ""
+	}
+	if s := videoBaseNames()[id]; s != "" {
+		return s
 	}
 	if s := r.thinName(id); s != "" {
 		if i := strings.LastIndexByte(s, '/'); i >= 0 {

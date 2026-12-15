@@ -91,12 +91,12 @@ func TestVideosStripped(t *testing.T) {
 			t.Errorf("%s counts as unnamed", k)
 		}
 	}
-	check("video:Video segments:random #1|seg.random_video_from_list.[0].video_id", "ad_fl_hardwork_a")
-	check("video:Video segments:random #1|seg.random_video_from_list.[0].vo_line_id", "77")
-	check("video:Video segments:random #1|random_videos", "1")
+	check("video:Video segments:random:ad_fl_hardwork_a|seg.random_video_from_list.[0].video_id", "ad_fl_hardwork_a")
+	check("video:Video segments:random:ad_fl_hardwork_a|seg.random_video_from_list.[0].vo_line_id", "77")
+	check("video:Video segments:random:ad_fl_hardwork_a|random_videos", "1")
 	check("video:Video segments:propagandacallout_superearth_a|seg.loop_until_vo_done", "1")
 	check("video:Video segments:propagandacallout_superearth_a|voice_lines", "2")
-	if p := props["video:Video segments:random #1|seg.random_video_from_list.[0].vo_line_id"]; p.Comment == "" || !p.Guessed {
+	if p := props["video:Video segments:random:ad_fl_hardwork_a|seg.random_video_from_list.[0].vo_line_id"]; p.Comment == "" || !p.Guessed {
 		t.Errorf("voice line: comment %q guessed %v", p.Comment, p.Guessed)
 	}
 }
