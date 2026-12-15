@@ -1,0 +1,26 @@
+# Video -> VO line -> Wwise event links, build 8.0.1 (2026-12-10), from the VideoFlowSettings table
+# (research note lua-internals-research.md, section 1b). video: resource path or 0x thin hash of an
+# unnamed video; line: VO line id (strings id); bank: Wwise bank resource path; source: Wwise source id;
+# events: Wwise event ids (comma separated); event_s: stored event lengths in seconds. Empty: not known.
+segment	video	video_s	line	bank	source	events	event_s
+seg0	content/videos/ship/news_fl_arc7_beat1_a	67.367		content/audio/us/cutscenes	356970125	0x28c59c4	67.4
+seg1	0xee8e3d3			content/audio/cutscenes_sfx		0x2f1e43b9	30.0
+seg2	content/videos/ship/propagandacallout_superearth_a	6.500		content/audio/cutscenes_sfx	973554601	0x6744ee51	6.374
+seg3	content/videos/ship/ad_szl_faction_bugs_family_a	18.733	3560948686	content/audio/us/cutscenes	995308242	0x267f137	18.767
+seg3	content/videos/ship/ad_szl_faction_bugs_economy_a	25.333	3830871816	content/audio/cutscenes_sfx	180035581		
+seg3	content/videos/ship/ad_szl_faction_bots_heartless_a	26.333	2085399875	content/audio/us/cutscenes	181662109	0x2d43a8cd	26.367
+seg3	content/videos/ship/ad_szl_faction_bots_work_a	29.133	1389706302	content/audio/us/cutscenes	139104850	0x7af243fd	29.167
+seg4	0xe8fc297b			content/audio/cutscenes_sfx		0x2fc54b31	15.0
+seg5	content/videos/ship/ad_szl_selife02_a	10.133	4250367065	content/audio/cutscenes_sfx	318194401		
+seg5	content/videos/ship/ad_fl_hardwork_a	39.900	1155808605	content/audio/us/cutscenes	1020482606	0x860adc17	39.933
+seg5	content/videos/ship/ad_fl_morgunsonhunting_a	45.733	1758955071	content/audio/us/cutscenes	476860586	0x8b3a2bfe	45.767
+seg7	content/videos/ship/ad_fl_cover_a		3587970463				
+seg7	content/videos/ship/ad_fl_firingmodes_a	50.833	3876947490	content/audio/us/cutscenes	732896261	0xee758c7e	50.833
+seg7	content/videos/ship/ad_fl_healthsystem_a	47.567	2206392325	content/audio/us/cutscenes	12414207	0x4fb8bb12	47.567
+seg7	content/videos/ship/ad_fl_realoading_a		1232891664				
+seg7	content/videos/ship/ad_fl_taggingsystem_a	42.467	3737760211	content/audio/us/cutscenes	773317694	0x4fc33f4a	42.467
+seg7	content/videos/ship/ad_fl_teamweapons_a	39.500	4051168013	content/audio/us/cutscenes	417192977	0x19099cd8	39.567
+seg7	content/videos/ship/ad_fl_armor_a	53.800	745076479	content/audio/us/cutscenes	810915361	0x5a6ddf30	53.8
+seg7	content/videos/ship/ad_fl_concealment_a	39.200	3591226446	content/audio/us/cutscenes	30816347	0x5de6723e	39.233
+seg8	content/videos/ship_small/liberty_day	10.000		content/audio/cutscenes_sfx	618514820	0x87a3b813,0xa8e1334c	35.832,75.0
+seg9	content/videos/ship_small/idle_flag	14.400		content/audio/cutscenes_sfx	879887329	0x8733af2d	0.0

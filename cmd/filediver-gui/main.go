@@ -175,6 +175,8 @@ type guiApp struct {
 	isPatchExporterOpen bool
 	companion           companionWindow
 	isCompanionOpen     bool
+	usedIn              usedInWindow // fork item 85 (used_in.go)
+	isUsedInOpen        bool
 	closeRequested      bool // close Filediver at the next frame
 
 	gameFileSearchQuery     string
@@ -699,6 +701,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawNameGuesserWindow()
 	a.drawPatchExporterWindow()
 	a.drawCompanionWindow()
+	a.drawUsedInWindow()
 	if a.closeRequested {
 		state.WindowShouldClose = true
 	}
@@ -869,6 +872,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(nameGuesserWindowTitle, "", &a.isNameGuesserOpen, true)
 			imgui.MenuItemBoolPtrV(patchExporterWindowTitle, "", &a.isPatchExporterOpen, true)
 			imgui.MenuItemBoolPtrV(companionWindowTitle, "", &a.isCompanionOpen, true)
+			imgui.MenuItemBoolPtrV(usedInWindowTitle, "", &a.isUsedInOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {
@@ -1511,6 +1515,7 @@ func (a *guiApp) drawMetadataWindow() {
 				}
 				imgui.SetItemTooltip("Show the readable fields, names, text and hex of this file instead of its preview")
 			}
+			a.drawUsedInButton(a.preview.CanShowInspect())
 			widgets.FileMetadata(a.gameData.Metadata[a.preview.ActiveID()], a.gameData.LookupHash, a.gameData.LookupThinHash)
 		} else {
 			imgui.PushTextWrapPos()
