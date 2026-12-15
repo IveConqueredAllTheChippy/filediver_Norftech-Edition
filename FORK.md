@@ -540,6 +540,13 @@ Then upstream master was merged in, and on top of that:
     game's sky layer; As placed (as before); Hidden. Sky units no longer set the level's zoom limit or
     auto zoom. Found by unit name, mesh `g_skydome`, or a material under that folder. Single units always
     draw as placed. The game's procedural atmosphere, cloud and space backdrop shaders are not done.
+91. **ambient critters**: the small environment creatures (swamp bugs, alien dragonflies, jellyfish;
+    units 0x061753428e6f30fb, 0x0ad970cdb4e5a474, 0x111548924cf2d5e6, 0x1362c746175b423b) use the effect
+    shaders `alien_dragonfly_mat` and `m_jellyfish_base`, which drew as solid grey. They now draw half
+    see-through like in the game, blended after the opaque scene: opacity from the data texture's alpha
+    (`use_data_tex`) or the albedo's brightness (`luminocity_exp`, `lum_min_remap`), glow from
+    `emissive_mult`; jellyfish as a cool glow masked by their data texture. A look-alike built from the
+    material settings, not the game's shader. Always on (not tied to the glass toggle).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -41,3 +41,16 @@ func TestPostSettingsActive(t *testing.T) {
 		}
 	}
 }
+
+// FORK.md 91: the critter shader compiles.
+func TestCritterShader(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, critterShaderSources...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range shaders {
+		if err := s.validate(); err != nil {
+			t.Errorf("critter %v: %v", s.stage, err)
+		}
+	}
+}
