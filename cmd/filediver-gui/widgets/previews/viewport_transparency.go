@@ -45,6 +45,10 @@ const (
 	// seeThroughShield: energy shields (FORK.md 71), drawn by materials.ShieldMaterial,
 	// which outputs a premultiplied glow; on by default, independent of the glass toggle.
 	seeThroughShield
+	// seeThroughCritter: ambient critters (FORK.md 94), drawn by materials.CritterMaterial,
+	// which outputs premultiplied colour with its texture's opacity; always on (it is how
+	// these materials look, not an optional effect).
+	seeThroughCritter
 )
 
 func (k seeThroughKind) String() string {
@@ -57,6 +61,8 @@ func (k seeThroughKind) String() string {
 		return "additive"
 	case seeThroughShield:
 		return "shield"
+	case seeThroughCritter:
+		return "critter"
 	}
 	return "opaque"
 }
@@ -163,6 +169,9 @@ func materialSeeThroughKind(slot string, materialName stingray.Hash, mat *materi
 	if materials.IsShieldMaterial(mat) {
 		return seeThroughShield
 	}
+	if materials.IsCritterMaterial(mat) {
+		return seeThroughCritter
+	}
 	var matName, baseName string
 	if lookupHash != nil {
 		if materialName.Value != 0 {
@@ -184,6 +193,8 @@ func (k seeThroughKind) active() bool {
 		return viewportSeeThrough && viewportSeeThroughFX
 	case seeThroughShield:
 		return viewportShields
+	case seeThroughCritter:
+		return true
 	}
 	return false
 }
@@ -196,6 +207,9 @@ func (k seeThroughKind) active() bool {
 func (k seeThroughKind) shownAtLoad(nameShown bool) bool {
 	if k == seeThroughShield {
 		return viewportShields
+	}
+	if k == seeThroughCritter {
+		return true
 	}
 	return nameShown || k.active()
 }
@@ -213,6 +227,9 @@ func (pv *UnitPreviewState) syncSeeThrough() {
 				for i, m := range obj.materials {
 					if m == nil || i >= len(obj.seeThrough) || obj.seeThrough[i] == seeThroughNone {
 						continue
+					}
+					if obj.seeThrough[i] == seeThroughCritter {
+						continue // always drawn by the pass
 					}
 					if obj.seeThrough[i] == seeThroughShield {
 						// shields off: hidden (their shader is meant to be blended)
@@ -326,7 +343,7 @@ func (pv *UnitPreviewState) meshViewDepth(fileID stingray.FileID, mesh string, o
 // groups blended farthest mesh first, then additive groups added on top.
 func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, viewPosition mgl32.Vec3) {
 	pv.seeThroughDraws = 0
-	if !viewportSeeThrough && !viewportShields {
+	if len(pv.seeThroughMeshes) == 0 { // syncSeeThrough lists only meshes with an active kind
 		return
 	}
 	// the list syncSeeThrough keeps; only the depths (the camera moves) and the instance
@@ -335,7 +352,7 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 	viewModel := view.Mul4(model)
 	for _, it := range pv.seeThroughMeshes {
 		obj, ok := pv.objects[it.fileID][it.mesh]
-		if !ok || obj.numInstances <= 0 {
+		if !ok || obj.numInstances <= 0 || pv.skyUnitInSkyPass(it.fileID) { // fork: sky objects stay opaque (FORK.md 93)
 			continue
 		}
 		it.depth = pv.meshViewDepth(it.fileID, it.mesh, &obj, viewModel)
@@ -375,6 +392,9 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 			case seeThroughTranslucent:
 				gl.BlendColor(0, 0, 0, translucentOpacity)
 				gl.BlendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
+			case seeThroughCritter:
+				// premultiplied colour from shaders/critter.frag (FORK.md 94)
+				gl.BlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 			case seeThroughShield:
 				// premultiplied glow from shaders/shield.frag
 				gl.BlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)

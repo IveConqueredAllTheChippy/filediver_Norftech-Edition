@@ -67,6 +67,25 @@ var fallbackAlbedoSlots = []string{
 	"albedo_map", "albedo_texture", "albedo_tex", "albedo_blend_tex",
 }
 
+// fallbackAlbedoLastResort are colour slots tried only when no usual colour slot exists
+// (FORK.md 95): materials with them drew plain white. Screens (emissive_map), eyes (base),
+// planets and moons (basemap_lowlands, biome_a_*), and props/effects whose only picture is a
+// generic texture_map or texture_map_<hash>.
+var fallbackAlbedoLastResort = []string{"texture_map", "emissive_map", "basemap_lowlands", "base"}
+
+// pickFallbackAlbedo picks the colour slot of a material for the fallback shader.
+func (ml *MaterialManager) pickFallbackAlbedo(mat *material.Material) (string, stingray.Hash) {
+	slot, name := ml.pickFallbackSlot(mat, fallbackAlbedoSlots,
+		[]string{"albedo", "base_color", "basecolor", "diffuse", "color_map"},
+		[]string{"lut", "lookup", "mask", "tint", "detail"})
+	if slot != "" {
+		return slot, name
+	}
+	return ml.pickFallbackSlot(mat, fallbackAlbedoLastResort,
+		[]string{"texture_map", "biome_a"},
+		[]string{"lut", "lookup", "mask", "noise", "normal", "distortion", "offset"})
+}
+
 // Normal slots, best first.
 var fallbackNormalSlots = []string{
 	"normal_specular_ao",
@@ -140,9 +159,7 @@ func (ml *MaterialManager) updateFallbackMaterial(material *FallbackMaterial, ma
 	// colour in the base_color setting.
 	colorSetting, hasColorSetting := fallbackColorSetting(mat)
 
-	albedoSlot, albedoName := ml.pickFallbackSlot(mat, fallbackAlbedoSlots,
-		[]string{"albedo", "base_color", "basecolor", "diffuse", "color_map"},
-		[]string{"lut", "lookup", "mask", "tint", "detail"})
+	albedoSlot, albedoName := ml.pickFallbackAlbedo(mat)
 	normalSlot, normalName := ml.pickFallbackSlot(mat, fallbackNormalSlots,
 		[]string{"normal"},
 		[]string{"lut", "lookup", "vertex_normal", "detail", "dirt"})

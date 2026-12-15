@@ -841,6 +841,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		return toReturn
 	}
 
+	if IsCritterMaterial(mat) {
+		// fork (FORK.md 94): ambient critters draw half see-through, opacity from their textures
+		toReturn, ok := existing.(*CritterMaterial)
+		if existing == nil || !ok {
+			toReturn = NewCritterMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateCritterMaterial(toReturn, mat)
+		return toReturn
+	}
+
 	if isLutMaterial(mat) {
 		toReturn, ok := existing.(*LutMaterial)
 		if existing == nil || !ok {

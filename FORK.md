@@ -593,6 +593,37 @@ Then upstream master was merged in, and on top of that:
     main mesh used map 3. `cmd/tools/legacyanim` checks one unit (nodes, slots, clashes, bind space,
     clip fit) or scans a build; `gridharness -rider <unit> -noseat -clip <clip> -at <s>` renders any
     unit with a clip. Item number may move when merged with the 85-88 batch.
+92. **Post-processing** (lightbulb popup and Preferences, "Post-processing"): an optional stack for the
+    interactive preview in the spirit of the old ReShade presets: ambient occlusion from the depth buffer,
+    bloom on bright parts, a filmic tone curve (Narkowicz's published ACES fit) or a soft one, exposure,
+    saturation, contrast, warmth, vignette, sharpening and edge smoothing. Presets Off (default),
+    Game-like, Cinematic, Clean and Custom (sliders, saved in preferences). Own shaders, no ReShade code.
+    Off leaves the render loop as it was; Model Grid tiles never use it. When on, the scene draws into a
+    float framebuffer, so colours above white survive for bloom and the tone curve.
+    `gridharness/postcheck` draws a made-up scene with every preset (no game data needed).
+93. **Sky spheres in levels**: levels place their sky as units from `content/art_shared/skydome/` (the
+    dome `skydome_custom` / mesh `g_skydome`, and planets, moons, rings, suns, asteroid belts). Drawn as
+    placed they were big spheres in the middle of the map that hid it and pushed the zoom far out. New
+    "Sky spheres" picker (lightbulb popup, Preferences): Sky mode (default) hides the dome (the Sky picker
+    of item 72 shows instead) and draws the sky objects around the camera, behind the level, like the
+    game's sky layer; As placed (as before); Hidden. Sky units no longer set the level's zoom limit or
+    auto zoom. Found by unit name, mesh `g_skydome`, or a material under that folder. Single units always
+    draw as placed. The game's procedural atmosphere, cloud and space backdrop shaders are not done.
+94. **Ambient critters**: the small environment creatures (swamp bugs, alien dragonflies, jellyfish;
+    units 0x061753428e6f30fb, 0x0ad970cdb4e5a474, 0x111548924cf2d5e6, 0x1362c746175b423b) use the effect
+    shaders `alien_dragonfly_mat` and `m_jellyfish_base`, which drew as solid grey. They now draw half
+    see-through like in the game, blended after the opaque scene: opacity from the data texture's alpha
+    (`use_data_tex`) or the albedo's brightness (`luminocity_exp`, `lum_min_remap`), glow from
+    `emissive_mult`; jellyfish as a cool glow masked by their data texture. A look-alike built from the
+    material settings, not the game's shader. Always on (not tied to the glass toggle).
+95. **Render sweep, white materials**: `gridharness -matsurvey` (no GL) reads every unit's materials and
+    lists which preview shader each gets, and the plain-fallback ones that draw pure white, grouped by base
+    shader with their texture slots (2026-12-10 build: 249 white materials; most are collision/shadow
+    helpers the preview never shows). The fallback shader now tries a few last-resort colour slots when no
+    usual one exists: `texture_map` / `texture_map_<hash>`, `emissive_map` (ship screens and terminals),
+    `basemap_lowlands` (planets and hologram planets), `biome_a_*` (moons), `base` (eyes). Materials that
+    had a colour before are unchanged. Effect shaders (volcano plume, waterfall, thrusters, fog planes,
+    scope lenses) are still listed, not drawn.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

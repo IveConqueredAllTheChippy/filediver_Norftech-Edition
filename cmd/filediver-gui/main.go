@@ -465,6 +465,22 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		previews.SetViewportGlassOpacity(a.preferences.ViewportGlassOpacity)
 		previews.SetViewportShields(!a.preferences.ViewportShieldsOff)
 		previews.SetViewportSky(a.preferences.ViewportSky)
+		// fork: sky spheres in levels (FORK.md 93) and the post stack (FORK.md 92)
+		previews.SetViewportSkyUnits(a.preferences.ViewportSkyUnits)
+		previews.OnViewportSkyUnitsChanged = func(mode int) {
+			a.preferences.ViewportSkyUnits = mode
+			if err := a.preferences.Save(a.preferencesPath); err != nil {
+				a.showErrorPopup(err)
+			}
+		}
+		previews.SetViewportPost(a.preferences.ViewportPost, a.preferences.ViewportPostCustom)
+		previews.OnViewportPostChanged = func(name string, custom previews.PostSettings) {
+			a.preferences.ViewportPost = name
+			a.preferences.ViewportPostCustom = custom
+			if err := a.preferences.Save(a.preferencesPath); err != nil {
+				a.showErrorPopup(err)
+			}
+		}
 		previews.OnViewportSkyChanged = func(name string) {
 			a.preferences.ViewportSky = name
 			if err := a.preferences.Save(a.preferencesPath); err != nil {
@@ -1792,7 +1808,9 @@ resolutions may cause low frame rates and poor responsiveness.`)
 		if previews.DrawViewportSkyCombo("Viewport sky") { // fork: sky background (FORK.md 72)
 			a.preferences.ViewportSky = previews.SkyName()
 		}
-		previews.DrawViewportSeeThroughCheckbox() // fork: saves through the OnViewportSeeThrough* hooks
+		previews.DrawViewportSkyUnitsCombo("Sky spheres in levels") // fork: saves through OnViewportSkyUnitsChanged (FORK.md 93)
+		previews.DrawViewportPostCombo("Viewport post-processing")  // fork: saves through OnViewportPostChanged (FORK.md 92)
+		previews.DrawViewportSeeThroughCheckbox()                   // fork: saves through the OnViewportSeeThrough* hooks
 		if runtime.GOOS == "windows" {
 			// TODO(darwin): Add ffmpeg Linux builds so this can also be enabled on Linux
 			imgui.SetItemTooltip(fnt.I.Info + " The patched FFmpeg version's bink2 video support has bugs and produces video artifacts.")
@@ -1819,6 +1837,8 @@ resolutions may cause low frame rates and poor responsiveness.`)
 			previews.SetViewportGlassOpacity(a.preferences.ViewportGlassOpacity)
 			previews.SetViewportShields(!a.preferences.ViewportShieldsOff)
 			previews.SetViewportSky(a.preferences.ViewportSky)
+			previews.SetViewportSkyUnits(a.preferences.ViewportSkyUnits)
+			previews.SetViewportPost(a.preferences.ViewportPost, a.preferences.ViewportPostCustom)
 		}
 		imgui.SetItemTooltip("Reset all preferences\nThis includes export output settings (but not extractor settings)")
 		imgui.EndDisabled()

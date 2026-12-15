@@ -258,8 +258,15 @@ type UnitPreviewState struct {
 	background        preview_mats.ViewportBackground
 	seeThroughVersion int
 	sky               preview_mats.SkyBackground // fork: sky background (FORK.md 72)
-	skyAllowed        bool                       // fork: the interactive viewport, not Model Grid tiles
-	seeThroughDraws   int                        // fork: see-through draw calls in the last frame (they write no depth)
+	post              preview_mats.PostStack     // fork: post-processing stack (FORK.md 92)
+	lastProjection    mgl32.Mat4                 // fork: projection of the last renderScene, for the post stack
+	// fork (FORK.md 93): sky units of a level/prefab scene, the sky mode version the zoom
+	// limit was fitted for, and the camera in scene space for the sky pass
+	skyUnits        map[stingray.FileID]skyUnitKind
+	skyUnitsVersion int
+	skyCamScene     mgl32.Vec3
+	skyAllowed      bool // fork: the interactive viewport, not Model Grid tiles
+	seeThroughDraws int  // fork: see-through draw calls in the last frame (they write no depth)
 	// fork: meshes with see-through groups active (rebuilt by syncSeeThrough when stale)
 	// and the per-frame sort buffer of drawSeeThrough
 	seeThroughMeshes []seeThroughItem
@@ -342,6 +349,7 @@ func (pv *UnitPreviewState) Delete() {
 	pv.fb.Delete()
 	pv.background.Delete()
 	pv.sky.Delete()
+	pv.post.Delete()
 	for hash := range pv.objects {
 		for name := range pv.objects[hash] {
 			pv.objects[hash][name].deleteObjects(pv.ml)
@@ -622,6 +630,7 @@ func (pv *UnitPreviewState) removeRenderedObject(nodeId stingray.Hash) {
 func (pv *UnitPreviewState) Clear() {
 	pv.unitMasks = nil
 	pv.unitUdims = nil
+	pv.skyUnits = nil // fork: FORK.md 93
 	pv.materialSwaps = nil
 	pv.skin = nil
 	for hash := range pv.nodes {
@@ -646,7 +655,7 @@ func (pv *UnitPreviewState) getMaxZoom(node unitPreviewNode, nodeId stingray.Fil
 			if child, contains := pv.nodes[childHash.Name]; contains && nodeId != childHash {
 				calcDistance(child, childHash, matrix.Mul4(child.matrix), useSkeleton)
 			}
-			if _, contains := pv.objects[childHash]; contains {
+			if _, contains := pv.objects[childHash]; contains && !pv.skyUnitSkipped(childHash) { // fork: FORK.md 93
 				for name := range pv.objects[childHash] {
 					for _, p := range pv.getAABBVertices(childHash, name) {
 						maxDistSqrFromOrigin = max(maxDistSqrFromOrigin,
@@ -922,6 +931,7 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 		parent:   stingray.Hash{},
 	}
 	pv.rootHash = stingray.NewFileID(fileID, LEVEL)
+	pv.classifySkyUnits() // fork: sky spheres (FORK.md 93)
 	pv.maxViewDistance = pv.getMaxZoom(pv.root, pv.rootHash, false)
 
 	return pv.finalizeObjectMaterials()
@@ -947,6 +957,7 @@ func (pv *UnitPreviewState) LoadPrefab(fileID stingray.Hash, mainData []byte, en
 		parent:   stingray.Hash{},
 	}
 	pv.rootHash = stingray.NewFileID(fileID, PREFAB)
+	pv.classifySkyUnits() // fork: sky spheres (FORK.md 93)
 	pv.maxViewDistance = pv.getMaxZoom(pv.root, pv.rootHash, false)
 
 	if err != nil {
@@ -2384,49 +2395,67 @@ func (pv *UnitPreviewState) drawLists(_ imgui.Vec2, model, view, projection mgl3
 	sortedFileIds := slices.SortedFunc(maps.Keys(pv.objects), func(a, b stingray.FileID) int {
 		return stingray.Hash.Cmp(a.Name, b.Name)
 	})
-	for _, fileId := range sortedFileIds {
-		sortedMeshes := slices.Sorted(maps.Keys(pv.objects[fileId]))
-		for _, mesh := range sortedMeshes {
-			pv.updateBones(fileId, pv.objects[fileId][mesh].matrix, pv.objects[fileId][mesh].skinMap)
-			list := pv.objectDrawList[fileId][mesh]
-			instanceCount := int32(len(list)) / (7 * 4)
-			object := pv.objects[fileId][mesh]
-
-			gl.BindVertexArray(object.vao)
-			object.uploadInstances(list, instanceCount)
-			pv.objects[fileId][mesh] = object
-			if object.numInstances == 0 {
+	// fork (FORK.md 93): sky objects first, around the camera; then their depth is cleared
+	skyPass := viewportSkyUnitsMode == SkyUnitsAsSky && len(pv.skyUnits) != 0
+	skyDrew := false
+	if skyPass {
+		beginSkyPass()
+	}
+	for pass := 0; pass < 2; pass++ {
+		if pass == 1 && skyPass {
+			endSkyPass(skyDrew)
+		}
+		for _, fileId := range sortedFileIds {
+			if skyPass && (pass == 0) != pv.skyUnitInSkyPass(fileId) {
 				continue
 			}
+			if !skyPass && pass == 0 {
+				break
+			}
+			sortedMeshes := slices.Sorted(maps.Keys(pv.objects[fileId]))
+			for _, mesh := range sortedMeshes {
+				pv.updateBones(fileId, pv.objects[fileId][mesh].matrix, pv.objects[fileId][mesh].skinMap)
+				list := pv.objectDrawList[fileId][mesh]
+				instanceCount := int32(len(list)) / (7 * 4)
+				object := pv.objects[fileId][mesh]
 
-			if pv.showWireframe {
-				if !object.wireframe.Use() {
+				gl.BindVertexArray(object.vao)
+				object.uploadInstances(list, instanceCount)
+				pv.objects[fileId][mesh] = object
+				if object.numInstances == 0 {
 					continue
 				}
-				if err := setMaterialUniforms(object.wireframe, model, view, projection, viewPosition, pv.udimsFor(fileId), &object.hasVisibilityMasks); err != nil {
-					panic(err)
-				}
-				if err := object.wireframe.SetUniform("color", 1, pv.wireframeColor); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
-					panic(err)
-				}
-			}
-			for group, ibo := range object.ibos {
-				if !pv.showWireframe && object.isSeeThroughGroup(group) {
-					continue // fork: drawn blended by drawSeeThrough
-				}
-				if !pv.showWireframe {
-					if group >= len(object.materials) {
+
+				if pv.showWireframe {
+					if !object.wireframe.Use() {
 						continue
 					}
-					if !object.materials[group].Use() {
-						continue
+					if err := setMaterialUniforms(object.wireframe, model, view, projection, viewPosition, pv.udimsFor(fileId), &object.hasVisibilityMasks); err != nil {
+						panic(err)
 					}
-					if err := setMaterialUniforms(object.materials[group], model, view, projection, viewPosition, pv.udimsFor(fileId), &object.hasVisibilityMasks); err != nil {
+					if err := object.wireframe.SetUniform("color", 1, pv.wireframeColor); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
 						panic(err)
 					}
 				}
-				gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
-				gl.DrawElementsInstanced(gl.TRIANGLES, object.numIndices[group], object.indexType[group], nil, instanceCount)
+				for group, ibo := range object.ibos {
+					if !pv.showWireframe && object.isSeeThroughGroup(group) {
+						continue // fork: drawn blended by drawSeeThrough
+					}
+					if !pv.showWireframe {
+						if group >= len(object.materials) {
+							continue
+						}
+						if !object.materials[group].Use() {
+							continue
+						}
+						if err := setMaterialUniforms(object.materials[group], model, view, projection, viewPosition, pv.udimsFor(fileId), &object.hasVisibilityMasks); err != nil {
+							panic(err)
+						}
+					}
+					gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo)
+					gl.DrawElementsInstanced(gl.TRIANGLES, object.numIndices[group], object.indexType[group], nil, instanceCount)
+					skyDrew = skyDrew || pass == 0
+				}
 			}
 		}
 	}
@@ -2588,6 +2617,12 @@ func (pv *UnitPreviewState) drawListsSkeletons(_ imgui.Vec2, model, view, projec
 }
 
 func (pv *UnitPreviewState) drawObject(hash stingray.FileID, matrix, sceneModel mgl32.Mat4) {
+	if pv.skyUnitSkipped(hash) { // fork: sky spheres (FORK.md 93)
+		if !pv.skyUnitInSkyPass(hash) {
+			return
+		}
+		matrix = skyMatrix(matrix, pv.skyCamScene)
+	}
 	for name := range pv.objects[hash] {
 		if shown, contains := pv.objectsShown[hash][name]; contains && !shown {
 			continue
@@ -2601,6 +2636,9 @@ func (pv *UnitPreviewState) drawObject(hash stingray.FileID, matrix, sceneModel 
 }
 
 func (pv *UnitPreviewState) drawBoundingBox(hash stingray.FileID, matrix, _ mgl32.Mat4) {
+	if pv.skyUnitSkipped(hash) { // fork: FORK.md 93
+		return
+	}
 	for name := range pv.boundingBoxes[hash] {
 		if shown, contains := pv.objectsShown[hash][name]; contains && !shown {
 			continue
@@ -2644,9 +2682,14 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 	pv.updateAssembly() // fork: assembly parts follow their (animated) attach nodes
 	pv.updateRiders()   // fork: seated divers follow their seats
 	modelPos, viewPosition, view, projection := pv.computeMVP(size.X/size.Y, true)
+	pv.lastProjection = projection
 	pv.ml.SetStudioLightView(view) // fork: studio light rig follows the camera
 	translation := mgl32.Translate3D(modelPos.Vec3().Elem())
 	sceneModel := pv.model.Mul4(translation)
+	pv.syncSkyUnits() // fork: FORK.md 93
+	if len(pv.skyUnits) != 0 {
+		pv.skyCamScene = sceneModel.Inv().Mul4x1(viewPosition.Vec4(1)).Vec3()
+	}
 	if pv.skyAllowed && viewportSkyIdx > 0 {
 		pv.sky.Draw(pv.ml, preview_mats.SkyChoices[viewportSkyIdx], view, pv.vfov, size.X/size.Y)
 	}
@@ -2713,7 +2756,7 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 		maxCamDistDelta := float32(-math.MaxFloat32)
 		for nodeName, node := range pv.nodes {
 			hash, contains := pv.getNodeUnitFileID(nodeName)
-			if !contains {
+			if !contains || pv.skyUnitSkipped(hash) { // fork: sky units do not frame the level (FORK.md 93)
 				continue
 			}
 			for name := range pv.objects[hash] {
@@ -2792,8 +2835,8 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 			)
 		},
 		func(pos, size imgui.Vec2) {
-			pv.skyAllowed = true // fork: Model Grid tiles keep the plain background
-			pv.renderScene(size)
+			pv.skyAllowed = true    // fork: Model Grid tiles keep the plain background
+			pv.renderWithPost(size) // fork: post stack when a preset is on (FORK.md 92)
 		},
 		func(pos, size imgui.Vec2) {
 			dl := imgui.WindowDrawList()
