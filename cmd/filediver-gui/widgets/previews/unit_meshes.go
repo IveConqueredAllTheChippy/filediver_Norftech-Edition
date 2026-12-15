@@ -312,6 +312,7 @@ func geoUnitMeshInfos(info *unit.Info, geoInfo geometrygroup.MeshInfo) []unit.Me
 				AABB:               aabb,
 				AABBTransformIndex: aabbIdx,
 				TransformIdx:       transformIdx,
+				SkeletonMapIdx:     geoMeshSkeletonMap(info, meshName),
 				MeshType:           unit.MeshTypeUnknown01,
 				LayoutIdx:          int32(header.MeshLayoutIndex),
 			},
@@ -339,6 +340,22 @@ func geoMeshPlacement(info *unit.Info, meshName stingray.ThinHash) (aabb unit.AA
 		return aabb, uint32(b), uint32(b)
 	}
 	return aabb, 0, 0
+}
+
+// geoMeshSkeletonMap is the skeleton map a geometry-group mesh skins with: the one the
+// unit's own mesh table gives the mesh of that name, as the glTF exporter does. fork
+// (legacy animations): the geometry group holds no map index, and the header used to be
+// left at 0. From 2024-03-06 on, the units' main meshes happen to use map 0, but in the
+// release-day builds (2024-02-08, 2024-02-12) the weapon rack's main mesh uses map 3, so its
+// vertices took map 0's bones and the rack flew apart whenever a clip played. A mesh the
+// unit does not list keeps map 0.
+func geoMeshSkeletonMap(info *unit.Info, meshName stingray.ThinHash) int32 {
+	for _, mi := range info.MeshInfos {
+		if mi.Header.MeshName == meshName {
+			return mi.Header.SkeletonMapIdx
+		}
+	}
+	return 0
 }
 
 // meshNameBone is the index of the bone named like the mesh, preferring one under the
