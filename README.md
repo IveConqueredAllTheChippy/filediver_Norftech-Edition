@@ -170,8 +170,15 @@ anti-cheat.
 - **Video sound**: videos play with sound in sync (mute, volume, sound picker). Newer builds keep no
   sound in their videos: Filediver takes the sound the game's own video table names (ship ads and
   segments), else the cutscene sound of the video's exact length.
+- **Bink 2 pictures**: newer builds' `.bk2` videos show their pictures in Preview and export to `.mp4`
+  (decoder: libbink2). The game's newest Bink 2 revision decodes without its filters, so some videos get
+  dark blocks between keyframes; export as `.bk2` for the exact video.
 
 ### Export fixes
+- **Every type exports**: types without a converter export their raw data plus a readable report
+  (`.txt` + `.json`). Configs and render configs export as JSON, runtime fonts as `.ttf`/`.otf`, mouse
+  cursors as PNG, shader libraries as `.dxbc` shaders, Wwise dependency and metadata tables as JSON / a
+  table with Wwise names. The Browser's type filter lists the rest as "Raw + report only".
 - glTF/glb: armour, vehicle and weapon colours baked into a base colour texture; valid files, large glb
   files with their `.bin`, one failing file no longer ends a batch. A .blend export no longer hangs.
 
@@ -185,6 +192,10 @@ anti-cheat.
   its own damage masks, paint (vehicle skin picker) and material swaps; mounts with several fitting parts
   get a picker, and parts that scripts attach can be added with an offset. Mounts and masks come from the
   opened build's own data.
+- **Capes**: assembled armour wears its cape (show or hide it), coloured by the set's own cape kit or any
+  cape kit you pick; the cape kit's textures go with the set's export selection.
+- **Mix and match**: put an armour, a helmet and a cape from different sets together, then assemble or
+  export the mix.
 
 ### Animations (Tools menu)
 - One Animations window for any unit in Preview: its state machine clips with the state that plays each,
