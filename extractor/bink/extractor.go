@@ -117,6 +117,7 @@ func bink2ToMP4(ctx *extractor.Context, data []byte, h *bink.Header) error {
 		"-s", fmt.Sprintf("%vx%v", w, hgt),
 		"-framerate", fmt.Sprintf("%v/%v", h.FPSNum, h.FPSDen),
 		"-i", "pipe:",
+		"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", // yuv420p needs an even size
 		"-pix_fmt", "yuv420p",
 		outPath,
 	)

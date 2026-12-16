@@ -486,8 +486,7 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 		w.selectTab = 3
 	}
 	imgui.SetItemTooltip("Take this set's armour and helmet into the Mix and match tab, to swap pieces from other sets")
-	a.drawCapePicker(gd, w)
-	imgui.SameLine()
+	a.drawCapePicker(gd, w) // fills the line: the export button goes on the next one
 	if imgui.Button(fnt.I.FileExport + " Select set files for export") {
 		files, missing := w.setFiles(gd, g)
 		files = append(files, w.capeFiles(gd, files)...) // FORK.md 98

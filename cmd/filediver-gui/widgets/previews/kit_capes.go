@@ -54,12 +54,6 @@ func (pv *UnitPreviewState) SetCapeShown(shown bool) {
 	}
 }
 
-// HasCape reports whether the scene shown is an assembled kit with a cape piece.
-func (pv *UnitPreviewState) HasCape() bool {
-	n, ok := pv.nodes[bodyCapeNode]
-	return ok && len(n.children) > 0
-}
-
 // mediumCapeUnit is the cape mesh of cape kits, which list the zero hash as their unit.
 var mediumCapeUnit = stingray.Sum("content/fac_helldivers/capes/medium_cape")
 
@@ -109,26 +103,22 @@ func (pv *UnitPreviewState) SetCapeKit(colours *datalib.UnitData) {
 	if len(pv.capeUnits) == 0 {
 		return
 	}
-	for hash := range pv.objects {
-		if !pv.capeUnits[hash.Name] {
-			continue
-		}
-		for name := range pv.objects[hash] {
-			armorInfo := pv.getArmorInfo(pv.objects[hash][name].name)
-			for group := range pv.objects[hash][name].materials {
-				material := pv.objects[hash][name].materials[group]
-				mat, _ := loadMaterialInfo(pv.getResource, material.ID())
-				overrideLUTMaterial(mat, armorInfo, pv.selectedCamo)
-				material = pv.ml.LoadMaterial(material.ID(), material.Name(), material.Shown(), mat, material, hash)
-				pv.objects[hash][name].materials[group] = material
+	pv.reapplyArmorMaterialsFor(func(unit stingray.Hash) bool { return pv.capeUnits[unit] })
+}
+
+// kitsByID gives the build's kits with these ids, in the order given.
+func (pv *UnitPreviewState) kitsByID(kitIDs []uint32) []datalib.ArmorSet {
+	var sets []datalib.ArmorSet
+	for _, id := range kitIDs {
+		for _, s := range pv.armorSets {
+			if s.Id.Value == id {
+				sets = append(sets, s)
+				break
 			}
 		}
 	}
-	pv.finalizeObjectMaterials()
+	return sets
 }
-
-// CapeOwnKit reports whether the assembly shown has a cape kit of its own.
-func (pv *UnitPreviewState) CapeOwnKit() bool { return pv.capeOwn != nil }
 
 // mixSetID stands in for the set id of a mixed assembly (FORK.md 99); no real set uses it.
 const mixSetID = ^uint32(0)
@@ -148,14 +138,7 @@ func mixedKits(sets []datalib.ArmorSet) []datalib.ArmorSet {
 // typically one armour and one helmet. The cape follows SetCapeKit / SetCapeShown. The first
 // kit names the assembly. Returns false if none of the kits is known.
 func (pv *UnitPreviewState) LoadKitMix(kitIDs []uint32) bool {
-	var sets []datalib.ArmorSet
-	for _, id := range kitIDs {
-		for _, s := range pv.armorSets {
-			if s.Id.Value == id {
-				sets = append(sets, s)
-			}
-		}
-	}
+	sets := pv.kitsByID(kitIDs)
 	if len(sets) == 0 {
 		return false
 	}

@@ -40,13 +40,17 @@ func (w *kitAssemblerWindow) capeKitByArchive(archive stingray.Hash) (datalib.Ar
 	return datalib.ArmorSet{}, false
 }
 
+// kitDisplayName is a kit's name, or "(unnamed)".
+func kitDisplayName(k datalib.ArmorSet) string {
+	if k.Name == "" {
+		return "(unnamed)"
+	}
+	return k.Name
+}
+
 // capeKitLabel names a cape kit in the picker.
 func capeKitLabel(k datalib.ArmorSet) string {
-	name := k.Name
-	if name == "" {
-		name = "(unnamed)"
-	}
-	return fmt.Sprintf("%v  (kit %v)", name, k.Id.Value)
+	return fmt.Sprintf("%v  (kit %v)", kitDisplayName(k), k.Id.Value)
 }
 
 // drawCapePicker draws the cape colours combo (FORK.md 98): the set's own cape kit (4 sets
@@ -74,6 +78,8 @@ func (a *guiApp) drawCapePicker(gd *GameData, w *kitAssemblerWindow) {
 				w.capeKit = k.Archive
 				if c, ok := previews.CapeKitColours(k); ok {
 					a.preview.Unit().SetCapeKit(&c)
+				} else { // no colours to show: don't keep the previous kit's
+					a.preview.Unit().SetCapeKit(nil)
 				}
 			}
 			imgui.PopID()
@@ -83,8 +89,8 @@ func (a *guiApp) drawCapePicker(gd *GameData, w *kitAssemblerWindow) {
 	imgui.SetItemTooltip("Which cape kit colours the cape (base colours, gradient, emblems).\nThe armour decides the cape's shape; any cape kit can be put on it.\nThe choice stays for later assemblies and is applied at once.")
 }
 
-// capeFiles adds the picked cape kit's textures (and the cape mesh) to a set's export
-// selection when the cape is shown. Files already listed are left out.
+// capeFiles adds the picked cape kit's textures to a set's export selection when the cape is
+// shown (the cape mesh comes with the armour kit, which lists it). Files already listed are left out.
 func (w *kitAssemblerWindow) capeFiles(gd *GameData, have []stingray.FileID) []stingray.FileID {
 	if w.hideCape {
 		return nil
@@ -136,11 +142,7 @@ func (m *kitMix) kits(gd *GameData) []datalib.ArmorSet {
 }
 
 func kitLabel(k datalib.ArmorSet) string {
-	name := k.Name
-	if name == "" {
-		name = "(unnamed)"
-	}
-	return fmt.Sprintf("%v  (kit %v, set %v)", name, k.Id.Value, k.SetId)
+	return fmt.Sprintf("%v  (kit %v, set %v)", kitDisplayName(k), k.Id.Value, k.SetId)
 }
 
 // drawKitCombo draws a filterable combo of the build's kits of one type.
@@ -149,6 +151,7 @@ func drawKitCombo(id string, w *kitAssemblerWindow, typ datalib.CustomizationKit
 	for _, k := range w.kitByName {
 		if k.Archive == *sel && *sel != (stingray.Hash{}) {
 			label = kitLabel(k)
+			break
 		}
 	}
 	changed := false
@@ -199,13 +202,19 @@ func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
 			imgui.TableNextColumn()
 		}
 		row("Armour")
-		drawKitCombo("##mixarmour", w, datalib.KitArmor, &m.armour, &m.filter[0], "No armour")
+		if drawKitCombo("##mixarmour", w, datalib.KitArmor, &m.armour, &m.filter[0], "No armour") {
+			m.status = ""
+		}
 		row("Helmet")
-		drawKitCombo("##mixhelmet", w, datalib.KitHelmet, &m.helmet, &m.filter[1], "No helmet")
+		if drawKitCombo("##mixhelmet", w, datalib.KitHelmet, &m.helmet, &m.filter[1], "No helmet") {
+			m.status = ""
+		}
 		imgui.EndTable()
 	}
 	a.drawCapePicker(gd, w)
 	kits := m.kits(gd)
+	a.drawCapeToggle(w) // usable before any kit is picked
+	imgui.SameLine()
 	imgui.BeginDisabledV(len(kits) == 0)
 	if imgui.Button(fnt.I.Preview + " Assemble mix in Preview") {
 		ids := make([]uint32, len(kits))
@@ -220,8 +229,6 @@ func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
 		}
 	}
 	imgui.SetItemTooltip("Load the picked armour and helmet (all body types) and the armour's cape in Preview, each with its own kit's colours")
-	imgui.SameLine()
-	a.drawCapeToggle(w)
 	imgui.SameLine()
 	if imgui.Button(fnt.I.FileExport + " Select mix files for export") {
 		files, missing := w.setFiles(gd, armorKitGroup{kits: kits})

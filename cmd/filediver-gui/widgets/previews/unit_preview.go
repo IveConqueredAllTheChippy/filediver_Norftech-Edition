@@ -2268,13 +2268,22 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		children: []stingray.FileID{},
 		parent:   armorSets[selectedSet].Archive,
 	}
-	if pv.kitMix { // fork (FORK.md 99): mixed kits come from different sets
+	ownSets, ownSetID := armorSets, setId // fork (FORK.md 98): where the set's own cape kit is
+	if pv.kitMix {                        // fork (FORK.md 99): mixed kits come from different sets
+		mixed := mixedKits(armorSets)
+		if from := capeSourceKit(mixed, mixSetID); from != (stingray.Hash{}) {
+			for _, s := range armorSets {
+				if s.Archive == from { // the cape's shape comes from this kit: its set's cape kit colours it
+					ownSets, ownSetID = datalib.KitPartners(pv.armorSets, s), s.SetId
+				}
+			}
+		}
 		setId = mixSetID
-		armorSets = mixedKits(armorSets)
+		armorSets = mixed
 	}
 	capeFrom := capeSourceKit(armorSets, setId)
 	// fork (FORK.md 98): the set's own cape kit colours its cape
-	pv.capeOwn, pv.capeUnits = ownCapeKit(armorSets, setId), map[stingray.Hash]bool{}
+	pv.capeOwn, pv.capeUnits = ownCapeKit(ownSets, ownSetID), map[stingray.Hash]bool{}
 	loaded := map[stingray.FileID]bool{} // fork (FORK.md 82): a piece shared by two kits is loaded once
 	for _, set := range armorSets {
 		if set.SetId != setId {
@@ -3334,7 +3343,15 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 // reapplyArmorMaterials reloads every shown material with the LUT override that the current
 // archive selection / armor context gives.
 func (pv *UnitPreviewState) reapplyArmorMaterials() {
+	pv.reapplyArmorMaterialsFor(nil)
+}
+
+// reapplyArmorMaterialsFor reloads the armour materials of the units keep accepts (nil: all).
+func (pv *UnitPreviewState) reapplyArmorMaterialsFor(keep func(stingray.Hash) bool) {
 	for hash := range pv.objects {
+		if keep != nil && !keep(hash.Name) {
+			continue
+		}
 		for name := range pv.objects[hash] {
 			armorInfo := pv.getArmorInfo(pv.objects[hash][name].name)
 			for group := range pv.objects[hash][name].materials {

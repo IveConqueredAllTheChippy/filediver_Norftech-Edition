@@ -116,9 +116,8 @@ func (d *decoder) Next(rgb []byte) error {
 		return d.copy(rgb)
 	case stError:
 		return errors.New("bink2: frame decode failed")
-	default: // BINK2_DONE: nothing left
-		d.last = true
-		return io.EOF
+	default: // decode_frame gives only MORE, LAST or ERROR
+		return fmt.Errorf("bink2: unexpected decoder status %v", st)
 	}
 }
 

@@ -478,18 +478,15 @@ func (pv *BinkPreview) updateVolume() {
 
 func (pv *BinkPreview) stopVideoStream() error {
 	if pv.decoderCmd == nil && pv.decoderDone != nil { // fork (FORK.md 100): in-process Bink 2 decoder
-		select {
-		case <-pv.decoderDone:
-		default:
-			pv.decoderCancel()
-			<-pv.decoderDone
-		}
+		pv.decoderCancel() // also when the loop ended on its own: frees the context
+		<-pv.decoderDone
 		pv.decoderDone = nil
 		return nil
 	}
 	if pv.decoderCmd != nil {
 		select {
-		case <-pv.decoderDone:
+		case <-pv.decoderDone: // ended on its own: cancel only after Wait, or Wait reports the cancel
+			defer pv.decoderCancel()
 		default:
 			pv.decoderCancel()
 			<-pv.decoderDone
@@ -506,7 +503,8 @@ func (pv *BinkPreview) stopVideoStream() error {
 }
 
 // reloadVideoStream restarts playback at frame seekFrames: the sound seeks
-// at once, the picture decoder (Bink 1 only) restarts there.
+// at once, the picture decoder (FFmpeg for Bink 1, the linked decoder for Bink 2)
+// restarts there.
 func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 	if err := pv.stopVideoStream(); err != nil {
 		return err
@@ -556,8 +554,9 @@ func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 			dec.Close()
 			cancel()
 			pv.decoderDone = nil
-			return fmt.Errorf("Bink 2 decoder: %w", err)
+			return fmt.Errorf("open Bink 2 frame reader: %w", err)
 		}
+		fr.SetContext(ctx) // a new seek stops the dropping of frames before this one
 		vidR, closeDecoder = fr, dec.Close
 	} else {
 		r, err := pv.startFFmpegPictures(seekFrames, t)
@@ -788,6 +787,12 @@ func (pv *BinkPreview) Draw() {
 
 	size := imgui.ContentRegionAvail()
 	size.Y -= barHeight
+	// fork (FORK.md 100): libbink2 has no in-loop filters for these revisions; one line under
+	// the picture says so
+	filterNote := pv.pictures && pv.header.Version == 2 && (pv.header.Revision == 'l' || pv.header.Revision == 'n')
+	if filterNote {
+		size.Y -= imgui.TextLineHeightWithSpacing()
+	}
 
 	vidSize := size
 	vidAR := float32(pv.vidWidth) / float32(max(pv.vidHeight, 1))
@@ -863,9 +868,10 @@ func (pv *BinkPreview) Draw() {
 		pv.vidFrame.Unlock()
 	}
 	imgui.EndChild()
-	if pv.pictures && pv.header.Version == 2 && (pv.header.Revision == 'l' || pv.header.Revision == 'n') {
-		// fork (FORK.md 100): libbink2 has no in-loop filters for these revisions
-		imgui.TextDisabled(fmt.Sprintf("Bink 2 pictures by libbink2. KB2%c is decoded without its filters, so dark blocks can build up between keyframes; export as .bk2 for the exact video.", pv.header.Revision))
+	if filterNote {
+		imgui.SetCursorPosY(barPos.Y - imgui.TextLineHeightWithSpacing() - imgui.CurrentStyle().ItemSpacing().Y)
+		imgui.TextDisabled(fmt.Sprintf("%v KB2%c video: decoded without its filters, so dark blocks can build up between keyframes", fnt.I.Info, pv.header.Revision))
+		imgui.SetItemTooltip("Bink 2 pictures come from libbink2, which has no in-loop filters for this revision.\nExport as .bk2 and play it in RAD Video Tools for the exact video.")
 	}
 
 	imgui.SetCursorPos(barPos)

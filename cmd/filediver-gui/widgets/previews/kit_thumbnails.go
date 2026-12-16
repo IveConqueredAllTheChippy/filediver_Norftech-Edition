@@ -62,7 +62,7 @@ func (t *UnitThumbnails) RenderKit(kitID uint32, w, h, ss int, yaw, pitch float3
 			data := set.UnitMetadata[stingray.Hash{}]
 			data.BodyType = datalib.BodyTypeAny
 			pv.kitInfoOverride = &data
-			set.UnitMetadata = map[stingray.Hash]datalib.UnitData{stingray.Sum("content/fac_helldivers/capes/medium_cape"): data}
+			set.UnitMetadata = map[stingray.Hash]datalib.UnitData{mediumCapeUnit: data}
 		}
 		if kitDebug {
 			for unit, d := range set.UnitMetadata {
@@ -331,14 +331,7 @@ func (t *UnitThumbnails) frameKit(hiddenBody stingray.Hash, aspect, widthFit flo
 // with the cape coloured by capeKitID (0: the set's own cape kit). Used by gridharness -kitset.
 func (t *UnitThumbnails) RenderAssembly(kitIDs []uint32, capeKitID uint32, w, h, ss int, yaw, pitch float32, slim bool) (img *image.NRGBA, err error) {
 	pv := t.pv
-	var sets []datalib.ArmorSet
-	for _, id := range kitIDs {
-		for _, s := range pv.armorSets {
-			if s.Id.Value == id {
-				sets = append(sets, s)
-			}
-		}
-	}
+	sets := pv.kitsByID(kitIDs)
 	if len(sets) == 0 {
 		return nil, errors.New("unknown kit ids")
 	}

@@ -4,8 +4,9 @@
 
 package inspect
 
-// Real export formats for types that had none (FORK.md 102). Each also writes the
-// readable report, so nothing that was in the report export is lost.
+// Real export formats for types that had none (FORK.md 102). Fonts and shader libraries
+// also write the raw data and the readable report; the others write only their format and
+// fall back to raw data + report when the data doesn't read.
 
 import (
 	"bytes"

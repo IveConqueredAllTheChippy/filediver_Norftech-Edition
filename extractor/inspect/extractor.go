@@ -90,13 +90,7 @@ func ExtractLua(ctx *extractor.Context) error {
 
 // ExtractRawWithReport writes the raw data parts as usual plus a readable report.
 func ExtractRawWithReport(typ string) extractor.ExtractFunc {
-	raw := extractor.ExtractFuncRaw(typ)
-	return func(ctx *extractor.Context) error {
-		if err := raw(ctx); err != nil {
-			return fmt.Errorf("raw data: %w", err)
-		}
-		return writeReport(ctx, typ)
-	}
+	return WithReport(extractor.ExtractFuncRaw(typ), typ)
 }
 
 // WithReport runs raw (the raw-data export the settings ask for) and then writes the

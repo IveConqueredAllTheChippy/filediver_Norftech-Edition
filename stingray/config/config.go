@@ -125,9 +125,15 @@ var ErrNotConfig = errors.New("not a Stingray config tree")
 const maxDepth = 256
 
 type reader struct {
-	b     []byte
-	nodes int
+	b       []byte
+	nodes   int
+	strings map[uint32]string // by offset: many values can name one string
+	strUse  int               // bytes of strings handed out, against a budget
 }
+
+// strBudget bounds the text a tree can give: values may name one long string many times,
+// which a crafted file could use to blow up memory in the decoded tree and its JSON.
+func (r *reader) strBudget() int { return 64*len(r.b) + 1<<20 }
 
 func (r *reader) u32(off uint32) (uint32, error) {
 	if uint64(off)+4 > uint64(len(r.b)) {
@@ -137,6 +143,9 @@ func (r *reader) u32(off uint32) (uint32, error) {
 }
 
 func (r *reader) str(off uint32) (string, error) {
+	if s, ok := r.strings[off]; ok {
+		return r.use(s)
+	}
 	if uint64(off) >= uint64(len(r.b)) {
 		return "", fmt.Errorf("%w: string offset %#x past the end", ErrNotConfig, off)
 	}
@@ -144,7 +153,20 @@ func (r *reader) str(off uint32) (string, error) {
 	if end < 0 {
 		return "", fmt.Errorf("%w: string at %#x has no end", ErrNotConfig, off)
 	}
-	return string(r.b[off : int(off)+end]), nil
+	s := string(r.b[off : int(off)+end])
+	if r.strings == nil {
+		r.strings = map[uint32]string{}
+	}
+	r.strings[off] = s
+	return r.use(s)
+}
+
+func (r *reader) use(s string) (string, error) {
+	r.strUse += len(s)
+	if r.strUse > r.strBudget() {
+		return "", fmt.Errorf("%w: too much text", ErrNotConfig)
+	}
+	return s, nil
 }
 
 func (r *reader) value(typ, v uint32, depth int) (any, error) {

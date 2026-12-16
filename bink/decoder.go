@@ -8,8 +8,8 @@ package bink
 // pictures come from a decoder linked into the program; Bink 1 still goes through FFmpeg.
 
 import (
+	"context"
 	"errors"
-	"io"
 )
 
 // VideoDecoder decodes the pictures of one Bink 2 video, frame after frame. A decoder is
@@ -45,8 +45,13 @@ type FrameReader struct {
 	frame  []byte // the current frame as RGBA w x h
 	pos    int    // read position in frame
 	skip   int    // frames still to decode and drop before start
+	ctx    context.Context
 	err    error
 }
+
+// SetContext stops the dropping of frames before start (which can take a while after a
+// seek far from a keyframe) once ctx is done.
+func (r *FrameReader) SetContext(ctx context.Context) { r.ctx = ctx }
 
 // NewFrameReader starts reading at frame start: it seeks to the keyframe before it and drops
 // the frames in between. alpha is written as 255.
@@ -99,6 +104,10 @@ func (r *FrameReader) Read(p []byte) (int, error) {
 	for n < len(p) {
 		if r.pos >= len(r.frame) {
 			for ; r.skip > 0; r.skip-- {
+				if r.ctx != nil && r.ctx.Err() != nil {
+					r.err = r.ctx.Err()
+					return n, r.err
+				}
 				if err := r.dec.Next(r.rgb); err != nil {
 					r.err = err
 					return n, r.err
@@ -106,9 +115,6 @@ func (r *FrameReader) Read(p []byte) (int, error) {
 			}
 			if err := r.decode(); err != nil {
 				r.err = err
-				if errors.Is(err, io.EOF) {
-					return n, io.EOF
-				}
 				return n, err
 			}
 		}
