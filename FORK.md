@@ -661,6 +661,7 @@ Then upstream master was merged in, and on top of that:
     Without the decoder (`bink.OpenBink2` nil) both fall back to the old behaviour. Known limit: HD2 videos are
     `KB2n`, which libbink2 decodes without its in-loop filters, so on some videos dark blocks build up between
     keyframes (Displacement_Backpack shows it; Flamethrower looks right). The Preview says so under the picture.
+
 101. **Export everything: a readable report for every type**: a type without a converter of its own (about
     9,800 files in 25 types in 8.0.x: particles, physics, shader libraries, ragdoll profiles, IK skeletons,
     camera shakes, cloth, fonts, Wwise links and metadata, ...) now exports its raw data plus the readable
@@ -676,6 +677,13 @@ Then upstream master was merged in, and on top of that:
     is unchecked); `shader_library` / `shader_library_group` add every DXBC shader inside as `.N.dxbc` for
     outside disassemblers; `wwise_dep` exports as JSON (the sound bank it links). Each falls back to raw data
     plus the report when a file does not read as expected.
+
+103. **Export everything: Wwise metadata table**: `wwise_metadata` (one per language) exports as a table
+    (`.wwise_metadata.tsv`, opens in Excel): per Wwise event its id, its name where known (Wwise ids are FNV-1
+    of the lower-case name, checked against the known names: 4,941 of 10,545 in 8.0.1), maximum attenuation
+    radius (`none` = unlimited), shortest and longest duration in seconds, and three flag words of unknown
+    meaning. Record layout found on 8.0.1: 28-byte rows after an 8-byte header. The Browser's type filter now
+    lists the types of 101-103 (and Lua, physics, entity, ah_bin, shading environments) as exportable.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

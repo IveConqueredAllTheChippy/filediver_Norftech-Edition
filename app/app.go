@@ -977,6 +977,8 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			extr = extr_inspect.ExtractShaderLibrary(getSourceExtractFunc(extrCfg, typ), typ)
 		case "wwise_dep":
 			extr = extr_inspect.ExtractWwiseDepJSON
+		case "wwise_metadata": // fork (FORK.md 103)
+			extr = extr_inspect.ExtractWwiseMetadataTSV
 		default:
 			// fork (FORK.md 101): every type without a converter of its own gets a readable
 			// report (.txt and .json) next to its raw data

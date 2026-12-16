@@ -65,3 +65,18 @@ func TestCursor(t *testing.T) {
 		t.Fatal("short cursor read")
 	}
 }
+
+func TestWwiseMetadata(t *testing.T) {
+	b := make([]byte, 8+56)
+	binary.LittleEndian.PutUint32(b[4:], 56)
+	binary.LittleEndian.PutUint32(b[8:], 0x1234)
+	binary.LittleEndian.PutUint32(b[8+28:], 0x5678)
+	rows, err := WwiseMetadata(b)
+	if err != nil || len(rows) != 2 || rows[1].Event != 0x5678 {
+		t.Fatalf("rows %v err %v", rows, err)
+	}
+	binary.LittleEndian.PutUint32(b[4:], 57)
+	if _, err := WwiseMetadata(b); err == nil {
+		t.Fatal("57 record bytes taken")
+	}
+}

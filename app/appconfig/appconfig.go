@@ -183,6 +183,21 @@ var Extractable = map[string]bool{
 	"ttf":            true,
 	"otf":            true,
 	"xaml":           true,
+	// fork (FORK.md 101-103): own export formats
+	"config":                      true,
+	"render_config":               true,
+	"runtime_font":                true,
+	"mouse_cursor":                true,
+	"shader_library":              true,
+	"shader_library_group":        true,
+	"wwise_dep":                   true,
+	"wwise_metadata":              true,
+	"lua":                         true,
+	"physics":                     true,
+	"entity":                      true,
+	"ah_bin":                      true,
+	"shading_environment":         true,
+	"shading_environment_mapping": true,
 }
 
 // GetTypeFormats maps each affected type

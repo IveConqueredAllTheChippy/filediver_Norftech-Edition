@@ -15,10 +15,14 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"math"
+	"strconv"
+	"strings"
 
 	"github.com/xypwn/filediver/extractor"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/config"
+	"github.com/xypwn/filediver/wwise"
 )
 
 func writeBytes(ctx *extractor.Context, suffix string, b []byte) error {
@@ -238,4 +242,70 @@ func ExtractWwiseDepJSON(ctx *extractor.Context) error {
 		return err
 	}
 	return writeBytes(ctx, ".wwise_dep.json", append(js, '\n'))
+}
+
+// WwiseMetaRow is one record of a wwise_metadata file (28 bytes): a Wwise event id, its
+// maximum attenuation radius (float32 max = none), its shortest and longest duration in
+// seconds, and three flag words of unknown meaning.
+type WwiseMetaRow struct {
+	Event       uint32
+	MaxRadius   float32
+	DurationMin float32
+	DurationMax float32
+	Flags       [3]uint32
+}
+
+// WwiseMetadata reads a wwise_metadata file: 4-byte magic, u32 byte count of the records,
+// then 28-byte records.
+func WwiseMetadata(main []byte) ([]WwiseMetaRow, error) {
+	if len(main) < 8 {
+		return nil, errors.New("too short")
+	}
+	n := int(binary.LittleEndian.Uint32(main[4:]))
+	if n%28 != 0 || 8+n > len(main) {
+		return nil, fmt.Errorf("record bytes %v do not fit 28-byte records", n)
+	}
+	rows := make([]WwiseMetaRow, 0, n/28)
+	for o := 8; o+28 <= 8+n; o += 28 {
+		var r WwiseMetaRow
+		r.Event = binary.LittleEndian.Uint32(main[o:])
+		r.MaxRadius = math.Float32frombits(binary.LittleEndian.Uint32(main[o+4:]))
+		r.DurationMin = math.Float32frombits(binary.LittleEndian.Uint32(main[o+8:]))
+		r.DurationMax = math.Float32frombits(binary.LittleEndian.Uint32(main[o+12:]))
+		for i := range r.Flags {
+			r.Flags[i] = binary.LittleEndian.Uint32(main[o+16+4*i:])
+		}
+		rows = append(rows, r)
+	}
+	return rows, nil
+}
+
+// ExtractWwiseMetadataTSV writes a wwise_metadata file as a table (.tsv, opens in Excel):
+// one row per Wwise event with its radius and durations.
+func ExtractWwiseMetadataTSV(ctx *extractor.Context) error {
+	main, err := ctx.Read(ctx.FileID(), stingray.DataMain)
+	if err != nil {
+		return err
+	}
+	rows, err := WwiseMetadata(main)
+	if err != nil {
+		return ExtractRawWithReport("wwise_metadata")(ctx)
+	}
+	// Wwise ids are FNV-1 of the lower-case name; the known thin names include the Wwise names
+	names := map[uint32]string{}
+	for _, n := range ctx.ThinHashes() {
+		names[wwise.FNV1Hash32(strings.ToLower(n))] = n
+	}
+	var b bytes.Buffer
+	b.WriteString("event_id\tname\tmax_radius\tduration_min_s\tduration_max_s\tflag_a\tflag_b\tflag_c\n")
+	f := func(v float32) string {
+		if v == math.MaxFloat32 {
+			return "none"
+		}
+		return strconv.FormatFloat(float64(v), 'g', -1, 32)
+	}
+	for _, r := range rows {
+		fmt.Fprintf(&b, "%08x\t%v\t%v\t%v\t%v\t%v\t%v\t%v\n", r.Event, names[r.Event], f(r.MaxRadius), f(r.DurationMin), f(r.DurationMax), r.Flags[0], r.Flags[1], r.Flags[2])
+	}
+	return writeBytes(ctx, ".wwise_metadata.tsv", b.Bytes())
 }
