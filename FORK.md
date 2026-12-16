@@ -668,6 +668,15 @@ Then upstream master was merged in, and on top of that:
     structure where a reader exists, the header as numbers, embedded text, names resolved from hashes and the
     signatures of known formats found inside. Lua and physics write the JSON report too.
 
+102. **Export everything: real formats**: `config` and `render_config` (Stingray's compiled SJSON tree:
+    input bindings, renderer setup, performance HUD) export as JSON with the keys in file order, and the
+    Inspect view shows the tree (new package `stingray/config`); `runtime_font` exports the TrueType /
+    OpenType fonts inside it (`.N.ttf` / `.N.otf`; the fallback font holds 7, e.g. FSSinclair, Noto Sans,
+    Yoon Gothic); `mouse_cursor` exports as PNG (32x32 RGBA; the 8.0.1 cursors are white, so RGBA vs BGRA
+    is unchecked); `shader_library` / `shader_library_group` add every DXBC shader inside as `.N.dxbc` for
+    outside disassemblers; `wwise_dep` exports as JSON (the sound bank it links). Each falls back to raw data
+    plus the report when a file does not read as expected.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

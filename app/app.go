@@ -967,6 +967,16 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			extr = extr_inspect.ExtractLua
 		case "physics":
 			extr = extr_inspect.ExtractRawWithReport(typ)
+		case "config", "render_config": // fork (FORK.md 102)
+			extr = extr_inspect.ExtractConfigJSON(typ)
+		case "mouse_cursor":
+			extr = extr_inspect.ExtractCursorPNG
+		case "runtime_font":
+			extr = extr_inspect.ExtractRuntimeFont
+		case "shader_library", "shader_library_group":
+			extr = extr_inspect.ExtractShaderLibrary(getSourceExtractFunc(extrCfg, typ), typ)
+		case "wwise_dep":
+			extr = extr_inspect.ExtractWwiseDepJSON
 		default:
 			// fork (FORK.md 101): every type without a converter of its own gets a readable
 			// report (.txt and .json) next to its raw data
