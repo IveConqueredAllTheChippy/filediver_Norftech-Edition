@@ -1,8 +1,12 @@
 package bink
 
 import (
+	"bytes"
 	"encoding/binary"
+	"fmt"
 	"io"
+
+	"github.com/xypwn/filediver/bink"
 
 	"github.com/xypwn/filediver/extractor"
 	"github.com/xypwn/filediver/stingray"
@@ -59,6 +63,18 @@ func ConvertBinkToMP4(fileExt string) func(ctx *extractor.Context) error {
 		}
 
 		return extract(ctx, func(ctx *extractor.Context, r io.Reader) error {
+			data, err := io.ReadAll(r)
+			if err != nil {
+				return err
+			}
+			if h, err := bink.Parse(data); err == nil && h.Version == 2 {
+				if bink.OpenBink2 == nil {
+					// fork (FORK.md 100): FFmpeg can't read Bink 2 pictures; keep the .bk2
+					return ExtractBink(fileExt)(ctx)
+				}
+				return bink2ToMP4(ctx, data, h)
+			}
+			r = bytes.NewReader(data)
 			outPath, err := ctx.AllocateFile(".mp4")
 			if err != nil {
 				return err
@@ -73,4 +89,35 @@ func ConvertBinkToMP4(fileExt string) func(ctx *extractor.Context) error {
 			)
 		})
 	}
+}
+
+// bink2ToMP4 decodes the pictures of a Bink 2 video with the linked decoder and has FFmpeg
+// encode them to .mp4 (FORK.md 100). The video's own Bink Audio 2 tracks are not in it.
+func bink2ToMP4(ctx *extractor.Context, data []byte, h *bink.Header) error {
+	dec, err := bink.OpenBink2(data)
+	if err != nil {
+		return fmt.Errorf("open Bink 2 decoder: %w", err)
+	}
+	defer dec.Close()
+	w, hgt := dec.Size()
+	frames, err := bink.NewFrameReader(dec, w, hgt, 0)
+	if err != nil {
+		return err
+	}
+	outPath, err := ctx.AllocateFile(".mp4")
+	if err != nil {
+		return err
+	}
+	return ctx.Runner().Run(
+		"ffmpeg",
+		nil,
+		frames,
+		"-f", "rawvideo",
+		"-pix_fmt", "rgba",
+		"-s", fmt.Sprintf("%vx%v", w, hgt),
+		"-framerate", fmt.Sprintf("%v/%v", h.FPSNum, h.FPSDen),
+		"-i", "pipe:",
+		"-pix_fmt", "yuv420p",
+		outPath,
+	)
 }

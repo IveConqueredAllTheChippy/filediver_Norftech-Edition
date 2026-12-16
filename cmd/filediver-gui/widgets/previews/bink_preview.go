@@ -271,7 +271,8 @@ func (pv *BinkPreview) Load(bikVideo io.Reader, maxVerticalResolution int) error
 		return err
 	}
 	h := pv.header
-	pv.pictures = h.Version == 1
+	// fork (FORK.md 100): Bink 2 pictures come from the linked decoder, if there is one
+	pv.pictures = h.Version == 1 || (h.Version == 2 && bink.OpenBink2 != nil)
 	pv.vidFrameTime = h.FrameTime()
 	pv.vidWidth, pv.vidHeight = h.Width, h.Height
 	pv.vidTotalFrames = h.Frames
@@ -476,6 +477,16 @@ func (pv *BinkPreview) updateVolume() {
 }
 
 func (pv *BinkPreview) stopVideoStream() error {
+	if pv.decoderCmd == nil && pv.decoderDone != nil { // fork (FORK.md 100): in-process Bink 2 decoder
+		select {
+		case <-pv.decoderDone:
+		default:
+			pv.decoderCancel()
+			<-pv.decoderDone
+		}
+		pv.decoderDone = nil
+		return nil
+	}
 	if pv.decoderCmd != nil {
 		select {
 		case <-pv.decoderDone:
@@ -483,7 +494,7 @@ func (pv *BinkPreview) stopVideoStream() error {
 			pv.decoderCancel()
 			<-pv.decoderDone
 		}
-		defer func() { pv.decoderCmd = nil }()
+		defer func() { pv.decoderCmd, pv.decoderDone = nil, nil }()
 		if err := pv.decoderCmd.Wait(); err != nil {
 			_, isExitErr := err.(*os_exec.ExitError)
 			if !isExitErr {
@@ -530,6 +541,40 @@ func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 	pv.decoderCtx, pv.decoderCancel = ctx, cancel
 	pv.decoderDone = decoderDone
 
+	var vidR io.Reader
+	closeDecoder := func() {}
+	if pv.header.Version == 2 {
+		// fork (FORK.md 100): Bink 2 pictures from the linked decoder, in this process
+		dec, err := bink.OpenBink2(pv.bikVideo)
+		if err != nil {
+			cancel()
+			pv.decoderDone = nil
+			return fmt.Errorf("open Bink 2 decoder: %w", err)
+		}
+		fr, err := bink.NewFrameReader(dec, pv.vidWidth, pv.vidHeight, seekFrames)
+		if err != nil {
+			dec.Close()
+			cancel()
+			pv.decoderDone = nil
+			return fmt.Errorf("Bink 2 decoder: %w", err)
+		}
+		vidR, closeDecoder = fr, dec.Close
+	} else {
+		r, err := pv.startFFmpegPictures(seekFrames, t)
+		if err != nil {
+			cancel()
+			pv.decoderDone = nil
+			return err
+		}
+		vidR = r
+	}
+	pv.startFrameLoop(ctx, decoderDone, vidR, closeDecoder)
+	return nil
+}
+
+// startFFmpegPictures starts FFmpeg decoding the (Bink 1) pictures from frame seekFrames
+// (time t) and gives its RGBA output.
+func (pv *BinkPreview) startFFmpegPictures(seekFrames int, t time.Duration) (io.Reader, error) {
 	// The input is a pipe, so FFmpeg can't seek in it: -ss after -i
 	// decodes from the start and drops frames before the target.
 	args := []string{"-f", "bink", "-i", "-"}
@@ -545,19 +590,24 @@ func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 	)
 	cmd, err := pv.runner.Cmd(pv.decoderCtx, "ffmpeg", args...)
 	if err != nil {
-		return fmt.Errorf("create ffmpeg command: %w", err)
+		return nil, fmt.Errorf("create ffmpeg command: %w", err)
 	}
 	cmd.Stdin = bytes.NewReader(pv.bikVideo)
 	vidR, err := cmd.StdoutPipe()
 	if err != nil {
-		return fmt.Errorf("run ffmpeg output pipe: %w", err)
+		return nil, fmt.Errorf("run ffmpeg output pipe: %w", err)
 	}
 
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start ffmpeg command: %w", err)
+		return nil, fmt.Errorf("start ffmpeg command: %w", err)
 	}
 	pv.decoderCmd = cmd
+	return vidR, nil
+}
 
+// startFrameLoop reads RGBA frames from vidR in step with the clock until ctx ends or the
+// frames run out, then calls closeDecoder and signals decoderDone.
+func (pv *BinkPreview) startFrameLoop(ctx context.Context, decoderDone chan struct{}, vidR io.Reader, closeDecoder func()) {
 	// Local copies for thread safety
 	bytesPerFrame := pv.vidWidth * pv.vidHeight * 4
 	frameTime := pv.vidFrameTime
@@ -565,6 +615,7 @@ func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 
 	go func() {
 		defer func() { decoderDone <- struct{}{} }()
+		defer closeDecoder()
 		vidRBuffered := bufio.NewReaderSize(vidR, bytesPerFrame*2)
 		scratch := make([]byte, bytesPerFrame)
 		isFirstFrameRead := false
@@ -618,8 +669,6 @@ func (pv *BinkPreview) reloadVideoStream(seekFrames int) error {
 			pv.vidFrame.Unlock()
 		}
 	}()
-
-	return nil
 }
 
 // soundTitle is the label of sound i in the picker.
