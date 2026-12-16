@@ -661,6 +661,12 @@ Then upstream master was merged in, and on top of that:
     Without the decoder (`bink.OpenBink2` nil) both fall back to the old behaviour. Known limit: HD2 videos are
     `KB2n`, which libbink2 decodes without its in-loop filters, so on some videos dark blocks build up between
     keyframes (Displacement_Backpack shows it; Flamethrower looks right). The Preview says so under the picture.
+101. **Export everything: a readable report for every type**: a type without a converter of its own (about
+    9,800 files in 25 types in 8.0.x: particles, physics, shader libraries, ragdoll profiles, IK skeletons,
+    camera shakes, cloth, fonts, Wwise links and metadata, ...) now exports its raw data plus the readable
+    report the Inspect view shows (FORK.md 42-46), as `.TYPE.txt` and as `.TYPE.json` for programs: decoded
+    structure where a reader exists, the header as numbers, embedded text, names resolved from hashes and the
+    signatures of known formats found inside. Lua and physics write the JSON report too.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

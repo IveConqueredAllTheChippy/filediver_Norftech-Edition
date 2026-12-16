@@ -968,7 +968,9 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 		case "physics":
 			extr = extr_inspect.ExtractRawWithReport(typ)
 		default:
-			extr = getSourceExtractFunc(extrCfg, typ)
+			// fork (FORK.md 101): every type without a converter of its own gets a readable
+			// report (.txt and .json) next to its raw data
+			extr = extr_inspect.WithReport(getSourceExtractFunc(extrCfg, typ), typ)
 		}
 	}
 	return a.ExtractFileCustom(ctx, id, outDir, extrCfg, runner, archiveIDs, printer, statusf, extr)
