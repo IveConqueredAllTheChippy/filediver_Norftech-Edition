@@ -361,6 +361,9 @@ func (h *History) Relink() RelinkStats {
 	begins := make([][]int, len(h.Builds))
 	ends := make([][]int, len(h.Builds))
 	for i, hp := range h.Props {
+		if hp.Section == SectionIDs {
+			continue // ids and hashes keep their own keys
+		}
 		var prevPresent bool
 		for k, r := range hp.Runs {
 			present := !r.Absent
@@ -767,7 +770,7 @@ func RelinkCatalogue(prev, next *Catalogue) int {
 	oldCols, newCols := map[string]column{}, map[string]column{}
 	for _, it := range prev.Items {
 		for _, p := range it.Props {
-			if haveNext[it.Key][StatID(p.Section, p.Key)] || p.Section == KeyStats {
+			if haveNext[it.Key][StatID(p.Section, p.Key)] || p.Section == KeyStats || p.Section == SectionIDs {
 				continue
 			}
 			ns, idx := splitKey(p.Key)
@@ -780,7 +783,7 @@ func RelinkCatalogue(prev, next *Catalogue) int {
 	}
 	for _, it := range next.Items {
 		for _, p := range it.Props {
-			if have[it.Key][StatID(p.Section, p.Key)] || p.Section == KeyStats {
+			if have[it.Key][StatID(p.Section, p.Key)] || p.Section == KeyStats || p.Section == SectionIDs {
 				continue
 			}
 			ns, idx := splitKey(p.Key)
@@ -803,7 +806,7 @@ func RelinkCatalogue(prev, next *Catalogue) int {
 	for _, it := range next.Items {
 		for i := range it.Props {
 			p := &it.Props[i]
-			if p.Section == KeyStats {
+			if p.Section == KeyStats || p.Section == SectionIDs {
 				continue
 			}
 			ns, idx := splitKey(p.Key)

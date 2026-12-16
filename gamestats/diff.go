@@ -46,10 +46,15 @@ func Compare(cur, old *Catalogue) *Diff {
 		delete(oldItems, it.Key)
 		ov := map[string]string{}
 		for i := range o.Props {
-			ov[propKey(&o.Props[i])] = o.Props[i].Value
+			if !IsID(&o.Props[i]) { // ids and hashes are not stats
+				ov[propKey(&o.Props[i])] = o.Props[i].Value
+			}
 		}
 		ch := Same
 		for i := range it.Props {
+			if IsID(&it.Props[i]) {
+				continue
+			}
 			k := propKey(&it.Props[i])
 			v, ok := ov[k]
 			if ok {

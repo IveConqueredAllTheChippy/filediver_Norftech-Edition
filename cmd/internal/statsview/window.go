@@ -67,6 +67,10 @@ type Source struct {
 	Hash64 func(uint64) string
 	Hash32 func(uint32) string
 	Text   func(uint32) string
+	// Optional, for a host with a file list: the types of the opened data's files with a
+	// name hash, and picking one of them there ("Ids and hashes" popup).
+	FileTypes func(uint64) []string
+	ShowFile  func(name uint64, typ string)
 }
 
 // Prefs are the preferences the window reads and changes; the host keeps them.
@@ -143,6 +147,7 @@ type Window struct {
 	saveMsg    string
 
 	notes patchNotesState // "Print patch notes" popup
+	ids   idsState        // "Ids and hashes" popup
 }
 
 // gameStatsUserDir holds the builds a key owner added to their stats history.
@@ -428,6 +433,7 @@ func (w *Window) Draw(src *Source, opened string) {
 	}
 	imgui.EndChild()
 	w.drawHistoryPopup()
+	w.drawIDsPopup(src)
 	w.drawPatchNotesPopup(ci)
 }
 
@@ -452,6 +458,22 @@ func itemMatches(it *gamestats.Item, q string) bool {
 	}
 	for i := range it.Props {
 		if strings.Contains(strings.ToLower(it.Props[i].Label), q) {
+			return true
+		}
+	}
+	return idMatches(it, q)
+}
+
+// idMatches reports whether one of an item's ids or hashes (or their names) holds q, so a
+// hash or id pasted into the filter finds the item.
+func idMatches(it *gamestats.Item, q string) bool {
+	q = strings.TrimPrefix(q, "0x")
+	if len(q) < 3 {
+		return false
+	}
+	ids, _ := itemIDs(it)
+	for i := range ids {
+		if strings.Contains(strings.ToLower(ids[i].Value), q) || strings.Contains(strings.ToLower(ids[i].Comment), q) {
 			return true
 		}
 	}
@@ -534,6 +556,7 @@ func (w *Window) drawItemList(cur *gamestats.Catalogue, q string) {
 		if imgui.SelectableBoolV(name+mark+"##"+it.Key, w.selItem == it.Key, 0, imgui.NewVec2(0, 0)) {
 			w.selItem = it.Key
 		}
+		w.idsContextMenu(it, cur.Build)
 		if colored {
 			imgui.PopStyleColor()
 		}
@@ -564,14 +587,21 @@ func (w *Window) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 	if it == nil {
 		imgui.TextUnformatted("Pick an item on the left.")
 		imgui.Spacing()
-		imgui.TextWrapped("Stats come from the game's settings tables. Builds up to the newest bundled one are read from the bundled history; a newer opened build is read with your own table key file (chosen here, or FILEDIVER_HD2_KEYFILE). Names marked ? were carried over from an older table layout and may be off.")
+		imgui.TextWrapped("Right-click an item's name for its ids and hashes (and paste a hash or id into the filter to find its item). Stats come from the game's settings tables. Builds up to the newest bundled one are read from the bundled history; a newer opened build is read with your own table key file (chosen here, or FILEDIVER_HD2_KEYFILE). Names marked ? were carried over from an older table layout and may be off.")
 		return
 	}
 	imgui.TextUnformatted(it.Name)
+	w.idsContextMenu(it, cur.Build)
+	imgui.SetItemTooltip("Right-click: ids and hashes")
 	imgui.SameLine()
 	imgui.PushStyleColorVec4(imgui.ColText, statGray)
 	imgui.TextUnformatted(strings.TrimSpace(it.Group + " / " + it.Sub))
 	imgui.PopStyleColor()
+	imgui.SameLine()
+	if imgui.SmallButton("# Ids and hashes") {
+		w.ids = idsState{item: it, build: cur.Build, open: true}
+	}
+	imgui.SetItemTooltip("Table, row, id numbers, debug name, text ids and the hashes of the\narchive files this item points at. Also: right-click its name.")
 	if removed {
 		imgui.TextColored(statRemoved, "Not in this build; values below are from the compared build.")
 	} else if w.diff.Items[it.Key] == gamestats.Added && ci >= 0 {
@@ -589,8 +619,12 @@ func (w *Window) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 		}
 	}
 	props := it.Props
+	byID := q != "" && idMatches(it, q) // found by an id: show all its stats
 	for i := range props {
 		p := &props[i]
+		if gamestats.IsID(p) {
+			continue // in the "Ids and hashes" popup
+		}
 		old, changed, isNew := "", false, false
 		if comparing {
 			old, changed, isNew = w.diff.Old(it.Key, p)
@@ -598,7 +632,7 @@ func (w *Window) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 		if w.changes == changesOnly && comparing && !changed && w.changeOf(it) != gamestats.Added {
 			continue
 		}
-		if q != "" && !strings.Contains(strings.ToLower(p.Label), q) && !strings.Contains(strings.ToLower(it.Name), q) {
+		if q != "" && !byID && !strings.Contains(strings.ToLower(p.Label), q) && !strings.Contains(strings.ToLower(it.Name), q) {
 			continue
 		}
 		if p.Section != section {

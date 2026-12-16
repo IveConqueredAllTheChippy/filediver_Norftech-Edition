@@ -33,7 +33,7 @@ func (r *reader) armour() []*Item {
 		return out
 	}
 	seen := map[string]bool{}
-	for _, k := range nodes {
+	for row, k := range nodes {
 		id, name := k.Child("id"), r.textOf(k.Child("name_cased"))
 		if id == nil || name == "" {
 			continue
@@ -69,6 +69,8 @@ func (r *reader) armour() []*Item {
 		if d := r.textOf(k.Child("desc")); d != "" {
 			it.add(Prop{Section: "Description", Key: "description", Label: "Description", Value: d})
 		}
+		r.tableIDs(it, "generated_customization_armor_sets.dl_bin", row)
+		r.ids(it, "", "armor_set", k, 0)
 		out = append(out, it)
 	}
 	return out
@@ -106,6 +108,8 @@ func (r *reader) passive(n *dltables.Node) *Item {
 		it.add(p)
 	}
 	r.flatten(it, "Stat modifiers", "stat_modifiers", n.Child("stat_modifiers"), 0, "")
+	r.tableIDs(it, "generated_customization_passive_bonuses.dl_bin", -1)
+	r.ids(it, "", "passive", n, 0)
 	return it
 }
 
@@ -126,6 +130,7 @@ func (r *reader) helldiver() []*Item {
 	}
 	it := &Item{Key: "helldiver", Group: GroupHelldiver, Name: "Helldiver"}
 	r.creatureSections(it, helldiverEntity, helldiverComponents)
+	r.entityIDs(it, helldiverEntity)
 	return []*Item{it}
 }
 
@@ -165,6 +170,7 @@ func (r *reader) enemies() []*Item {
 		}
 		it := &Item{Key: fmt.Sprintf("entity:%016x", res), Group: GroupEnemies, Sub: faction, Name: name}
 		r.creatureSections(it, res, enemyComponents)
+		r.entityIDs(it, res)
 		out = append(out, it)
 	}
 	return out

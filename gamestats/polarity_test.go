@@ -66,8 +66,8 @@ func TestPolarityCoversHistory(t *testing.T) {
 	}
 	missing := map[string]int{}
 	for _, hp := range h.Props {
-		if Unnamed(&Prop{Key: hp.Key}) {
-			continue
+		if Unnamed(&Prop{Key: hp.Key}) || hp.Section == SectionIDs {
+			continue // ids and hashes get no arrows
 		}
 		vals := map[float64]bool{}
 		for _, r := range hp.Runs {

@@ -260,6 +260,9 @@ func main() {
 				if p.Guessed {
 					g = "?"
 				}
+				if gamestats.IsID(&p) && p.Comment != "" {
+					g += "  (" + p.Comment + ")"
+				}
 				fmt.Fprintf(w, "      %s%s = %s\n", p.Label, g, p.Value)
 			}
 		}

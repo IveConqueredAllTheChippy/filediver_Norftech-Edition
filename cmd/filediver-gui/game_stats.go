@@ -10,6 +10,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/xypwn/filediver/cmd/internal/statsview"
@@ -53,8 +54,43 @@ func (a *guiApp) gameStatsSource() *statsview.Source {
 	src.Hash64 = func(h uint64) string { return h64[stingray.Hash{Value: h}] }
 	src.Hash32 = func(h uint32) string { return h32[stingray.ThinHash{Value: h}] }
 	src.Text = func(id uint32) string { return lm[id] }
+	// "Ids and hashes": a hash's files in the opened data, picked in the Browser.
+	var byName map[uint64][]stingray.FileID
+	src.FileTypes = func(h uint64) []string {
+		if byName == nil { // built on first use
+			byName = map[uint64][]stingray.FileID{}
+			for id := range gd.DataDir.Files {
+				byName[id.Name.Value] = append(byName[id.Name.Value], id)
+			}
+		}
+		var out []string
+		for _, id := range byName[h] {
+			out = append(out, fileTypeName(h64, id.Type))
+		}
+		sort.Strings(out)
+		return out
+	}
+	src.ShowFile = func(h uint64, typ string) {
+		if a.gameData != gd {
+			return
+		}
+		for _, id := range byName[h] {
+			if fileTypeName(h64, id.Type) == typ {
+				a.selectBrowserFile(id, true)
+				a.scrollToSelectedFile = true
+				return
+			}
+		}
+	}
 	a.gameStatsSrc = src
 	return src
+}
+
+func fileTypeName(names map[stingray.Hash]string, t stingray.Hash) string {
+	if n := names[t]; n != "" {
+		return n
+	}
+	return t.String()
 }
 
 func (a *guiApp) drawGameStatsWindow() {

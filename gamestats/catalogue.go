@@ -88,12 +88,13 @@ type reader struct {
 	attach map[uint32]*dltables.Node
 	// current entity's default attachments (add_path resources), set per item
 	extra []uint64
-	// support weapon entity -> stratagem name (for naming weapons that have no loc name)
+	// payload entity -> the stratagem that calls it in (ids.go)
+	calledBy map[uint64]string
 }
 
 // Read builds the catalogue of a build.
 func Read(b *dltables.Build, label string, text Text, names Names) (*Catalogue, error) {
-	r := &reader{b: b, text: text, names: names, rows: map[string]map[uint64]*dltables.Node{}}
+	r := &reader{b: b, text: text, names: names, rows: map[string]map[uint64]*dltables.Node{}, calledBy: map[uint64]string{}}
 	ents, err := b.Entities()
 	if err != nil {
 		return nil, fmt.Errorf("entities: %w", err)
@@ -251,7 +252,7 @@ func (r *reader) stratagems() []*Item {
 		if items == nil {
 			continue
 		}
-		for _, s := range items.Children {
+		for row, s := range items.Children {
 			typ := s.Child("type")
 			key := "stratagem:" + typ.Text
 			if typ == nil || typ.Text == "" || seen[key] {
@@ -298,7 +299,12 @@ func (r *reader) stratagems() []*Item {
 					continue
 				}
 				r.entitySections(it, fmt.Sprintf("Payload %d", i+1), h)
+				if r.calledBy[h] == "" {
+					r.calledBy[h] = it.Name
+				}
 			}
+			r.tableIDs(it, "generated_stratagem_settings.dl_bin", row)
+			r.ids(it, "", "stratagem", s, 0)
 			out = append(out, it)
 		}
 	}
@@ -362,6 +368,7 @@ func (r *reader) loadout() []*Item {
 		}
 		r.keyStats(it, res)
 		r.entitySections(it, "", res)
+		r.entityIDs(it, res)
 		r.extra = nil
 		out = append(out, it)
 	}

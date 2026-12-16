@@ -688,6 +688,17 @@ Then upstream master was merged in, and on top of that:
     the sound row when a sound is listed (a trailing "same line" left the cursor at the row's end). The Browser's
     type filter calls its last group "Raw + report only" instead of "Not exportable": since 101 every type
     exports its raw data plus a readable report.
+105. **Game Stats: ids and hashes**: right-click an item's name (in the list or above its stats), or press
+    "# Ids and hashes", for what identifies it in the game data: its settings table and row, type value, id
+    numbers, debug name, localization ids (with the English text) and the 64-bit hashes of the archive files
+    it points at, each with its name and file type tag (stratagems: payload entities, package, icons, video;
+    weapons and gear: entity, unit, loadout package, encyclopedia icon; armour sets, passives, the Helldiver
+    and enemies likewise). Click a value to copy it; right-click a row for decimal/hex/name copies; "Copy
+    all". In Filediver, a hash that names files in the opened data gets one button per file type that picks
+    the file in the Browser. A hash or id pasted into the filter finds its item. Ids are kept in the stats
+    history as their own section (regenerated: 104 builds) and are left out of comparisons, patch notes,
+    arrows and relinking. A stratagem itself is no file: its id, type value and debug name match no archive
+    file; the hashes in its row do. Same in hd2stats. `gamestats cat` prints the names next to ids.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
