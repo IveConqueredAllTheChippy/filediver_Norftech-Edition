@@ -471,9 +471,12 @@ func idMatches(it *gamestats.Item, q string) bool {
 	if len(q) < 3 {
 		return false
 	}
+	pathLike := strings.ContainsAny(q, "/_.")
 	ids, _ := itemIDs(it)
 	for i := range ids {
-		if strings.Contains(strings.ToLower(ids[i].Value), q) || strings.Contains(strings.ToLower(ids[i].Comment), q) {
+		// names only for path-like queries ("hellpod/", "_turret"): plain words would
+		// also find every item whose payload or icon path holds them
+		if strings.Contains(strings.ToLower(ids[i].Value), q) || (pathLike && strings.Contains(strings.ToLower(ids[i].Comment), q)) {
 			return true
 		}
 	}

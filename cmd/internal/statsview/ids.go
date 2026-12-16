@@ -12,6 +12,7 @@ package statsview
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -42,6 +43,11 @@ func (w *Window) idsContextMenu(it *gamestats.Item, build string) {
 func itemIDs(it *gamestats.Item) (ids []gamestats.Prop, fromKey bool) {
 	ids = it.IDs()
 	if len(ids) > 0 {
+		// names first, then file hashes (what people search for), string ids, text ids
+		rank := map[string]int{gamestats.IDName: 0, gamestats.IDNumber: 0, gamestats.IDHash: 1, gamestats.IDThin: 2, gamestats.IDText: 3}
+		slices.SortStableFunc(ids, func(a, b gamestats.Prop) int {
+			return rank[gamestats.IDKind(&a)] - rank[gamestats.IDKind(&b)]
+		})
 		return ids, false
 	}
 	switch k := it.Key; {
@@ -107,8 +113,8 @@ func (w *Window) drawIDsPopup(src *Source) {
 	h := imutils.S(22) * float32(min(len(ids)+1, 24))
 	if imgui.BeginTableV("##ids", 3, flags, imgui.NewVec2(0, h), 0) {
 		imgui.TableSetupScrollFreeze(0, 1)
-		imgui.TableSetupColumnV("What", imgui.TableColumnFlagsWidthStretch, 0.3, 0)
-		imgui.TableSetupColumnV("Value", imgui.TableColumnFlagsWidthStretch, 0.25, 0)
+		imgui.TableSetupColumnV("What", imgui.TableColumnFlagsWidthStretch, 0.25, 0)
+		imgui.TableSetupColumnV("Value", imgui.TableColumnFlagsWidthStretch, 0.3, 0)
 		imgui.TableSetupColumnV("Name / text", imgui.TableColumnFlagsWidthStretch, 0.45, 0)
 		imgui.TableHeadersRow()
 		for i := range ids {
@@ -140,7 +146,12 @@ func (w *Window) drawIDsPopup(src *Source) {
 				imgui.EndPopup()
 			}
 			imgui.TableNextColumn()
-			imgui.TextWrapped(name)
+			if r := []rune(name); len(r) > 80 { // long texts (fluff): one line, all of it on hover
+				imgui.TextUnformatted(string(r[:80]) + "...")
+				imgui.SetItemTooltip(name)
+			} else {
+				imgui.TextWrapped(name)
+			}
 			if kind == gamestats.IDHash && src != nil && src.ShowFile != nil && src.FileTypes != nil {
 				if v, ok := gamestats.HashValue(p); ok {
 					if types := src.FileTypes(v); len(types) > 0 {
