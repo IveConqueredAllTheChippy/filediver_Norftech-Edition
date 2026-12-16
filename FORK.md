@@ -653,6 +653,15 @@ Then upstream master was merged in, and on top of that:
     each piece with its own kit's colours; the cape is the armour's. "Select mix files for export" ticks the
     mix's units and textures plus the picked cape kit's. The normal set assembly is unchanged.
 
+100. **Bink 2 pictures (libbink2)**: the decoder part of [libbink2](https://github.com/raynorpat/libbink2)
+    (LGPL-2.1-or-later, commit dc30c1c, C files copied unmodified into `bink/bink2dec/`, licence in
+    `LICENSES/LGPL-2.1-or-later.txt`) is linked in with cgo. The Preview now plays Bink 2 (`.bk2`) pictures
+    in-process (seeking goes to the keyframe before the frame and decodes forward), and `mp4` video export turns
+    Bink 2 into H.264 MP4 through FFmpeg (pictures only; HD2's 8.0.x videos have no sound track of their own).
+    Without the decoder (`bink.OpenBink2` nil) both fall back to the old behaviour. Known limit: HD2 videos are
+    `KB2n`, which libbink2 decodes without its in-loop filters, so on some videos dark blocks build up between
+    keyframes (Displacement_Backpack shows it; Flamethrower looks right). The Preview says so under the picture.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

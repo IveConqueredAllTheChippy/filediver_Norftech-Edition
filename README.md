@@ -287,3 +287,5 @@ Every donation goes straight to Norftech R&D (mostly chippy teas). Up the Norf.
 - This fork's additions: Copyright (C) 2026 IveConqueredAllTheChippy, GNU General Public License v3.0 or
   later ([LICENSES/GPL-3.0-or-later.txt](LICENSES/GPL-3.0-or-later.txt)). The fork as a whole is distributed
   under GPL-3.0-or-later, with upstream's BSD notice kept. See [FORK.md](FORK.md#licence).
+- Bink 2 decoder: [libbink2](https://github.com/raynorpat/libbink2), GNU Lesser General Public License 2.1 or
+  later ([LICENSES/LGPL-2.1-or-later.txt](LICENSES/LGPL-2.1-or-later.txt)), sources in `bink/bink2dec/`.

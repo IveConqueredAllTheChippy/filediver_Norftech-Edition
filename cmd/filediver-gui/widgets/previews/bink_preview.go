@@ -857,6 +857,10 @@ func (pv *BinkPreview) Draw() {
 		pv.vidFrame.Unlock()
 	}
 	imgui.EndChild()
+	if pv.pictures && pv.header.Version == 2 && (pv.header.Revision == 'l' || pv.header.Revision == 'n') {
+		// fork (FORK.md 100): libbink2 has no in-loop filters for these revisions
+		imgui.TextDisabled(fmt.Sprintf("Bink 2 pictures by libbink2. KB2%c is decoded without its filters, so dark blocks can build up between keyframes; export as .bk2 for the exact video.", pv.header.Revision))
+	}
 
 	imgui.SetCursorPos(barPos)
 
