@@ -683,11 +683,15 @@ func (pv *BinkPreview) drawSearchAll() {
 	pv.search.Lock()
 	running, all, status, searched := pv.search.running, pv.search.all, pv.search.status, pv.search.searched
 	pv.search.Unlock()
-	imgui.SameLine()
+	// SameLine only before something is drawn: a trailing SameLine would
+	// leave the cursor at the end of the sound row and squeeze the video
+	// into the space right of it.
 	switch {
 	case running:
+		imgui.SameLine()
 		imgui.TextUnformatted(status)
 	case pv.FindSounds != nil && searched && !all:
+		imgui.SameLine()
 		if imgui.SmallButton("Search all sound banks") {
 			pv.startSoundSearch(true)
 		}
@@ -748,14 +752,16 @@ Newer game builds keep video sound in Wwise, not in the video. Some videos (e.g.
 
 	pv.drawSearchAll()
 
-	imgui.SameLine()
 	if a := pv.audio; a != nil {
 		switch {
 		case !a.loaded.Load():
+			imgui.SameLine()
 			imgui.TextUnformatted("Loading sound...")
 		case a.err != nil:
+			imgui.SameLine()
 			imutils.TextError(a.err)
 		case len(a.notes) > 0:
+			imgui.SameLine()
 			imgui.TextUnformatted(fnt.I.Info)
 			if imgui.BeginItemTooltip() {
 				imgui.TextUnformatted("The sound has some inaccuracies in preview mode:")

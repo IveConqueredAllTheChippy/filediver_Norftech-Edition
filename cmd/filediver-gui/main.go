@@ -949,7 +949,9 @@ func (a *guiApp) drawBrowserWindow() {
 						a.gameFileTypes = []widgets.FilterListSection[stingray.Hash]{
 							{Title: "Previewable and exportable"},
 							{Title: "Just exportable"},
-							{Title: "Not exportable"},
+							// Every other type exports its raw data plus a readable
+							// .txt/.json report (FORK.md 101), so none is "not exportable".
+							{Title: "Raw + report only"},
 						}
 						for _, typ := range slices.SortedFunc(maps.Keys(types), stingray.Hash.Cmp) {
 							var sectionIdx int
@@ -979,7 +981,7 @@ func (a *guiApp) drawBrowserWindow() {
 									// just exportable
 									sectionIdx = 1
 								} else {
-									// not exportable
+									// raw data + report only
 									sectionIdx = 2
 								}
 							}

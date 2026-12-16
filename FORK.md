@@ -684,6 +684,10 @@ Then upstream master was merged in, and on top of that:
     radius (`none` = unlimited), shortest and longest duration in seconds, and three flag words of unknown
     meaning. Record layout found on 8.0.1: 28-byte rows after an 8-byte header. The Browser's type filter now
     lists the types of 101-103 (and Lua, physics, entity, ah_bin, shading environments) as exportable.
+104. **Video sound row fix and type filter wording**: the video preview no longer shrinks to the space right of
+    the sound row when a sound is listed (a trailing "same line" left the cursor at the row's end). The Browser's
+    type filter calls its last group "Raw + report only" instead of "Not exportable": since 101 every type
+    exports its raw data plus a readable report.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
