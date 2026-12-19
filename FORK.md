@@ -699,6 +699,10 @@ Then upstream master was merged in, and on top of that:
     history as their own section (regenerated: 104 builds) and are left out of comparisons, patch notes,
     arrows and relinking. A stratagem itself is no file: its id, type value and debug name match no archive
     file; the hashes in its row do. Same in hd2stats. `gamestats cat` prints the names next to ids.
+106. **48,061 more file names**: names from a pre-release build's own string dictionary, each an exact
+    64-bit match on an asset hash of a real build (about 5,900 files of the current build, 5,700 cut-content
+    files and many files that only existed before launch). Added to `hashes/cracked.txt` and `hashes/hashes.txt`
+    with `addnames` (hash-checked; 98 lines whose hash did not match were left out).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
