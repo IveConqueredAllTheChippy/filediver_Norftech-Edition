@@ -8,6 +8,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	_ "embed"
+	"io"
+	"strings"
 	"sync"
 )
 
@@ -35,4 +37,32 @@ func EmbeddedNames() (*Names, error) {
 		namesVal, namesErr = ReadNames(zr)
 	})
 	return namesVal, namesErr
+}
+
+// pdb-enums.tsv.gz: enum value names from the August 2023 pre-release build's debug symbols,
+// limited to the enums of the game's data typelibs (FORK.md 109). See pdbenums.go.
+//
+//go:embed data/pdb-enums.tsv.gz
+var embeddedPDBEnums []byte
+
+var (
+	pdbEnumsOnce sync.Once
+	pdbEnumsVal  PDBEnums
+)
+
+// EmbeddedPDBEnums returns the enum value names from the debug symbols (empty on error).
+func EmbeddedPDBEnums() PDBEnums {
+	pdbEnumsOnce.Do(func() {
+		pdbEnumsVal = PDBEnums{}
+		zr, err := gzip.NewReader(bytes.NewReader(embeddedPDBEnums))
+		if err != nil {
+			return
+		}
+		var sb strings.Builder
+		if _, err := io.Copy(&sb, zr); err != nil {
+			return
+		}
+		pdbEnumsVal = ParsePDBEnums(sb.String())
+	})
+	return pdbEnumsVal
 }

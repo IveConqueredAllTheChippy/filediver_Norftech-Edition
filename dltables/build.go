@@ -26,6 +26,8 @@ type Build struct {
 	Decoder *Decoder
 	// Naming statistics after Names.Apply.
 	Exact, Carried, Unnamed int
+	// PDBEnumValues counts enum values named from the pre-release debug symbols.
+	PDBEnumValues int
 
 	mu    sync.Mutex
 	cache map[string][]Instance
@@ -61,6 +63,7 @@ func OpenBuild(fsys fs.FS, keys Opener, names *Names, typeNames map[uint32]strin
 		g, e, c, u := names.Apply(tl)
 		x := applyExtraNames(tl, g)
 		y := applyTypeNames(tl, g)
+		b.PDBEnumValues = EmbeddedPDBEnums().Apply(tl)
 		b.Decoder.SetGuessed(g)
 		b.Exact, b.Carried, b.Unnamed = e, c+x+y, u-x-y
 	}

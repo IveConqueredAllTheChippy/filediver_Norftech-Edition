@@ -715,6 +715,14 @@ Then upstream master was merged in, and on top of that:
     open, the folder row sits under the usual build picker. Added, removed and changed (by part size)
     work as for builds: removed files preview and show in the Model Grid from the folder, the list copies,
     and the name guesser's "new files" take the added ones.
+109. **Enum value names from debug symbols**: Game Stats and every table read through a stripped typelib
+    name more enum values. After the names carried over from the 2024 typelibs, the values still unnamed
+    take names from the August 2023 pre-release build's debug symbols (`dltables/data/pdb-enums.tsv.gz`,
+    5,065 values of 238 enums the data typelibs know). Values renumber between builds, so a name is
+    placed by order and name length between two already named values, never by number; such names are
+    marked as likely in their comment. On the 8.0.1 tables that names 19 more values (stratagems, mission,
+    operation and objective types); the rest of the unnamed values are newer than the symbols. Bundled
+    stats history keeps its names until it is regenerated.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
