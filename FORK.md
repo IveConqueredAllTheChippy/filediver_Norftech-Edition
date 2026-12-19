@@ -709,6 +709,12 @@ Then upstream master was merged in, and on top of that:
     walker's missile pod), so they were drawn as plain white balls. Still listed and can be shown by hand.
     New tool `cmd/tools/layoutprobe`: prints a unit's vertex layouts (also from geometry groups) and checks
     the decoded meshes (positions, bone indices, weights) for formats read with the wrong size.
+108. **Diff against a folder**: the build diff compares the opened files with any game folder, data folder
+    or version archive build ("Or a folder" row: type or pick it, then Compare). With a plain game folder
+    open (a pre-release or test install) the button reads "Diff against a folder"; with an archive build
+    open, the folder row sits under the usual build picker. Added, removed and changed (by part size)
+    work as for builds: removed files preview and show in the Model Grid from the folder, the list copies,
+    and the name guesser's "new files" take the added ones.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

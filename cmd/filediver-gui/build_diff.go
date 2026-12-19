@@ -141,6 +141,9 @@ type buildDiff struct {
 
 	rows   []diffRow
 	oldDir *stingray.DataDir // data of the older build (removed files are read from it)
+
+	folder     diffFolder // fork (FORK.md 108): compare with a folder instead of a build
+	madeFolder bool       // rows were made against the folder
 	// Status of each unit in the diff, for the model grid (removed ones
 	// are rendered from oldDir).
 	unitKind map[stingray.Hash]diffKind
@@ -188,11 +191,15 @@ func (a *guiApp) diffOldBuild() *buildarchive.Build {
 // reports whether the changes are to be drawn instead of the normal browser.
 func (a *guiApp) drawBuildDiffToggle() bool {
 	d := &a.diff
-	if a.versions.store == nil || a.versions.build == nil {
+	inArchive := a.versions.store != nil && a.versions.build != nil
+	if !inArchive && a.gameData == nil {
 		d.active = false
 		return false
 	}
 	label := fnt.I.Difference + " Diff from last build"
+	if !inArchive {
+		label = fnt.I.Difference + " Diff against a folder"
+	}
 	if d.active {
 		label = fnt.I.ViewList + " Back to the build's files"
 	} else {
@@ -207,9 +214,13 @@ func (a *guiApp) drawBuildDiffToggle() bool {
 	}
 	if d.active {
 		imgui.SetItemTooltip("Show the files of the build picked above again")
+	} else if inArchive {
+		imgui.SetItemTooltip("List only the files that were added, removed or changed\n" +
+			"since the build before the one picked above (another build, or any game folder,\n" +
+			"can be picked there). Clicking one previews it. Preview only, for testing.")
 	} else {
 		imgui.SetItemTooltip("List only the files that were added, removed or changed\n" +
-			"since the build before the one picked above (another build can be picked there).\n" +
+			"compared with another game folder or a version archive's build.\n" +
 			"Clicking one previews it. Preview only, for testing.")
 	}
 	return d.active
@@ -220,6 +231,38 @@ func (a *guiApp) drawBuildDiffList() {
 	d := &a.diff
 	v := &a.versions
 	a.diffLoadPending()
+
+	var oldLabel string
+	var haveHistory bool
+	if fdd, flabel, folderMode := a.drawDiffFolderRow(); folderMode {
+		// fork (FORK.md 108): against a folder
+		if fdd == nil {
+			return
+		}
+		newLabel := a.diffNewLabel()
+		oldLabel = flabel
+		if !d.madeFolder || d.oldDir != fdd || d.madeNew != newLabel || d.madeOld != oldLabel || d.madeGameData != a.gameData {
+			if d.oldDir != nil && d.oldDir != fdd && a.modelGrid != nil {
+				a.modelGrid.ClearCache()
+			}
+			d.oldDir = fdd
+			a.diffMakeRows(diffBuilds(fdd.Files, a.gameData.DataDir.Files, nil, -1, -1))
+			d.madeNew, d.madeOld, d.madeHistory, d.madeGameData, d.madeFolder = newLabel, oldLabel, false, a.gameData, true
+		}
+	} else if v.store == nil || v.build == nil {
+		imutils.Textf("Type or pick a game folder (or a version archive) to compare the opened files with.")
+		return
+	} else if !a.drawBuildDiffAgainstBuild(&oldLabel, &haveHistory) {
+		return
+	}
+	a.drawBuildDiffRows(oldLabel, haveHistory)
+}
+
+// drawBuildDiffAgainstBuild picks the archive build to compare with and makes the rows.
+// It reports false when there is nothing to list (yet).
+func (a *guiApp) drawBuildDiffAgainstBuild(oldLabel *string, haveHistoryOut *bool) bool {
+	d := &a.diff
+	v := &a.versions
 
 	// Build to compare with.
 	old := a.diffOldBuild()
@@ -259,35 +302,42 @@ func (a *guiApp) drawBuildDiffList() {
 	}
 	if old == nil {
 		imutils.Textf("%v is the first build of the archive: pick a build to compare with.", v.build.Label())
-		return
+		return false
 	}
 
 	// (Re)make the rows when the builds, the history or the names changed.
 	h := v.historyOf(v.store)
 	haveHistory := h != nil && len(h.Builds) > max(old.Index(), v.build.Index())
-	if d.madeNew != v.build.Label() || d.madeOld != old.Label() || d.madeHistory != haveHistory || d.madeGameData != a.gameData {
+	if d.madeFolder || d.madeNew != v.build.Label() || d.madeOld != old.Label() || d.madeHistory != haveHistory || d.madeGameData != a.gameData {
 		dd, err := v.versionDir(old.Label())
 		switch {
 		case err != nil:
 			imutils.TextError(fmt.Errorf("opening %v: %w", old.Label(), err))
-			return
+			return false
 		case dd == nil:
 			imutils.Textf("%v Opening %v...", fnt.I.HourglassTop, old.Label())
-			return
+			return false
 		}
 		var hist *app.VersionHistory
 		if haveHistory {
 			hist = h
 		}
-		if d.madeOld != "" && d.madeOld != old.Label() && a.modelGrid != nil {
+		if (d.madeFolder || d.madeOld != "" && d.madeOld != old.Label()) && a.modelGrid != nil {
 			// Removed units of the earlier comparison may share hashes
 			// with this one's, from another build: render them again.
 			a.modelGrid.ClearCache()
 		}
 		d.oldDir = dd
 		a.diffMakeRows(diffBuilds(dd.Files, a.gameData.DataDir.Files, hist, old.Index(), v.build.Index()))
-		d.madeNew, d.madeOld, d.madeHistory, d.madeGameData = v.build.Label(), old.Label(), haveHistory, a.gameData
+		d.madeNew, d.madeOld, d.madeHistory, d.madeGameData, d.madeFolder = v.build.Label(), old.Label(), haveHistory, a.gameData, false
 	}
+	*oldLabel, *haveHistoryOut = old.Label(), haveHistory
+	return true
+}
+
+// drawBuildDiffRows draws the diff's filters and list.
+func (a *guiApp) drawBuildDiffRows(oldLabel string, haveHistory bool) {
+	d := &a.diff
 
 	imgui.SetNextItemWidth(imgui.ContentRegionAvail().X * 0.5)
 	if imgui.InputTextWithHint("##DiffSearch", fnt.I.Search+" Filter by name or hash...", &d.query, 0, nil) {
@@ -325,7 +375,7 @@ func (a *guiApp) drawBuildDiffList() {
 	}
 	imgui.SameLine()
 	if imgui.Button(fnt.I.ContentCopy + " Copy list") {
-		imgui.SetClipboardText(d.listText(old.Label(), v.build.Label()))
+		imgui.SetClipboardText(d.listText(oldLabel, d.madeNew))
 		d.status = fmt.Sprintf("%v Copied %v lines (tab separated)", fnt.I.ContentCopy, len(d.shown))
 	}
 	imgui.SetItemTooltip("Copy the lines shown (status, name, hash, type) to the clipboard")
@@ -606,10 +656,25 @@ func (r *diffRow) sizeDetail() string {
 func (a *guiApp) diffLoadPending() {
 	d := &a.diff
 	v := &a.versions
-	if d.pending < 0 || d.pending >= len(d.rows) || a.preview == nil || a.gameData == nil || v.store == nil {
+	if d.pending < 0 || d.pending >= len(d.rows) || a.preview == nil || a.gameData == nil {
 		return
 	}
 	r := d.rows[d.pending]
+	if d.madeFolder {
+		// fork (FORK.md 108): removed files from the folder, the others from the opened data
+		d.selected, d.pending = d.pending, -1
+		if r.kind == diffRemoved && d.oldDir != nil {
+			d.status = fmt.Sprintf("%v Previewing from %v", fnt.I.Preview, d.madeOld)
+			a.diffPreviewFromFolder(r.id, d.oldDir)
+		} else {
+			d.status = fmt.Sprintf("%v Previewing from %v", fnt.I.Preview, d.madeNew)
+			a.diffPreviewFromFolder(r.id, nil)
+		}
+		return
+	}
+	if v.store == nil {
+		return
+	}
 	var dd *stingray.DataDir
 	var b *buildarchive.Build
 	if r.kind == diffRemoved {
@@ -638,6 +703,10 @@ func (a *guiApp) diffLoadPending() {
 func (a *guiApp) diffReady() bool {
 	d := &a.diff
 	v := &a.versions
+	if d.madeFolder {
+		return d.active && a.gameData != nil && d.madeGameData == a.gameData && d.oldDir != nil &&
+			d.madeNew == a.diffNewLabel()
+	}
 	return d.active && v.build != nil && a.gameData != nil && d.madeGameData == a.gameData &&
 		d.madeNew == v.build.Label() && d.oldDir != nil
 }

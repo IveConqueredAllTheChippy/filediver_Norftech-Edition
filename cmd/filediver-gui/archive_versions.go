@@ -334,6 +334,11 @@ func (a *guiApp) drawVersionsBar() {
 		v.wantedLabel = ""
 		v.previewDir.Store(nil)
 	}
+	if a.diff.madeFolder && a.diff.active && v.previewDir.Load() != nil && v.previewDir.Load() == a.diff.oldDir {
+		// fork (FORK.md 108): a removed file of a diff against a folder, previewed from that folder
+		imutils.Textf("%v Preview read from %v", fnt.I.Folder, a.diff.madeOld)
+		return
+	}
 	if active.Type == previews.AssemblyTypeHash {
 		// a Kit Assembler scene: its parts come from the build it was assembled from
 		if v.previewDir.Load() != nil && v.wantedLabel != "" {
