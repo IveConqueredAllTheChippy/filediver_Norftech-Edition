@@ -469,6 +469,7 @@ func (pv *UnitPreviewState) loadMeshes(info *unit.Info, meshInfos []unit.MeshInf
 	if err != nil {
 		return nil, nil, err
 	}
+	pv.hideHelperShaderMeshes(info, meshInfos, minLods, shownDefault)
 	meshesToLoad := make([]uint32, 0, len(minLods))
 	for _, idx := range minLods {
 		meshesToLoad = append(meshesToLoad, uint32(idx))
@@ -486,6 +487,50 @@ func (pv *UnitPreviewState) loadMeshes(info *unit.Info, meshInfos []unit.MeshInf
 		}
 	}
 	return meshes, shownDefault, nil
+}
+
+// hideHelperShaderMeshes hides, by default, picked meshes whose every material is a
+// collision or shadow base shader. fork (FORK.md 107): the pre-release build (2023)
+// has damage-zone spheres named like real parts ("damageable_hatch", "damageable_vent_01"
+// on the walker's missile pod) drawn with m_collision / m_shadow: the name rules
+// showed them as plain white balls.
+func (pv *UnitPreviewState) hideHelperShaderMeshes(info *unit.Info, meshInfos []unit.MeshInfo, picks map[string]int, shownDefault map[string]bool) {
+	if pv.getResource == nil || pv.lookupHash == nil {
+		return
+	}
+	for object, idx := range picks {
+		if !shownDefault[object] || idx < 0 || idx >= len(meshInfos) {
+			continue
+		}
+		if helperShaderMesh(info, meshInfos[idx], func(id stingray.FileID) string {
+			mat, err := loadMaterialInfo(pv.getResource, id)
+			if err != nil || mat == nil {
+				return ""
+			}
+			return pv.lookupHash(mat.BaseMaterial)
+		}) {
+			shownDefault[object] = false
+		}
+	}
+}
+
+// helperShaderMesh tells whether all of a mesh's materials use a collision or shadow
+// base shader (baseOf returns a material's base shader name, "" if unknown).
+func helperShaderMesh(info *unit.Info, mi unit.MeshInfo, baseOf func(stingray.FileID) string) bool {
+	if info == nil || len(mi.Materials) == 0 {
+		return false
+	}
+	for _, m := range mi.Materials {
+		matHash, ok := info.Materials[m]
+		if !ok {
+			return false
+		}
+		base := baseOf(stingray.NewFileID(matHash, stingray.Sum("material")))
+		if !strings.HasSuffix(base, "/m_collision") && !strings.HasSuffix(base, "/m_shadow") {
+			return false
+		}
+	}
+	return true
 }
 
 func overrideLUTMaterial(mat *material.Material, armorInfo *datalib.UnitData, camo enum.CamouflageType) {

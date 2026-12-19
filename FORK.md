@@ -703,6 +703,12 @@ Then upstream master was merged in, and on top of that:
     64-bit match on an asset hash of a real build (about 5,900 files of the current build, 5,700 cut-content
     files and many files that only existed before launch). Added to `hashes/cracked.txt` and `hashes/hashes.txt`
     with `addnames` (hash-checked; 98 lines whose hash did not match were left out).
+107. **Collision and shadow meshes hidden by their shader**: a mesh whose every material uses the
+    `m_collision` or `m_shadow` base shader is hidden by default, whatever its name. The pre-release build
+    names its damage-zone spheres like real parts (`damageable_hatch`, `damageable_vent_01` on the combat
+    walker's missile pod), so they were drawn as plain white balls. Still listed and can be shown by hand.
+    New tool `cmd/tools/layoutprobe`: prints a unit's vertex layouts (also from geometry groups) and checks
+    the decoded meshes (positions, bone indices, weights) for formats read with the wrong size.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
