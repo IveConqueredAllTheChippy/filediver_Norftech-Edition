@@ -730,6 +730,9 @@ Then upstream master was merged in, and on top of that:
     Kit Assembler. The reader now loads up to the largest index where it stays inside the vertex buffer.
     New gridharness mode `-armorset <kit id>` renders a set as "Assemble in Preview" does (`-match`
     keeps only the units whose name contains it).
+111. **281 more file names**: 220 from the pre-release build's network config (names of entities the
+    tables reference) and 61 found overnight by the GPU name guesser with the pre-release words (effects,
+    stamps, audio). All exact 64-bit matches, added with `addnames` (hash-checked).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
