@@ -392,3 +392,29 @@ func (t *UnitThumbnails) HarnessMeshList(id stingray.Hash) string {
 	}
 	return s
 }
+
+// HarnessRenderArmorSet draws a set the way the Kit Assembler's "Assemble in Preview" does
+// (LoadArmorSetByKit: every piece of every body type, avatar skeleton and state machine).
+// only, when set, keeps the units whose name contains it and lists every unit.
+func (t *UnitThumbnails) HarnessRenderArmorSet(kitID uint32, only string) (pix []byte, size int, err error) {
+	th := t.renderWith(stingray.Hash{Value: uint64(kitID)}, func(pv *UnitPreviewState) error {
+		if !pv.LoadArmorSetByKit(kitID) {
+			return fmt.Errorf("kit %v not found", kitID)
+		}
+		if only != "" {
+			for fid, objs := range pv.objects {
+				name := t.lookupHash(fid.Name)
+				keep := strings.Contains(name, only)
+				for o := range objs {
+					fmt.Printf("OBJ\t%v\t%v\tshown %v\tkeep %v\n", name, o, pv.objectsShown[fid][o], keep)
+					if !keep && pv.objectsShown[fid] != nil {
+						pv.objectsShown[fid][o] = false
+					}
+				}
+			}
+		}
+		return nil
+	})
+	pix, size, err = t.harnessPixels(th)
+	return
+}

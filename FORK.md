@@ -723,6 +723,13 @@ Then upstream master was merged in, and on top of that:
     marked as likely in their comment. On the 8.0.1 tables that names 19 more values (stratagems, mission,
     operation and objective types); the rest of the unnamed values are newer than the symbols. Bundled
     stats history keeps its names until it is regenerated.
+110. **Meshes whose groups index past their vertex count**: a mesh's material groups can share one
+    vertex range and index past their `NumVertices` (the August 2023 pre-release build's SC-30 Trailblazer
+    Scout sleeves, `ranger_light/torso_arm_l_male`). Those vertices were never read, so the triangles
+    pointed at nothing and drew a huge wedge from the hand to the floor in Preview, the Model Grid and the
+    Kit Assembler. The reader now loads up to the largest index where it stays inside the vertex buffer.
+    New gridharness mode `-armorset <kit id>` renders a set as "Assemble in Preview" does (`-match`
+    keeps only the units whose name contains it).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

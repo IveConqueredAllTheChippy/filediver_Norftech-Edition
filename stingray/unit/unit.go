@@ -653,7 +653,16 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 	}
 	for grp, group := range info.Groups {
 		// Because stingray hates actually telling us how many vertices are in a group
-		if actualGroupVertexCount[grp] < group.VertexOffset+group.NumVertices {
+		// fork (FORK.md 110): indices are relative to the group's VertexOffset, so an index past
+		// NumVertices needs more vertices even when it is below VertexOffset+NumVertices. The
+		// August 2023 pre-release build's sleeves (ranger_light torso_arm_*) have groups that
+		// share one vertex range and index past their NumVertices; those triangles pointed at
+		// vertices never loaded and drew a huge wedge to the origin.
+		if maxIdx := actualGroupVertexCount[grp]; maxIdx >= group.NumVertices && maxIdx < group.VertexOffset+group.NumVertices &&
+			(layout.NumVertices == 0 || group.VertexOffset+maxIdx < layout.NumVertices) {
+			actualGroupVertexCount[grp] = maxIdx + 1
+			totalVertices += int(actualGroupVertexCount[grp])
+		} else if actualGroupVertexCount[grp] < group.VertexOffset+group.NumVertices {
 			totalVertices += int(group.NumVertices)
 			actualGroupVertexCount[grp] = group.NumVertices
 		} else {

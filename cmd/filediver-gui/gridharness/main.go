@@ -54,6 +54,7 @@ func main() {
 	size := flag.Int("size", 0, "tile render size in pixels (default: the Model Grid's 192)")
 	kits := flag.String("kits", "", "render armour kits with the kit renderer: comma-separated kit ids, or a kit type (armor, helmet, cape) for all kits of that type; -out gets <id>.png")
 	kitMax := flag.Int("kitmax", 0, "with -kits <type>: at most this many kits")
+	armorSet := flag.Int64("armorset", 0, "render this kit's set as the Kit Assembler's Assemble in Preview does (-out gets armorset-<id>.png)")
 	kitSet := flag.String("kitset", "", "render kits assembled together as the Kit Assembler does (cape included): comma-separated kit ids; ;-separated for several pictures. A kit id prefixed with c is the cape kit that colours the cape (FORK.md 98-99)")
 	look := flag.String("look", "Classic", "viewport lighting preset (Studio, Bright, Sunset, Dark, Classic). EMPTY detection needs Classic's flat grey")
 	glass := flag.Bool("glass", false, "turn on the see-through glass pass")
@@ -199,6 +200,15 @@ func main() {
 				if err != nil {
 					return err
 				}
+			}
+			if *armorSet != 0 {
+				pix, size, err := th.HarnessRenderArmorSet(uint32(*armorSet), *match)
+				fmt.Printf("ARMORSET\t%v\terr %v\n", *armorSet, err)
+				if err == nil && *out != "" {
+					img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
+					mustWritePNG(filepath.Join(*out, fmt.Sprintf("armorset-%d%s.png", *armorSet, strings.ReplaceAll(*match, "/", "_"))), img)
+				}
+				os.Exit(0)
 			}
 			if *kitSet != "" {
 				renderKitSets(th, *kitSet, *out)
