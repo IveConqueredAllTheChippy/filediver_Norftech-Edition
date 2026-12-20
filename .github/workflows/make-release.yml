@@ -1,0 +1,185 @@
+name: Make release
+
+# Builds every release file and makes the GitHub release in one go, started by hand
+# (Actions tab > Make release > Run workflow; works from the GitHub mobile app too).
+#
+# - The release notes come from docs/release-notes/<tag>.md in the commit being released.
+# - "draft" (the default) makes a draft release: check it, then press Publish on GitHub.
+#   Publishing by hand also starts "Upload to Nexus Mods" (a release this workflow publishes
+#   directly does not, so the Nexus step runs at the end here in that case).
+# - The Windows files are built on GitHub's Windows runner (static, system DLLs only).
+#   lean-sizes.tsv.gz is carried over from the previous release's hd2tools zip.
+# - The tag is made on the commit the workflow runs on (the branch picked in "Use workflow from").
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag, e.g. v0.7.74-hd2tools.40 (the exes carry it; the updater compares to it)'
+        required: true
+      title:
+        description: 'Release title, e.g. "Norftech v40: pre-release build support"'
+        required: true
+      draft:
+        description: 'Make a draft (publish it yourself on GitHub afterwards)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag and the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v0\.7\.74-hd2tools\.[0-9]+$ ]] || { echo "::error::tag must look like v0.7.74-hd2tools.NN"; exit 1; }
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::tag $TAG already exists"; exit 1
+          fi
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::a release (or draft) named $TAG already exists"; exit 1
+          fi
+          [ -f "docs/release-notes/$TAG.md" ] || { echo "::error::docs/release-notes/$TAG.md is missing"; exit 1; }
+
+  windows:
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Build
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          set -e
+          gcc --version | head -1
+          V="-s -w -X main.version=$TAG"
+          mkdir -p out bundle
+          go build -trimpath -buildvcs=false -ldflags="$V -H=windowsgui -extldflags=-static" -o out/filediver-gui-windows.exe ./cmd/filediver-gui
+          go build -trimpath -buildvcs=false -ldflags="$V -H=windowsgui -extldflags=-static" -o bundle/hd2stats.exe ./cmd/hd2stats
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$V" -o bundle/filediver.exe ./cmd/filediver-cli
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$V" -o bundle/filediver-nameguess.exe ./cmd/filediver-nameguess
+          for t in addnames gamestats usedin; do
+            CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$V" -o bundle/$t.exe ./cmd/tools/$t
+          done
+      - name: Check the GUI exe
+        run: |
+          set -e
+          # only Windows system DLLs, no build-machine paths
+          objdump -p out/filediver-gui-windows.exe | grep "DLL Name" | sort -u
+          if objdump -p out/filediver-gui-windows.exe | grep "DLL Name" | grep -viE "^\s*DLL Name: (kernel32|user32|gdi32|shell32|opengl32|dwmapi|msvcrt|advapi32|ole32|oleaut32|comdlg32|winmm|ws2_32|imm32|version|setupapi|shlwapi|uxtheme|ntdll|bcrypt|crypt32|secur32|winspool\.drv|comctl32|dbghelp|powrprof|userenv|iphlpapi|dnsapi|mswsock|psapi|api-ms-win-[a-z0-9-]+)\.dll"; then
+            echo "::error::the GUI exe needs a DLL that is not part of Windows"; exit 1
+          fi
+          if strings -a out/filediver-gui-windows.exe | grep -iE "C:\\\\Users\\\\|/home/runner|D:\\\\a\\\\"; then
+            echo "::error::the GUI exe holds a build path"; exit 1
+          fi
+          strings -a out/filediver-gui-windows.exe | grep -c "$TAG"
+      - name: FFmpeg for the CLI
+        run: |
+          curl -fL -o ffmpeg.zip https://github.com/GyanD/codexffmpeg/releases/download/6.1.1/ffmpeg-6.1.1-essentials_build.zip
+          7z e ffmpeg.zip ffmpeg-6.1.1-essentials_build/bin/ffmpeg.exe -offmpeg/
+      - name: lean-sizes.tsv.gz from the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [ -n "$prev" ] && gh release download "$prev" -R "$GITHUB_REPOSITORY" -p "filediver-hd2tools-*-windows.zip" -D prev 2>/dev/null; then
+            7z e prev/*.zip -oprev/x "lean-sizes.tsv.gz" -r -y >/dev/null || true
+            [ -f prev/x/lean-sizes.tsv.gz ] && cp prev/x/lean-sizes.tsv.gz bundle/ && echo "lean-sizes.tsv.gz from $prev"
+          fi
+          [ -f bundle/lean-sizes.tsv.gz ] || echo "::warning::no lean-sizes.tsv.gz (the cut download size estimate stays off)"
+      - name: Zip
+        run: |
+          set -e
+          cp out/filediver-gui-windows.exe bundle/
+          cp README.md FORK.md LICENSE bundle/
+          cp -r LICENSES bundle/
+          cp "docs/release-notes/$TAG.md" bundle/RELEASE-NOTES.md
+          (cd bundle && 7z a -r "../out/filediver-hd2tools-$TAG-windows.zip" . >/dev/null)
+          mkdir filediver-cli && cp README.md LICENSE bundle/filediver.exe ffmpeg/ffmpeg.exe filediver-cli/
+          7z a out/filediver-cli-windows.zip filediver-cli/* >/dev/null
+          # The GUI's Settings > Extensions unpacks these as they are: the program sits at the top.
+          7z a out/filediver-nameguess-windows.zip ./bundle/filediver-nameguess.exe >/dev/null
+          7z a out/hd2stats-windows.zip ./bundle/hd2stats.exe >/dev/null
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/
+          if-no-files-found: error
+
+  linux:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Dependencies
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libglx-dev libgl1-mesa-dev libxxf86vm-dev libasound2-dev libgtk-3-dev
+      - name: Build
+        run: |
+          set -e
+          V="-s -w -X main.version=$TAG"
+          mkdir -p out filediver-cli nameguess hd2stats
+          go build -trimpath -buildvcs=false -ldflags="$V" -o out/filediver-gui-linux ./cmd/filediver-gui
+          cp README.md LICENSE filediver-cli/
+          go build -trimpath -buildvcs=false -ldflags="$V" -o filediver-cli/filediver ./cmd/filediver-cli
+          zip -r out/filediver-cli-linux.zip filediver-cli/
+          CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$V" -o nameguess/filediver-nameguess ./cmd/filediver-nameguess
+          (cd nameguess && zip ../out/filediver-nameguess-linux.zip filediver-nameguess)
+          go build -trimpath -buildvcs=false -ldflags="$V" -o hd2stats/hd2stats ./cmd/hd2stats
+          (cd hd2stats && zip ../out/hd2stats-linux.zip hd2stats)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/
+          if-no-files-found: error
+
+  release:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ inputs.title }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          set -e
+          (cd files && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          args=(--target "$GITHUB_SHA" --title "$TITLE" --notes-file "docs/release-notes/$TAG.md")
+          [ "$DRAFT" = "true" ] && args+=(--draft)
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" "${args[@]}" files/*
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json url,isDraft --jq '"\(.url) draft=\(.isDraft)"'
+
+  nexus:
+    # Publishing a draft by hand starts nexus-upload.yml itself; a release published here does not.
+    needs: release
+    if: ${{ !inputs.draft }}
+    uses: ./.github/workflows/nexus-upload.yml
+    with:
+      tag: ${{ inputs.tag }}
+    secrets: inherit

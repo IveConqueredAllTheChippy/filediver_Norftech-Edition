@@ -16,13 +16,19 @@ on:
         description: Release tag to upload (blank = latest release)
         required: false
         default: ''
+  workflow_call: # from make-release.yml when it publishes a release itself
+    inputs:
+      tag:
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   nexus:
-    if: ${{ github.event_name == 'workflow_dispatch' || !github.event.release.prerelease }}
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
