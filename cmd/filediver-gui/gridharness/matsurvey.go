@@ -26,6 +26,7 @@ import (
 //	KIND    <kind> <materials> <units>
 //	FALLBACK <base> <units> <materials> <sample unit names>
 //	UNIT    <unit> <name> <fallback groups>/<groups> <bases>   (units with a fallback material)
+//	FAMILY  <kind> <base> <units> <materials> <colour sources> <texture slots>   every base shader by kind
 func materialSurvey(units []stingray.Hash, getResource func(stingray.FileID, stingray.DataType) ([]byte, bool, error), lookupHash func(stingray.Hash) string, lookupThin func(stingray.ThinHash) string) {
 	start := time.Now()
 	type matInfo struct {
@@ -35,6 +36,7 @@ func materialSurvey(units []stingray.Hash, getResource func(stingray.FileID, sti
 		slots  []string // fallback with no colour: its texture slots
 	}
 	mats := map[stingray.Hash]matInfo{}
+	matSlots := map[stingray.Hash][]stingray.ThinHash{}
 	readMat := func(h stingray.Hash) matInfo {
 		if mi, ok := mats[h]; ok {
 			return mi
@@ -47,6 +49,9 @@ func materialSurvey(units []stingray.Hash, getResource func(stingray.FileID, sti
 					m.BaseMaterial = h // a material with no base is a base shader itself
 				}
 				mi = matInfo{kind: preview_mats.ShaderKind(m), base: m.BaseMaterial}
+				for t := range m.Textures {
+					matSlots[h] = append(matSlots[h], t)
+				}
 				if mi.kind == "fallback" {
 					mi.colour = preview_mats.FallbackColourSource(m, lookupThin)
 					if mi.colour == "none" {
@@ -62,6 +67,14 @@ func materialSurvey(units []stingray.Hash, getResource func(stingray.FileID, sti
 		mats[h] = mi
 		return mi
 	}
+	type famKey struct {
+		kind string
+		base stingray.Hash
+	}
+	famUnits := map[famKey]map[stingray.Hash]bool{}
+	famMats := map[famKey]map[stingray.Hash]bool{}
+	famSlots := map[famKey]map[stingray.ThinHash]bool{}
+	famColour := map[famKey]map[string]int{}
 	kindMats := map[string]map[stingray.Hash]bool{}
 	kindUnits := map[string]int{}
 	baseUnits := map[stingray.Hash][]stingray.Hash{}
@@ -82,6 +95,18 @@ func materialSurvey(units []stingray.Hash, getResource func(stingray.FileID, sti
 		fb := 0
 		for _, mh := range info.Materials {
 			mi := readMat(mh)
+			fk := famKey{strings.TrimSuffix(mi.kind, "-white"), mi.base}
+			if famUnits[fk] == nil {
+				famUnits[fk], famMats[fk], famSlots[fk], famColour[fk] = map[stingray.Hash]bool{}, map[stingray.Hash]bool{}, map[stingray.ThinHash]bool{}, map[string]int{}
+			}
+			famUnits[fk][id] = true
+			if !famMats[fk][mh] {
+				famMats[fk][mh] = true
+				famColour[fk][mi.colour]++
+				for _, t := range matSlots[mh] {
+					famSlots[fk][t] = true
+				}
+			}
 			if kindMats[mi.kind] == nil {
 				kindMats[mi.kind] = map[stingray.Hash]bool{}
 			}
@@ -155,6 +180,31 @@ func materialSurvey(units []stingray.Hash, getResource func(stingray.FileID, sti
 	slices.SortFunc(slotNames, func(a, b string) int { return cmp.Compare(slotCount[b], slotCount[a]) })
 	for _, sl := range slotNames {
 		fmt.Printf("WHITESLOT\t%v\t%d materials\n", sl, slotCount[sl])
+	}
+	fams := make([]famKey, 0, len(famUnits))
+	for k := range famUnits {
+		fams = append(fams, k)
+	}
+	slices.SortFunc(fams, func(a, b famKey) int {
+		if c := cmp.Compare(len(famUnits[b]), len(famUnits[a])); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.kind, b.kind); c != 0 {
+			return c
+		}
+		return a.base.Cmp(b.base)
+	})
+	for _, k := range fams {
+		var slots, colours []string
+		for t := range famSlots[k] {
+			slots = append(slots, lookupThin(t))
+		}
+		slices.Sort(slots)
+		for c, n := range famColour[k] {
+			colours = append(colours, fmt.Sprintf("%s:%d", c, n))
+		}
+		slices.Sort(colours)
+		fmt.Printf("FAMILY\t%v\t%v\t%d units\t%d materials\t%v\t%v\n", k.kind, lookupHash(k.base), len(famUnits[k]), len(famMats[k]), strings.Join(colours, ","), strings.Join(slots, ","))
 	}
 	fmt.Printf("SURVEYED\t%d units read\t%d materials\t%v\n", read, len(mats), time.Since(start).Round(time.Millisecond))
 }
