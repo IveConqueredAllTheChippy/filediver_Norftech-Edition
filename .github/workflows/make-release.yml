@@ -70,7 +70,7 @@ jobs:
           mkdir -p out bundle
           go build -trimpath -buildvcs=false -ldflags="$V -H=windowsgui -extldflags=-static" -o out/filediver-gui-windows.exe ./cmd/filediver-gui
           go build -trimpath -buildvcs=false -ldflags="$V -H=windowsgui -extldflags=-static" -o bundle/hd2stats.exe ./cmd/hd2stats
-          CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$V" -o bundle/filediver.exe ./cmd/filediver-cli
+          go build -trimpath -buildvcs=false -ldflags="$V -extldflags=-static" -o bundle/filediver.exe ./cmd/filediver-cli # cgo: Bink 2 decoder
           CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$V" -o bundle/filediver-nameguess.exe ./cmd/filediver-nameguess
           for t in addnames gamestats usedin; do
             CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$V" -o bundle/$t.exe ./cmd/tools/$t
