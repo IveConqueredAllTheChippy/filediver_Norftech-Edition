@@ -1032,6 +1032,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		return toReturn
 	}
 
+	if isPackedMaterial(mat) {
+		// fork (FORK.md 113): packed colour/metal/roughness families draw with full shading
+		toReturn, ok := existing.(*PackedMaterial)
+		if existing == nil || !ok {
+			toReturn = NewPackedMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updatePackedMaterial(toReturn, mat)
+		return toReturn
+	}
+
 	toReturn, ok := existing.(*FallbackMaterial)
 	if existing == nil || !ok {
 		toReturn = NewFallbackMaterial(id, name, shown)

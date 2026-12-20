@@ -26,7 +26,7 @@ import (
 //	KIND    <kind> <materials> <units>
 //	FALLBACK <base> <units> <materials> <sample unit names>
 //	UNIT    <unit> <name> <fallback groups>/<groups> <bases>   (units with a fallback material)
-//	FAMILY  <kind> <base> <units> <materials> <colour sources> <texture slots>   every base shader by kind
+//	FAMILY  <kind> <base> <units> <materials> <colour sources> <texture slots> <sample units>   every base shader by kind
 func materialSurvey(units []stingray.Hash, getResource func(stingray.FileID, stingray.DataType) ([]byte, bool, error), lookupHash func(stingray.Hash) string, lookupThin func(stingray.ThinHash) string) {
 	start := time.Now()
 	type matInfo struct {
@@ -204,7 +204,18 @@ func materialSurvey(units []stingray.Hash, getResource func(stingray.FileID, sti
 			colours = append(colours, fmt.Sprintf("%s:%d", c, n))
 		}
 		slices.Sort(colours)
-		fmt.Printf("FAMILY\t%v\t%v\t%d units\t%d materials\t%v\t%v\n", k.kind, lookupHash(k.base), len(famUnits[k]), len(famMats[k]), strings.Join(colours, ","), strings.Join(slots, ","))
+		us := slices.SortedFunc(func(yield func(stingray.Hash) bool) {
+			for u := range famUnits[k] {
+				if !yield(u) {
+					return
+				}
+			}
+		}, stingray.Hash.Cmp)
+		var sample []string
+		for _, u := range us[:min(3, len(us))] {
+			sample = append(sample, lookupHash(u))
+		}
+		fmt.Printf("FAMILY\t%v\t%v\t%d units\t%d materials\t%v\t%v\t%v\n", k.kind, lookupHash(k.base), len(famUnits[k]), len(famMats[k]), strings.Join(colours, ","), strings.Join(slots, ","), strings.Join(sample, " | "))
 	}
 	fmt.Printf("SURVEYED\t%d units read\t%d materials\t%v\n", read, len(mats), time.Since(start).Round(time.Millisecond))
 }

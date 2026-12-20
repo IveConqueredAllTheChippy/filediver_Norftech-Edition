@@ -17,6 +17,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	preview_mats "github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/materials"
 	"image"
 	"image/png"
 	"math"
@@ -68,6 +69,8 @@ func main() {
 	noSeat := flag.Bool("noseat", false, "with -rider: play the unit's clip only, no diver")
 	files := flag.String("files", "", "render these non-unit types as Model Grid tiles instead (comma-separated: level, prefab, speedtree)")
 	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
+	noPacked := flag.Bool("nopacked", false, "draw the packed PBR families (FORK.md 113) with the old plain fallback, for before/after pictures")
+	texProbeFlag := flag.Bool("texprobe", false, "no rendering: with -only, print each material texture's format and channel min/mean/max (TEX lines)")
 	matSurvey := flag.Bool("matsurvey", false, "no rendering: list the material families (base shaders) the preview draws with its plain fallback, by how many units use them (FORK.md 95 sweep)")
 	flag.Parse()
 	if *out != "" {
@@ -76,6 +79,7 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	preview_mats.HarnessNoPacked = *noPacked
 	previews.SetHarnessMasks(*masks)
 	previews.SetViewportLook(*look)
 	previews.SetViewportSeeThrough(*glass)
@@ -142,6 +146,10 @@ func main() {
 			return nil, false, err
 		}
 		return data, true, nil
+	}
+	if *texProbeFlag {
+		texProbe(units, getResource, a.LookupHash, a.LookupThinHash)
+		os.Exit(0)
 	}
 	if *matSurvey {
 		materialSurvey(units, getResource, a.LookupHash, a.LookupThinHash)

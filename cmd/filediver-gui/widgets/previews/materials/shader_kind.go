@@ -51,6 +51,8 @@ func ShaderKind(mat *material.Material) string {
 		return "speedtree"
 	case hasFleshTextures(mat):
 		return "flesh"
+	case isPackedMaterial(mat):
+		return "packed"
 	}
 	return "fallback"
 }

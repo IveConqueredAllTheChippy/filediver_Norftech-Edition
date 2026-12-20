@@ -743,6 +743,17 @@ Then upstream master was merged in, and on top of that:
     (the 104 other builds gain names only; every other value is unchanged). `gamestats cat -game DIR
     -label LABEL -save x.cat.gz` saves a game folder's stats (with its own English text); `gamestats
     merge` takes `-linkids` (builds whose renamed stratagems join the next build) and `-resolve`.
+113. **Packed PBR families in the 3D preview**: two texture layouts used by many base shaders the
+    preview had no shader for (they drew with the plain fallback: colour and normal only) now draw
+    with metalness, roughness, occlusion, glow and cut-out edges: the "nar" layout
+    (`base_color_metal_map` + `normal_xy_ao_rough_map`, optional `emissive_f_stop_10_intensity_map`
+    and `opacity_clip_map`: the `base_color_metallic_nar_*` props, trim sheets, posters, about 850
+    unit uses on 8.0.1) and the "mra" layout (`albedo` + `mra` + `normal`, optional
+    `emissive_color`: undergarments, characters, props, vehicles, weapons, about 1,200 unit uses).
+    A look-alike from the slot names, not the game's shaders (`materials/packed_material.go`,
+    `shaders/packed.frag`). gridharness: `-matsurvey` prints FAMILY lines (every base shader by
+    kind, with sample units), `-texprobe` prints each material texture's format and channel
+    min/mean/max, `-nopacked` draws with the old fallback for before/after pictures.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

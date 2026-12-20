@@ -360,3 +360,16 @@ func TestWireframe(t *testing.T) {
 		}
 	}
 }
+
+func TestPacked(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, packedShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create packed sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate packed %v shader: %v", shader.stage, err)
+		}
+	}
+}
