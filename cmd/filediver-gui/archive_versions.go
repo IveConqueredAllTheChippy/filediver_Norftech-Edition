@@ -322,13 +322,13 @@ func (a *guiApp) applyPendingBuildSwitch() {
 // drawVersionsBar draws the versions slider above the preview.
 func (a *guiApp) drawVersionsBar() {
 	v := &a.versions
-	if v.store == nil || v.build == nil || a.preview == nil || a.gameData == nil {
+	if a.preview == nil || a.gameData == nil {
 		return
 	}
-	onError := func(err error) { a.logger.Errorf("%v", err) }
 	active := a.preview.ActiveID()
 	if active != v.fileID {
-		// Another file was selected in the browser: show it from the browsed build.
+		// Another file was selected in the browser: show it from the browsed build. Also with
+		// no archive open: a diff against a folder (FORK.md 108) previews from that folder.
 		v.fileID = active
 		v.selected = -1
 		v.wantedLabel = ""
@@ -339,6 +339,10 @@ func (a *guiApp) drawVersionsBar() {
 		imutils.Textf("%v Preview read from %v", fnt.I.Folder, a.diff.madeOld)
 		return
 	}
+	if v.store == nil || v.build == nil {
+		return
+	}
+	onError := func(err error) { a.logger.Errorf("%v", err) }
 	if active.Type == previews.AssemblyTypeHash {
 		// a Kit Assembler scene: its parts come from the build it was assembled from
 		if v.previewDir.Load() != nil && v.wantedLabel != "" {

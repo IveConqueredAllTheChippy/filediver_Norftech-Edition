@@ -234,7 +234,11 @@ func (a *guiApp) drawBuildDiffList() {
 
 	var oldLabel string
 	var haveHistory bool
-	if fdd, flabel, folderMode := a.drawDiffFolderRow(); folderMode {
+	fdd, flabel, folderMode := a.drawDiffFolderRow()
+	if d.madeFolder && (!folderMode || fdd == nil) {
+		a.diffDropFolder() // the folder was cleared or changed: its rows no longer apply
+	}
+	if folderMode {
 		// fork (FORK.md 108): against a folder
 		if fdd == nil {
 			return
@@ -256,6 +260,21 @@ func (a *guiApp) drawBuildDiffList() {
 		return
 	}
 	a.drawBuildDiffRows(oldLabel, haveHistory)
+}
+
+// diffDropFolder forgets rows made against a folder (FORK.md 108), so the list and the
+// Model Grid stop showing them once that folder is cleared or another one is typed.
+func (a *guiApp) diffDropFolder() {
+	d := &a.diff
+	if v := &a.versions; d.oldDir != nil && v.previewDir.Load() == d.oldDir {
+		v.previewDir.Store(nil)
+	}
+	d.madeFolder, d.oldDir, d.madeOld, d.madeNew = false, nil, "", ""
+	d.rows, d.shown = d.rows[:0], d.shown[:0]
+	d.shownGen++
+	if a.modelGrid != nil {
+		a.modelGrid.ClearCache()
+	}
 }
 
 // drawBuildDiffAgainstBuild picks the archive build to compare with and makes the rows.

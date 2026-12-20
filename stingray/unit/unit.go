@@ -658,7 +658,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 		// August 2023 pre-release build's sleeves (ranger_light torso_arm_*) have groups that
 		// share one vertex range and index past their NumVertices; those triangles pointed at
 		// vertices never loaded and drew a huge wedge to the origin.
-		if maxIdx := actualGroupVertexCount[grp]; maxIdx >= group.NumVertices && maxIdx < group.VertexOffset+group.NumVertices &&
+		if maxIdx := actualGroupVertexCount[grp]; group.NumIndices > 0 && maxIdx >= group.NumVertices && maxIdx < group.VertexOffset+group.NumVertices &&
 			(layout.NumVertices == 0 || group.VertexOffset+maxIdx < layout.NumVertices) {
 			actualGroupVertexCount[grp] = maxIdx + 1
 			totalVertices += int(actualGroupVertexCount[grp])

@@ -39,6 +39,7 @@ type diffFolder struct {
 	err     error
 	picking bool
 	picked  string // folder chosen in the dialog, applied by the UI thread
+	reopen  bool   // Compare was asked for while an open was running: open again when it ends
 }
 
 // diffFolderKey identifies what the folder side was asked for.
@@ -64,6 +65,7 @@ func (a *guiApp) diffFolderOpen() {
 	key := diffFolderKey(f.path, f.build)
 	f.mu.Lock()
 	if f.opening {
+		f.reopen = true // the UI thread starts it when the running open ends
 		f.mu.Unlock()
 		return
 	}
@@ -99,9 +101,16 @@ func (a *guiApp) drawDiffFolderRow() (dd *stingray.DataDir, label string, ok boo
 	f.mu.Lock()
 	picked := f.picked
 	f.picked = ""
+	reopen := f.reopen && !f.opening
+	if reopen {
+		f.reopen = false
+		reopen = f.key != diffFolderKey(f.path, f.build) // the finished open was for another path
+	}
 	f.mu.Unlock()
 	if picked != "" {
 		f.path, f.build = picked, ""
+		a.diffFolderOpen()
+	} else if reopen && f.active() {
 		a.diffFolderOpen()
 	}
 	imgui.AlignTextToFramePadding()
