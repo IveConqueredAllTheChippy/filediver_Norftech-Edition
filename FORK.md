@@ -733,6 +733,16 @@ Then upstream master was merged in, and on top of that:
 111. **281 more file names**: 220 from the pre-release build's network config (names of entities the
     tables reference) and 61 found overnight by the GPU name guesser with the pre-release words (effects,
     stamps, audio). All exact 64-bit matches, added with `addnames` (hash-checked).
+112. **The pre-release build in Game Stats**: the August 2023 pre-release build (build stamp
+    2023-08-08, `release/0.12.0-beta`) is the first build of the bundled stats history, before launch,
+    so the build slider, Compare and patch notes go back to it (456 items: 103 stratagems, weapons,
+    armour, enemies, videos). Stratagems renamed since then (`"Guard Dog"` became `Guard Dog`, `S.O.S.
+    Beacon` became `SOS Beacon`, ...) keep one history: they are matched to launch by stratagem id. The
+    "build:" compare picker still starts at launch (2024-02-08). Hashes the older builds were read
+    without are named with today's names in every build, so a newly named file is no fake change
+    (the 104 other builds gain names only; every other value is unchanged). `gamestats cat -game DIR
+    -label LABEL -save x.cat.gz` saves a game folder's stats (with its own English text); `gamestats
+    merge` takes `-linkids` (builds whose renamed stratagems join the next build) and `-resolve`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -10,8 +10,9 @@ import (
 	_ "embed"
 )
 
-// stats-history.tsv.gz: the catalogues of every archived build from 2024-02-08 on, as plain
-// text (value runs per stat), made locally with "gamestats cats" and "gamestats merge". It
+// stats-history.tsv.gz: the catalogues of every archived build from 2024-02-08 on, led by the
+// August 2023 pre-release build ("gamestats cat -game ... -save"), as plain text (value runs
+// per stat), made locally with "gamestats cats" and "gamestats merge -linkids -resolve". It
 // holds stats only, no table and no key, so users need neither the key nor an archive to
 // compare past builds.
 //

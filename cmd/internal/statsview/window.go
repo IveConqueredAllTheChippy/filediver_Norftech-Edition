@@ -122,6 +122,7 @@ type Window struct {
 	sel         int // build index: 0..len(hist.Builds)-1, len = live
 	cmpMode     int32
 	cmpPick     int32
+	cmpPickSet  bool // cmpPick was given its default (launch)
 	follow      bool
 	changes     int32 // changesStats, changesAndStats or changesOnly
 	expandOnce  bool  // open the item tree's nodes on the next frame (filter changed)
@@ -347,8 +348,16 @@ func (w *Window) Draw(src *Source, opened string) {
 	imgui.RadioButtonIntPtr("build:", &w.cmpMode, cmpPicked)
 	imgui.SameLine()
 	imgui.SetNextItemWidth(180)
-	if w.cmpPick < 0 || w.cmpPick >= n {
+	if !w.cmpPickSet || w.cmpPick < 0 || w.cmpPick >= n {
+		w.cmpPickSet = true
 		w.cmpPick = 0
+		// the first released build (launch), not the pre-release build before it
+		for i := range int(n) {
+			if !strings.Contains(w.label(i), "pre-release") {
+				w.cmpPick = int32(i)
+				break
+			}
+		}
 	}
 	if imgui.BeginCombo("##cmppick", w.label(int(w.cmpPick))) {
 		for i := range int(n) {

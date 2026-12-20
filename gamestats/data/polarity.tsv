@@ -204,3 +204,14 @@ ui_ids	=	text overlay shown on the video
 req_story_beat_id	=	story beat the segment waits for
 video_category	=	kind of video slot
 position	=	where the segment is in the list
+status_volume_effect_time	+	how long the area effect left behind (smoke, gas, fire) lasts
+fire_duration	=	how long an airstrike keeps firing (pattern timing)
+strafing_run_length	=	length of an airstrike's run (pattern shape)
+strafing_run_fire_distance	=	distance from which an airstrike starts firing (pattern shape)
+spawn_payload_size	=	size of the spawned payload's footprint
+sticky_delay	=	delay before a sticking projectile arms
+custom_angular_velocity_max	=	spin of a thrown or launched object
+custom_angular_velocity_min	=	spin of a thrown or launched object
+walk_angle	=	enemy walking behaviour
+walk_offset_fraction	=	enemy walking behaviour
+wander_start_area_radius	=	enemy wandering area

@@ -826,3 +826,106 @@ func RelinkCatalogue(prev, next *Catalogue) int {
 	}
 	return n
 }
+
+// LinkStratagemsByID gives prev's stratagems the keys of next's stratagems with the same
+// stratagem id, where the name (and so the key) changed between the two builds (the
+// pre-release build calls the Guard Dog `"Guard Dog"`, launch `Guard Dog`). Only items
+// whose key is missing from the other build are linked. It returns the number renamed.
+func LinkStratagemsByID(prev, next *Catalogue) int {
+	const idKey = "ids.num.stratagem.id"
+	id := func(it *Item) string {
+		for _, p := range it.Props {
+			if p.Section == SectionIDs && p.Key == idKey {
+				return p.Value
+			}
+		}
+		return ""
+	}
+	inPrev, inNext := map[string]bool{}, map[string]bool{}
+	for _, it := range prev.Items {
+		inPrev[it.Key] = true
+	}
+	nextByID := map[string][]*Item{}
+	for _, it := range next.Items {
+		inNext[it.Key] = true
+		if it.Group == GroupStratagems && !inPrev[it.Key] {
+			if v := id(it); v != "" {
+				nextByID[v] = append(nextByID[v], it)
+			}
+		}
+	}
+	n := 0
+	for _, it := range prev.Items {
+		if it.Group != GroupStratagems || inNext[it.Key] {
+			continue
+		}
+		v := id(it)
+		cands := nextByID[v]
+		if v == "" || len(cands) != 1 || inPrev[cands[0].Key] {
+			continue
+		}
+		inPrev[cands[0].Key] = true
+		it.Key = cands[0].Key
+		n++
+	}
+	return n
+}
+
+var bareHash = regexp.MustCompile(`^0x([0-9a-f]{16})$`)
+var pairHash = regexp.MustCompile(`^0x([0-9a-f]{16}) \(0x([0-9a-f]{16})\)$`)
+
+// ResolveHashes names the resource hashes a catalogue was read without, using names
+// known now: a value that is only a hash takes its name (an entity "0x.. (0x..)" becomes
+// "file (path)"), an id without a comment takes the name as its comment. Catalogues read
+// with different name lists then agree, so a newly named hash is not shown as a change.
+// It returns the number of values changed.
+func ResolveHashes(c *Catalogue, name func(uint64) string) int {
+	look := func(hex string) string {
+		h, err := strconv.ParseUint(hex, 16, 64)
+		if err != nil {
+			return ""
+		}
+		return name(h)
+	}
+	base := func(n string) string {
+		if i := strings.LastIndexByte(n, '/'); i >= 0 {
+			return n[i+1:]
+		}
+		return n
+	}
+	n := 0
+	for _, it := range c.Items {
+		if m := bareHash.FindStringSubmatch(it.Name); m != nil && strings.HasPrefix(it.Key, "entity:") {
+			if s := look(m[1]); s != "" {
+				it.Name = base(s)
+				n++
+			}
+		}
+		for i := range it.Props {
+			p := &it.Props[i]
+			if p.Section == SectionIDs {
+				if p.Comment == "" {
+					if m := bareHash.FindStringSubmatch(p.Value); m != nil {
+						if s := look(m[1]); s != "" {
+							p.Comment = s
+							n++
+						}
+					}
+				}
+				continue
+			}
+			if m := bareHash.FindStringSubmatch(p.Value); m != nil {
+				if s := look(m[1]); s != "" {
+					p.Value = s
+					n++
+				}
+			} else if m := pairHash.FindStringSubmatch(p.Value); m != nil && m[1] == m[2] {
+				if s := look(m[1]); s != "" {
+					p.Value = base(s) + " (" + s + ")"
+					n++
+				}
+			}
+		}
+	}
+	return n
+}

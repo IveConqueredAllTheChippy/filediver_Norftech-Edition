@@ -6,6 +6,7 @@
 //
 //	gamestats names   -store DIR -out names.txt         field names from the builds whose typelib has them
 //	gamestats dump    -store DIR -build LABEL [-table generated_x.dl_bin] [-names names.txt]
+//	gamestats cat     -store DIR -build LABEL | -game DIR [-label LABEL] [-save x.cat.gz]   one build's stats
 //	gamestats notes   [-from LABEL] [-to LABEL] [-each] [-out notes.md|notes.html]   patch notes from the history
 //
 // Sealed tables need FILEDIVER_HD2_KEYFILE (see package tablekey); the key is only read.
@@ -64,7 +65,7 @@ func openStore(dir string) *buildarchive.Store {
 
 func dataFS(store *buildarchive.Store, game, label string) (fs.FS, string) {
 	if game != "" {
-		return os.DirFS(game), "game folder"
+		return os.DirFS(app.DataSourceFolder(game)), "game folder"
 	}
 	b, err := store.Find(label)
 	if err != nil {
@@ -120,6 +121,10 @@ func main() {
 	newStats := fl.Bool("newstats", false, "notes: also list stats an item did not have before")
 	unnamed := fl.Bool("unnamed", false, "notes: include stats whose field names are unknown")
 	stringsTSV := fl.String("strings", "", "strings-en.tsv of a developer pack (cat with -game)")
+	label := fl.String("label", "", "cat: build label for -game (default \"game folder\"); sorts by it, so start it with the date")
+	linkIDs := fl.String("linkids", "", "merge: comma-separated builds whose renamed stratagems join the next build's history (by stratagem id)")
+	resolve := fl.Bool("resolve", false, "merge: name the hashes the catalogues were read without, with today's name list")
+	save := fl.String("save", "", "cat: also save the catalogue to this .cat.gz (for merge or add)")
 	fl.Parse(os.Args[2:])
 	typeNames := dltables.TypeNameList(hashes.DLTypeNames)
 
@@ -224,7 +229,11 @@ func main() {
 		if *game == "" {
 			s = openStore(*storeDir)
 		}
-		f, label := dataFS(s, *game, *build)
+		f, srcLabel := dataFS(s, *game, *build)
+		lbl := srcLabel
+		if *label != "" {
+			lbl = *label
+		}
 		h64, h32 := hashNames()
 		res := dltables.Resolver{Hash64: func(h uint64) string { return h64[h] }, Hash32: func(h uint32) string { return h32[h] }}
 		ns := loadNames(*namesPath)
@@ -236,15 +245,28 @@ func main() {
 		if *stringsTSV != "" {
 			lm = loadStringsTSV(*stringsTSV)
 		} else if s != nil {
-			dd, _, err := app.OpenArchivedDataDir(context.Background(), *storeDir, label, nil)
+			dd, _, err := app.OpenArchivedDataDir(context.Background(), *storeDir, srcLabel, nil)
+			if err != nil {
+				die(err)
+			}
+			lm = stingray_strings.LoadLanguageMap(dd, stingray.Sum("us").Thin())
+		} else {
+			// a game or data folder: its own English strings
+			dd, err := stingray.OpenDataDir(context.Background(), app.DataSourceFolder(*game), nil)
 			if err != nil {
 				die(err)
 			}
 			lm = stingray_strings.LoadLanguageMap(dd, stingray.Sum("us").Thin())
 		}
-		c, err := gamestats.Read(b, label, func(id uint32) string { return lm[id] }, func(h uint64) string { return h64[h] })
+		c, err := gamestats.Read(b, lbl, func(id uint32) string { return lm[id] }, func(h uint64) string { return h64[h] })
 		if err != nil {
 			die(err)
+		}
+		if *save != "" {
+			if err := writeGzip(*save, gzip.DefaultCompression, func(w io.Writer) error { return gamestats.WriteCatalogue(w, c) }); err != nil {
+				die(err)
+			}
+			fmt.Fprintf(os.Stderr, "%s: %d items saved to %s\n", lbl, len(c.Items), *save)
 		}
 		w := bufio.NewWriter(os.Stdout)
 		defer w.Flush()
@@ -386,7 +408,7 @@ func main() {
 		} else {
 			files, _ = filepath.Glob(filepath.Join(*in, "*.cat.gz"))
 		}
-		h := gamestats.NewHistory()
+		var cats []*gamestats.Catalogue
 		for _, fn := range files {
 			fi, err := os.Open(fn)
 			if err != nil {
@@ -401,6 +423,34 @@ func main() {
 			if err != nil {
 				die(err)
 			}
+			cats = append(cats, c)
+		}
+		// -linkids: these builds' stratagems take the next build's keys where only the name
+		// changed (matched by stratagem id), so they share one history
+		link := map[string]bool{}
+		for _, l := range strings.Split(*linkIDs, ",") {
+			if l = strings.TrimSpace(l); l != "" {
+				link[l] = true
+			}
+		}
+		for i := len(cats) - 2; i >= 0; i-- {
+			if !link[cats[i].Build] {
+				continue
+			}
+			if n := gamestats.LinkStratagemsByID(cats[i], cats[i+1]); n > 0 {
+				fmt.Fprintf(os.Stderr, "%s: %d stratagems linked to %s by id\n", cats[i].Build, n, cats[i+1].Build)
+			}
+		}
+		if *resolve {
+			h64, _ := hashNames()
+			n := 0
+			for _, c := range cats {
+				n += gamestats.ResolveHashes(c, func(h uint64) string { return h64[h] })
+			}
+			fmt.Fprintf(os.Stderr, "%d hashes named with the current name list\n", n)
+		}
+		h := gamestats.NewHistory()
+		for _, c := range cats {
 			h.Add(c)
 		}
 		rs := h.Relink()
