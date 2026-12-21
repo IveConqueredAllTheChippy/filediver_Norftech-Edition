@@ -853,6 +853,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		return toReturn
 	}
 
+	if IsGlowFXMaterial(mat) {
+		// fork (FORK.md 114): glow effects (eye and searchlight cones, beacon, thrusters) draw as additive light
+		toReturn, ok := existing.(*GlowFXMaterial)
+		if existing == nil || !ok {
+			toReturn = NewGlowFXMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateGlowFXMaterial(toReturn, mat)
+		return toReturn
+	}
+
 	if isLutMaterial(mat) {
 		toReturn, ok := existing.(*LutMaterial)
 		if existing == nil || !ok {

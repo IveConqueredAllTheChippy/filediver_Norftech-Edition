@@ -24,6 +24,7 @@ import (
 // texProbe prints, for each texture slot of each material of the given units, the DDS format
 // and per-channel min/mean/max (no GL): which packed channels hold real data (FORK.md 113).
 //
+//	SET <unit> <material> <base> <setting> <values>
 //	TEX <unit> <material> <base> <slot> <format> <w>x<h> r=min/mean/max g=... b=... a=...
 func texProbe(units []stingray.Hash, getResource func(stingray.FileID, stingray.DataType) ([]byte, bool, error), lookupHash func(stingray.Hash) string, lookupThin func(stingray.ThinHash) string) {
 	for _, id := range units {
@@ -43,6 +44,9 @@ func texProbe(units []stingray.Hash, getResource func(stingray.FileID, stingray.
 			m, err := material.LoadMain(bytes.NewReader(md))
 			if err != nil || m == nil {
 				continue
+			}
+			for _, k := range slices.SortedFunc(maps.Keys(m.Settings), stingray.ThinHash.Cmp) {
+				fmt.Printf("SET\t%v\t%v\t%v\t%v\t%v\n", lookupHash(id), lookupHash(mh), lookupHash(m.BaseMaterial), lookupThin(k), m.Settings[k])
 			}
 			for slot, th := range m.Textures {
 				line := fmt.Sprintf("TEX\t%v\t%v\t%v\t%v\t", lookupHash(id), lookupHash(mh), lookupHash(m.BaseMaterial), lookupThin(slot))

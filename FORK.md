@@ -754,6 +754,15 @@ Then upstream master was merged in, and on top of that:
     `shaders/packed.frag`). gridharness: `-matsurvey` prints FAMILY lines (every base shader by
     kind, with sample units), `-texprobe` prints each material texture's format and channel
     min/mean/max, `-nopacked` draws with the old fallback for before/after pictures.
+114. **Glow effects in the 3D preview**: 19 effect base shaders that keep their colour in settings
+    (automaton eye and searchlight scanner cones, the sample beacon, thruster flames and shock
+    diamonds, fake light volumes, Illuminate beams, sigils and fresnel meshes, lightning, tesla
+    beams, weapon trails) drew plain white or grey. They now draw as additive light in their tint
+    (`tint`, `color`, ...), brightness from `color_intensity`/`intensity`, brightest through the
+    middle of a cone and fading at its silhouette (fresnel shaders: at the rim), broken up by
+    their noise texture, blended after the opaque scene like the critters (always on). A
+    look-alike from the settings (`materials/glowfx_material.go`, `shaders/glowfx.frag`).
+    gridharness `-texprobe` also prints each material's settings (SET lines).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

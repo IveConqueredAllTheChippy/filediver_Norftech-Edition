@@ -49,6 +49,9 @@ const (
 	// which outputs premultiplied colour with its texture's opacity; always on (it is how
 	// these materials look, not an optional effect).
 	seeThroughCritter
+	// seeThroughGlowFX: glow effects (FORK.md 114), drawn by materials.GlowFXMaterial, which
+	// outputs a premultiplied glow; always on like the critters.
+	seeThroughGlowFX
 )
 
 func (k seeThroughKind) String() string {
@@ -63,6 +66,8 @@ func (k seeThroughKind) String() string {
 		return "shield"
 	case seeThroughCritter:
 		return "critter"
+	case seeThroughGlowFX:
+		return "glowfx"
 	}
 	return "opaque"
 }
@@ -172,6 +177,9 @@ func materialSeeThroughKind(slot string, materialName stingray.Hash, mat *materi
 	if materials.IsCritterMaterial(mat) {
 		return seeThroughCritter
 	}
+	if materials.IsGlowFXMaterial(mat) {
+		return seeThroughGlowFX
+	}
 	var matName, baseName string
 	if lookupHash != nil {
 		if materialName.Value != 0 {
@@ -193,7 +201,7 @@ func (k seeThroughKind) active() bool {
 		return viewportSeeThrough && viewportSeeThroughFX
 	case seeThroughShield:
 		return viewportShields
-	case seeThroughCritter:
+	case seeThroughCritter, seeThroughGlowFX:
 		return true
 	}
 	return false
@@ -208,7 +216,7 @@ func (k seeThroughKind) shownAtLoad(nameShown bool) bool {
 	if k == seeThroughShield {
 		return viewportShields
 	}
-	if k == seeThroughCritter {
+	if k == seeThroughCritter || k == seeThroughGlowFX {
 		return true
 	}
 	return nameShown || k.active()
@@ -228,7 +236,7 @@ func (pv *UnitPreviewState) syncSeeThrough() {
 					if m == nil || i >= len(obj.seeThrough) || obj.seeThrough[i] == seeThroughNone {
 						continue
 					}
-					if obj.seeThrough[i] == seeThroughCritter {
+					if obj.seeThrough[i] == seeThroughCritter || obj.seeThrough[i] == seeThroughGlowFX {
 						continue // always drawn by the pass
 					}
 					if obj.seeThrough[i] == seeThroughShield {
@@ -392,8 +400,8 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 			case seeThroughTranslucent:
 				gl.BlendColor(0, 0, 0, translucentOpacity)
 				gl.BlendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
-			case seeThroughCritter:
-				// premultiplied colour from shaders/critter.frag (FORK.md 94)
+			case seeThroughCritter, seeThroughGlowFX:
+				// premultiplied colour from shaders/critter.frag (FORK.md 94) and glowfx.frag (114)
 				gl.BlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 			case seeThroughShield:
 				// premultiplied glow from shaders/shield.frag

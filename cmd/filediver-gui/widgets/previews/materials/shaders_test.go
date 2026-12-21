@@ -373,3 +373,16 @@ func TestPacked(t *testing.T) {
 		}
 	}
 }
+
+func TestGlowFX(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, glowFXShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create glowfx sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate glowfx %v shader: %v", shader.stage, err)
+		}
+	}
+}
