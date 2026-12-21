@@ -31,6 +31,10 @@ type CacheKey struct {
 	CacheDataStructHash uint64
 	// All files in data and data/game with their mod times
 	DataFileModTimes map[string]time.Time
+	// Archived builds (fork, FORK.md 118): the build's label and index file size instead
+	// of mod times; "" and 0 for a game folder.
+	Build          string `json:",omitempty"`
+	BuildIndexSize int64  `json:",omitempty"`
 }
 
 type CacheData struct {
@@ -167,20 +171,22 @@ func getDataFileModTimes(gameDir string) (map[string]time.Time, error) {
 //
 // validKey is always the currently valid key.
 func readCache(gameDir, cacheDir string) (validKey CacheKey, cacheData CacheData, err error) {
-	cacheOk := true
-
-	cacheKeyPath := filepath.Join(cacheDir, cacheKeyFilename)
-	cacheDataPath := filepath.Join(cacheDir, cacheDataFilename)
-
 	modTimes, err := getDataFileModTimes(gameDir)
 	if err != nil {
 		return CacheKey{}, CacheData{}, err
 	}
-	validKey = CacheKey{
+	return readCacheKeyed(cacheDir, CacheKey{
 		MajorVersion:        0,
 		CacheDataStructHash: CacheDataStructHash,
 		DataFileModTimes:    modTimes,
-	}
+	})
+}
+
+// readCacheKeyed is [readCache] for a key made by the caller (archived builds).
+func readCacheKeyed(cacheDir string, validKey CacheKey) (_ CacheKey, cacheData CacheData, err error) {
+	cacheOk := true
+	cacheKeyPath := filepath.Join(cacheDir, cacheKeyFilename)
+	cacheDataPath := filepath.Join(cacheDir, cacheDataFilename)
 
 	if err := os.MkdirAll(cacheDir, os.ModePerm); err != nil {
 		return CacheKey{}, CacheData{}, err
@@ -221,7 +227,8 @@ func readCache(gameDir, cacheDir string) (validKey CacheKey, cacheData CacheData
 	if cacheOk {
 		if savedKey.MajorVersion != validKey.MajorVersion ||
 			savedKey.CacheDataStructHash != validKey.CacheDataStructHash ||
-			!maps.Equal(savedKey.DataFileModTimes, validKey.DataFileModTimes) {
+			!maps.Equal(savedKey.DataFileModTimes, validKey.DataFileModTimes) ||
+			savedKey.Build != validKey.Build || savedKey.BuildIndexSize != validKey.BuildIndexSize {
 			cacheOk = false
 		}
 	}

@@ -779,6 +779,12 @@ Then upstream master was merged in, and on top of that:
 117. **Material format version**: the first word of a material file is its format version (258 on
     2024 builds, 287 since 2025). The metadata search knows it as `MaterialVersion`
     (`? materialversion == 258`).
+118. **Archived builds open from a cache**: an archived build's file list and file metadata are saved
+    the first time it is opened (in the cache folder's `builds\<label>_<store id>`), as the game
+    folder's already were, so opening it again takes seconds instead of half a minute (2024-02-08:
+    27 s, cached 1.6 s). A cache is used only while the build's index file is unchanged; the 12
+    most recently opened builds keep theirs (about 20 MB each), older ones are removed.
+    gridharness `-cachedir DIR -opentime` times a load.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

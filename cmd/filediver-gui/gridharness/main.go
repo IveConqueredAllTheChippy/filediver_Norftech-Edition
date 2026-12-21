@@ -70,6 +70,8 @@ func main() {
 	files := flag.String("files", "", "render these non-unit types as Model Grid tiles instead (comma-separated: level, prefab, speedtree)")
 	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
 	noPacked := flag.Bool("nopacked", false, "draw the packed PBR families (FORK.md 113) with the old plain fallback, for before/after pictures")
+	cacheDir := flag.String("cachedir", "", "full load (no -light): use this cache folder, as the GUI does (archived builds get their own, FORK.md 118)")
+	openTime := flag.Bool("opentime", false, "only open the game data, print how long it took (OPEN line) and exit")
 	smCheckFlag := flag.Bool("smcheck", false, "no rendering: export every state machine to JSON and Blender drivers, print the failures")
 	texProbeFlag := flag.Bool("texprobe", false, "no rendering: with -only, print each material texture's format and channel min/mean/max (TEX lines)")
 	matSurvey := flag.Bool("matsurvey", false, "no rendering: list the material families (base shaders) the preview draws with its plain fallback, by how many units use them (FORK.md 95 sweep)")
@@ -99,13 +101,18 @@ func main() {
 		}
 		a = &app.App{DataDir: dd, Hashes: hashes.NameMap(), ThinHashes: hashes.ThinNameMap()}
 	} else {
+		openStart := time.Now()
 		a, _, err = app.OpenGameSource(context.Background(), *dir, *build,
 			hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes),
 			stingray_strings.LanguageFriendlyNameToHash["English (US)"],
-			func(string, int, int) {}, false, "")
+			func(string, int, int) {}, *cacheDir != "", *cacheDir)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
+		}
+		if *openTime {
+			fmt.Printf("OPEN\t%v\t%d files\t%d with metadata\t%v\n", *build, len(a.DataDir.Files), len(a.Metadata), time.Since(openStart).Round(time.Millisecond))
+			os.Exit(0)
 		}
 	}
 	var units []stingray.Hash
