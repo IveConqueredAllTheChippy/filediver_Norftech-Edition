@@ -52867,6 +52867,8 @@ interact_activate
 interact_bomb
 interact_default
 interact_dropoff
+interact_enter_passenger_left
+interact_enter_passenger_right
 interact_enter_vehicle
 interact_full
 interact_insert_shell
@@ -52988,6 +52990,7 @@ navigation_overhang
 navigation_rubble
 navigation_rubble_02
 navigation_volumes
+navmesh_blocker
 neck_armor_destroyed
 news_fl_arc7_beat1_a
 night
@@ -53471,6 +53474,7 @@ tutorial_cape_01_name_cased
 tutorial_location
 tutorial_zone
 unaware
+vehicle_tank
 vent_back_bar_damaged
 vfx_back_01
 vfx_back_01_180

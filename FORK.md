@@ -763,6 +763,10 @@ Then upstream master was merged in, and on top of that:
     their noise texture, blended after the opaque scene like the critters (always on). A
     look-alike from the settings (`materials/glowfx_material.go`, `shaders/glowfx.frag`).
     gridharness `-texprobe` also prints each material's settings (SET lines).
+115. **More names**: 838 file names from the name guesser's run on the pre-release data (strategy
+    swap2, every one checked against its file's hash by `addnames`) and 4 thin names cracked from
+    hashes in vehicle physics and node data (`navmesh_blocker`, `vehicle_tank`,
+    `interact_enter_passenger_left/right`).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
