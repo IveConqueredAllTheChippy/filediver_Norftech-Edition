@@ -767,6 +767,18 @@ Then upstream master was merged in, and on top of that:
     swap2, every one checked against its file's hash by `addnames`) and 4 thin names cracked from
     hashes in vehicle physics and node data (`navmesh_blocker`, `vehicle_tank`,
     `interact_enter_passenger_left/right`).
+116. **Every state machine exports**: blend function codes 14-30 now have names (acos, asin, atan2,
+    ceil, clamp, floor, fraction, lerp, min, max, mod, sqrt, square, tan, d2r, r2d, %), in the
+    order of the Stingray expression language's function table (the Vermintide 2 modding tools;
+    it matches every code named before and the operand counts the game uses). 11 of 470 machines
+    on 8.0.1 failed the JSON export on codes 19 (floor) and 20 (fraction): the Hunter, Stalker,
+    Warrior, Scavenger and Strider, the Illuminate tripod and exomechs, ... Two more (the flamethrower, a
+    bridge officer) hold a NaN animation weight, now written as null. All 470 export. The Blender
+    driver for `match`/`match_2d` was never above 0 and is now the tent `1 - clamp(|a - b|, 0, 1)`.
+    gridharness `-smcheck` exports every machine and lists failures.
+117. **Material format version**: the first word of a material file is its format version (258 on
+    2024 builds, 287 since 2025). The metadata search knows it as `MaterialVersion`
+    (`? materialversion == 258`).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

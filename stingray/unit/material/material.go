@@ -12,7 +12,11 @@ import (
 )
 
 type Header struct {
-	Unk00           [12]uint8
+	// Version is the material format version Arrowhead's data compiler writes (fork, FORK.md
+	// 117): 258 on the builds of 2024, 287 since 2025 (Stingray resources start with their
+	// compiler version; docs/notes/vt2-modding-tools.md).
+	Version         uint32
+	Unk00           [8]uint8
 	SectionMainSize uint32   // == size of ins[DataMain] - 0x18
 	SectionGPUSize  uint32   // == size of ins[DataGPU]
 	Unk01           [4]uint8 // seems to always == 0x18
@@ -43,6 +47,7 @@ type SettingDefinition struct {
 }
 
 type Material struct {
+	Version      uint32 // the header's format version
 	BaseMaterial stingray.Hash
 	Textures     map[stingray.ThinHash]stingray.Hash
 	Settings     map[stingray.ThinHash][]float32
@@ -292,6 +297,7 @@ func LoadMain(r io.ReadSeeker) (*Material, error) {
 		}
 	}
 	return &Material{
+		Version:      hdr.Version,
 		BaseMaterial: hdr.BaseMaterial,
 		Textures:     textureMap,
 		Settings:     settingsMap,

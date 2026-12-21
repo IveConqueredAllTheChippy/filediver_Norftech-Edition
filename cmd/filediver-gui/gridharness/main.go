@@ -70,6 +70,7 @@ func main() {
 	files := flag.String("files", "", "render these non-unit types as Model Grid tiles instead (comma-separated: level, prefab, speedtree)")
 	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
 	noPacked := flag.Bool("nopacked", false, "draw the packed PBR families (FORK.md 113) with the old plain fallback, for before/after pictures")
+	smCheckFlag := flag.Bool("smcheck", false, "no rendering: export every state machine to JSON and Blender drivers, print the failures")
 	texProbeFlag := flag.Bool("texprobe", false, "no rendering: with -only, print each material texture's format and channel min/mean/max (TEX lines)")
 	matSurvey := flag.Bool("matsurvey", false, "no rendering: list the material families (base shaders) the preview draws with its plain fallback, by how many units use them (FORK.md 95 sweep)")
 	flag.Parse()
@@ -146,6 +147,16 @@ func main() {
 			return nil, false, err
 		}
 		return data, true, nil
+	}
+	if *smCheckFlag {
+		var ids []stingray.FileID
+		for id := range a.DataDir.Files {
+			if id.Type == stingray.Sum("state_machine") {
+				ids = append(ids, id)
+			}
+		}
+		smCheck(ids, getResource, a.LookupHash)
+		os.Exit(0)
 	}
 	if *texProbeFlag {
 		texProbe(units, getResource, a.LookupHash, a.LookupThinHash)

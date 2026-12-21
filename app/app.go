@@ -175,7 +175,9 @@ func getFileMetadata(dataDir *stingray.DataDir) map[stingray.FileID]FileMetadata
 			meta.BaseMaterial = mat.BaseMaterial
 			meta.TextureSlots = slots
 			meta.TextureNames = textures
+			meta.MaterialVersion = int(mat.Version)
 			meta.addAvailableFields("BaseMaterial")
+			meta.addAvailableFields("MaterialVersion")
 			meta.addAvailableFields("TextureSlots")
 			meta.addAvailableFields("TextureNames")
 		case stingray.Sum("unit"):

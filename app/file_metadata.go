@@ -18,21 +18,22 @@ type FileMetadata struct {
 	// as having an assigned value.
 	AvailableFields map[string]bool `meta:"true"`
 
-	Name          stingray.Hash       `help:"File name" example:"\"content/fac_helldivers/...\""`
-	Type          stingray.Hash       `help:"File type" example:"\"unit\""`
-	Archives      []stingray.Hash     `help:"Archives the file is contained in"`
-	MaterialSlots []stingray.ThinHash `help:"Material slots in this model"`
-	MeshMaterials []stingray.Hash     `help:"Materials assigned to meshes in this model"`
-	Bones         stingray.Hash       `help:"Bone map assigned to this unit"`
-	StateMachine  stingray.Hash       `help:"State machine assigned to this unit"`
-	GeometryGroup stingray.Hash       `help:"Geometry group containing the mesh data for this unit"`
-	Width         int                 `help:"Texture width"`
-	Height        int                 `help:"Texture height"`
-	Format        string              `help:"Texture format" example:"\"BC1UNorm\""`
-	Language      stingray.ThinHash   `help:"Strings language" example:"\"us\""`
-	BaseMaterial  stingray.Hash       `help:"Materials' parent"`
-	TextureSlots  []stingray.ThinHash `help:"Material texture slot names"`
-	TextureNames  []stingray.Hash     `help:"Material texture names"`
+	Name            stingray.Hash       `help:"File name" example:"\"content/fac_helldivers/...\""`
+	Type            stingray.Hash       `help:"File type" example:"\"unit\""`
+	Archives        []stingray.Hash     `help:"Archives the file is contained in"`
+	MaterialSlots   []stingray.ThinHash `help:"Material slots in this model"`
+	MeshMaterials   []stingray.Hash     `help:"Materials assigned to meshes in this model"`
+	Bones           stingray.Hash       `help:"Bone map assigned to this unit"`
+	StateMachine    stingray.Hash       `help:"State machine assigned to this unit"`
+	GeometryGroup   stingray.Hash       `help:"Geometry group containing the mesh data for this unit"`
+	Width           int                 `help:"Texture width"`
+	Height          int                 `help:"Texture height"`
+	Format          string              `help:"Texture format" example:"\"BC1UNorm\""`
+	Language        stingray.ThinHash   `help:"Strings language" example:"\"us\""`
+	BaseMaterial    stingray.Hash       `help:"Materials' parent"`
+	TextureSlots    []stingray.ThinHash `help:"Material texture slot names"`
+	TextureNames    []stingray.Hash     `help:"Material texture names"`
+	MaterialVersion int                 `help:"Material format version (258 in 2024 builds, 287 since 2025)" example:"287"`
 }
 
 // String representation for metadata types

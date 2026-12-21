@@ -7,6 +7,7 @@ import (
 	"math"
 	"math/rand"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/xypwn/filediver/stingray"
@@ -187,9 +188,53 @@ const (
 	CustomBlendFunctionType_MatchRange   CustomBlendFunctionType = 0x7f80000b
 	CustomBlendFunctionType_MatchRange2d CustomBlendFunctionType = 0x7f80000c
 	CustomBlendFunctionType_Rand         CustomBlendFunctionType = 0x7f80000d
-	CustomBlendFunctionType_Clamp        CustomBlendFunctionType = 0x7f800012 // No clue what this actually is unfortunately, seems like it might be helldivers custom? Guessing that its clamp but might be wrong
-	CustomBlendFunctionType_None         CustomBlendFunctionType = 0x7f80ffff
+	// Codes 14-30 (fork, FORK.md 116): the order of the Stingray expression language's
+	// functions, which the engine's own function table lists (Vermintide 2 modding tools,
+	// docs/notes/vt2-modding-tools.md). It agrees with every code named above, and with the
+	// operand counts the live game's machines use for 19, 20 and 23.
+	CustomBlendFunctionType_Acos     CustomBlendFunctionType = 0x7f80000e
+	CustomBlendFunctionType_Asin     CustomBlendFunctionType = 0x7f80000f
+	CustomBlendFunctionType_Atan2    CustomBlendFunctionType = 0x7f800010
+	CustomBlendFunctionType_Ceil     CustomBlendFunctionType = 0x7f800011
+	CustomBlendFunctionType_Clamp    CustomBlendFunctionType = 0x7f800012 // clamp(x, min, max)
+	CustomBlendFunctionType_Floor    CustomBlendFunctionType = 0x7f800013
+	CustomBlendFunctionType_Fraction CustomBlendFunctionType = 0x7f800014 // x - floor(x)
+	CustomBlendFunctionType_Lerp     CustomBlendFunctionType = 0x7f800015 // lerp(a, b, t)
+	CustomBlendFunctionType_Min      CustomBlendFunctionType = 0x7f800016
+	CustomBlendFunctionType_Max      CustomBlendFunctionType = 0x7f800017
+	CustomBlendFunctionType_Mod      CustomBlendFunctionType = 0x7f800018
+	CustomBlendFunctionType_Sqrt     CustomBlendFunctionType = 0x7f800019
+	CustomBlendFunctionType_Square   CustomBlendFunctionType = 0x7f80001a
+	CustomBlendFunctionType_Tan      CustomBlendFunctionType = 0x7f80001b
+	CustomBlendFunctionType_D2r      CustomBlendFunctionType = 0x7f80001c // degrees to radians
+	CustomBlendFunctionType_R2d      CustomBlendFunctionType = 0x7f80001d // radians to degrees
+	CustomBlendFunctionType_Percent  CustomBlendFunctionType = 0x7f80001e // the % operator
+	CustomBlendFunctionType_None     CustomBlendFunctionType = 0x7f80ffff
 )
+
+// extraBlendFunctions describes codes 14-30 apart from clamp: name, driver expression
+// function (Blender's driver namespace has the math module) and operand count.
+var extraBlendFunctions = map[CustomBlendFunctionType]struct {
+	name, driverFn string
+	operands       int
+}{
+	CustomBlendFunctionType_Acos:     {"acos", "acos", 1},
+	CustomBlendFunctionType_Asin:     {"asin", "asin", 1},
+	CustomBlendFunctionType_Atan2:    {"atan2", "atan2", 2},
+	CustomBlendFunctionType_Ceil:     {"ceil", "ceil", 1},
+	CustomBlendFunctionType_Floor:    {"floor", "floor", 1},
+	CustomBlendFunctionType_Fraction: {"fraction", "", 1},
+	CustomBlendFunctionType_Lerp:     {"lerp", "", 3},
+	CustomBlendFunctionType_Min:      {"min", "min", 2},
+	CustomBlendFunctionType_Max:      {"max", "max", 2},
+	CustomBlendFunctionType_Mod:      {"mod", "fmod", 2},
+	CustomBlendFunctionType_Sqrt:     {"sqrt", "sqrt", 1},
+	CustomBlendFunctionType_Square:   {"square", "", 1},
+	CustomBlendFunctionType_Tan:      {"tan", "tan", 1},
+	CustomBlendFunctionType_D2r:      {"d2r", "radians", 1},
+	CustomBlendFunctionType_R2d:      {"r2d", "degrees", 1},
+	CustomBlendFunctionType_Percent:  {"%", "", 2},
+}
 
 func (c CustomBlendFunctionType) String() string {
 	switch c {
@@ -224,6 +269,9 @@ func (c CustomBlendFunctionType) String() string {
 	case CustomBlendFunctionType_Clamp:
 		return "clamp"
 	default:
+		if f, ok := extraBlendFunctions[c]; ok {
+			return f.name
+		}
 		if c&0xffff0000 != 0x7f800000 {
 			return fmt.Sprintf("invalid CustomBlendFunctionType: %x", uint32(c))
 		}
@@ -260,6 +308,9 @@ func (c CustomBlendFunctionType) Operator() string {
 	case CustomBlendFunctionType_Clamp:
 		return "clamp"
 	default:
+		if f, ok := extraBlendFunctions[c]; ok {
+			return f.name
+		}
 		if c&0xffff0000 != 0x7f800000 {
 			return fmt.Sprintf("invalid CustomBlendFunctionType: %x", uint32(c))
 		}
@@ -280,6 +331,9 @@ func (c CustomBlendFunctionType) OperandCount() int {
 	case CustomBlendFunctionType_MatchRange2d:
 		return 8
 	default:
+		if f, ok := extraBlendFunctions[c]; ok {
+			return f.operands
+		}
 		return -1
 	}
 }
@@ -422,9 +476,9 @@ func (n postFixNode) ToExpression(variables []string) string {
 	case CustomBlendFunctionType_Match:
 		variable := n.Operands[0].ToExpression(variables)
 		constant := n.Operands[1].ToExpression(variables)
-		return fmt.Sprintf("clamp(((%v)-(%v)-1.0),0.0,1.0)-clamp(((%v)-(%v)),0.0,1.0)",
-			variable,
-			constant,
+		// match(a, b) = 1 - clamp(|a - b|, 0, 1): a tent one unit wide each side (fork: the
+		// old form, clamp(a-b-1)-clamp(a-b), was never above 0)
+		return fmt.Sprintf("1.0-clamp(abs((%v)-(%v)),0.0,1.0)",
 			variable,
 			constant,
 		)
@@ -456,13 +510,9 @@ func (n postFixNode) ToExpression(variables []string) string {
 		constant0 := n.Operands[1].ToExpression(variables)
 		variable1 := n.Operands[2].ToExpression(variables)
 		constant1 := n.Operands[3].ToExpression(variables)
-		return fmt.Sprintf("(clamp(((%v)-(%v)-1.0),0.0,1.0)-clamp(((%v)-(%v)),0.0,1.0))*(clamp(((%v)-(%v)-1.0),0.0,1.0)-clamp(((%v)-(%v)),0.0,1.0))",
+		return fmt.Sprintf("(1.0-clamp(abs((%v)-(%v)),0.0,1.0))*(1.0-clamp(abs((%v)-(%v)),0.0,1.0))",
 			variable0,
 			constant0,
-			variable0,
-			constant0,
-			variable1,
-			constant1,
 			variable1,
 			constant1,
 		)
@@ -516,6 +566,25 @@ func (n postFixNode) ToExpression(variables []string) string {
 			n.Operands[1].ToExpression(variables),
 			n.Operands[2].ToExpression(variables),
 		)
+	case CustomBlendFunctionType_Fraction:
+		x := n.Operands[0].ToExpression(variables)
+		return fmt.Sprintf("((%v)-floor(%v))", x, x)
+	case CustomBlendFunctionType_Square:
+		x := n.Operands[0].ToExpression(variables)
+		return fmt.Sprintf("((%v)*(%v))", x, x)
+	case CustomBlendFunctionType_Lerp:
+		a, b, t := n.Operands[0].ToExpression(variables), n.Operands[1].ToExpression(variables), n.Operands[2].ToExpression(variables)
+		return fmt.Sprintf("((%v)+((%v)-(%v))*(%v))", a, b, a, t)
+	case CustomBlendFunctionType_Percent:
+		return fmt.Sprintf("((%v)%%(%v))", n.Operands[0].ToExpression(variables), n.Operands[1].ToExpression(variables))
+	case CustomBlendFunctionType_Acos, CustomBlendFunctionType_Asin, CustomBlendFunctionType_Atan2, CustomBlendFunctionType_Ceil,
+		CustomBlendFunctionType_Floor, CustomBlendFunctionType_Min, CustomBlendFunctionType_Max, CustomBlendFunctionType_Mod,
+		CustomBlendFunctionType_Sqrt, CustomBlendFunctionType_Tan, CustomBlendFunctionType_D2r, CustomBlendFunctionType_R2d:
+		args := make([]string, len(n.Operands))
+		for i, o := range n.Operands {
+			args[i] = o.ToExpression(variables)
+		}
+		return fmt.Sprintf("%v(%v)", extraBlendFunctions[n.Operator].driverFn, strings.Join(args, ","))
 	case CustomBlendFunctionType_Rand:
 		if n.Operands[0].Operator == CustomBlendFunctionType_None && n.Operands[1].Operator == CustomBlendFunctionType_None {
 			return fmt.Sprintf("%.3f", rand.Float32()*(math.Float32frombits(n.Operands[1].Value)-math.Float32frombits(n.Operands[0].Value)))
@@ -681,13 +750,33 @@ func (f CustomBlendFunction) ToDriver(variables []string) (*DriverInformation, e
 	}, nil
 }
 
+// Weights are a blend state's animation weights. Two machines on 8.0.1 (the flamethrower,
+// a bridge officer) store NaN for a weight; JSON has no NaN, so it is written as null
+// (fork, FORK.md 116: their JSON export failed).
+type Weights []float32
+
+func (w Weights) MarshalJSON() ([]byte, error) {
+	b := []byte{'['}
+	for i, v := range w {
+		if i > 0 {
+			b = append(b, ',')
+		}
+		if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+			b = append(b, "null"...)
+		} else {
+			b = strconv.AppendFloat(b, float64(v), 'g', -1, 32)
+		}
+	}
+	return append(b, ']'), nil
+}
+
 type State struct {
 	Name                      stingray.Hash              `json:"-"`
 	ResolvedName              string                     `json:"name"`
 	Type                      StateType                  `json:"type"`
 	AnimationHashes           []stingray.Hash            `json:"-"`
 	ResolvedAnimationHashes   []string                   `json:"animations,omitempty"`
-	AnimationWeights          []float32                  `json:"animation_weights,omitempty"`
+	AnimationWeights          Weights                    `json:"animation_weights,omitempty"`
 	Unk01                     uint32                     `json:"unk01"`
 	Loop                      bool                       `json:"loop"`
 	Additive                  bool                       `json:"additive"`
