@@ -785,6 +785,24 @@ Then upstream master was merged in, and on top of that:
     27 s, cached 1.6 s). A cache is used only while the build's index file is unchanged; the 12
     most recently opened builds keep theirs (about 20 MB each), older ones are removed.
     gridharness `-cachedir DIR -opentime` times a load.
+119. **Bridge crew animations**: two causes of broken bridge-crew clips in the Preview (reported for
+    the admiral, the service technician and the logistics crew).
+    - The admiral (`cha_admiral_male`) lists no meshes and no skeleton maps in any build; his body
+      comes from the "ship" geometry group, which holds no skin data either. The raw vertex bone
+      indices picked unrelated bones and he burst into shards when a clip played. A skinned mesh
+      (4+ bone indices) of a unit with no skeleton maps now gets a guessed map: each index goes to
+      the .bones node whose bone lies closest to the vertices it weights most
+      (`unit.GuessSkinNodes`). Checked on the technician, who has real maps: 53 of 57 indices of
+      her main body right; the misses are neighbouring bones (elbow and forearm twist, boss and
+      hips), so the guess moves almost like the real thing.
+    - Clips name no bones: track i drives .bones entry i of the skeleton the clip was made for.
+      Male clips (generic_human, 70 bones) played on female crew (generic_human_female, 69, another
+      order) bent arms backwards and pulled the head into a spike. When a clip's track count
+      differs from the unit's .bones, the Preview looks for the sibling .bones (name with
+      `_female` added or taken off, or `_male` taken off) with that count and drives each bone by
+      the track of the same name. Works both ways (female clips on the admiral too).
+    `cmd/tools/legacyanim` prints the geometry group items, the raw bone indices with their nearest
+    nodes, the guess against real maps and a borrow test for map-less units.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

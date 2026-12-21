@@ -193,8 +193,9 @@ type UnitPreviewState struct {
 
 	animation         *AnimationPreview
 	boneMap           map[stingray.ThinHash]uint8
-	forceAnimateRoot  bool     // fork: a clip was played on the root unit from the Animations window
-	riders            []*rider // fork: divers seated on the unit (animation_riders.go)
+	bonesHash         stingray.Hash // fork: the .bones boneMap came from (retargetSiblingClip)
+	forceAnimateRoot  bool          // fork: a clip was played on the root unit from the Animations window
+	riders            []*rider      // fork: divers seated on the unit (animation_riders.go)
 	riderAlias        map[stingray.FileID]stingray.FileID
 	stateMachine      *StateMachinePreview
 	stateMachineShown bool
@@ -693,6 +694,7 @@ func (pv *UnitPreviewState) Clear() {
 	}
 	pv.ml.DeleteAssetGradingLut()
 	pv.boneMap = nil
+	pv.bonesHash = stingray.Hash{}
 	pv.forceAnimateRoot = false
 	pv.riders = nil
 	pv.asm = nil
@@ -1155,6 +1157,7 @@ func (pv *UnitPreviewState) loadBones(fileID stingray.Hash) error {
 		boneMap[hash] = uint8(idx)
 	}
 	pv.boneMap = boneMap
+	pv.bonesHash = fileID
 	return nil
 }
 
@@ -3707,7 +3710,59 @@ func (pv *UnitPreviewState) loadAnimation(fileName stingray.Hash) error {
 		return fmt.Errorf("parsing %v.animation data: %v", pv.lookupHash(fileName), err)
 	}
 	pv.animation.Load(info, stingray.NewFileID(fileName, ANIMATION))
+	pv.retargetSiblingClip(int(info.Header.BoneCount))
 	return nil
+}
+
+// retargetSiblingClip handles a clip made for a sibling skeleton (fork, FORK.md 119). Clips
+// name no bones: track i drives .bones entry i of the skeleton the clip was made for. The
+// bridge crew share clips between generic_human (70 bones) and generic_human_female (69,
+// in another order), so a male clip shown on a female unit (pullup_activity/idle_02 on the
+// service technician) bent arms backwards and pulled the head up into a spike. When the
+// track count differs from the unit's .bones, look for a sibling .bones (the name with
+// "_female" added or taken off, or "_male" taken off) with that many entries and drive each
+// bone by the track of the same name.
+func (pv *UnitPreviewState) retargetSiblingClip(tracks int) {
+	if pv.boneMap == nil || tracks == len(pv.boneMap) || pv.bonesHash.Value == 0 {
+		return
+	}
+	name := pv.lookupHash(pv.bonesHash)
+	if !strings.Contains(name, "/") {
+		return
+	}
+	var cands []string
+	if base, ok := strings.CutSuffix(name, "_female"); ok {
+		cands = append(cands, base, base+"_male")
+	} else if base, ok := strings.CutSuffix(name, "_male"); ok {
+		cands = append(cands, base, base+"_female")
+	} else {
+		cands = append(cands, name+"_female", name+"_male")
+	}
+	for _, c := range cands {
+		data, exists, err := pv.getResource(stingray.NewFileID(stingray.Sum(c), stingray.Sum("bones")), stingray.DataMain)
+		if err != nil || !exists {
+			continue
+		}
+		src, err := bones.LoadBones(bytes.NewReader(data))
+		if err != nil || len(src.Hashes) != tracks {
+			continue
+		}
+		srcIdx := make(map[stingray.ThinHash]int, len(src.Hashes))
+		for j, h := range src.Hashes {
+			srcIdx[h] = j
+		}
+		trackOf := make([]int, len(pv.boneMap))
+		for i := range trackOf {
+			trackOf[i] = -1
+		}
+		for h, i := range pv.boneMap {
+			if j, ok := srcIdx[h]; ok && int(i) < len(trackOf) {
+				trackOf[i] = j
+			}
+		}
+		pv.animation.SetTrackRemap(trackOf)
+		return
+	}
 }
 
 // visibilityMaskOf finds the visibility masks of a unit: from the build the preview reads

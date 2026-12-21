@@ -196,6 +196,22 @@ func (e *env) one(u stingray.Hash, clip string) {
 		q := mgl32.Mat4ToQuat(b.Transform.Rotation.Mat4())
 		fmt.Printf("  node %2d %-26s parent %3d  .bones %3s  slot old %3d new %3d  rest t=%.3v q=%.3v s=%.3v\n", i, e.thinName(b.NameHash), int32(b.ParentIndex), bi, old, slots[i], b.Transform.Translation, q, b.Transform.Scale)
 	}
+	fmt.Printf("  mesh table %d meshes, %d skeleton maps, geometry group %v\n", len(info.MeshInfos), len(info.SkeletonMaps), e.name(info.GeometryGroup))
+	for _, m := range info.MeshInfos {
+		fmt.Printf("    mesh %v node %d map %d groups %d\n", e.thinName(m.Header.MeshName), m.Header.TransformIdx, m.Header.SkeletonMapIdx, len(m.Groups))
+	}
+	for si, sm := range info.SkeletonMaps {
+		nz := 0
+		for _, ni := range sm.BoneIndices {
+			if int(ni) < len(info.Bones) {
+				nz++
+			}
+		}
+		fmt.Printf("    skeleton map %d: %d entries, %d bone indices (%d valid), %d remap lists\n", si, sm.Count, len(sm.BoneIndices), nz, len(sm.RemapList))
+	}
+	e.geoProbe(u, info)
+	e.guessCheck(u, l)
+	e.borrowCheck(u, l)
 	for si, bs := range bindSpaces(info) {
 		fmt.Printf("  skeleton map %d (mesh node %s): %d binds match mesh space, %d unit space, %d neither\n", si, bs.meshNode, bs.mesh, bs.unit, bs.neither)
 	}

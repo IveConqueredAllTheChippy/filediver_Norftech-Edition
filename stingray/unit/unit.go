@@ -882,7 +882,57 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 			mesh.Indices[grp] = append(mesh.Indices[grp], val+vertexOffsets[grp])
 		}
 	}
+	guessUnmappedSkin(&mesh, unitInfo, boneMap, skinSlots)
 	return mesh, nil
+}
+
+// guessUnmappedSkin gives the raw bone indices of a skinned mesh whose unit has no
+// skeleton maps at all the nodes GuessSkinNodes picks (fork, FORK.md 119). Only a mesh
+// with at least minGuessedBones distinct indices counts as skinned; a rigid prop keeps
+// its raw indices, as before.
+func guessUnmappedSkin(mesh *Mesh, unitInfo *Info, boneMap map[stingray.ThinHash]uint8, skinSlots []int) {
+	const minGuessedBones = 4
+	if len(unitInfo.SkeletonMaps) != 0 || len(mesh.BoneIndices) == 0 || len(mesh.BoneIndices[0]) == 0 || len(mesh.BoneWeights) == 0 {
+		return
+	}
+	distinct := map[uint8]bool{}
+	for _, bi := range mesh.BoneIndices[0] {
+		for _, b := range bi {
+			distinct[b] = true
+		}
+		if len(distinct) >= minGuessedBones {
+			break
+		}
+	}
+	if len(distinct) < minGuessedBones {
+		return
+	}
+	placed := mesh.Positions
+	if t := int(mesh.Info.Header.TransformIdx); t > 0 && t < len(unitInfo.Bones) {
+		m := unitInfo.Bones[t].Matrix
+		placed = make([][3]float32, len(mesh.Positions))
+		for i, p := range mesh.Positions {
+			placed[i] = m.Mul4x1(mgl32.Vec3(p).Vec4(1)).Vec3()
+		}
+	}
+	guess := GuessSkinNodes(unitInfo, boneMap, placed, mesh.BoneIndices[0], mesh.BoneWeights)
+	if len(guess) == 0 {
+		return
+	}
+	for layer := range mesh.BoneIndices {
+		for v := range mesh.BoneIndices[layer] {
+			for c, raw := range mesh.BoneIndices[layer][v] {
+				node, ok := guess[raw]
+				if !ok {
+					continue
+				}
+				if node < len(skinSlots) {
+					node = skinSlots[node]
+				}
+				mesh.BoneIndices[layer][v][c] = uint8(min(node, 255))
+			}
+		}
+	}
 }
 
 func LoadTerrain(terrainInfo TerrainInfo) (Mesh, error) {

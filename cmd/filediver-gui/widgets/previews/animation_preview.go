@@ -280,7 +280,10 @@ const (
 )
 
 type AnimationPreview struct {
-	boneCount     uint32
+	boneCount uint32
+	// fork (FORK.md 119): trackOf[i] is the clip track that drives the unit's .bones entry
+	// i (-1: none, rest pose) when the clip was made for a sibling skeleton; nil: track i
+	trackOf       []int
 	frameCount    uint32
 	duration      float32
 	sampleTime    float32
@@ -467,7 +470,14 @@ func (a *AnimationPreview) SampleMesh(hash stingray.Hash, offset mgl32.Mat4, ski
 		return toReturn
 	}
 	for idx, bone := range a.skeleton {
-		a.updateBone(hash, int32(idx), int32(bone.TargetIndex))
+		target := bone.TargetIndex
+		if a.trackOf != nil && target >= 0 {
+			target = -1
+			if bone.TargetIndex < len(a.trackOf) {
+				target = a.trackOf[bone.TargetIndex]
+			}
+		}
+		a.updateBone(hash, int32(idx), int32(target))
 	}
 
 	var recurse func(int, mgl32.Mat4)
@@ -502,8 +512,15 @@ func (a *AnimationPreview) SampleMesh(hash stingray.Hash, offset mgl32.Mat4, ski
 	return a.boneMatrices
 }
 
+// SetTrackRemap makes the loaded clip drive .bones entry i with track trackOf[i] (-1 keeps
+// the rest pose). Load clears it.
+func (a *AnimationPreview) SetTrackRemap(trackOf []int) {
+	a.trackOf = trackOf
+}
+
 func (a *AnimationPreview) Load(info *animation.Animation, name stingray.FileID) {
 	a.blend = nil
+	a.trackOf = nil
 	a.animationName = name.Name
 	a.translations = make(map[uint32]translationChannel)
 	a.rotations = make(map[uint32]rotationChannel)
