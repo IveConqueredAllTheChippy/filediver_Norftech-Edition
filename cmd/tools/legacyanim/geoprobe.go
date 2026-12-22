@@ -14,6 +14,8 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/animation"
+	"github.com/xypwn/filediver/stingray/bones"
 	"github.com/xypwn/filediver/stingray/unit"
 	geometrygroup "github.com/xypwn/filediver/stingray/unit/geometry_group"
 )
@@ -479,5 +481,87 @@ func (e *env) rawCheck(u stingray.Hash, l *loaded) {
 				fmt.Printf("      group %d raw %d: %d verts at %.2v -> %s (%.2f away)%s\n", gi, r, a.n, c, name, dist, asNode)
 			}
 		}
+	}
+}
+
+// bonesSearch tries every .bones file with as many entries as the clip has tracks and
+// counts, by bone name, how many first keys fit the unit's rest pose: a clip made for an
+// older or sibling skeleton fits that one best.
+func (e *env) bonesSearch(l *loaded, a *animation.Animation) {
+	byName := map[stingray.ThinHash]int{}
+	for i, b := range l.info.Bones {
+		byName[b.NameHash] = i
+	}
+	type cand struct {
+		h          stingray.Hash
+		fit, named int
+	}
+	var cs []cand
+	for id := range e.dd.Files {
+		if id.Type != typeBones {
+			continue
+		}
+		bb, err := e.read(id.Name, typeBones)
+		if err != nil {
+			continue
+		}
+		b, err := bones.LoadBones(bytes.NewReader(bb))
+		if err != nil || len(b.Hashes) != len(a.Header.InitialTransforms) {
+			continue
+		}
+		c := cand{h: id.Name}
+		for i, t := range a.Header.InitialTransforms {
+			ni, ok := byName[b.Hashes[i]]
+			if !ok {
+				continue
+			}
+			c.named++
+			rest := l.info.Bones[ni].Transform
+			if t.Position().Sub(rest.Translation).Len() < 0.02 && angle(t.Rotation(), mgl32.Mat4ToQuat(rest.Rotation.Mat4())) < 2 {
+				c.fit++
+			}
+		}
+		cs = append(cs, c)
+	}
+	// Track order alone: each track's first key position against every .bones entry's rest
+	// position under its parent. Shows whether the clip was made for this skeleton in
+	// another order.
+	{
+		uniq, amb, none := 0, 0, 0
+		var lines []string
+		for i, t := range a.Header.InitialTransforms {
+			var hits []int
+			for bi, h := range l.bones.Hashes {
+				ni, ok := byName[h]
+				if !ok {
+					continue
+				}
+				if t.Position().Sub(l.info.Bones[ni].Transform.Translation).Len() < 0.005 {
+					hits = append(hits, bi)
+				}
+			}
+			switch {
+			case len(hits) == 1:
+				uniq++
+				if hits[0] != i && len(lines) < 25 {
+					lines = append(lines, fmt.Sprintf("    track %d (%s) fits %d %s", i, l.bones.NameMap[l.bones.Hashes[i]], hits[0], l.bones.NameMap[l.bones.Hashes[hits[0]]]))
+				}
+			case len(hits) > 1:
+				amb++
+			default:
+				none++
+			}
+		}
+		fmt.Printf("  by position: %d tracks fit one .bones entry, %d several, %d none\n", uniq, amb, none)
+		for _, s := range lines {
+			fmt.Println(s)
+		}
+	}
+	sort.Slice(cs, func(i, j int) bool { return cs[i].fit > cs[j].fit })
+	for i, c := range cs {
+		if i >= 6 {
+			break
+		}
+		fmt.Printf("  bones candidate %v: %d of %d tracks fit (%d named as unit nodes)\n", e.name(c.h), c.fit, len(a.Header.InitialTransforms), c.named)
 	}
 }

@@ -36,6 +36,8 @@ import (
 	"github.com/xypwn/filediver/stingray/unit"
 )
 
+var boneSearch = flag.Bool("bonesearch", false, "with -clip: score every .bones file of the clip's track count against the unit's rest pose")
+
 var dumpDir = flag.String("dump", "", "write each clip's raw bytes (and the unit's .bones) into this folder")
 
 var detail = flag.Bool("detail", false, "print the first key of each off track, against the rest pose and its parents")
@@ -292,6 +294,9 @@ func (e *env) one(u stingray.Hash, clip string) {
 			}
 		}
 		r := e.fit(l, a)
+		if *boneSearch {
+			e.bonesSearch(l, a)
+		}
 		fmt.Printf("clip %v: %d tracks\n", e.name(c), a.Header.BoneCount)
 		if *detail {
 			h := a.Header
