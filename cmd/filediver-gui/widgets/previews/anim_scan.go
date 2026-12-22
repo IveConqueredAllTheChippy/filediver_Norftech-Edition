@@ -92,10 +92,10 @@ type scanMesh struct {
 // Broken skinning or a clip driving the wrong bones tears edges apart (the admiral's
 // shards, a head pulled into a spike); real motion keeps them near their rest length.
 //
-// extraClips, if set, gives more clips to try for a unit path (the harness gives the named
-// clips under the unit's folder); those whose track count fits neither the unit's .bones
-// nor a sibling are skipped.
-func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lookupHash func(stingray.Hash) string, lookupThinHash func(stingray.ThinHash) string, samples int, extraClips func(unitPath string) []stingray.Hash) (res AnimScanUnit) {
+// clips, if not nil, is the list to play instead (the harness's clip-first run gives each
+// unit the clips it was picked to play, FORK.md 121); clips outside the state machine whose
+// track count fits neither the unit's .bones nor a sibling are skipped.
+func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lookupHash func(stingray.Hash) string, lookupThinHash func(stingray.ThinHash) string, samples int, only []stingray.Hash) (res AnimScanUnit) {
 	res.Unit = id
 	fileID := stingray.NewFileID(id, UNIT)
 	mainData, ok, err := getResource(fileID, stingray.DataMain)
@@ -108,8 +108,8 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 		res.Err = err.Error()
 		return
 	}
-	if info.BonesHash.Value == 0 || info.StateMachine.Value == 0 {
-		res.Err = "no bones or state machine"
+	if info.BonesHash.Value == 0 {
+		res.Err = "no bones"
 		return
 	}
 	bonesData, ok, err := getResource(stingray.NewFileID(info.BonesHash, stingray.Sum("bones")), stingray.DataMain)
@@ -126,33 +126,10 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 	for i, h := range bi.Hashes {
 		boneMap[h] = uint8(i)
 	}
-	smData, ok, err := getResource(stingray.NewFileID(info.StateMachine, stingray.Sum("state_machine")), stingray.DataMain)
-	if err != nil || !ok {
-		res.Err = "no state machine data"
-		return
-	}
-	sm, err := state_machine.LoadStateMachine(bytes.NewReader(smData))
-	if err != nil {
-		res.Err = err.Error()
-		return
-	}
-	var clips []stingray.Hash
-	for _, l := range sm.Layers {
-		for _, s := range l.States {
-			for _, h := range s.AnimationHashes {
-				if h.Value != 0 && !slices.Contains(clips, h) {
-					clips = append(clips, h)
-				}
-			}
-		}
-	}
-	inSM := len(clips)
-	if extraClips != nil {
-		for _, h := range extraClips(lookupHash(id)) {
-			if !slices.Contains(clips, h) {
-				clips = append(clips, h)
-			}
-		}
+	clips := StateMachineClips(info.StateMachine, getResource)
+	smClips := clips
+	if only != nil {
+		clips = only
 	}
 	if len(clips) == 0 {
 		res.Err = "no clips"
@@ -252,8 +229,8 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 	player := NewAnimationPreview(lookupHash, lookupThinHash, AnimationPreviewOnly)
 	player.LoadSkeleton(info, boneMap)
 	skinned := [][3]float32{}
-	for ci, clip := range clips {
-		r := AnimScanResult{Clip: clip, Bones: len(boneMap), Extra: ci >= inSM}
+	for _, clip := range clips {
+		r := AnimScanResult{Clip: clip, Bones: len(boneMap), Extra: !slices.Contains(smClips, clip)}
 		data, ok, err := getResource(stingray.NewFileID(clip, ANIMATION), stingray.DataMain)
 		if err != nil || !ok {
 			r.Err = "clip missing"
@@ -371,4 +348,30 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 // String is one line for logs.
 func (r AnimScanResult) String() string {
 	return fmt.Sprintf("streaks %d stretched %.4f max %.1f growth %.2f at %.2f tracks %d/%d retarget %v additive %v nan %v %s", r.Streaks, r.Stretched, r.MaxRatio, r.Growth, r.At, r.Tracks, r.Bones, r.Retarget, r.Additive, r.NaN, r.Err)
+}
+
+// StateMachineClips lists the clips a state machine plays (nil when there is none).
+func StateMachineClips(smHash stingray.Hash, getResource common.GetResourceFunc) []stingray.Hash {
+	if smHash.Value == 0 {
+		return nil
+	}
+	data, ok, err := getResource(stingray.NewFileID(smHash, stingray.Sum("state_machine")), stingray.DataMain)
+	if err != nil || !ok {
+		return nil
+	}
+	sm, err := state_machine.LoadStateMachine(bytes.NewReader(data))
+	if err != nil {
+		return nil
+	}
+	var clips []stingray.Hash
+	for _, l := range sm.Layers {
+		for _, st := range l.States {
+			for _, h := range st.AnimationHashes {
+				if h.Value != 0 && !slices.Contains(clips, h) {
+					clips = append(clips, h)
+				}
+			}
+		}
+	}
+	return clips
 }

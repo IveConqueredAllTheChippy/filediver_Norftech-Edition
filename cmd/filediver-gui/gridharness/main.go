@@ -13,6 +13,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"flag"
@@ -75,7 +76,7 @@ func main() {
 	openTime := flag.Bool("opentime", false, "only open the game data, print how long it took (OPEN line) and exit")
 	animScan := flag.Bool("animscan", false, "no rendering: play every unit's state machine clips on its meshes on the CPU and print how far mesh edges stretch (ANIMUNIT / ANIM lines, FORK.md 121)")
 	animNoFix := flag.Bool("nofix", false, "with -animscan: score the drawing without the FORK 119 fixes (no guessed skins, no sibling retarget), to calibrate")
-	animExtra := flag.Bool("allclips", true, "with -animscan: also try every named clip under the unit's folder (first three path parts) that fits its skeleton, not only its state machine's")
+	animUsers := flag.Int("users", 2, "with -animscan: play each clip on at most this many of the units that play it (state machine users, else the unit of its folder, as the Animations window's Play on list)")
 	animSamples := flag.Int("samples", 9, "with -animscan: sample times per clip")
 	smCheckFlag := flag.Bool("smcheck", false, "no rendering: export every state machine to JSON and Blender drivers, print the failures")
 	texProbeFlag := flag.Bool("texprobe", false, "no rendering: with -only, print each material texture's format and channel min/mean/max (TEX lines)")
@@ -176,25 +177,70 @@ func main() {
 			previews.AnimScanNoRetarget = true
 		}
 		start := time.Now()
-		var extra func(string) []stingray.Hash
-		if *animExtra {
-			byFolder := map[string][]stingray.Hash{}
-			for id := range a.DataDir.Files {
-				if id.Type != stingray.Sum("animation") {
-					continue
-				}
-				if f := pathFolder3(a.LookupHash(id.Name)); f != "" {
-					byFolder[f] = append(byFolder[f], id.Name)
-				}
+		// clip first (FORK.md 121): every animation file of the build is played on the units
+		// that play it, so a clip no state machine lists is still tested
+		byClip := map[stingray.Hash][]stingray.Hash{}
+		var allUnits []stingray.Hash
+		for id := range a.DataDir.Files {
+			if id.Type == stingray.Sum("unit") {
+				allUnits = append(allUnits, id.Name)
 			}
-			for _, l := range byFolder {
-				slices.SortFunc(l, stingray.Hash.Cmp)
-			}
-			extra = func(unitPath string) []stingray.Hash { return byFolder[pathFolder3(unitPath)] }
 		}
+		slices.SortFunc(allUnits, stingray.Hash.Cmp)
+		for _, u := range allUnits {
+			data, ok, err := getResource(stingray.NewFileID(u, stingray.Sum("unit")), stingray.DataMain)
+			if err != nil || !ok {
+				continue
+			}
+			info, err := unit.LoadInfo(bytes.NewReader(data))
+			if err != nil || info.BonesHash.Value == 0 {
+				continue
+			}
+			for _, c := range previews.StateMachineClips(info.StateMachine, getResource) {
+				byClip[c] = append(byClip[c], u)
+			}
+		}
+		var clips []stingray.Hash
+		for id := range a.DataDir.Files {
+			if id.Type == stingray.Sum("animation") && (*match == "" || strings.Contains(a.LookupHash(id.Name), *match) || slices.ContainsFunc(byClip[id.Name], func(u stingray.Hash) bool { return strings.Contains(a.LookupHash(u), *match) })) {
+				clips = append(clips, id.Name)
+			}
+		}
+		slices.SortFunc(clips, stingray.Hash.Cmp)
+		if *part != "" {
+			var i, n int
+			fmt.Sscanf(*part, "%d/%d", &i, &n)
+			clips = clips[len(clips)*i/n : len(clips)*(i+1)/n]
+		}
+		byUnit := map[stingray.Hash][]stingray.Hash{}
+		noUser := 0
+		for _, c := range clips {
+			users := slices.Clone(byClip[c])
+			if g := folderUnit(a.LookupHash(c), a.DataDir); g.Value != 0 {
+				if i := slices.Index(users, g); i > 0 {
+					users[0], users[i] = users[i], users[0]
+				} else if i < 0 {
+					users = append([]stingray.Hash{g}, users...)
+				}
+			}
+			if len(users) == 0 {
+				noUser++
+				fmt.Printf("NOUSER\t%v\n", a.LookupHash(c))
+				continue
+			}
+			for _, u := range users[:min(len(users), max(*animUsers, 1))] {
+				byUnit[u] = append(byUnit[u], c)
+			}
+		}
+		units = units[:0]
+		for u := range byUnit {
+			units = append(units, u)
+		}
+		slices.SortFunc(units, stingray.Hash.Cmp)
+		fmt.Printf("ANIMPLAN\t%d clips\t%d without a unit\t%d units\n", len(clips), noUser, len(units))
 		scanned, bad := 0, 0
 		for _, id := range units {
-			r := previews.ScanUnitAnimations(id, getResource, a.LookupHash, a.LookupThinHash, *animSamples, extra)
+			r := previews.ScanUnitAnimations(id, getResource, a.LookupHash, a.LookupThinHash, *animSamples, byUnit[id])
 			if r.Err != "" {
 				continue
 			}
@@ -641,12 +687,25 @@ func renderFiles(th *previews.UnitThumbnails, a *app.App, types, match, out stri
 	fmt.Printf("SUMMARY\t%v files\t%v\n", len(ids), counts)
 }
 
-// pathFolder3 is the first three parts of a path ("content/fac_bugs/cha_strider"), or "" for
-// an unnamed hash.
-func pathFolder3(p string) string {
-	parts := strings.SplitN(p, "/", 4)
-	if len(parts) < 4 {
-		return ""
+// folderUnit is the unit an animation's folder belongs to, as the Animations window guesses
+// it: <dir>/<last folder name>.unit for a clip under <dir>/animation...; zero if none.
+func folderUnit(clipPath string, dd *stingray.DataDir) stingray.Hash {
+	p := strings.ToLower(strings.ReplaceAll(clipPath, "\\", "/"))
+	i := strings.Index(p, "/animation")
+	if i <= 0 {
+		return stingray.Hash{}
 	}
-	return strings.Join(parts[:3], "/")
+	dir := p[:i+1]
+	j := strings.LastIndex(dir[:len(dir)-1], "/")
+	if j < 0 {
+		return stingray.Hash{}
+	}
+	cand := stingray.Sum(dir + dir[j+1:len(dir)-1])
+	if _, ok := dd.Files[stingray.NewFileID(cand, stingray.Sum("unit"))]; ok {
+		return cand
+	}
+	if strings.HasPrefix(dir, "content/fac_helldivers/cha_avatar/") {
+		return stingray.Sum("content/fac_helldivers/cha_avatar/avatar_helldiver")
+	}
+	return stingray.Hash{}
 }

@@ -811,7 +811,15 @@ Then upstream master was merged in, and on top of that:
     skins and track mismatches). Calibration: the admiral before FORK 119 tears 16% of his edges, after
     it 0.1%; a deep crouch (welding) stretches about 2% at the knees and hips. `-nofix` scores the
     drawing without the FORK 119 fixes. No window needed (runs before any rendering), so it also runs
-    as a Windows build.
+    as a Windows build. It works clip first, like the Animations window's Play on list: every
+    animation file of the build is played on up to `-users` units (the unit of its folder first, then
+    the units whose state machine plays it); clips with no such unit are listed (NOUSER). Besides the
+    share of edges over 2x it counts streaks, stretched edges longer than 5% of the unit's size; 10
+    or more mark a clip broken. The first version passed the Bile Titan's aoe attacks (a few huge
+    torn triangles, 2.9% of the edges, ten times any other titan clip).
+122. **Meshes a unit does not list**: a geometry-group mesh missing from the unit's own mesh table
+    (generic_human's g_mannequin, generic_human_female's g_body_old) skinned with map 0, another
+    mesh's, and tore into shards on nearly every crew clip. It now gets the guessed skin of FORK 119.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
