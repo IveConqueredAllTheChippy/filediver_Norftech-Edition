@@ -816,10 +816,20 @@ Then upstream master was merged in, and on top of that:
     the units whose state machine plays it); clips with no such unit are listed (NOUSER). Besides the
     share of edges over 2x it counts streaks, stretched edges longer than 5% of the unit's size; 10
     or more mark a clip broken. The first version passed the Bile Titan's aoe attacks (a few huge
-    torn triangles, 2.9% of the edges, ten times any other titan clip).
+    torn triangles, 2.9% of the edges, ten times any other titan clip). The verdict column reads
+    torn (300 streaks or more, over 5% of edges, or NaN), suspect (10 or more) or ok; seated and
+    deep-crouch clips stay under about 150, visible tears run from hundreds to thousands.
 122. **Meshes a unit does not list**: a geometry-group mesh missing from the unit's own mesh table
     (generic_human's g_mannequin, generic_human_female's g_body_old) skinned with map 0, another
     mesh's, and tore into shards on nearly every crew clip. It now gets the guessed skin of FORK 119.
+123. **Bones keyed in an ancestor's space**: the Bile Titan's six aoe attacks key its four upper legs
+    against root rather than their parent boss, so the legs stay planted while the body rises. Posed
+    under boss they flew about 9 m off and tore the torso into streaks (about 5,500 per clip in the
+    scanner). Nothing in the clip says so; the Preview now checks each track's first key: one that
+    misses its rest pose under the parent by more than 10 cm and fits it under an ancestor (up to
+    three levels up) within 1% is posed under that ancestor for the whole clip. The aoe clips scan
+    at 16 streaks, like the titan's other clips. legacyanim `-detail` prints these fits, `-dump`
+    writes the raw clip and .bones.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
