@@ -234,10 +234,25 @@ func (e *env) one(u stingray.Hash, clip string) {
 			}
 		}
 		fmt.Printf("    skeleton map %d: %d entries, %d bone indices (%d valid), %d remap lists\n", si, sm.Count, len(sm.BoneIndices), nz, len(sm.RemapList))
+		if *detail {
+			var n []string
+			for _, ni := range sm.BoneIndices {
+				if int(ni) < len(info.Bones) {
+					n = append(n, e.thinName(info.Bones[ni].NameHash))
+				}
+			}
+			fmt.Printf("      binds: %s\n", strings.Join(n, ", "))
+			for ri, rl := range sm.RemapList {
+				fmt.Printf("      remap %d: %v\n", ri, rl)
+			}
+		}
 	}
 	e.geoProbe(u, info)
 	e.guessCheck(u, l)
 	e.borrowCheck(u, l)
+	if *detail {
+		e.rawCheck(u, l)
+	}
 	for si, bs := range bindSpaces(info) {
 		fmt.Printf("  skeleton map %d (mesh node %s): %d binds match mesh space, %d unit space, %d neither\n", si, bs.meshNode, bs.mesh, bs.unit, bs.neither)
 	}

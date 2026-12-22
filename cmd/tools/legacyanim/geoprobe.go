@@ -414,3 +414,70 @@ func (e *env) borrowCheck(u stingray.Hash, l *loaded) {
 		}
 	}
 }
+
+// rawCheck prints, for each mesh with a skeleton map, every raw bone index of every group:
+// how many vertices lean on it (weight over 0.5), where they sit, the node the map gives it
+// and how far that node's rest position is from them.
+func (e *env) rawCheck(u stingray.Hash, l *loaded) {
+	info := l.info
+	gpu, err := e.dd.Read(stingray.NewFileID(u, typeUnit), stingray.DataGPU)
+	if err != nil {
+		return
+	}
+	for k, mi := range info.MeshInfos {
+		sm := int(mi.Header.SkeletonMapIdx)
+		if sm < 0 || sm >= len(info.SkeletonMaps) || mi.Header.LayoutIdx < 0 {
+			continue
+		}
+		raw := mi
+		raw.Header.SkeletonMapIdx = -1
+		ms, err := unit.LoadMeshes(bytes.NewReader(gpu), info, []unit.MeshInfo{raw}, info.MeshLayouts, nil, []uint32{0})
+		if err != nil || len(ms[0].BoneIndices) == 0 {
+			continue
+		}
+		m := ms[0]
+		node := info.Bones[mi.Header.TransformIdx].Matrix
+		smap := info.SkeletonMaps[sm]
+		fmt.Printf("    raw mesh %d %v map %d: %d vertices, %d groups\n", k, e.thinName(mi.Header.MeshName), sm, len(m.Positions), len(mi.Groups))
+		for gi, g := range mi.Groups {
+			type acc struct {
+				n   int
+				sum mgl32.Vec3
+			}
+			by := map[int]*acc{}
+			for v := g.VertexOffset; v < g.VertexOffset+g.NumVertices && int(v) < len(m.Positions); v++ {
+				for c := range 4 {
+					if m.BoneWeights[v][c] < 0.5 {
+						continue
+					}
+					r := int(m.BoneIndices[0][v][c])
+					if by[r] == nil {
+						by[r] = &acc{}
+					}
+					by[r].n++
+					by[r].sum = by[r].sum.Add(node.Mul4x1(mgl32.Vec3(m.Positions[v]).Vec4(1)).Vec3())
+				}
+			}
+			keys := make([]int, 0, len(by))
+			for r := range by {
+				keys = append(keys, r)
+			}
+			sort.Ints(keys)
+			for _, r := range keys {
+				a := by[r]
+				c := a.sum.Mul(1 / float32(a.n))
+				name, dist := "out of remap", float32(-1)
+				if gi < len(smap.RemapList) && r < len(smap.RemapList[gi]) {
+					ni := int(smap.BoneIndices[smap.RemapList[gi][r]])
+					name = e.thinName(info.Bones[ni].NameHash)
+					dist = info.Bones[ni].Matrix.Col(3).Vec3().Sub(c).Len()
+				}
+				asNode := ""
+				if r < len(info.Bones) {
+					asNode = fmt.Sprintf("; as node %s %.2f away", e.thinName(info.Bones[r].NameHash), info.Bones[r].Matrix.Col(3).Vec3().Sub(c).Len())
+				}
+				fmt.Printf("      group %d raw %d: %d verts at %.2v -> %s (%.2f away)%s\n", gi, r, a.n, c, name, dist, asNode)
+			}
+		}
+	}
+}
