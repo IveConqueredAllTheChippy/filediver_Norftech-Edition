@@ -830,6 +830,13 @@ Then upstream master was merged in, and on top of that:
     three levels up) within 1% is posed under that ancestor for the whole clip. The aoe clips scan
     at 16 streaks, like the titan's other clips. legacyanim `-detail` prints these fits, `-dump`
     writes the raw clip and .bones.
+124. **Raw bone indices past the remap list**: many meshes number some vertices by the unit's
+    node, not by an entry of their skeleton map's remap list (the four-engine flyer
+    0xec07212308a840b2: raw 13/15/17/19 sit on its four engine nodes 13/15/17/19; the destroyer's
+    thrusters and shrouds; charger and SEAF shadow meshes). The loader kept such a value as is and
+    used it as a matrix slot, so those vertices followed an unrelated bone. It now reads it as a
+    node index and gives it that node's slot. legacyanim `-detail` lists, per mesh, group and raw
+    index, where its vertices sit and how far the map's node and the same-numbered node are.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
