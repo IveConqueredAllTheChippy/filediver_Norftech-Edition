@@ -838,14 +838,6 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 							break
 						}
 						if int(value) >= len(skeletonMap.RemapList[groupIdx]) {
-							// fork (FORK.md 124): past the remap list the raw index is the
-							// unit's node index (a four-engine flyer, 0xec07212308a840b2:
-							// raw 13/15/17/19 sit on the four engine nodes 13/15/17/19).
-							// Kept as is, it was read as a .bones slot and skinned the
-							// engines and body to unrelated nodes.
-							if boneMap != nil && int(value) < len(skinSlots) && int(value) < len(unitInfo.Bones) {
-								val[valIdx] = uint8(skinSlots[value])
-							}
 							continue
 						}
 						remapIdx := skeletonMap.RemapList[groupIdx][value]
