@@ -71,26 +71,51 @@ func (a *AnimationPreview) ancestorFit(idx int, keyT mgl32.Vec3) (int, bool) {
 		}
 		return p
 	}
-	m := a.skeleton[idx].RestLocal
-	dParent := keyT.Sub(m.Col(3).Vec3()).Len()
+	rest := a.skeleton[idx].RestLocal
+	dParent := keyT.Sub(rest.Col(3).Vec3()).Len()
 	if dParent < 0.1 {
 		return -1, false
 	}
+	// Two ways up: the ancestors at rest (the titan's legs), and the ancestors at their own
+	// first key (the destroyer's thruster shrouds, keyed with the hull 7 km away).
+	mRest, mKey := rest, rest
 	p := parentOf(idx)
 	for up := 0; up < keySpaceMaxUp && p >= 0; up++ {
 		gp := parentOf(p)
 		if gp < 0 {
 			break
 		}
-		m = a.skeleton[p].RestLocal.Mul4(m)
-		d := keyT.Sub(m.Col(3).Vec3()).Len()
+		mRest = a.skeleton[p].RestLocal.Mul4(mRest)
+		mKey = a.firstLocal(p).Mul4(mKey)
 		tol := max(0.01, 0.01*keyT.Len())
-		if d <= tol && dParent > 10*d {
-			return gp, true
+		for _, m := range []mgl32.Mat4{mRest, mKey} {
+			d := keyT.Sub(m.Col(3).Vec3()).Len()
+			if d <= tol && dParent > 10*d {
+				return gp, true
+			}
 		}
 		p = gp
 	}
 	return -1, false
+}
+
+// firstLocal is node i's local transform at the clip's first key (its rest pose if the clip
+// does not key it).
+func (a *AnimationPreview) firstLocal(i int) mgl32.Mat4 {
+	t := a.trackFor(i)
+	if t < 0 {
+		return a.skeleton[i].RestLocal
+	}
+	tc, okT := a.translations[uint32(t)]
+	rc, okR := a.rotations[uint32(t)]
+	if !okT || !okR || len(tc.translation) == 0 || len(rc.rotation) == 0 {
+		return a.skeleton[i].RestLocal
+	}
+	m := mgl32.Translate3D(tc.translation[0].(*unitPreviewTranslationKeyframe).value.Elem()).Mul4(rc.rotation[0].(*unitPreviewRotationKeyframe).value.Mat4())
+	if sc, ok := a.scales[uint32(t)]; ok && len(sc.scale) > 0 {
+		m = m.Mul4(mgl32.Scale3D(sc.scale[0].(*unitPreviewScaleKeyframe).value.Elem()))
+	}
+	return m
 }
 
 // rotationOf is the rotation of m with any scale taken out.
