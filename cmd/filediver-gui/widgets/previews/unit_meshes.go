@@ -355,10 +355,13 @@ func geoMeshSkeletonMap(info *unit.Info, meshName stingray.ThinHash) int32 {
 			if idx := mi.Header.SkeletonMapIdx; idx >= 0 && int(idx) < len(info.SkeletonMaps) {
 				return idx
 			}
-			break // unskinned (-1) or out of range in the unit table: keep map 0 as before
+			return 0 // unskinned (-1) or out of range in the unit table: keep map 0 as before
 		}
 	}
-	return 0
+	// fork (FORK.md 122): a mesh the unit does not list has no map of its own; map 0 belongs to
+	// another mesh and gave its raw bone indices unrelated bones (generic_human's g_mannequin and
+	// generic_human_female's g_body_old tore into shards). -1 lets the mesh loader guess the bones.
+	return -1
 }
 
 // meshNameBone is the index of the bone named like the mesh, preferring one under the

@@ -30,6 +30,8 @@ type AnimScanResult struct {
 	Retarget  bool    // played through a sibling skeleton (siblingTrackRemap)
 	Additive  bool    // additive clip (layered on another in the game; scored on the rest pose)
 	Stretched float64 // share of mesh edges more than StretchLimit times their rest length
+	Streaks   int     // edges both over StretchLimit and longer than StreakSize of the unit: the long spikes and streaks you see
+	Extra     bool    // not in the unit's state machine: a clip of the unit's folder that fits its skeleton
 	MaxRatio  float64 // longest edge stretch
 	Growth    float64 // skinned box diagonal / rest box diagonal
 	NaN       bool
@@ -41,7 +43,7 @@ type AnimScanUnit struct {
 	Unit          stingray.Hash
 	Meshes        int
 	Vertices      int
-	MaplessSkin   bool // a skinned mesh whose unit has no skeleton maps (indices guessed)
+	MaplessSkin   bool // a skinned mesh without a skeleton map of its own (indices guessed)
 	TrackMismatch int  // clips whose track count fits neither the unit nor a sibling
 	Clips         []AnimScanResult
 	Err           string
@@ -54,6 +56,25 @@ var AnimScanNoRetarget = false
 // StretchLimit is the edge stretch counted as broken: an arm or a finger bends, it does
 // not double in length.
 const StretchLimit = 2.0
+
+// StreakSize is the length, as a share of the unit's rest size, from which a stretched edge
+// shows as a streak. A dense mesh can tear a few big triangles across the body (the Bile
+// Titan's torso in left_attack_aoe_01) with a tiny share of its edges, so the share alone
+// passed it.
+const StreakSize = 0.05
+
+// BrokenStreaks is the streak count from which a clip counts as broken.
+const BrokenStreaks = 10
+
+// Broken is the scan's verdict for one clip.
+func (r AnimScanResult) Broken() bool {
+	return r.NaN || r.Stretched > 0.05 || r.Streaks >= BrokenStreaks
+}
+
+// score ranks clips: streaks first, then share.
+func (r AnimScanResult) score() float64 {
+	return max(r.Stretched, float64(r.Streaks)/200)
+}
 
 type scanMesh struct {
 	rest    [][3]float32
@@ -70,7 +91,11 @@ type scanMesh struct {
 // vertices on the CPU as object.vert does, and measures how far mesh edges stretch.
 // Broken skinning or a clip driving the wrong bones tears edges apart (the admiral's
 // shards, a head pulled into a spike); real motion keeps them near their rest length.
-func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lookupHash func(stingray.Hash) string, lookupThinHash func(stingray.ThinHash) string, samples int) (res AnimScanUnit) {
+//
+// extraClips, if set, gives more clips to try for a unit path (the harness gives the named
+// clips under the unit's folder); those whose track count fits neither the unit's .bones
+// nor a sibling are skipped.
+func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lookupHash func(stingray.Hash) string, lookupThinHash func(stingray.ThinHash) string, samples int, extraClips func(unitPath string) []stingray.Hash) (res AnimScanUnit) {
 	res.Unit = id
 	fileID := stingray.NewFileID(id, UNIT)
 	mainData, ok, err := getResource(fileID, stingray.DataMain)
@@ -121,6 +146,14 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 			}
 		}
 	}
+	inSM := len(clips)
+	if extraClips != nil {
+		for _, h := range extraClips(lookupHash(id)) {
+			if !slices.Contains(clips, h) {
+				clips = append(clips, h)
+			}
+		}
+	}
 	if len(clips) == 0 {
 		res.Err = "no clips"
 		return
@@ -163,7 +196,7 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 		if len(m.BoneIndices) == 0 || len(m.BoneIndices[0]) != len(m.Positions) || len(m.BoneWeights) != len(m.Positions) {
 			continue // rigid: moves with its node, cannot tear
 		}
-		if len(info.SkeletonMaps) == 0 {
+		if mi := int(m.Info.Header.SkeletonMapIdx); mi < 0 || mi >= len(info.SkeletonMaps) {
 			res.MaplessSkin = true
 		}
 		sm := scanMesh{rest: m.Positions, idx: m.BoneIndices[0], wts: m.BoneWeights, skinMap: int(m.Info.Header.SkeletonMapIdx)}
@@ -219,8 +252,8 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 	player := NewAnimationPreview(lookupHash, lookupThinHash, AnimationPreviewOnly)
 	player.LoadSkeleton(info, boneMap)
 	skinned := [][3]float32{}
-	for _, clip := range clips {
-		r := AnimScanResult{Clip: clip, Bones: len(boneMap)}
+	for ci, clip := range clips {
+		r := AnimScanResult{Clip: clip, Bones: len(boneMap), Extra: ci >= inSM}
 		data, ok, err := getResource(stingray.NewFileID(clip, ANIMATION), stingray.DataMain)
 		if err != nil || !ok {
 			r.Err = "clip missing"
@@ -236,6 +269,9 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 		player.Load(anim, stingray.NewFileID(clip, ANIMATION))
 		r.Tracks = int(anim.Header.BoneCount)
 		r.Additive = player.additive
+		if r.Extra && r.Tracks != len(boneMap) && siblingTrackRemap(getResource, lookupHash, info.BonesHash, boneMap, r.Tracks) == nil {
+			continue // made for another skeleton
+		}
 		if r.Tracks != len(boneMap) && AnimScanNoRetarget {
 			res.TrackMismatch++
 		} else if r.Tracks != len(boneMap) {
@@ -253,7 +289,8 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 				t = player.duration / 2
 			}
 			player.sampleTime = t
-			var over, total int
+			var over, total, streaks int
+			streakLen := float32(StreakSize * restDiag)
 			var maxRatio float64
 			var acc boxAcc
 			nan := false
@@ -289,6 +326,9 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 					ratio := float64(l / m.restLen[e])
 					if ratio > StretchLimit {
 						over++
+						if l > streakLen {
+							streaks++
+						}
 					}
 					if ratio > maxRatio {
 						maxRatio = ratio
@@ -302,16 +342,17 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 			if restDiag > 0 {
 				growth = float64(b[1].Sub(b[0]).Len()) / restDiag
 			}
-			if nan || share > r.Stretched || (share == r.Stretched && maxRatio > r.MaxRatio) {
-				r.Stretched, r.MaxRatio, r.Growth, r.At = share, maxRatio, growth, t
+			cand := AnimScanResult{Stretched: share, Streaks: streaks}
+			if nan || cand.score() > r.score() || (cand.score() == r.score() && maxRatio > r.MaxRatio) {
+				r.Stretched, r.Streaks, r.MaxRatio, r.Growth, r.At = share, streaks, maxRatio, growth, t
 			}
 			r.NaN = r.NaN || nan
 		}
 		res.Clips = append(res.Clips, r)
 	}
 	slices.SortFunc(res.Clips, func(a, b AnimScanResult) int {
-		if a.Stretched != b.Stretched {
-			if a.Stretched > b.Stretched {
+		if a.score() != b.score() {
+			if a.score() > b.score() {
 				return -1
 			}
 			return 1
@@ -329,5 +370,5 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 
 // String is one line for logs.
 func (r AnimScanResult) String() string {
-	return fmt.Sprintf("stretched %.4f max %.1f growth %.2f at %.2f tracks %d/%d retarget %v additive %v nan %v %s", r.Stretched, r.MaxRatio, r.Growth, r.At, r.Tracks, r.Bones, r.Retarget, r.Additive, r.NaN, r.Err)
+	return fmt.Sprintf("streaks %d stretched %.4f max %.1f growth %.2f at %.2f tracks %d/%d retarget %v additive %v nan %v %s", r.Streaks, r.Stretched, r.MaxRatio, r.Growth, r.At, r.Tracks, r.Bones, r.Retarget, r.Additive, r.NaN, r.Err)
 }

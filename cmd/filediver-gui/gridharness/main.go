@@ -75,6 +75,7 @@ func main() {
 	openTime := flag.Bool("opentime", false, "only open the game data, print how long it took (OPEN line) and exit")
 	animScan := flag.Bool("animscan", false, "no rendering: play every unit's state machine clips on its meshes on the CPU and print how far mesh edges stretch (ANIMUNIT / ANIM lines, FORK.md 121)")
 	animNoFix := flag.Bool("nofix", false, "with -animscan: score the drawing without the FORK 119 fixes (no guessed skins, no sibling retarget), to calibrate")
+	animExtra := flag.Bool("allclips", true, "with -animscan: also try every named clip under the unit's folder (first three path parts) that fits its skeleton, not only its state machine's")
 	animSamples := flag.Int("samples", 9, "with -animscan: sample times per clip")
 	smCheckFlag := flag.Bool("smcheck", false, "no rendering: export every state machine to JSON and Blender drivers, print the failures")
 	texProbeFlag := flag.Bool("texprobe", false, "no rendering: with -only, print each material texture's format and channel min/mean/max (TEX lines)")
@@ -175,24 +176,44 @@ func main() {
 			previews.AnimScanNoRetarget = true
 		}
 		start := time.Now()
+		var extra func(string) []stingray.Hash
+		if *animExtra {
+			byFolder := map[string][]stingray.Hash{}
+			for id := range a.DataDir.Files {
+				if id.Type != stingray.Sum("animation") {
+					continue
+				}
+				if f := pathFolder3(a.LookupHash(id.Name)); f != "" {
+					byFolder[f] = append(byFolder[f], id.Name)
+				}
+			}
+			for _, l := range byFolder {
+				slices.SortFunc(l, stingray.Hash.Cmp)
+			}
+			extra = func(unitPath string) []stingray.Hash { return byFolder[pathFolder3(unitPath)] }
+		}
 		scanned, bad := 0, 0
 		for _, id := range units {
-			r := previews.ScanUnitAnimations(id, getResource, a.LookupHash, a.LookupThinHash, *animSamples)
+			r := previews.ScanUnitAnimations(id, getResource, a.LookupHash, a.LookupThinHash, *animSamples, extra)
 			if r.Err != "" {
 				continue
 			}
 			scanned++
-			worst := 0.0
+			worst, worstStreaks, broken := 0.0, 0, 0
 			for _, c := range r.Clips {
 				worst = max(worst, c.Stretched)
-				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err)
+				worstStreaks = max(worstStreaks, c.Streaks)
+				if c.Broken() {
+					broken++
+				}
+				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\t%d\t%v\t%v\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err, c.Streaks, c.Extra, c.Broken())
 			}
-			if worst > 0.01 {
+			if broken > 0 {
 				bad++
 			}
-			fmt.Printf("ANIMUNIT\t%v\t%v\tmeshes %d\tverts %d\tclips %d\tworst %.4f\tmapless %v\ttrack mismatch %d\n", id, a.LookupHash(id), r.Meshes, r.Vertices, len(r.Clips), worst, r.MaplessSkin, r.TrackMismatch)
+			fmt.Printf("ANIMUNIT\t%v\t%v\tmeshes %d\tverts %d\tclips %d\tworst %.4f\tmapless %v\ttrack mismatch %d\tstreaks %d\tbroken %d\n", id, a.LookupHash(id), r.Meshes, r.Vertices, len(r.Clips), worst, r.MaplessSkin, r.TrackMismatch, worstStreaks, broken)
 		}
-		fmt.Printf("ANIMSCANNED\t%d units\t%d with a clip tearing over 1%% of edges\t%v\n", scanned, bad, time.Since(start).Round(time.Millisecond))
+		fmt.Printf("ANIMSCANNED\t%d units\t%d with a broken clip\t%v\n", scanned, bad, time.Since(start).Round(time.Millisecond))
 		os.Exit(0)
 	}
 	if *texProbeFlag {
@@ -618,4 +639,14 @@ func renderFiles(th *previews.UnitThumbnails, a *app.App, types, match, out stri
 		fmt.Printf("RESULT\t%v\t%v\t%v.%v\t%v\t%v\n", id.Name, kind, a.LookupHash(id.Name), a.LookupHash(id.Type), detail, time.Since(start).Round(time.Millisecond))
 	}
 	fmt.Printf("SUMMARY\t%v files\t%v\n", len(ids), counts)
+}
+
+// pathFolder3 is the first three parts of a path ("content/fac_bugs/cha_strider"), or "" for
+// an unnamed hash.
+func pathFolder3(p string) string {
+	parts := strings.SplitN(p, "/", 4)
+	if len(parts) < 4 {
+		return ""
+	}
+	return strings.Join(parts[:3], "/")
 }
