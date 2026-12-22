@@ -803,6 +803,10 @@ Then upstream master was merged in, and on top of that:
       the track of the same name. Works both ways (female clips on the admiral too).
     `cmd/tools/legacyanim` prints the geometry group items, the raw bone indices with their nearest
     nodes, the guess against real maps and a borrow test for map-less units.
+120. **Last names from the pre-release guesser run**: the GPU name guesser's run on the pre-release
+    names finished (78.8 h, 4,624 trillion guesses, 1,680 hits, all hash-checked). 96 of them were
+    not in Filediver yet: weapon and throwable materials, diver emote and armory pose clips, wound
+    painting object-space maps, space and objective effects.
 121. **Animation scanner**: gridharness `-animscan` plays every unit's state machine clips on its
     drawn meshes (as the Preview picks them) at `-samples` times per clip, skins the vertices on the
     CPU as the Preview's shader does and measures how far mesh edges stretch past their rest length
