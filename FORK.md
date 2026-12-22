@@ -803,6 +803,15 @@ Then upstream master was merged in, and on top of that:
       the track of the same name. Works both ways (female clips on the admiral too).
     `cmd/tools/legacyanim` prints the geometry group items, the raw bone indices with their nearest
     nodes, the guess against real maps and a borrow test for map-less units.
+121. **Animation scanner**: gridharness `-animscan` plays every unit's state machine clips on its
+    drawn meshes (as the Preview picks them) at `-samples` times per clip, skins the vertices on the
+    CPU as the Preview's shader does and measures how far mesh edges stretch past their rest length
+    (ANIM line per unit and clip: share of edges over 2x, longest stretch, size growth, worst time,
+    track count against .bones, retargeted, additive, NaN; ANIMUNIT line per unit, with map-less
+    skins and track mismatches). Calibration: the admiral before FORK 119 tears 16% of his edges, after
+    it 0.1%; a deep crouch (welding) stretches about 2% at the knees and hips. `-nofix` scores the
+    drawing without the FORK 119 fixes. No window needed (runs before any rendering), so it also runs
+    as a Windows build.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

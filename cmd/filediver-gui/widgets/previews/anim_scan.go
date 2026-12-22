@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
+
+package previews
+
+import (
+	"bytes"
+	"fmt"
+	"math"
+	"slices"
+
+	"github.com/go-gl/mathgl/mgl32"
+
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
+	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/animation"
+	"github.com/xypwn/filediver/stingray/bones"
+	"github.com/xypwn/filediver/stingray/state_machine"
+	"github.com/xypwn/filediver/stingray/unit"
+)
+
+// AnimScanResult is how one clip deforms one unit's meshes in the Preview, worst sample
+// time first (fork, FORK.md 121).
+type AnimScanResult struct {
+	Clip      stingray.Hash
+	At        float32 // worst sample time, s
+	Tracks    int     // clip tracks
+	Bones     int     // unit .bones entries
+	Retarget  bool    // played through a sibling skeleton (siblingTrackRemap)
+	Additive  bool    // additive clip (layered on another in the game; scored on the rest pose)
+	Stretched float64 // share of mesh edges more than StretchLimit times their rest length
+	MaxRatio  float64 // longest edge stretch
+	Growth    float64 // skinned box diagonal / rest box diagonal
+	NaN       bool
+	Err       string
+}
+
+// AnimScanUnit is a unit's scan: its state machine's clips, scored.
+type AnimScanUnit struct {
+	Unit          stingray.Hash
+	Meshes        int
+	Vertices      int
+	MaplessSkin   bool // a skinned mesh whose unit has no skeleton maps (indices guessed)
+	TrackMismatch int  // clips whose track count fits neither the unit nor a sibling
+	Clips         []AnimScanResult
+	Err           string
+}
+
+// AnimScanNoRetarget turns siblingTrackRemap off in ScanUnitAnimations (the scanner's
+// -nofix run, to score the old drawing).
+var AnimScanNoRetarget = false
+
+// StretchLimit is the edge stretch counted as broken: an arm or a finger bends, it does
+// not double in length.
+const StretchLimit = 2.0
+
+type scanMesh struct {
+	rest    [][3]float32
+	idx     [][4]uint8
+	wts     [][4]float32
+	edges   [][2]uint32
+	restLen []float32
+	matrix  mgl32.Mat4
+	skinMap int
+}
+
+// ScanUnitAnimations plays every clip of a unit's state machine on its drawn meshes
+// (LOD0, as the Preview picks them) at samples evenly spread over the clip, skins the
+// vertices on the CPU as object.vert does, and measures how far mesh edges stretch.
+// Broken skinning or a clip driving the wrong bones tears edges apart (the admiral's
+// shards, a head pulled into a spike); real motion keeps them near their rest length.
+func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lookupHash func(stingray.Hash) string, lookupThinHash func(stingray.ThinHash) string, samples int) (res AnimScanUnit) {
+	res.Unit = id
+	fileID := stingray.NewFileID(id, UNIT)
+	mainData, ok, err := getResource(fileID, stingray.DataMain)
+	if err != nil || !ok {
+		res.Err = "no unit data"
+		return
+	}
+	info, err := unit.LoadInfo(bytes.NewReader(mainData))
+	if err != nil {
+		res.Err = err.Error()
+		return
+	}
+	if info.BonesHash.Value == 0 || info.StateMachine.Value == 0 {
+		res.Err = "no bones or state machine"
+		return
+	}
+	bonesData, ok, err := getResource(stingray.NewFileID(info.BonesHash, stingray.Sum("bones")), stingray.DataMain)
+	if err != nil || !ok {
+		res.Err = "no .bones"
+		return
+	}
+	bi, err := bones.LoadBones(bytes.NewReader(bonesData))
+	if err != nil {
+		res.Err = err.Error()
+		return
+	}
+	boneMap := make(map[stingray.ThinHash]uint8, len(bi.Hashes))
+	for i, h := range bi.Hashes {
+		boneMap[h] = uint8(i)
+	}
+	smData, ok, err := getResource(stingray.NewFileID(info.StateMachine, stingray.Sum("state_machine")), stingray.DataMain)
+	if err != nil || !ok {
+		res.Err = "no state machine data"
+		return
+	}
+	sm, err := state_machine.LoadStateMachine(bytes.NewReader(smData))
+	if err != nil {
+		res.Err = err.Error()
+		return
+	}
+	var clips []stingray.Hash
+	for _, l := range sm.Layers {
+		for _, s := range l.States {
+			for _, h := range s.AnimationHashes {
+				if h.Value != 0 && !slices.Contains(clips, h) {
+					clips = append(clips, h)
+				}
+			}
+		}
+	}
+	if len(clips) == 0 {
+		res.Err = "no clips"
+		return
+	}
+
+	meshInfos, layouts := info.MeshInfos, info.MeshLayouts
+	var gpu []byte
+	if len(info.MeshInfos) > 0 && info.GeometryGroup.Value == 0 {
+		gpu, ok, err = getResource(fileID, stingray.DataGPU)
+		if err != nil || !ok {
+			res.Err = "no unit gpu data"
+			return
+		}
+	} else if info.GeometryGroup.Value != 0 && info.GeometryGroup.Value != devGeometryGroup {
+		meshInfos, layouts, gpu, err = geometryGroupMeshInfos(getResource, info, fileID, true)
+		if err != nil {
+			res.Err = err.Error()
+			return
+		}
+	} else {
+		res.Err = "no meshes"
+		return
+	}
+	picks, _, err := pickUnitMeshes(info, meshInfos, lookupThinHash)
+	if err != nil {
+		res.Err = err.Error()
+		return
+	}
+	var ids []uint32
+	for _, i := range picks {
+		ids = append(ids, uint32(i))
+	}
+	loaded, err := unit.LoadMeshes(bytes.NewReader(gpu), info, meshInfos, layouts, boneMap, ids)
+	if err != nil {
+		res.Err = err.Error()
+		return
+	}
+	var meshes []scanMesh
+	for _, m := range loaded {
+		if len(m.BoneIndices) == 0 || len(m.BoneIndices[0]) != len(m.Positions) || len(m.BoneWeights) != len(m.Positions) {
+			continue // rigid: moves with its node, cannot tear
+		}
+		if len(info.SkeletonMaps) == 0 {
+			res.MaplessSkin = true
+		}
+		sm := scanMesh{rest: m.Positions, idx: m.BoneIndices[0], wts: m.BoneWeights, skinMap: int(m.Info.Header.SkeletonMapIdx)}
+		if t := int(m.Info.Header.TransformIdx); t < len(info.Bones) {
+			sm.matrix = info.Bones[t].Matrix
+		} else {
+			sm.matrix = mgl32.Ident4()
+		}
+		seen := map[[2]uint32]bool{}
+		for _, grp := range m.Indices {
+			for k := 0; k+2 < len(grp); k += 3 {
+				tri := [3]uint32{grp[k], grp[k+1], grp[k+2]}
+				for e := range 3 {
+					a, b := tri[e], tri[(e+1)%3]
+					if a > b {
+						a, b = b, a
+					}
+					if a == b || int(b) >= len(m.Positions) || seen[[2]uint32{a, b}] {
+						continue
+					}
+					l := mgl32.Vec3(m.Positions[a]).Sub(mgl32.Vec3(m.Positions[b])).Len()
+					if l < 1e-3 {
+						continue // tiny edges stretch by large factors without showing
+					}
+					seen[[2]uint32{a, b}] = true
+					sm.edges = append(sm.edges, [2]uint32{a, b})
+					sm.restLen = append(sm.restLen, l)
+				}
+			}
+		}
+		if len(sm.edges) > 0 {
+			meshes = append(meshes, sm)
+			res.Meshes++
+			res.Vertices += len(m.Positions)
+		}
+	}
+	if len(meshes) == 0 {
+		res.Err = "no skinned meshes"
+		return
+	}
+	restDiag := float64(0)
+	{
+		var acc boxAcc
+		for _, m := range meshes {
+			for _, p := range m.rest {
+				acc.addPoint(m.matrix.Mul4x1(mgl32.Vec3(p).Vec4(1)).Vec3())
+			}
+		}
+		b := acc.box()
+		restDiag = float64(b[1].Sub(b[0]).Len())
+	}
+
+	player := NewAnimationPreview(lookupHash, lookupThinHash, AnimationPreviewOnly)
+	player.LoadSkeleton(info, boneMap)
+	skinned := [][3]float32{}
+	for _, clip := range clips {
+		r := AnimScanResult{Clip: clip, Bones: len(boneMap)}
+		data, ok, err := getResource(stingray.NewFileID(clip, ANIMATION), stingray.DataMain)
+		if err != nil || !ok {
+			r.Err = "clip missing"
+			res.Clips = append(res.Clips, r)
+			continue
+		}
+		anim, err := animation.LoadAnimation(bytes.NewReader(data))
+		if err != nil {
+			r.Err = err.Error()
+			res.Clips = append(res.Clips, r)
+			continue
+		}
+		player.Load(anim, stingray.NewFileID(clip, ANIMATION))
+		r.Tracks = int(anim.Header.BoneCount)
+		r.Additive = player.additive
+		if r.Tracks != len(boneMap) && AnimScanNoRetarget {
+			res.TrackMismatch++
+		} else if r.Tracks != len(boneMap) {
+			if trackOf := siblingTrackRemap(getResource, lookupHash, info.BonesHash, boneMap, r.Tracks); trackOf != nil {
+				player.SetTrackRemap(trackOf)
+				r.Retarget = true
+			} else {
+				res.TrackMismatch++
+			}
+		}
+		n := max(samples, 1)
+		for s := range n {
+			t := player.duration * float32(s) / float32(max(n-1, 1))
+			if n == 1 {
+				t = player.duration / 2
+			}
+			player.sampleTime = t
+			var over, total int
+			var maxRatio float64
+			var acc boxAcc
+			nan := false
+			for _, m := range meshes {
+				mats := player.SampleMesh(id, m.matrix, m.skinMap)
+				skinned = skinned[:0]
+				for v, p := range m.rest {
+					pos := mgl32.Vec3(p).Vec4(1)
+					var out mgl32.Vec4
+					for c := range 4 {
+						w := m.wts[v][c]
+						if w == 0 {
+							continue
+						}
+						j := int(m.idx[v][c])
+						if j >= len(mats) {
+							continue
+						}
+						out = out.Add(mats[j].Mul4x1(pos).Mul(w))
+					}
+					if out.W() == 0 {
+						out = pos // no usable weights: bind pose, as the shader keeps it
+					}
+					sp := out.Vec3()
+					if math.IsNaN(float64(sp[0])) || math.IsInf(float64(sp[0]), 0) {
+						nan = true
+					}
+					skinned = append(skinned, [3]float32(sp))
+					acc.addPoint(m.matrix.Mul4x1(sp.Vec4(1)).Vec3())
+				}
+				for e, ed := range m.edges {
+					l := mgl32.Vec3(skinned[ed[0]]).Sub(mgl32.Vec3(skinned[ed[1]])).Len()
+					ratio := float64(l / m.restLen[e])
+					if ratio > StretchLimit {
+						over++
+					}
+					if ratio > maxRatio {
+						maxRatio = ratio
+					}
+					total++
+				}
+			}
+			share := float64(over) / float64(max(total, 1))
+			b := acc.box()
+			growth := 0.0
+			if restDiag > 0 {
+				growth = float64(b[1].Sub(b[0]).Len()) / restDiag
+			}
+			if nan || share > r.Stretched || (share == r.Stretched && maxRatio > r.MaxRatio) {
+				r.Stretched, r.MaxRatio, r.Growth, r.At = share, maxRatio, growth, t
+			}
+			r.NaN = r.NaN || nan
+		}
+		res.Clips = append(res.Clips, r)
+	}
+	slices.SortFunc(res.Clips, func(a, b AnimScanResult) int {
+		if a.Stretched != b.Stretched {
+			if a.Stretched > b.Stretched {
+				return -1
+			}
+			return 1
+		}
+		if a.MaxRatio > b.MaxRatio {
+			return -1
+		}
+		if a.MaxRatio < b.MaxRatio {
+			return 1
+		}
+		return 0
+	})
+	return
+}
+
+// String is one line for logs.
+func (r AnimScanResult) String() string {
+	return fmt.Sprintf("stretched %.4f max %.1f growth %.2f at %.2f tracks %d/%d retarget %v additive %v nan %v %s", r.Stretched, r.MaxRatio, r.Growth, r.At, r.Tracks, r.Bones, r.Retarget, r.Additive, r.NaN, r.Err)
+}

@@ -886,13 +886,17 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 	return mesh, nil
 }
 
+// GuessUnmappedSkins turns guessUnmappedSkin on (default). The animation scanner's
+// -nofix run turns it off to score the old drawing.
+var GuessUnmappedSkins = true
+
 // guessUnmappedSkin gives the raw bone indices of a skinned mesh whose unit has no
 // skeleton maps at all the nodes GuessSkinNodes picks (fork, FORK.md 119). Only a mesh
 // with at least minGuessedBones distinct indices counts as skinned; a rigid prop keeps
 // its raw indices, as before.
 func guessUnmappedSkin(mesh *Mesh, unitInfo *Info, boneMap map[stingray.ThinHash]uint8, skinSlots []int) {
 	const minGuessedBones = 4
-	if len(unitInfo.SkeletonMaps) != 0 || len(mesh.BoneIndices) == 0 || len(mesh.BoneIndices[0]) == 0 || len(mesh.BoneWeights) == 0 {
+	if !GuessUnmappedSkins || len(unitInfo.SkeletonMaps) != 0 || len(mesh.BoneIndices) == 0 || len(mesh.BoneIndices[0]) == 0 || len(mesh.BoneWeights) == 0 {
 		return
 	}
 	distinct := map[uint8]bool{}

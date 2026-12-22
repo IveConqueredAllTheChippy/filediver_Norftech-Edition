@@ -3723,12 +3723,20 @@ func (pv *UnitPreviewState) loadAnimation(fileName stingray.Hash) error {
 // "_female" added or taken off, or "_male" taken off) with that many entries and drive each
 // bone by the track of the same name.
 func (pv *UnitPreviewState) retargetSiblingClip(tracks int) {
-	if pv.boneMap == nil || tracks == len(pv.boneMap) || pv.bonesHash.Value == 0 {
-		return
+	if trackOf := siblingTrackRemap(pv.getResource, pv.lookupHash, pv.bonesHash, pv.boneMap, tracks); trackOf != nil {
+		pv.animation.SetTrackRemap(trackOf)
 	}
-	name := pv.lookupHash(pv.bonesHash)
+}
+
+// siblingTrackRemap is retargetSiblingClip's lookup: nil when the clip fits boneMap or no
+// sibling .bones has its track count.
+func siblingTrackRemap(getResource common.GetResourceFunc, lookupHash func(stingray.Hash) string, bonesHash stingray.Hash, boneMap map[stingray.ThinHash]uint8, tracks int) []int {
+	if boneMap == nil || tracks == len(boneMap) || bonesHash.Value == 0 || getResource == nil || lookupHash == nil {
+		return nil
+	}
+	name := lookupHash(bonesHash)
 	if !strings.Contains(name, "/") {
-		return
+		return nil
 	}
 	var cands []string
 	if base, ok := strings.CutSuffix(name, "_female"); ok {
@@ -3739,7 +3747,7 @@ func (pv *UnitPreviewState) retargetSiblingClip(tracks int) {
 		cands = append(cands, name+"_female", name+"_male")
 	}
 	for _, c := range cands {
-		data, exists, err := pv.getResource(stingray.NewFileID(stingray.Sum(c), stingray.Sum("bones")), stingray.DataMain)
+		data, exists, err := getResource(stingray.NewFileID(stingray.Sum(c), stingray.Sum("bones")), stingray.DataMain)
 		if err != nil || !exists {
 			continue
 		}
@@ -3751,18 +3759,18 @@ func (pv *UnitPreviewState) retargetSiblingClip(tracks int) {
 		for j, h := range src.Hashes {
 			srcIdx[h] = j
 		}
-		trackOf := make([]int, len(pv.boneMap))
+		trackOf := make([]int, len(boneMap))
 		for i := range trackOf {
 			trackOf[i] = -1
 		}
-		for h, i := range pv.boneMap {
+		for h, i := range boneMap {
 			if j, ok := srcIdx[h]; ok && int(i) < len(trackOf) {
 				trackOf[i] = j
 			}
 		}
-		pv.animation.SetTrackRemap(trackOf)
-		return
+		return trackOf
 	}
+	return nil
 }
 
 // visibilityMaskOf finds the visibility masks of a unit: from the build the preview reads
