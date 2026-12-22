@@ -252,7 +252,7 @@ func main() {
 				if c.Torn() {
 					broken++
 				}
-				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\t%d\t%v\t%v\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err, c.Streaks, c.Extra, c.Verdict())
+				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\t%d\t%v\t%v\t%d\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err, c.Streaks, c.Extra, c.Verdict(), c.KeySpaced)
 			}
 			if broken > 0 {
 				bad++

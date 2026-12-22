@@ -36,6 +36,7 @@ type AnimScanResult struct {
 	Growth    float64 // skinned box diagonal / rest box diagonal
 	NaN       bool
 	Err       string
+	KeySpaced int // tracks keyed in an ancestor's space (findKeySpaces, FORK.md 123)
 }
 
 // AnimScanUnit is a unit's scan: its state machine's clips, scored.
@@ -345,6 +346,11 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 				r.Stretched, r.Streaks, r.MaxRatio, r.Growth, r.At = share, streaks, maxRatio, growth, t
 			}
 			r.NaN = r.NaN || nan
+		}
+		for _, k := range player.keySpace {
+			if k >= 0 {
+				r.KeySpaced++
+			}
 		}
 		res.Clips = append(res.Clips, r)
 	}

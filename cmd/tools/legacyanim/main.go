@@ -36,6 +36,10 @@ import (
 	"github.com/xypwn/filediver/stingray/unit"
 )
 
+var dumpDir = flag.String("dump", "", "write each clip's raw bytes (and the unit's .bones) into this folder")
+
+var detail = flag.Bool("detail", false, "print the first key of each off track, against the rest pose and its parents")
+
 var (
 	typeAnim  = stingray.Sum("animation")
 	typeUnit  = stingray.Sum("unit")
@@ -173,6 +177,28 @@ func (e *env) fit(l *loaded, a *animation.Animation) fitResult {
 			r.close++
 		}
 		r.lines = append(r.lines, fmt.Sprintf("  track %2d %-26s node %2d  d=%.3f  rot %.1f°%s", i, l.bones.NameMap[h], ni, d, ang, mark))
+		if mark != "" && *detail {
+			// The key against the rest pose, and against the rest pose moved up one and
+			// two parents (a key written in the grandparent's space fits those instead).
+			kq := t.Rotation()
+			r.lines = append(r.lines, fmt.Sprintf("      key  t=%v q=%v  cmp pos %v rot %v", t.Position(), kq, t.InitialCompression.Position, t.InitialCompression.Rotation))
+			r.lines = append(r.lines, fmt.Sprintf("      rest t=%v q=%v", rest.Translation, restQ))
+			m := mgl32.Translate3D(rest.Translation[0], rest.Translation[1], rest.Translation[2]).Mul4(restQ.Mat4())
+			pi := int(l.info.Bones[ni].ParentIndex)
+			for up := 1; up <= 3 && pi != ni; up++ {
+				pt := l.info.Bones[pi].Transform
+				pq := mgl32.Mat4ToQuat(pt.Rotation.Mat4())
+				m = mgl32.Translate3D(pt.Translation[0], pt.Translation[1], pt.Translation[2]).Mul4(pq.Mat4()).Mul4(m)
+				mt := m.Col(3).Vec3()
+				mq := mgl32.Mat4ToQuat(m)
+				r.lines = append(r.lines, fmt.Sprintf("      up%d (%s) t=%v d=%.3f rot %.1f°", up, e.thinName(l.info.Bones[pi].NameHash), mt, t.Position().Sub(mt).Len(), angle(kq, mq)))
+				npi := int(l.info.Bones[pi].ParentIndex)
+				if npi == pi {
+					break
+				}
+				pi = npi
+			}
+		}
 	}
 	return r
 }
@@ -244,8 +270,18 @@ func (e *env) one(u stingray.Hash, clip string) {
 			fmt.Printf("clip %v: %v\n", e.name(c), err)
 			continue
 		}
+		if *dumpDir != "" {
+			os.WriteFile(fmt.Sprintf("%s/%v.animation", *dumpDir, c), cb, 0o644)
+			if bb, err := e.read(info.BonesHash, typeBones); err == nil {
+				os.WriteFile(fmt.Sprintf("%s/%v.bones", *dumpDir, info.BonesHash), bb, 0o644)
+			}
+		}
 		r := e.fit(l, a)
 		fmt.Printf("clip %v: %d tracks\n", e.name(c), a.Header.BoneCount)
+		if *detail {
+			h := a.Header
+			fmt.Printf("  header unk00 %#x unk02 %#x size %d hashes %d beats %d hashfloats %v\n", h.Unk00, h.Unk02, h.Size, h.HashesCount, h.BeatCount, h.HashFloats)
+		}
 		for _, s := range r.lines {
 			fmt.Println(s)
 		}
