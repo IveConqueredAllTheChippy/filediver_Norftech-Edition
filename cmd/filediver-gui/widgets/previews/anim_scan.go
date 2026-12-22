@@ -63,12 +63,33 @@ const StretchLimit = 2.0
 // passed it.
 const StreakSize = 0.05
 
-// BrokenStreaks is the streak count from which a clip counts as broken.
+// BrokenStreaks is the streak count from which a clip is worth a look.
 const BrokenStreaks = 10
 
-// Broken is the scan's verdict for one clip.
+// TornStreaks is the streak count from which a clip visibly tears. On the full scans the
+// clips seen torn in the preview (Bile Titan aoe, about 3,500) sit far above the deep
+// crouches and seated clips that only stretch a joint (under about 150).
+const TornStreaks = 300
+
+// Broken says the clip is worth a look: it stretches some edges past the limit.
 func (r AnimScanResult) Broken() bool {
-	return r.NaN || r.Stretched > 0.05 || r.Streaks >= BrokenStreaks
+	return r.Torn() || r.Streaks >= BrokenStreaks
+}
+
+// Torn says the clip visibly tears the mesh.
+func (r AnimScanResult) Torn() bool {
+	return r.NaN || r.Stretched > 0.05 || r.Streaks >= TornStreaks
+}
+
+// Verdict is "torn", "suspect" or "ok".
+func (r AnimScanResult) Verdict() string {
+	switch {
+	case r.Torn():
+		return "torn"
+	case r.Broken():
+		return "suspect"
+	}
+	return "ok"
 }
 
 // score ranks clips: streaks first, then share.

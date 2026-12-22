@@ -249,17 +249,17 @@ func main() {
 			for _, c := range r.Clips {
 				worst = max(worst, c.Stretched)
 				worstStreaks = max(worstStreaks, c.Streaks)
-				if c.Broken() {
+				if c.Torn() {
 					broken++
 				}
-				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\t%d\t%v\t%v\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err, c.Streaks, c.Extra, c.Broken())
+				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\t%d\t%v\t%v\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err, c.Streaks, c.Extra, c.Verdict())
 			}
 			if broken > 0 {
 				bad++
 			}
-			fmt.Printf("ANIMUNIT\t%v\t%v\tmeshes %d\tverts %d\tclips %d\tworst %.4f\tmapless %v\ttrack mismatch %d\tstreaks %d\tbroken %d\n", id, a.LookupHash(id), r.Meshes, r.Vertices, len(r.Clips), worst, r.MaplessSkin, r.TrackMismatch, worstStreaks, broken)
+			fmt.Printf("ANIMUNIT\t%v\t%v\tmeshes %d\tverts %d\tclips %d\tworst %.4f\tmapless %v\ttrack mismatch %d\tstreaks %d\ttorn %d\n", id, a.LookupHash(id), r.Meshes, r.Vertices, len(r.Clips), worst, r.MaplessSkin, r.TrackMismatch, worstStreaks, broken)
 		}
-		fmt.Printf("ANIMSCANNED\t%d units\t%d with a broken clip\t%v\n", scanned, bad, time.Since(start).Round(time.Millisecond))
+		fmt.Printf("ANIMSCANNED\t%d units\t%d with a torn clip\t%v\n", scanned, bad, time.Since(start).Round(time.Millisecond))
 		os.Exit(0)
 	}
 	if *texProbeFlag {
