@@ -636,7 +636,7 @@ func (a *guiApp) gridTabsEnsureAssembled() {
 			continue
 		}
 		base := strings.ToLower(gd.LookupHash(asm.Parts[0].Unit))
-		if !strings.Contains(base, "/vehicles/") && !strings.Contains(strings.ToLower(asm.Name), "vehicles/") {
+		if !strings.Contains(base, "/vehicles/") && !strings.Contains(strings.ToLower(asm.Name), "vehicles/") && !isHD1Vehicle(gd, asm) {
 			continue
 		}
 		if _, ok := gd.DataDir.Files[stingray.NewFileID(asm.Parts[0].Unit, unitTypeHash)]; !ok {

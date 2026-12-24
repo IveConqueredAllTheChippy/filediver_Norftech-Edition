@@ -51,7 +51,7 @@ func gameDataFolderName(gameDir string) string {
 }
 
 // openHD1GameData is the part of openGameData for the first game, which has
-// none of Helldivers 2's tables (armour sets, planets, entities and so on).
+// none of Helldivers 2's tables (planets, entities and so on).
 func openHD1GameData(dataDir *stingray.DataDir, hashStrings, thinhashes []string, language stingray.ThinHash, cache CacheData) *App {
 	a := &App{
 		Hashes:          make(map[stingray.Hash]string),
@@ -75,6 +75,7 @@ func openHD1GameData(dataDir *stingray.DataDir, hashStrings, thinhashes []string
 	}
 	nameHD1Parts(dataDir, a.Hashes, a.ThinHashes)
 	nameHD1Sounds(dataDir, a.Hashes, a.ThinHashes)
+	a.loadHD1Kits()
 	switch {
 	case cache.Valid:
 		a.Metadata = cache.Metadata

@@ -327,6 +327,16 @@ func main() {
 				if err != nil {
 					return err
 				}
+				if a.DataDir.IsHD1 {
+					all = previews.HD1Assemblies(a.HD1Assemblies)
+				}
+				if *assemblies == "all" {
+					*assemblies = ""
+					for _, m := range all {
+						*assemblies += "," + m.Name
+					}
+					*assemblies = strings.TrimPrefix(*assemblies, ",")
+				}
 				for _, name := range strings.Split(*assemblies, ",") {
 					i := slices.IndexFunc(all, func(m previews.MountAssembly) bool { return m.Name == name })
 					if i < 0 {

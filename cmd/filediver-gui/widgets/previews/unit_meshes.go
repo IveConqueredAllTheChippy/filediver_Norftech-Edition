@@ -128,6 +128,9 @@ func pickNamedMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.Thi
 // info may be nil (only names are used then); meshInfos must be info's own
 // (not a geometry group's) for the LOD groups to apply.
 func pickUnitMeshes(info *unit.Info, meshInfos []unit.MeshInfo, lookupThinHash func(stingray.ThinHash) string) (picks map[string]int, shownDefault map[string]bool, err error) {
+	if picks, shownDefault := pickHD1Meshes(meshInfos, lookupThinHash); picks != nil {
+		return picks, shownDefault, nil
+	}
 	picks, shownDefault, err = pickNamedMeshes(meshInfos, lookupThinHash)
 	if info == nil || len(info.LODGroups) == 0 || len(meshInfos) != len(info.MeshInfos) {
 		return

@@ -50,6 +50,7 @@ import (
 	"github.com/xypwn/filediver/steampath"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/ah_bin"
+	"github.com/xypwn/filediver/stingray/hd1"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
 	"github.com/xypwn/filediver/stingray/shading_environment"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
@@ -82,8 +83,9 @@ type App struct {
 	Hashes             map[stingray.Hash]string
 	ThinHashes         map[stingray.ThinHash]string
 	ArmorSets          map[stingray.Hash]datalib.ArmorSet
-	ArmorSetsSource    string // where ArmorSets came from (this build's tables, or embedded live copy)
-	EntitySource       string // where mounts, units and visibility masks come from (see entity_data.go)
+	ArmorSetsSource    string         // where ArmorSets came from (this build's tables, or embedded live copy)
+	HD1Assemblies      []hd1.Assembly // fork (FORK.md 128): mounted parts of the first game
+	EntitySource       string         // where mounts, units and visibility masks come from (see entity_data.go)
 	SkinOverrideGroups []datalib.UnitSkinOverrideGroup
 	WeaponPaintSchemes []datalib.WeaponCustomizableItem
 	AttachmentSlots    map[stingray.Hash]enum.WeaponCustomizationSlot

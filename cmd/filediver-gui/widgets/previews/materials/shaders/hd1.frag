@@ -41,6 +41,9 @@ void main() {
         n.x = -n.x;
         n = normalize(n);
     }
+    if (fragTangentViewPosition.z < fragTangentFragmentPosition.z) {
+        n = -n; // seen from behind, like the inside of a cape: light that side
+    }
 
     vec3 surface = vec3(1.0);
     if (hd1Maps.z != 0) {

@@ -274,6 +274,8 @@ type UnitPreviewState struct {
 	seeThroughItems  []seeThroughItem
 
 	armorSets                map[stingray.Hash]datalib.ArmorSet
+	hd1Dress                 hd1Dress // fork (FORK.md 128): what Helldivers 1 kits are assembled with
+	reloadKit                func()   // fork (FORK.md 128): assembles the shown kit again, if one is shown
 	selectedCamo             enum.CamouflageType
 	selectedSet              int64
 	getSelectedArchives      func() []stingray.Hash
@@ -683,6 +685,7 @@ func (pv *UnitPreviewState) removeRenderedObject(nodeId stingray.Hash) {
 
 func (pv *UnitPreviewState) Clear() {
 	pv.capeOwn, pv.capeUnits = nil, nil // fork (FORK.md 98)
+	pv.reloadKit = nil                  // fork (FORK.md 128)
 	pv.unitMasks = nil
 	pv.unitUdims = nil
 	pv.skyUnits = nil // fork: FORK.md 93
@@ -2247,6 +2250,8 @@ func (pv *UnitPreviewState) LoadArmorSetByKit(kitID uint32) bool {
 	pv.armorContextArchives = ctx
 	pv.selectedSet = int64(kitID)
 	pv.loadArmorSet(sets)
+	pv.reloadKit = func() { pv.LoadArmorSetByKit(kitID) } // fork (FORK.md 128)
+	pv.faceKit()
 	return true
 }
 
@@ -2257,6 +2262,7 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		return
 	}
 	pv.Clear()
+	armorSets = pv.hd1DressedKits(armorSets) // fork (FORK.md 128)
 	var selectedSet int
 	for idx := range armorSets {
 		if armorSets[idx].Id.Value == uint32(pv.selectedSet) {
@@ -2265,7 +2271,7 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		}
 	}
 	// Load avatar bone map for helldiver animations
-	avatarHash := stingray.Sum("content/fac_helldivers/cha_avatar/avatar_helldiver")
+	avatarHash := pv.kitAvatar() // fork (FORK.md 128)
 	avatarUnit := stingray.NewFileID(avatarHash, UNIT)
 	pv.loadBones(avatarHash)
 	// fork (FORK.md 84): the node map is nil until some other preview has been shown, so assembling
@@ -3142,6 +3148,9 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 
 	if imgui.Button(fnt.I.Home) {
 		pv.viewRotation = mgl32.Vec2{math.Pi, 0.0}
+		if pv.reloadKit != nil {
+			pv.faceKit() // fork (FORK.md 128)
+		}
 		pv.modelPos = mgl32.Vec4{0, 0, 0, 1}
 		for hash := range pv.objects {
 			for name := range pv.objects[hash] {

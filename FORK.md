@@ -788,7 +788,7 @@ Then upstream master was merged in, and on top of that:
 125. **Helldivers 1**: Filediver opens the first Helldivers game (2015, Steam app 394510). Settings >
     Game switches between the two games and finds each in the Steam library; the CLI takes the game's
     folder with `-g`. The game is read only and has no tables, so what needs Helldivers 2's tables
-    (armour kits, Game Stats, planets) stays empty.
+    (Game Stats, planets) stays empty.
     - *How it works*: package `stingray` lists the bundles (`hd1_edition.go`) and package
       `stingray/hd1` rewrites each file in Helldivers 2's layout as it is read, so the rest of
       Filediver works as it does for Helldivers 2: units, materials, textures, animations, state
@@ -810,6 +810,17 @@ Then upstream master was merged in, and on top of that:
     - Filediver no longer stays black on a screen that reports no refresh rate.
 126. **DXT3 and transparent DXT1 textures** decode (both were errors; Helldivers 1 has some).
     The CLI's `-T a,b` matches files of any of the types (it matched none).
+128. **Kit Assembler for Helldivers 1**: 22 armours, 24 helmets, 41 capes and the two perks that show
+    on the body, with the game's own names. The game has no kit tables: its LuaJIT settings scripts
+    are run by a small evaluator without any access to files or the system (`stingray/hd1/script`), and
+    `stingray/hd1/kits.go` reads the lists. Sets pair the pieces of one name, or those that are
+    unlocked together. Capes are models of their own, so the cape list swaps the model. "Mounted
+    parts" has vehicle guns and upgrades, exosuit arms, the cyborg boss's weapons and every weapon,
+    grenade and backpack on a dressed Helldiver. Kit ids are made up: 1xx armour, 2xx helmet,
+    3xx cape, 4xx heavy armour, 5xx all terrain boots, each with the number in the game's list.
+    Also for all units of Helldivers 1: meshes without a known name are drawn (the preview
+    left them out next to named ones, so armours had no suit and turrets missed parts), decal boxes
+    and damaged versions start hidden (Tree View shows them), and surfaces seen from behind are lit.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
