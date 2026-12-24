@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
@@ -129,7 +130,10 @@ func getModelMetadata(ctx *extractor.Context, doc *gltf.Document, extrasId strin
 	return
 }
 
-func overrideDuplicateModelMaterials(ctx *extractor.Context, doc *gltf.Document, imgOpts *extr_material.ImageOptions, materialOverrides map[stingray.ThinHash]stingray.Hash, modelMetadata map[string]any) (materials map[uint32]uint32, err error) {
+// overrideDuplicateModelMaterials returns the materials of a further copy of a model, by
+// material slot. In the first Helldivers game a unit has many meshes with slots of their
+// own, so there the result is meshMaterials: by the name of the mesh's node, then by slot.
+func overrideDuplicateModelMaterials(ctx *extractor.Context, doc *gltf.Document, imgOpts *extr_material.ImageOptions, materialOverrides map[stingray.ThinHash]stingray.Hash, modelMetadata map[string]any) (materials map[uint32]uint32, meshMaterials map[string]map[uint32]uint32, err error) {
 	if materialOverrides == nil {
 		return
 	}
@@ -147,10 +151,11 @@ func overrideDuplicateModelMaterials(ctx *extractor.Context, doc *gltf.Document,
 		return
 	}
 	if len(materialVariants) > 1 {
-		return nil, fmt.Errorf("unexpected extra variants when duplicating model")
+		return nil, nil, fmt.Errorf("unexpected extra variants when duplicating model")
 	}
 	materialSlots := materialVariants[0].MaterialHashToIndex
 	materials = make(map[uint32]uint32)
+	meshMaterials = make(map[string]map[uint32]uint32)
 	meshNodesIface, contains := modelMetadata["objects"]
 	if !contains {
 		err = fmt.Errorf("no objects to duplicate? Should not happen")
@@ -167,7 +172,15 @@ func overrideDuplicateModelMaterials(ctx *extractor.Context, doc *gltf.Document,
 			err = fmt.Errorf("object does not have a mesh? Should not happen")
 			return
 		}
+		var slotMaterials []uint32 // primitives with the same material share a slot
 		for idx, primitive := range doc.Meshes[*meshIdx].Primitives {
+			meshSlot := -1
+			if primitive.Material != nil {
+				if meshSlot = slices.Index(slotMaterials, *primitive.Material); meshSlot == -1 {
+					meshSlot = len(slotMaterials)
+					slotMaterials = append(slotMaterials, *primitive.Material)
+				}
+			}
 			slotExtras, ok := primitive.Extras.(map[string]stingray.ThinHash)
 			if !ok {
 				err = fmt.Errorf("failed to convert primitive extras to map[string]stingray.ThinHash")
@@ -181,6 +194,16 @@ func overrideDuplicateModelMaterials(ctx *extractor.Context, doc *gltf.Document,
 			materialIdx, contains := materialSlots[slot]
 			if !contains {
 				// I mean I assume they don't need to override every slot?
+				continue
+			}
+			if ctx.IsHD1() {
+				if meshSlot != -1 {
+					name := doc.Nodes[nodeIdx].Name
+					if meshMaterials[name] == nil {
+						meshMaterials[name] = make(map[uint32]uint32)
+					}
+					meshMaterials[name][uint32(meshSlot)] = materialIdx
+				}
 				continue
 			}
 			materials[uint32(idx)] = materialIdx
@@ -266,20 +289,24 @@ func AddOrDuplicateModel(ctx *extractor.Context, doc *gltf.Document, imgOpts *ex
 			return err
 		}
 
-		materials, err := overrideDuplicateModelMaterials(ctx, doc, imgOpts, materialOverrides, modelMetadata)
+		materials, meshMaterials, err := overrideDuplicateModelMaterials(ctx, doc, imgOpts, materialOverrides, modelMetadata)
 		if err != nil {
 			return err
 		}
 
 		translation, rotation, scale := obj.ToGLTF()
-		instanceList = append(instanceList, map[string]any{
+		instance := map[string]any{
 			"parent":      parentNode,
 			"translation": translation,
 			"rotation":    rotation,
 			"scale":       scale,
 			"materials":   materials,
 			"metadata":    levelMetadata,
-		})
+		}
+		if len(meshMaterials) > 0 {
+			instance["mesh_materials"] = meshMaterials
+		}
+		instanceList = append(instanceList, instance)
 		modelMetadata["filediver_instances"] = instanceList
 		extras[extrasId] = modelMetadata
 		doc.Extras = extras

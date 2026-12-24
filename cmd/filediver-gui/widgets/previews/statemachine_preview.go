@@ -165,6 +165,9 @@ func toImgui(a mgl32.Vec4) imgui.Vec4 {
 }
 
 func (pv *StateMachinePreview) drawLayer(idx int, layer state_machine.Layer) {
+	if pv.layerStates[idx].idx >= uint32(len(layer.States)) {
+		return
+	}
 	state := layer.States[pv.layerStates[idx].idx]
 	var childFlags = imgui.ChildFlagsFrameStyle | imgui.ChildFlagsAutoResizeY
 
@@ -375,6 +378,9 @@ func (pv *StateMachinePreview) Draw(name string) {
 
 func (pv *StateMachinePreview) sendEvent(event stingray.ThinHash) {
 	for idx, layer := range pv.Layers {
+		if pv.layerStates[idx].idx >= uint32(len(layer.States)) {
+			continue
+		}
 		state := layer.States[pv.layerStates[idx].idx]
 		if link, contains := state.StateTransitions[event]; contains {
 			pv.layerStates[idx].idx = link.Index
@@ -387,6 +393,10 @@ func (pv *StateMachinePreview) sendEvent(event stingray.ThinHash) {
 func (pv *StateMachinePreview) updateAvailableEvents() {
 	pv.availableEvents = pv.availableEvents[:0]
 	for idx, layer := range pv.Layers {
+		// A layer can have no default state (0xffffffff).
+		if pv.layerStates[idx].idx >= uint32(len(layer.States)) {
+			continue
+		}
 		for event := range layer.States[pv.layerStates[idx].idx].StateTransitions {
 			pv.availableEvents = append(pv.availableEvents, event)
 		}

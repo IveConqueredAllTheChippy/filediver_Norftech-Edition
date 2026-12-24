@@ -42,6 +42,7 @@ import (
 	extr_state_machine "github.com/xypwn/filediver/extractor/state_machine"
 	extr_strings "github.com/xypwn/filediver/extractor/strings"
 	extr_texture "github.com/xypwn/filediver/extractor/texture"
+	extr_timpani "github.com/xypwn/filediver/extractor/timpani"
 	extr_ttf "github.com/xypwn/filediver/extractor/ttf"
 	extr_unit "github.com/xypwn/filediver/extractor/unit"
 	extr_wwise "github.com/xypwn/filediver/extractor/wwise"
@@ -71,7 +72,7 @@ func VerifyGameDir(path string) error {
 		// We were given the "data" directory => go back
 		path = filepath.Dir(path)
 	}
-	if info, err := os.Stat(filepath.Join(path, "data", "settings.ini")); err != nil || !info.Mode().IsRegular() {
+	if info, err := os.Stat(filepath.Join(path, gameDataFolderName(path), "settings.ini")); err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("invalid game directory: %v: valid data directory not found", path)
 	}
 	return nil
@@ -406,7 +407,7 @@ func OpenGameDir(
 		}
 	}
 
-	dataPath := filepath.Join(gameDir, "data")
+	dataPath := filepath.Join(gameDir, gameDataFolderName(gameDir))
 	var dataDir *stingray.DataDir
 	if cacheData.Valid && cacheData.DataDir != nil {
 		dataDir = cacheData.DataDir
@@ -460,6 +461,9 @@ func OpenGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []string, language stingray.ThinHash, cache CacheData) (*App, error) {
 	var err error
 	trace("OpenDataDir done")
+	if dataDir.IsHD1 {
+		return openHD1GameData(dataDir, hashStrings, thinhashes, language, cache), nil
+	}
 	hashesMap := make(map[stingray.Hash]string)
 	for _, h := range hashStrings {
 		hashesMap[stingray.Sum(h)] = h
@@ -757,8 +761,8 @@ func (a *App) MatchingFiles(
 		}
 		if len(includeOnlyTypes) != 0 {
 			typeVariations := a.hashNameVariationsForMatch(id.Type)
-			if slices.ContainsFunc(includeOnlyTypes, func(includedType string) bool {
-				return !slices.Contains(typeVariations, includedType)
+			if !slices.ContainsFunc(includeOnlyTypes, func(includedType string) bool {
+				return slices.Contains(typeVariations, includedType)
 			}) {
 				continue
 			}
@@ -905,6 +909,8 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			} else {
 				extr = extr_wwise.ConvertBnk
 			}
+		case "timpani_bank": // fork (FORK.md 125): Helldivers 1
+			extr = extr_timpani.ExtractBank
 		case "material":
 			if extrFormat == "folder" {
 				extr = extr_material.ConvertToFolder

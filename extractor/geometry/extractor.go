@@ -1042,6 +1042,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 		var transformedPositions, transformedNormals bool = false, false
 		var previousPositionAccessor, previousNormalAccessor *gltf.Accessor
 		var visibilityMasks map[uint16]map[string]any
+		meshParent := parent
 		for j, group := range header.Groups {
 			// Check if this group is a gib or collision mesh, if it is skip it unless include gibs or include lods is set
 			var materialName string
@@ -1104,6 +1105,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 					break
 				}
 			}
+			transformMatrix = mgl32.Ident4() // fork: not the last group's, which has been converted
 			if transformBoneIdxGeo != -1 {
 				transformMatrix = unitInfo.Bones[transformBoneIdxGeo].Matrix
 			}
@@ -1117,8 +1119,18 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 			}
 
 			// Transform coordinates into glTF ones
-			if fbxConvertIdx == -1 {
+			// fork: units of the first game have no convert node, and AddSkeleton has converted their bones
+			if fbxConvertIdx == -1 && !(ctx.IsHD1() && skin != nil) {
 				transformMatrix = stingray.ToGLTFMatrix.Mul4(transformMatrix)
+			}
+
+			// fork: the moving parts of the first game's units are mostly meshes without skin
+			// weights: they hang from their node, with the vertices as they are stored.
+			if _, skinned := groupAttr[gltf.JOINTS_0]; ctx.IsHD1() && !skinned && skin != nil &&
+				ctx.RootFileID().Type == stingray.Sum("unit") &&
+				transformBoneIdxMesh >= 0 && int(transformBoneIdxMesh) < len(doc.Skins[*skin].Joints) {
+				meshParent = doc.Skins[*skin].Joints[transformBoneIdxMesh]
+				transformMatrix = mgl32.Ident4()
 			}
 
 			if positionAccessor, contains := groupAttr[gltf.POSITION]; contains {
@@ -1343,7 +1355,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 				}
 				doc.Nodes[node].Extras = extras
 			}
-			doc.Nodes[parent].Children = append(doc.Nodes[parent].Children, node)
+			doc.Nodes[meshParent].Children = append(doc.Nodes[meshParent].Children, node)
 			*meshNodes = append(*meshNodes, node)
 		}
 	}

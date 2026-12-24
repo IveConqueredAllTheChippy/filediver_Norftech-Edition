@@ -28,6 +28,7 @@ type Preferences struct {
 	TableKeyFile                   string                // fork: path of the user's own table key file (only the path, never the key)
 	PatchNotesHTML                 bool                  // fork: Game Stats patch notes as HTML instead of Markdown
 	PatchNotesDir                  string                // fork: folder the last patch notes were saved to
+	HD1Source, HD2Source           gameSource            // fork: where each game was last opened from (FORK.md 125)
 
 	// TODO: Consider if it makes sense to have
 	// this with the other preferences, since it

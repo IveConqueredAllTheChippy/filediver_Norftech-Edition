@@ -215,6 +215,7 @@ type guiApp struct {
 	extractorConfig             appconfig.Config
 	extractorConfigShowAdvanced bool
 	extractorConfigPath         string
+	pendingGame                 *gameSource // fork: chosen in Settings > Game (game_switch.go)
 	extractorConfigSearchQuery  string
 
 	logger *Logger
@@ -530,6 +531,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 	imutils.GlobalScale = state.GUIScale
 	a.applyPendingBuildSwitch()
+	a.applyPendingGameSwitch()
 	a.entityDataArrived()
 	if a.gameData != nil && a.preview == nil {
 		getOverride := a.assetOverride
@@ -908,6 +910,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.EndMenu()
 		}
 		if imgui.BeginMenu("Settings") {
+			a.drawGameMenu()
 			if imgui.MenuItemBool(fnt.I.Extension + " Extensions") {
 				a.popupManager.Open["Extensions"] = true
 			}

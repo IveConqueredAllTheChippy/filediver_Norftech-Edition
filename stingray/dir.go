@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"sync"
 )
 
 // Locus represents the location
@@ -57,6 +58,18 @@ type DataDir struct {
 	Bundles              []NXABundleInfo
 	SingleArchiveBundles map[Hash][NumDataType]DSARStructure // single-archive DSAR bundles that are non-NXA, e.g. localized audio
 	// === END                      === //
+
+	// === HELLDIVERS 1 ONLY FIELDS === //
+	IsHD1      bool
+	HD1Bundles map[Hash]*HD1Bundle
+	// Files made up for parts of a game file; see HD1Part.
+	HD1Parts map[FileID]HD1Part
+
+	hd1AdditiveOnce  sync.Once
+	hd1AdditiveClips map[Hash]bool // see HD1AdditiveClips
+	// Names of the slots in each material file: one file holds the materials of all the slots of a unit.
+	HD1MaterialSlots map[Hash][]ThinHash
+	// === END                      === //
 }
 
 // Opens the "data" game directory, reading all file metadata. Ctx allows for rough cancellation (before each archive open).
@@ -74,6 +87,9 @@ func OpenDataDirFS(ctx context.Context, fsys fs.FS, name string, onProgress func
 			err = fmt.Errorf("stingray: OpenDataDir: %w", err)
 		}
 	}()
+	if isHD1DataDir(fsys) {
+		return openDataDirHD1(ctx, fsys, name, onProgress)
+	}
 	if _, err := fs.Stat(fsys, "9ba626afa44a3aa3"); err == nil {
 		// package/boot archive exists -> fat edition
 		return openDataDirFat(ctx, fsys, name, onProgress)
@@ -126,7 +142,9 @@ func (d *DataDir) ReadAtMost(id FileID, typ DataType, nBytes int) ([]byte, error
 		nBytes = min(int(file.Files[typ].Size), nBytes)
 	}
 
-	if d.IsSlimEdition {
+	if d.IsHD1 {
+		return readConvertedHD1(d, id, file, typ, nBytes)
+	} else if d.IsSlimEdition {
 		return readNBytesSlim(d, file, typ, nBytes)
 	} else {
 		return readNBytesFat(d, file, typ, nBytes)
@@ -135,6 +153,22 @@ func (d *DataDir) ReadAtMost(id FileID, typ DataType, nBytes int) ([]byte, error
 
 func (d *DataDir) Read(id FileID, typ DataType) ([]byte, error) {
 	return d.ReadAtMost(id, typ, -1)
+}
+
+// ReadRaw is like [DataDir.Read], but returns the bytes as the game stores them,
+// also for Helldivers 1, whose files Read converts to Helldivers 2's layout.
+func (d *DataDir) ReadRaw(id FileID, typ DataType) ([]byte, error) {
+	if !d.IsHD1 {
+		return d.Read(id, typ)
+	}
+	files := d.Files[id]
+	if len(files) == 0 {
+		return nil, ErrFileNotExist
+	}
+	if !files[0].Files[typ].Exists() || typ == DataGPU {
+		return nil, ErrFileDataTypeNotExist
+	}
+	return readNBytesHD1(d, files[0], typ, int(files[0].Files[typ].Size))
 }
 
 // RawRange is a range of bytes in one file of the data directory.
@@ -152,11 +186,25 @@ type RawRange struct {
 // be used to tell whether a file changed between game versions without
 // reading it. Returns nil if the file has no such part.
 func (d *DataDir) RawRanges(file FileInfo, typ DataType) ([]RawRange, error) {
-	if !file.Files[typ].Exists() {
+	if !file.Files[typ].Exists() || (d.IsHD1 && typ == DataGPU) {
 		return nil, nil
 	}
 	if d.IsSlimEdition {
 		return rawRangesSlim(d, file, typ)
+	}
+	if d.IsHD1 && typ == DataMain {
+		// The chunks that hold the file; they may hold parts of others too.
+		bundle := d.HD1Bundles[file.ArchiveID]
+		first := file.Files[typ].Offset / hd1ChunkSize
+		end := (file.Files[typ].Offset+uint64(file.Files[typ].Size)-1)/hd1ChunkSize + 1
+		if bundle == nil || end >= uint64(len(bundle.Chunks)) {
+			return nil, fmt.Errorf("invalid range in bundle %v", file.ArchiveID)
+		}
+		return []RawRange{{
+			File:   fmt.Sprintf("%016x", file.ArchiveID.Value),
+			Offset: bundle.Chunks[first],
+			Size:   bundle.Chunks[end] - bundle.Chunks[first],
+		}}, nil
 	}
 	return []RawRange{{
 		File:   fmt.Sprintf("%016x%v", file.ArchiveID.Value, typ.ArchiveFileExtension()),

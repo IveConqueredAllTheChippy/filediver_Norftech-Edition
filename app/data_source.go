@@ -33,10 +33,16 @@ func OpenDataSource(ctx context.Context, src, build string) (dd *stingray.DataDi
 }
 
 // DataSourceFolder is the data folder OpenDataSource reads for a game folder or a data folder
-// (not for a version archive): src/data when there is one, else src.
+// (not for a version archive): src/data (src/contents for the first Helldivers game) when
+// there is one, else src.
 func DataSourceFolder(src string) string {
-	if _, err := os.Stat(filepath.Join(src, "data")); err == nil {
-		return filepath.Join(src, "data")
+	if dir := filepath.Join(src, gameDataFolderName(src)); isDir(dir) {
+		return dir
 	}
 	return src
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }

@@ -442,7 +442,9 @@ def add_state_machine(gltf: Dict, node: Dict):
         layer_empty.parent = state_machine_empty
         layer_empty.empty_display_size = 0.1
         layer_empty.empty_display_type = "CUBE"
-        layer_empty.state = layer.default_state
+        # Helldivers 1 has layers that start in no state (0xffffffff); show their first one
+        default_state = layer.default_state if layer.default_state < len(layer.states) else 0
+        layer_empty.state = default_state
         for collection in obj.users_collection:
             collection.objects.link(layer_empty)
 
@@ -461,7 +463,7 @@ def add_state_machine(gltf: Dict, node: Dict):
         layer_channelbag = layer_keyframe_strip.channelbags.new(slot=slot)
         layer_fcurves = layer_channelbag.fcurves
         state_curve = layer_fcurves.new("state")
-        keyframe = state_curve.keyframe_points.insert(1, layer.default_state)
+        keyframe = state_curve.keyframe_points.insert(1, default_state)
         keyframe.interpolation = "CONSTANT"
         for action_layer in layer_action.layers:
             for strip in action_layer.strips:
@@ -800,6 +802,12 @@ def add_state_machine(gltf: Dict, node: Dict):
 
     obj.animation_data.action = None
 
+def instance_mesh_materials(mesh_materials: Dict[str, Dict[str, int]], object: Object, name: str) -> Dict[str, int]:
+    """Helldivers 1: the materials of one mesh of an instance, by material slot"""
+    # Blender adds .001 and so on to names that are taken
+    materials = mesh_materials.get(name) or mesh_materials.get(re.sub(r"\.\d{3,}$", "", name)) or {}
+    return {slot: material for slot, material in materials.items() if int(slot) < len(object.material_slots)}
+
 def main():
     parser = ArgumentParser("hd2_accurate_blender_importer")
     parser.add_argument("input_model", type=Path, help="Path to filediver-exported .glb to import into a .blend file")
@@ -917,9 +925,12 @@ def main():
                 new_child[key] = value
             for child in object.children:
                 new_nested_child = bpy.data.objects.new(child.name, child.data)
-                if instance["materials"] != None and len(new_nested_child.material_slots) > 0:
+                instance_materials = instance["materials"]
+                if instance.get("mesh_materials"):
+                    instance_materials = instance_mesh_materials(instance["mesh_materials"], new_nested_child, child.name)
+                if instance_materials != None and len(new_nested_child.material_slots) > 0:
                     new_nested_child.data = new_nested_child.data.copy()
-                    for slotIdx, materialIdx in instance["materials"].items():
+                    for slotIdx, materialIdx in instance_materials.items():
                         material = gltf["materials"][materialIdx]
                         new_nested_child.material_slots[int(slotIdx)].material = bpy.data.materials[material["name"]]
                         loader: FilediverMaterialLoaderInterface = None

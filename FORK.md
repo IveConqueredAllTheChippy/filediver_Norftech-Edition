@@ -785,6 +785,31 @@ Then upstream master was merged in, and on top of that:
     27 s, cached 1.6 s). A cache is used only while the build's index file is unchanged; the 12
     most recently opened builds keep theirs (about 20 MB each), older ones are removed.
     gridharness `-cachedir DIR -opentime` times a load.
+125. **Helldivers 1**: Filediver opens the first Helldivers game (2015, Steam app 394510). Settings >
+    Game switches between the two games and finds each in the Steam library; the CLI takes the game's
+    folder with `-g`. The game is read only and has no tables, so what needs Helldivers 2's tables
+    (armour kits, Game Stats, planets) stays empty.
+    - *How it works*: package `stingray` lists the bundles (`hd1_edition.go`) and package
+      `stingray/hd1` rewrites each file in Helldivers 2's layout as it is read, so the rest of
+      Filediver works as it does for Helldivers 2: units, materials, textures, animations, state
+      machines, bones, levels, packages, texts, shading environments. One material file holds the
+      materials of a whole unit; they show up as `unit#slot`. Language and other variants of a file
+      show up as `name#variant`.
+    - *Preview and export*: materials have their own shader (`shaders/hd1.frag`, a look-alike) and glTF
+      materials (`extractor/material/hd1.go`). Parts without skin weights hang from their bone in
+      exports. Lua is LuaJIT 2.0 (`inspect/luajit.go`), sound is Timpani (`stingray/timpani`, Ogg
+      Vorbis or wav, with play buttons in the preview).
+    - *Names*: `hashes/hd1_names.txt` and `hd1_thinnames.txt`, found from nothing but the game's own
+      files and guessing: 2,636 of 7,184 names, most models and levels but few of the models' textures.
+    - *Not read*: level flow, paths and themes; particle effects and fonts only as readable fields.
+    - *Tests*: `HD1_CONTENTS=<game>\contents go test ./stingray/hd1` converts every file of an
+      installed game. `cmd/tools/hd1index` lists the files of a game folder.
+    - The Blender importer gives each mesh of a copied unit its own materials (`mesh_materials`) and
+      accepts state machine layers without a default state. Exports work with an older importer, too,
+      but copies of a unit in a level then keep the first one's materials.
+    - Filediver no longer stays black on a screen that reports no refresh rate.
+126. **DXT3 and transparent DXT1 textures** decode (both were errors; Helldivers 1 has some).
+    The CLI's `-T a,b` matches files of any of the types (it matched none).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

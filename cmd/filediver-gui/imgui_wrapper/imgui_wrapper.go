@@ -234,6 +234,9 @@ func Main(title string, options Options) error {
 		monitor := C.glfwGetPrimaryMonitor()
 		videoMode := C.glfwGetVideoMode(monitor)
 		state.FrameRate = float64(videoMode.refreshRate)
+		if state.FrameRate <= 0 { // virtual screens may not tell; nothing would be drawn
+			state.FrameRate = 60
+		}
 	}
 	if options.OnInitWindow != nil {
 		if err := options.OnInitWindow(&state); err != nil {

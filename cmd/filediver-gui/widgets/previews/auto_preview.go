@@ -30,6 +30,7 @@ import (
 	"github.com/xypwn/filediver/stingray/shading_environment"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
+	"github.com/xypwn/filediver/stingray/timpani"
 	"github.com/xypwn/filediver/stingray/ttf"
 	"github.com/xypwn/filediver/stingray/unit/material"
 	"github.com/xypwn/filediver/stingray/unit/texture"
@@ -338,6 +339,22 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 				title += " - " + label // FORK.md item 88
 			}
 			pv.previews.audio.LoadStream(title, stream.Data, stream.Err, false)
+		}
+	case stingray.Sum("timpani_bank"): // fork (FORK.md 125): Helldivers 1
+		pv.previews.audio.ClearStreams()
+		pv.activeType = AutoPreviewAudio
+		if err := loadFiles(stingray.DataMain, stingray.DataStream); err != nil {
+			pv.err = err
+			return
+		}
+		pv.previews.audio.Title = pv.lookupHash(fileID.Name)
+		sounds, err := timpani.LoadBank(data[stingray.DataMain], data[stingray.DataStream])
+		if err != nil {
+			pv.err = fmt.Errorf("loading sound bank: %w", err)
+			return
+		}
+		for _, sound := range sounds {
+			pv.previews.audio.AddTimpaniSound(pv.lookupHash(sound.Name), sound)
 		}
 	case stingray.Sum("bik"), stingray.Sum("bk2"):
 		pv.activeType = AutoPreviewVideo

@@ -154,7 +154,8 @@ func getDataFileModTimes(gameDir string) (map[string]time.Time, error) {
 		}
 		return nil
 	}
-	if err := collect(filepath.Join(gameDir, "data"), "data/"); err != nil {
+	name := gameDataFolderName(gameDir)
+	if err := collect(filepath.Join(gameDir, name), name+"/"); err != nil {
 		return nil, err
 	}
 	// data/game holds the tables; a folder with only archives (an exported

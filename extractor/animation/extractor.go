@@ -231,6 +231,9 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 			ctx.Warnf("writing gltf animation %v: %v", path.String(), err)
 			continue
 		}
+		// The first Helldivers game calls the root node of its units "root".
+		isRoot := doc.Nodes[targetNode].Name == "StingrayEntityRoot" ||
+			(ctx.IsHD1() && doc.Nodes[targetNode].Name == "root")
 
 		var posKeyframes, scaleKeyframes []VectorKeyframe
 		var rotKeyframes []QuaternionKeyframe
@@ -254,7 +257,7 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 				// basis matrix of the bone rather than modifying the translation, but I don't know if that's
 				// feasible with GLTF - maybe theres an extension for additive animations?
 				translation = translation.Add(doc.Nodes[targetNode].Translation)
-			} else if doc.Nodes[targetNode].Name == "StingrayEntityRoot" {
+			} else if isRoot {
 				translation = gltfConvertQuat.Rotate(translation)
 			}
 			positions = append(positions, translation)
@@ -295,7 +298,7 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 				vec := mgl32.Vec4(doc.Nodes[targetNode].Rotation)
 				addRot := vec.Quat().Mul(rotation.Quaternion)
 				data = addRot.V.Vec4(addRot.W)
-			} else if doc.Nodes[targetNode].Name == "StingrayEntityRoot" {
+			} else if isRoot {
 				gltfConvertedRot := gltfConvertQuat.Mul(rotation.Quaternion)
 				data = gltfConvertedRot.V.Vec4(gltfConvertedRot.W)
 			}

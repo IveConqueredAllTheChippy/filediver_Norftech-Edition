@@ -86,6 +86,13 @@ const skydomeFolder = "art_shared/skydome/"
 // editorSkydomeFolder holds the editor's stand-in sky dome unit (fork, FORK.md 96).
 const editorSkydomeFolder = "core/editor_slave/units/skydome/"
 
+// Helldivers 1 levels (FORK.md 125) place boxes that show what is drawn inside them: a
+// decal on the ground (2,998 of them) and an effect. As solid boxes they hide the level.
+const (
+	hd1DecalBox  = "0xc73a286bb9bbe78f"
+	hd1EffectBox = "0x60c3b1a2aa00d8bf"
+)
+
 // classifySkyUnit says whether a unit belongs to the sky, from its name, its mesh names
 // and its material names (any of them may be unknown hashes like "0x...").
 func classifySkyUnit(unitName string, meshNames, materialNames []string) skyUnitKind {
@@ -95,6 +102,9 @@ func classifySkyUnit(unitName string, meshNames, materialNames []string) skyUnit
 		}
 	}
 	unitName = strings.ToLower(unitName)
+	if unitName == hd1DecalBox || unitName == hd1EffectBox {
+		return skyUnitDome
+	}
 	if strings.Contains(unitName, editorSkydomeFolder) {
 		// fork (FORK.md 96): the editor's stand-in sky (core/editor_slave/units/skydome/skydome).
 		return skyUnitDome

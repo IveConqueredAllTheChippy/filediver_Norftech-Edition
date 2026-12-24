@@ -981,6 +981,9 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			return uint32(i), nil
 		}
 	}
+	if isHD1Material(mat) {
+		return addHD1Material(ctx, mat, doc, imgOpts, matName), nil
+	}
 	usedTextures := make(map[string]uint32)
 	var baseColorTexture *gltf.TextureInfo
 	var metallicRoughnessTexture *gltf.TextureInfo

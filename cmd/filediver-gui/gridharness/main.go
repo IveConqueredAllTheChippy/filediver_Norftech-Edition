@@ -99,7 +99,17 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		a = &app.App{DataDir: dd, Hashes: hashes.NameMap(), ThinHashes: hashes.ThinNameMap()}
+		if dd.IsHD1 {
+			app.Load.Quick = true
+			a, err = app.OpenGameData(dd, hashes.ParseHashes(hashes.Hashes), hashes.ParseHashes(hashes.ThinHashes),
+				stingray_strings.LanguageFriendlyNameToHash["English (US)"])
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				os.Exit(1)
+			}
+		} else {
+			a = &app.App{DataDir: dd, Hashes: hashes.NameMap(), ThinHashes: hashes.ThinNameMap()}
+		}
 	} else {
 		openStart := time.Now()
 		a, _, err = app.OpenGameSource(context.Background(), *dir, *build,
