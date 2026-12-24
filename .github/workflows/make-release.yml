@@ -70,6 +70,7 @@ jobs:
           mkdir -p out bundle
           go build -trimpath -buildvcs=false -ldflags="$V -H=windowsgui -extldflags=-static" -o out/filediver-gui-windows.exe ./cmd/filediver-gui
           go build -trimpath -buildvcs=false -ldflags="$V -H=windowsgui -extldflags=-static" -o bundle/hd2stats.exe ./cmd/hd2stats
+          go build -trimpath -buildvcs=false -ldflags="$V -H=windowsgui -extldflags=-static" -o bundle/hd2planets.exe ./cmd/hd2planets
           go build -trimpath -buildvcs=false -ldflags="$V -extldflags=-static" -o bundle/filediver.exe ./cmd/filediver-cli # cgo: Bink 2 decoder
           CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="$V" -o bundle/filediver-nameguess.exe ./cmd/filediver-nameguess
           for t in addnames gamestats usedin; do
@@ -114,6 +115,7 @@ jobs:
           # The GUI's Settings > Extensions unpacks these as they are: the program sits at the top.
           7z a out/filediver-nameguess-windows.zip ./bundle/filediver-nameguess.exe >/dev/null
           7z a out/hd2stats-windows.zip ./bundle/hd2stats.exe >/dev/null
+          7z a out/hd2planets-windows.zip ./bundle/hd2planets.exe >/dev/null
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
@@ -136,7 +138,7 @@ jobs:
         run: |
           set -e
           V="-s -w -X main.version=$TAG"
-          mkdir -p out filediver-cli nameguess hd2stats
+          mkdir -p out filediver-cli nameguess hd2stats hd2planets
           go build -trimpath -buildvcs=false -ldflags="$V" -o out/filediver-gui-linux ./cmd/filediver-gui
           cp README.md LICENSE filediver-cli/
           go build -trimpath -buildvcs=false -ldflags="$V" -o filediver-cli/filediver ./cmd/filediver-cli
@@ -145,6 +147,8 @@ jobs:
           (cd nameguess && zip ../out/filediver-nameguess-linux.zip filediver-nameguess)
           go build -trimpath -buildvcs=false -ldflags="$V" -o hd2stats/hd2stats ./cmd/hd2stats
           (cd hd2stats && zip ../out/hd2stats-linux.zip hd2stats)
+          go build -trimpath -buildvcs=false -ldflags="$V" -o hd2planets/hd2planets ./cmd/hd2planets
+          (cd hd2planets && zip ../out/hd2planets-linux.zip hd2planets)
       - uses: actions/upload-artifact@v4
         with:
           name: linux

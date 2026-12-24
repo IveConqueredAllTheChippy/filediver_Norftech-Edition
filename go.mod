@@ -14,6 +14,7 @@ require (
 	github.com/go-gl/gl v0.0.0-20231021071112-07e5d0ea2e71
 	github.com/go-gl/mathgl v1.2.0
 	github.com/gobwas/glob v0.2.3
+	github.com/gracefulearth/flatsphere v0.2.1
 	github.com/hellflame/argparse v1.12.2
 	github.com/iancoleman/strcase v0.3.0
 	github.com/jfreymuth/vorbis v1.0.2

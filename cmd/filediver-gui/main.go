@@ -38,6 +38,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	preview_common "github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
+	"github.com/xypwn/filediver/cmd/internal/planetview"
 	"github.com/xypwn/filediver/cmd/internal/statsview"
 	"github.com/xypwn/filediver/config"
 	datalib "github.com/xypwn/filediver/datalibrary"
@@ -187,6 +188,8 @@ type guiApp struct {
 	gameStats           statsview.Window
 	gameStatsSrc        *statsview.Source // opened game data as the Game Stats window sees it
 	isGameStatsOpen     bool
+	planets             planetview.Window
+	isPlanetsOpen       bool
 	nameGuesser         nameGuesserWindow
 	isNameGuesserOpen   bool
 	patchExporter       patchExporterWindow
@@ -699,6 +702,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 			imgui.InternalDockBuilderDockWindow(animationsWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(kitAssemblerWindowName, bottomRightID)
 			imgui.InternalDockBuilderDockWindow(gameStatsWindowName, bottomRightID)
+			imgui.InternalDockBuilderDockWindow(planetsWindowName, topRightID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.FolderEye+" Visibility Mask Selection", sideBarID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.AccountTree+" Object Hierarchy", sideBarID)
 			imgui.InternalDockBuilderDockWindow(fnt.I.DirectionsRun+" Select Animation", sideBarID)
@@ -729,6 +733,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawAnimationsWindow()
 	a.drawKitAssemblerWindow()
 	a.drawGameStatsWindow()
+	a.drawPlanetsWindow()
 	a.drawNameGuesserWindow()
 	a.drawPatchExporterWindow()
 	a.drawCompanionWindow()
@@ -866,6 +871,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(animationsWindowName, "", &a.isAnimationsOpen, true)
 			imgui.MenuItemBoolPtrV(kitAssemblerWindowName, "", &a.isKitAssemblerOpen, true)
 			imgui.MenuItemBoolPtrV(gameStatsWindowName, "", &a.isGameStatsOpen, true)
+			imgui.MenuItemBoolPtrV(planetsWindowName, "", &a.isPlanetsOpen, true)
 			imgui.MenuItemBoolPtrV(nameGuesserWindowTitle, "", &a.isNameGuesserOpen, true)
 			imgui.MenuItemBoolPtrV(patchExporterWindowTitle, "", &a.isPatchExporterOpen, true)
 			imgui.MenuItemBoolPtrV(companionWindowTitle, "", &a.isCompanionOpen, true)

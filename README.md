@@ -51,6 +51,11 @@ launch, compare builds, export patch notes. It is in the release zip and as `hd2
 same release. It needs no game files for the shipped history; File > Read the Steam install (or a game
 folder) adds the stats of the installed build. It shares Filediver's added builds.
 
+### Planets on its own (hd2planets, optional)
+`hd2planets.exe` is the Planets window as a small program of its own: Helldivers 2's planets as an
+interactive globe (with the ship's holotable, if you like) and as flat maps. It reads the planets from
+your own game folder.
+
 ### Filediver CLI (command-line interface)
 The CLI is in the release zip. The program is called `filediver.exe` (or just `filediver` on Linux).
 See [usage](#usage).
@@ -216,6 +221,13 @@ anti-cheat.
   the Bile Titan's area attacks no longer tear its body.
 - Clips of the release-day builds play on the right bones too (the resupply and support weapon pods);
   `cmd/tools/legacyanim` checks a build's units for the two causes.
+
+### Planets (Tools menu)
+- Every planet in the game's files as the ship's hologram table draws it, on or off the current war map.
+- Drag to turn, wheel to zoom, right drag to walk around the holotable, click a city to pick it.
+- Flat map: 14 projections of the same surface, among them the Euler spiral, orange wedges, Mercator and
+  the circle around a place of your choice. Drag turns the globe under the map, right drag moves the map.
+- City spots of most planets are worked out from the game's placement steps and marked as unconfirmed.
 
 ### Game Stats (Tools menu)
 - The game's settings tables as a catalogue: stratagems, weapons, throwables, backpacks and other gear,

@@ -1,0 +1,213 @@
+planet	number	city	size	position
+SUPER EARTH	0	EAGLEOPOLIS	Mega City	checked
+SUPER EARTH	1	ADMINISTRATIVE CENTER 02	Mega City	checked
+SUPER EARTH	2	REMEMBRANCE	Mega City	checked
+SUPER EARTH	3	YORK SUPREME	Mega City	checked
+SUPER EARTH	4	PORT MERCY	Mega City	checked
+SUPER EARTH	5	PROSPERITY CITY	Mega City	checked
+SUPER EARTH	6	EQUALITY-ON-SEA	Mega City	checked
+ZEA RUGOSIA	0	NEW COB	Town	worked out
+ZEA RUGOSIA	1	GENE	Settlement	worked out
+ZEA RUGOSIA	2	STARPASS	City	worked out
+FORT UNION	0	OTARU'S PLEDGE	Town	worked out
+FORT UNION	1	XIAMEN ANEW	City	worked out
+FORT UNION	2	MUNITION CITY	Town	worked out
+FORT UNION	3	NEW HOPE CITY	Mega City	worked out
+VOLTERRA	0	SCARLET HAVEN	Town	worked out
+VOLTERRA	1	EDWARD'S GRAVE	Town	worked out
+VOLTERRA	2	LIGHT-OF-LIBERTY	Mega City	worked out
+CRUCIBLE	0	KURRI KURRI	Settlement	worked out
+CRUCIBLE	1	ANNWN	Town	worked out
+CRUCIBLE	2	AGARTHA	Mega City	worked out
+CRUCIBLE	3	PROMINENCE	Mega City	worked out
+FORT SANCTUARY	0	NEW YEARNING CITY	Mega City	worked out
+SEYSHEL BEACH	0	ACCOUNTANT GRAEBER	Town	worked out
+SEYSHEL BEACH	1	BEACHVIEW	Settlement	worked out
+SEYSHEL BEACH	2	THE VILLAS	City	worked out
+SEYSHEL BEACH	3	NEW ALEXANDRIA	Mega City	worked out
+SOLGHAST	0	LUXE POINT	Settlement	worked out
+SOLGHAST	1	SHADY OAKS	Town	worked out
+SOLGHAST	2	DOSTOINSTVO	City	worked out
+DILUVIA	0	GRACIOUS LIBERTY	Town	worked out
+DILUVIA	1	LUSCIOUS LIBERTY	City	worked out
+DILUVIA	2	COUNCILLOR RORA	City	worked out
+EMERIA	0	NEW ASPIRATION CITY	Mega City	worked out
+FENMIRE	0	BRAWFERMLAND	Town	worked out
+FENMIRE	1	NEW ABERDEEN	Mega City	worked out
+FENMIRE	2	SAORSA GLEN	Mega City	worked out
+CARAMOOR	0	LEMURIA RISING	City	worked out
+CARAMOOR	1	PIONEER'S DREAM	City	worked out
+CARAMOOR	2	BASE CAMP 8	City	worked out
+MYRIUM	0	PILOT'S BERTH	City	worked out
+MYRIUM	1	PLETHORA	Town	worked out
+MYRIUM	2	ANTBOOT	City	worked out
+KERTH SECUNDUS	0	SCHOLAR'S MOOR	Town	worked out
+KERTH SECUNDUS	1	BLESTRAIL	Town	worked out
+KERTH SECUNDUS	2	HILDOARA CENTRAL	Mega City	worked out
+PARSH	0	PORUGU	City	worked out
+PARSH	1	PADOSAN	Mega City	worked out
+IRULTA	0	RECON HEIGHTS	Settlement	worked out
+IRULTA	1	SILO A	Town	worked out
+IRULTA	2	VOTER'S FALLOW	City	worked out
+EMORATH	0	FARMHANDSTOWN	Town	worked out
+EMORATH	1	FORT BOUNTY	Settlement	worked out
+EMORATH	2	FUTURIA	Mega City	worked out
+TARSH	0	FORTITUDE	Settlement	worked out
+TARSH	1	FREEDOM'S TORCH	Settlement	worked out
+TARSH	2	FEARLESS HOLLOW	Settlement	worked out
+JULHEIM	0	FROSTOWN	Mega City	worked out
+CRIMSICA	0	LIL'OME	Settlement	worked out
+CRIMSICA	1	LLANFAIRPWLLGWYNGYLLGOGERYCHWYRNDROBWLLLLANTYSILIOGOGOGOCH II	City	worked out
+VELD	0	CLE ELUM REDIVIVA	Town	worked out
+VELD	1	LAELIA	Mega City	worked out
+ALTA V	0	PORTE LIBERTÉ	Town	worked out
+ALTA V	1	UNDERVATTEN	Settlement	worked out
+URSICA XI	0	NEW KATHMANDU	Town	worked out
+URSICA XI	1	PO'S RAVENNA	City	worked out
+REGNUS	0	PEOPLE'S HAND	Town	worked out
+REGNUS	1	TOPSOIL	Town	worked out
+REGNUS	2	HUMAN WILL	City	worked out
+VALMOX	0	REBELSGRAVE	Settlement	worked out
+VALMOX	1	REFORMED-BY-TRUTH	City	worked out
+VALMOX	2	OBEDIENCE	City	worked out
+GRAFMERE	0	GRAFSART	City	worked out
+GRAFMERE	1	GRAFSWALLIT	Settlement	worked out
+GRAFMERE	2	GRAFSEAD	Mega City	worked out
+OASIS	0	RESPITE	City	worked out
+GENESIS PRIME	0	MALLSTRIP NODES	Town	worked out
+GENESIS PRIME	1	BIRTH	City	worked out
+TRANDOR	0	NYA SKELLEFTEA	City	worked out
+TRANDOR	1	ÖDESHÖGRE	Settlement	worked out
+TRANDOR	2	GOTHENBURG III	City	worked out
+LIBERTY RIDGE	0	VANQUISHMENT	Settlement	worked out
+LIBERTY RIDGE	1	FREECREST	City	worked out
+PÖPLI IX	0	RESILIENCE	Town	worked out
+PÖPLI IX	1	HOT GATES	City	worked out
+BEKVAM III	0	CONVENIENCE	Town	worked out
+BEKVAM III	1	FIREFLY MEADOWS	City	worked out
+VERNEN WELLS	0	BLACKVEIN MINES	Settlement	worked out
+VERNEN WELLS	1	BENEVOLENCE	Town	worked out
+VERNEN WELLS	2	ANNE'S VIGIL	Town	worked out
+AURORA BAY	0	BATU BELIG	City	worked out
+AURORA BAY	1	EAGLEMOUNT	Town	worked out
+GAELLIVARE	0	VÁHTJER	Settlement	worked out
+GAELLIVARE	1	MALMBERGET	Mega City	worked out
+VOG-SOJOTH	0	HAERSTVIK	Town	worked out
+FENRIR III	0	LOKAHEIM	Town	worked out
+FENRIR III	1	PSEUDOTOPIA	Town	worked out
+FENRIR III	2	FAMEWOLF PEAK	Mega City	worked out
+TURING	0	CHATOYANT	City	worked out
+TURING	1	CARBONDALE	Town	worked out
+TURING	2	PERIWINKLE MILLS	City	worked out
+DARIUS II	0	BUJU	City	worked out
+ACAMAR IV	0	DEMOCRACY ALWAYS	Settlement	worked out
+ACAMAR IV	1	ERIDANI	City	worked out
+ACHERNAR SECUNDUS	0	CURRENCY	Town	worked out
+ACHERNAR SECUNDUS	1	NEW NEWTONVILLE	City	worked out
+ACHERNAR SECUNDUS	2	OL' OLDHAM	City	worked out
+ACHIRD III	0	TIMELY	Town	worked out
+ACHIRD III	1	APPROVAL CITY	City	worked out
+ACHIRD III	2	OLD BRANCH	City	worked out
+ADHARA	0	TRAITOR'S END	Settlement	worked out
+ADHARA	1	STRENGTH	City	worked out
+ALAIRT III	0	GREATER STOROUSE	Town	worked out
+ALAIRT III	1	NEW STOROUSE	Town	worked out
+ALAIRT III	2	SHED	Town	worked out
+ALAIRT III	3	FREE TRADE	Mega City	worked out
+ALAMAK VII	0	KESUMA	Town	worked out
+ALAMAK VII	1	UNGU	City	worked out
+ALAMAK VII	2	NO COMPOUND	Settlement	worked out
+ALAMAK VII	3	FILIBUSTER	Mega City	worked out
+ALARAPH	0	PERMACURIS	City	worked out
+ALARAPH	1	HANGAR 6	City	worked out
+ALATHFAR XI	0	(no name yet)	City	worked out
+ALATHFAR XI	1	WORKSONG	Town	worked out
+ALATHFAR XI	2	SEVERITY	Mega City	worked out
+ANDAR	0	NEW TOKYO	Mega City	worked out
+ASPEROTH PRIME	0	ASPEN HILLS	City	worked out
+ASPEROTH PRIME	1	MEGACORPUS	City	worked out
+CAPH	0	EASTCLEFT	City	worked out
+CAPH	1	KINABATANGAN	City	worked out
+CAPH	2	DOWNPOUR	City	worked out
+DRAUPNIR	0	EIGHTRINGS	City	worked out
+DRAUPNIR	1	BROKER'S WEALTH	City	worked out
+MORT	0	SAPPHIRE LAKE	City	worked out
+INGMAR	0	FORT SANGUINE	Settlement	worked out
+INGMAR	1	KNIGHT'S HONOR	Settlement	worked out
+INGMAR	2	SEVENSEAL	Mega City	worked out
+CHARBAL-VII	0	UTOPIA VAREN	Settlement	worked out
+CHOEPESSA IV	0	HILJAISUUS	Town	worked out
+CHOEPESSA IV	1	KALASATAMA	City	worked out
+CHOEPESSA IV	2	YDINKESKUSTA	Mega City	worked out
+CHOEPESSA IV	3	EVOLUTION PLATS	Settlement	worked out
+CLAORELL	0	MAJOSYRI	City	worked out
+CLAORELL	1	QUASAR	City	worked out
+CLAORELL	2	ZENITH	Mega City	worked out
+CLASA	0	SYCAMORE GARDENS	Settlement	worked out
+CLASA	1	KODIAK FALLS	Town	worked out
+CLASA	2	VOTING DISTRICT F-012357	City	worked out
+ERATA PRIME	0	NEW DA NANG	Town	worked out
+ERATA PRIME	1	PHAM'S SITE	Settlement	worked out
+ERATA PRIME	2	OLD CHEMLAND	Town	worked out
+GATRIA	0	ALTONBURG	Settlement	worked out
+GATRIA	1	ERSATZ	City	worked out
+HERTHON SECUNDUS	0	PENSCEWT	Town	worked out
+HERTHON SECUNDUS	1	EAGLE'S LIKENESS	Town	worked out
+HERTHON SECUNDUS	2	CONSENSUS	City	worked out
+HEZE BAY	0	UNANIMITY	City	worked out
+HEZE BAY	1	UNISON	City	worked out
+HORT	0	ON-EARSAHOU	City	worked out
+HORT	1	CLOCKSTOP	City	worked out
+HORT	2	MAGNITUDE	City	worked out
+HYDROBIUS	0	GENERATORSVILLE	City	worked out
+KARLIA	0	ADNAN	City	worked out
+LESATH	0	SERENITY SUMMIT	Town	worked out
+LESATH	1	MORSKIE OKO	Town	worked out
+LESATH	2	CRYSTAL SLOPES	City	worked out
+LESATH	3	BUCU'S REST	Mega City	worked out
+MALEVELON CREEK	0	LIFEBLOOD	Settlement	worked out
+MALEVELON CREEK	1	REQUIEM	Settlement	worked out
+MALEVELON CREEK	2	DIVER'S REST	Town	worked out
+MARFARK	0	TECHNOLOCKIA ALLATEED	Settlement	worked out
+MARFARK	1	DOGTOWN	Mega City	worked out
+MARTALE	0	SONGGUO CUN	Settlement	worked out
+MARTALE	1	XIN FUZHOU	City	worked out
+MATAR BAY	0	PARRHESIA	City	worked out
+MATAR BAY	1	ISEGORIA	Town	worked out
+MINTORIA	0	SEORAKSAN	Settlement	worked out
+MINTORIA	1	GYEONGSEONG	Town	worked out
+PEACOCK	0	QUASAR	Settlement	worked out
+PEACOCK	1	SYZYGY	Town	worked out
+PHACT BAY	0	OLD DOVE	Town	worked out
+PHACT BAY	1	BRNO	City	worked out
+PHACT BAY	2	NEW EAGLE	Mega City	worked out
+POLARIS PRIME	0	VILHELMINA DOROTHEA FREDRIKA	City	worked out
+POLARIS PRIME	1	MOGO PLAINS	Town	worked out
+POLARIS PRIME	2	KALASATAMA PORT	City	worked out
+PRASA	0	HANDAKAS	Town	worked out
+PRASA	1	HAKU CITY	City	worked out
+RIRGA BAY	0	BLIGHTSMURK	Town	worked out
+RIRGA BAY	1	BASE CAMP 8	Mega City	worked out
+RIRGA BAY	2	ZONE 3	City	worked out
+SENGE 23	0	EXALT	Town	worked out
+SENGE 23	1	EAGLESTAR ETERNAL	Settlement	worked out
+SHETE	0	HOLL	City	worked out
+TIEN KWAN	0	FOUNDRY	Mega City	worked out
+TIEN KWAN	1	STEEL RESOLVE	Mega City	worked out
+UBANEA	0	FREEDOM ETERNAL	Town	worked out
+UBANEA	1	NUOVA ROMA	City	worked out
+VARYLIA 5	0	SEQUIM	City	worked out
+WASAT	0	MIRAGE	City	worked out
+WASAT	1	DRYWELL	Mega City	worked out
+VEGA BAY	0	ONSEN	Settlement	worked out
+VEGA BAY	1	GIRI	Town	worked out
+VEGA BAY	2	SAPPORO	Town	worked out
+ZZANIAH PRIME	0	GEMSTELLE GENERATOR	Settlement	worked out
+CYBERSTAN	0	TRANSCENDENCE	Mega City	fixed in files
+CYBERSTAN	1	AUTONOMY	Settlement	fixed in files
+CYBERSTAN	2	STAR KIELD	City	fixed in files
+CYBERSTAN	3	OMNIPARITUS	Town	fixed in files
+CYBERSTAN	4	SOLIDARITET	Settlement	fixed in files
+CYBERSTAN	5	URSOOT NINE	City	fixed in files
+CYBERSTAN	6	LURZA	Town	fixed in files
+CYBERSTAN	7	CAMRAT FOR	Town	fixed in files
