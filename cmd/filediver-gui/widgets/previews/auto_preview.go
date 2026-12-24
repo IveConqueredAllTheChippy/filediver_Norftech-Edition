@@ -24,6 +24,7 @@ import (
 	"github.com/xypwn/filediver/exec"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
+	"github.com/xypwn/filediver/stingray/bitmapfont"
 	"github.com/xypwn/filediver/stingray/entity"
 	"github.com/xypwn/filediver/stingray/inspect"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
@@ -50,6 +51,7 @@ const (
 	AutoPreviewMaterial
 	AutoPreviewXAML
 	AutoPreviewFont
+	AutoPreviewBitmapFont
 	AutoPreviewPackage
 	AutoPreviewStateMachine
 	AutoPreviewAnimation
@@ -74,6 +76,7 @@ type AutoPreview struct {
 		material     *MaterialPreview
 		xaml         *XamlPreview
 		font         *FontPreview
+		bitmapFont   *BitmapFontPreview
 		stateMachine *StateMachinePreview
 		animation    *AnimationPreview
 		inspect      *InspectPreview
@@ -142,6 +145,7 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 	pv.previews.material = NewMaterialPreview()
 	pv.previews.xaml = NewXamlPreview()
 	pv.previews.font = NewFontPreview()
+	pv.previews.bitmapFont = NewBitmapFontPreview()
 	pv.previews.stateMachine = NewStateMachinePreview(cfg, pv.lookupHash, pv.lookupThinHash)
 	pv.previews.stateMachine.SetMode(ReadableTree)
 	pv.previews.animation = NewAnimationPreview(pv.lookupHash, pv.lookupThinHash, AnimationPreviewOnly)
@@ -156,6 +160,7 @@ func (pv *AutoPreview) Delete() {
 	pv.previews.texture.Delete()
 	pv.previews.xaml.Delete()
 	pv.previews.font.Delete()
+	pv.previews.bitmapFont.Delete()
 }
 
 func (pv *AutoPreview) Err() error {
@@ -171,7 +176,8 @@ func (pv *AutoPreview) ActiveType() AutoPreviewType {
 }
 
 func (pv *AutoPreview) NeedCJKFont() bool {
-	return pv.previews.strings.NeedCJKFont()
+	return pv.previews.strings.NeedCJKFont() ||
+		pv.activeType == AutoPreviewBitmapFont && pv.previews.bitmapFont.NeedCJKFont()
 }
 
 func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, maxVideoVerticalResolution int, colorGrading stingray.FileID, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) {
@@ -511,6 +517,37 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			pv.err = fmt.Errorf("loading ttf/otf into preview: %w", err)
 			return
 		}
+	case stingray.Sum("font"): // fork (FORK.md 130): Helldivers 1
+		pv.activeType = AutoPreviewBitmapFont
+		if err := loadFiles(stingray.DataMain); err != nil {
+			pv.err = err
+			return
+		}
+		font, err := bitmapfont.Load(data[stingray.DataMain])
+		if err != nil {
+			pv.err = fmt.Errorf("loading font: %w", err)
+			return
+		}
+		var tex []byte
+		for typ := range stingray.NumDataType {
+			b, _, err := pv.getResourceGenerator(false)(stingray.NewFileID(fileID.Name, stingray.Sum("texture")), typ)
+			if err != nil {
+				pv.err = fmt.Errorf("loading the font's texture: %w", err)
+				return
+			}
+			tex = append(tex, b...)
+		}
+		r := bytes.NewReader(tex)
+		if _, err := texture.DecodeInfo(r); err != nil {
+			pv.err = fmt.Errorf("loading the font's texture: %w", err)
+			return
+		}
+		img, err := dds.Decode(r, false)
+		if err != nil {
+			pv.err = fmt.Errorf("loading the font's texture: %w", err)
+			return
+		}
+		pv.previews.bitmapFont.Load(font, img.Image)
 	default:
 		pv.activeType = AutoPreviewInspect
 		pv.loadInspect(fileID)
@@ -629,6 +666,8 @@ func (pv *AutoPreview) Draw(name string) bool {
 		pv.previews.xaml.Draw(name)
 	case AutoPreviewFont:
 		pv.previews.font.Draw(name)
+	case AutoPreviewBitmapFont:
+		pv.previews.bitmapFont.Draw(name)
 	case AutoPreviewStateMachine:
 		pv.previews.stateMachine.Draw(name)
 	case AutoPreviewAnimation:

@@ -184,6 +184,7 @@ var Extractable = map[string]bool{
 	"otf":            true,
 	"xaml":           true,
 	"timpani_bank":   true, // fork (FORK.md 125)
+	"font":           true, // fork (FORK.md 130)
 	// fork (FORK.md 101-103): own export formats
 	"config":                      true,
 	"render_config":               true,

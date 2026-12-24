@@ -29,6 +29,7 @@ import (
 	extr_ah_bin "github.com/xypwn/filediver/extractor/ah_bin"
 	extr_animation "github.com/xypwn/filediver/extractor/animation"
 	extr_bik "github.com/xypwn/filediver/extractor/bink"
+	extr_bitmapfont "github.com/xypwn/filediver/extractor/bitmapfont"
 	extr_bones "github.com/xypwn/filediver/extractor/bones"
 	extr_entity "github.com/xypwn/filediver/extractor/entity"
 	extr_geogroup "github.com/xypwn/filediver/extractor/geometry_group"
@@ -918,6 +919,8 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			}
 		case "timpani_bank": // fork (FORK.md 125): Helldivers 1
 			extr = extr_timpani.ExtractBank
+		case "font": // fork (FORK.md 130): Helldivers 1
+			extr = extr_bitmapfont.Extract
 		case "material":
 			if extrFormat == "folder" {
 				extr = extr_material.ConvertToFolder

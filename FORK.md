@@ -801,7 +801,7 @@ Then upstream master was merged in, and on top of that:
       Vorbis or wav, with play buttons in the preview).
     - *Names*: `hashes/hd1_names.txt` and `hd1_thinnames.txt`, found from nothing but the game's own
       files and guessing: 2,636 of 7,184 names, most models and levels but few of the models' textures.
-    - *Not read*: level flow, paths and themes; particle effects and fonts only as readable fields.
+    - *Not read*: level flow, paths and themes; particle effects only as readable fields.
     - *Tests*: `HD1_CONTENTS=<game>\contents go test ./stingray/hd1` converts every file of an
       installed game. `cmd/tools/hd1index` lists the files of a game folder.
     - The Blender importer gives each mesh of a copied unit its own materials (`mesh_materials`) and
@@ -814,6 +814,8 @@ Then upstream master was merged in, and on top of that:
     new install, so package `steampath` (`FindApp`) also looks at the library folders themselves, at
     Steam's app manifests, at the usual library places and next to the other game. If Helldivers 1 still
     isn't found, Filediver asks for its folder. Used for both games.
+130. **Helldivers 1 fonts**: `font` files show text in the font (type your own) and all its characters, and
+    export as a BMFont `.fnt` with a `.png`. Reader: `stingray/bitmapfont`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
