@@ -65,8 +65,8 @@ type DataDir struct {
 	// Files made up for parts of a game file; see HD1Part.
 	HD1Parts map[FileID]HD1Part
 
-	hd1AdditiveOnce  sync.Once
-	hd1AdditiveClips map[Hash]bool // see HD1AdditiveClips
+	hd1MadeMu sync.Mutex
+	hd1Made   map[string]any // see HD1Once; a sync.Map would break the cache's struct hash
 	// Names of the slots in each material file: one file holds the materials of all the slots of a unit.
 	HD1MaterialSlots map[Hash][]ThinHash
 	// === END                      === //

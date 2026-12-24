@@ -464,11 +464,20 @@ func readNBytesHD1(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte,
 	return b, nil
 }
 
-// HD1AdditiveClips keeps the result of find, which lists the animations that are added
-// onto others. Only package stingray/hd1, which can read state machines, calls this.
-func (d *DataDir) HD1AdditiveClips(find func() map[Hash]bool) map[Hash]bool {
-	d.hd1AdditiveOnce.Do(func() { d.hd1AdditiveClips = find() })
-	return d.hd1AdditiveClips
+// HD1Once returns what create made the first time it was called with this key.
+// Package stingray/hd1 keeps what it has worked out about the whole game with it.
+func (d *DataDir) HD1Once(key string, create func() any) any {
+	d.hd1MadeMu.Lock()
+	f, ok := d.hd1Made[key]
+	if !ok {
+		if d.hd1Made == nil {
+			d.hd1Made = make(map[string]any)
+		}
+		f = sync.OnceValue(create)
+		d.hd1Made[key] = f
+	}
+	d.hd1MadeMu.Unlock()
+	return f.(func() any)()
 }
 
 // ReadHD1 reads the unpacked main data of one file variant in a bundle.

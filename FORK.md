@@ -810,6 +810,17 @@ Then upstream master was merged in, and on top of that:
     - Filediver no longer stays black on a screen that reports no refresh rate.
 126. **DXT3 and transparent DXT1 textures** decode (both were errors; Helldivers 1 has some).
     The CLI's `-T a,b` matches files of any of the types (it matched none).
+129. **Helldivers 1 diver animations**: every armour, helmet and cape of the first game plays the
+     player character's 367 clips, in Preview, in the Animations window and in the model export (with
+     "Enable animations"). The game animates an invisible stand-in and hangs the outfit onto it, so
+     Filediver gives each piece the stand-in's skeleton, and shows the stand-in in the starting outfit.
+     Characters and elites that share a skeleton with a sibling (admiral, engineer, scientist, ...) get
+     its clips the same way. Bones that the game moves by physics (capes) keep their rest pose.
+     Clips without a known name are labelled with the events that start them. The Animations window
+     seats divers on the bike, APC, tank destroyer, exosuits, manned turret and dropship, with the
+     seats, enter and exit clips from the game's own settings. Also fixed, for both games: a diver
+     seated in Preview had no textures. (`stingray/hd1/diver.go`, `restpose.go`, `clipnames.go`,
+     `extractor/vehicle_scene/hd1.go`.)
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -6,6 +6,7 @@ package hd1
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"math"
 
@@ -30,8 +31,11 @@ const (
 // same in both games.
 //
 // Clips made to be added onto another pose are marked in Helldivers 2 by scales
-// that are not a number. Here only the state machines know (see additiveClips).
-func convertAnimation(raw []byte, additive bool) ([]byte, error) {
+// that are not a number. Here only the state machines know (see clipUses).
+//
+// rest is the rest pose of the bones, for those that the clip leaves to the
+// game's physics (see avatarRest). It may be nil.
+func convertAnimation(raw []byte, additive bool, rest []boneRest) ([]byte, error) {
 	r := &reader{b: raw}
 	version := r.u32()
 	numBones := r.u32()
@@ -55,6 +59,10 @@ func convertAnimation(raw []byte, additive bool) ([]byte, error) {
 		return nil, errTruncated
 	}
 	initial := r.bytes(int(numBones) * boneSize)
+	var still []bool // bones that get their rest pose
+	if !additive && len(rest) == int(numBones) {
+		still = physicsBones(initial, mode, raw[r.pos:], rest)
+	}
 
 	var keys writer
 	type beat struct{ time, name uint32 }
@@ -66,12 +74,19 @@ func convertAnimation(raw []byte, additive bool) ([]byte, error) {
 		}
 		switch kind >> 14 {
 		case 2, 3: // position, rotation
-			keys.u16(kind)
 			n := 2 + 6
 			if kind>>14 == 3 {
 				n = 2 + 4
 			}
-			keys.b = append(keys.b, r.bytes(n)...)
+			key := r.bytes(n)
+			if kind&0xf == 0 && len(key) > 0 && binary.LittleEndian.Uint16(key) == 0 {
+				continue // repeats the initial pose, and two keys at one time make the preview divide by 0
+			}
+			if bone := int(kind&0x3ff0) >> 4; bone < len(still) && still[bone] {
+				continue
+			}
+			keys.u16(kind)
+			keys.b = append(keys.b, key...)
 			continue
 		case 1:
 			return nil, fmt.Errorf("unknown key %#x", kind)
@@ -86,13 +101,18 @@ func convertAnimation(raw []byte, additive bool) ([]byte, error) {
 			keys.u16(kind)
 			done = true
 		case animKeyPosition, animKeyRotation:
-			keys.u16(kind)
-			keys.u32(uint32(r.u16()))
+			bone := r.u16()
 			n := 4 + 12
 			if kind == animKeyRotation {
 				n = 4 + 16
 			}
-			keys.b = append(keys.b, r.bytes(n)...)
+			key := r.bytes(n)
+			if len(key) > 0 && binary.LittleEndian.Uint32(key) == 0 || int(bone) < len(still) && still[bone] {
+				continue
+			}
+			keys.u16(kind)
+			keys.u32(uint32(bone))
+			keys.b = append(keys.b, key...)
 		default:
 			return nil, fmt.Errorf("unknown key %#x", kind)
 		}
@@ -111,12 +131,19 @@ func convertAnimation(raw []byte, additive bool) ([]byte, error) {
 	flags := make([]byte, (3*int(numBones)+15)/16*2)
 	if mode == animInitialPacked {
 		for i := range 3 * int(numBones) {
+			if bone := i / 3; i%3 != 2 && still != nil && still[bone] {
+				continue
+			}
 			flags[i/8] |= 1 << (i % 8)
 		}
 	}
 	w.b = append(w.b, flags...)
 	for i := range int(numBones) {
-		w.b = append(w.b, initial[i*boneSize:(i+1)*boneSize]...)
+		if still != nil && still[i] {
+			w.put(rest[i])
+		} else {
+			w.b = append(w.b, initial[i*boneSize:(i+1)*boneSize]...)
+		}
 		if mode == animInitialPacked {
 			var scale uint16 // half float, stored as difference from 1
 			if additive {
@@ -140,13 +167,21 @@ func convertAnimation(raw []byte, additive bool) ([]byte, error) {
 	return w.b, nil
 }
 
-// additiveClips returns the clips that the game's state machines add onto other clips.
-func additiveClips(d *stingray.DataDir) map[stingray.Hash]bool {
+// clipUse is what the state machines tell about a clip.
+type clipUse struct {
+	additive bool // added onto other clips
+	avatar   bool // played by the Helldivers
+	unit     stingray.Hash
+	events   []stingray.ThinHash // that start it in that unit
+}
+
+// clipUses returns how the game's state machines use their clips.
+func clipUses(d *stingray.DataDir) map[stingray.Hash]clipUse {
 	if d == nil {
 		return nil
 	}
-	return d.HD1AdditiveClips(func() map[stingray.Hash]bool {
-		clips := make(map[stingray.Hash]bool)
+	return d.HD1Once("clips", func() any {
+		clips := make(map[stingray.Hash]clipUse)
 		for id := range d.Files {
 			if id.Type != typeStateMachine {
 				continue
@@ -160,17 +195,26 @@ func additiveClips(d *stingray.DataDir) map[stingray.Hash]bool {
 				continue
 			}
 			for _, layer := range sm.Layers {
-				for _, state := range layer.States {
+				events := StateEvents(layer)
+				for i, state := range layer.States {
 					for _, clip := range state.AnimationHashes {
-						if state.Additive {
-							clips[clip] = true
+						use := clips[clip]
+						use.additive = use.additive || state.Additive
+						use.avatar = use.avatar || id.Name == Avatar
+						// The files come in random order, the name must not depend on it.
+						if use.unit.Value == 0 || use.unit != Avatar && (id.Name == Avatar || id.Name.Value < use.unit.Value) {
+							use.unit, use.events = id.Name, nil
 						}
+						if use.unit == id.Name && len(use.events) == 0 {
+							use.events = events[i]
+						}
+						clips[clip] = use
 					}
 				}
 			}
 		}
 		return clips
-	})
+	}).(map[stingray.Hash]clipUse)
 }
 
 // convertBones adds the list of detail level distances, which Helldivers 1 does not have.

@@ -16,6 +16,7 @@ import (
 
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
+	"github.com/xypwn/filediver/stingray/hd1"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	"github.com/xypwn/filediver/stingray/unit"
 )
@@ -32,14 +33,15 @@ var (
 // Clip is one animation file.
 type Clip struct {
 	Anim     stingray.Hash
-	Label    string  // display name
-	Event    string  // diver clips: the state machine event that plays it
-	Group    string  // "vehicle" (the unit's own), "loose" (in its folder, not linked), "<short>" (diver clip named after the unit) or "generic"
-	Length   float32 // seconds, 0 if unreadable
-	Seats    []int   // diver clips: indices into Info.Seats it most likely belongs to
-	State    string  // own clips: the state machine state that first plays it ("layer/state")
-	Loop     bool    // own clips: that state loops
-	Additive bool    // own clips: that state is additive
+	Label    string        // display name
+	Event    string        // diver clips: the state machine event that plays it
+	Group    string        // "vehicle" (the unit's own), "loose" (in its folder, not linked), "<short>" (diver clip named after the unit) or "generic"
+	Length   float32       // seconds, 0 if unreadable
+	Seats    []int         // diver clips: indices into Info.Seats it most likely belongs to
+	State    string        // own clips: the state machine state that first plays it ("layer/state")
+	Loop     bool          // own clips: that state loops
+	Additive bool          // own clips: that state is additive
+	With     stingray.Hash // diver clips: the unit's own clip that plays along (0: found by name)
 }
 
 // Blend is a blend state of the unit's state machine: several clips mixed by weights.
@@ -61,7 +63,8 @@ type Seat struct {
 // Info is what Inspect finds for a vehicle.
 type Info struct {
 	Vehicle      stingray.Hash
-	Short        string // event prefix used for diver clips, e.g. "lav", "frv"
+	Avatar       stingray.Hash // the diver unit of this game
+	Short        string        // event prefix used for diver clips, e.g. "lav", "frv"
 	VehicleClips []Clip
 	DiverClips   []Clip
 	Seats        []Seat
@@ -126,7 +129,8 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 	if err != nil {
 		return nil, fmt.Errorf("vehicle unit: %w", err)
 	}
-	info := &Info{Vehicle: vehicle}
+	info := &Info{Vehicle: vehicle, Avatar: AvatarOf(read)}
+	isHD1 := info.Avatar != Avatar
 
 	// short name: last path component ("lav", "frv_supply", ...)
 	full := lookupHash(vehicle)
@@ -180,15 +184,29 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 			}
 			idx := map[stingray.Hash]int{}
 			for li, l := range sm.Layers {
+				var events [][]stingray.ThinHash
+				if isHD1 {
+					events = hd1.StateEvents(l)
+				}
 				for si, s := range l.States {
 					state := stateLabel(li, si, s, lookupHash)
+					eventLabel := ""
+					if isHD1 {
+						if eventLabel = hd1.EventLabel(events[si], lookupThin); eventLabel != "" {
+							state = fmt.Sprintf("layer %d / %v", li+1, eventLabel)
+						}
+					}
 					var members []int
 					for _, h := range s.AnimationHashes {
 						i, ok := idx[h]
 						if !ok {
 							i = len(info.VehicleClips)
 							idx[h] = i
-							info.VehicleClips = append(info.VehicleClips, Clip{Anim: h, Label: shortAnimName(lookupHash(h)), Group: "vehicle", Length: clipLength(read, h), State: state, Loop: s.Loop, Additive: s.Additive})
+							label := shortAnimName(lookupHash(h))
+							if isHD1 && strings.HasPrefix(label, "0x") {
+								label = hd1.ClipLabel(h, eventLabel)
+							}
+							info.VehicleClips = append(info.VehicleClips, Clip{Anim: h, Label: label, Group: "vehicle", Length: clipLength(read, h), State: state, Loop: s.Loop, Additive: s.Additive})
 						}
 						members = append(members, i)
 					}
@@ -242,6 +260,10 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 				}
 			}
 		}
+	}
+
+	if isHD1 {
+		return info, inspectHD1(read, info, ui)
 	}
 
 	// diver clips: avatar state machine events named after the vehicle
