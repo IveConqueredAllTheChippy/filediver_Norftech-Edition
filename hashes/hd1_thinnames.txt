@@ -200,7 +200,11 @@ c_bomb
 c_box
 c_box_03
 c_box_04
+c_bridge
 c_bunker
+c_chestbig
+c_chestsmall_01
+c_chestsmall_02
 c_collision
 c_collision_01
 c_collision_02
@@ -264,8 +268,10 @@ c_structure
 c_structure_dmg
 c_table
 c_torso
+c_tree
 c_triggerbox
 c_tube
+c_wire
 camera_bias_dist
 cannon_left
 cannon_right
@@ -749,6 +755,9 @@ g_body_cannon
 g_body_damaged
 g_body_dead
 g_body_death
+g_body_death1
+g_body_death2
+g_body_death3
 g_body_dmg
 g_body_dmg1
 g_body_dmg2
@@ -773,9 +782,11 @@ g_bot_normal
 g_bot_perfect
 g_bottom_platform
 g_box
+g_bridge
 g_bug_boss
 g_bug_scout
 g_bug_scout_jumping
+g_bug_scout_jumping_fans
 g_bug_warrior
 g_bug_warrior_commander
 g_bug_warrior_commander_dmg1
@@ -793,6 +804,7 @@ g_building
 g_bullets
 g_bunker
 g_bush
+g_cable
 g_camera
 g_camera_mesh
 g_canister
@@ -803,10 +815,14 @@ g_cap
 g_cape
 g_cape_alpine
 g_cape_ranger
+g_cargoplatform_01
 g_casing
 g_chair
 g_character_admiral
 g_character_scientist
+g_chestbig
+g_chestsmall_01
+g_chestsmall_02
 g_claw_01
 g_claw_02
 g_claw_03
@@ -881,6 +897,12 @@ g_drone_backpack_pickup
 g_drum
 g_dummy
 g_effect
+g_egg
+g_egg_01
+g_egg_02
+g_egg_03
+g_egg_destroyed
+g_eggs
 g_elite_body
 g_elite_body_dmg1
 g_elite_body_dmg2
@@ -903,6 +925,7 @@ g_flamethrower
 g_flare
 g_flare_ball
 g_flare_ball_blue
+g_floor_part
 g_fog
 g_foot
 g_foot01
@@ -990,6 +1013,7 @@ g_hologram
 g_hose
 g_house
 g_house_broken
+g_house_part
 g_hunter
 g_hunter_dmg1
 g_hunter_dmg2
@@ -1027,6 +1051,7 @@ g_level30_armor
 g_level30_body
 g_level30_coat
 g_level30_helmet
+g_liana
 g_lid
 g_light
 g_light_1
@@ -1068,6 +1093,7 @@ g_mine
 g_minigun_mag
 g_minigun_mag_damaged
 g_missile
+g_missile_arms
 g_missile_launcher
 g_missile_launcher_pickup
 g_missile_platform
@@ -1084,6 +1110,7 @@ g_pillar
 g_pipe
 g_pipe_left
 g_pipe_right
+g_pipes
 g_plane
 g_planet
 g_planets
@@ -1227,8 +1254,11 @@ g_target
 g_target_computer
 g_targeter
 g_tentacle
+g_tentacles
 g_terrain_boot_left
 g_terrain_boot_right
+g_throne
+g_throne_dmg
 g_thruster_left
 g_thruster_right
 g_tip_1
@@ -1242,8 +1272,10 @@ g_top_plate
 g_track_left
 g_track_right
 g_tracks_right
+g_tree
 g_trickster
 g_tripod_head
+g_tripwire
 g_tube
 g_tube_liquid
 g_turbinecover
@@ -1279,6 +1311,7 @@ g_wing_2_broken
 g_wing_3
 g_wing_3_blue
 g_wing_3_broken
+g_wire
 galactic_campaign_provinggrounds
 galactic_campaign_racedefeat_bugs
 galactic_campaign_racedefeat_cyborgs
@@ -1357,6 +1390,9 @@ global_lighting_skin
 global_shadow_mask
 global_shadow_mask_clouds
 global_shadow_mask_fill
+global_shadow_mask_slice0
+global_shadow_mask_slice1
+global_shadow_mask_slice2
 glossiness
 glow
 glyph
@@ -2074,6 +2110,7 @@ j_minigun_house
 j_minigun_mag
 j_minigun_muzzle
 j_missile
+j_missile_arms
 j_missile_attach
 j_missile_muzzle
 j_missile_platform
@@ -3220,6 +3257,11 @@ menu_select_disabled
 menu_select_planet
 menu_select_planet_locked
 menu_select_territory
+menu_ship_warp
+menu_ship_warp_end
+menu_spaceship_idle
+menu_spaceship_idle_stop
+menu_spaceship_leave
 menu_talk
 menu_talk_stop
 mera
@@ -3647,6 +3689,9 @@ self_illumination_multiplier
 shadow
 shadow_blocker
 shadow_cutter
+shadow_cutter_slice0
+shadow_cutter_slice1
+shadow_cutter_slice2
 shadow_plane
 sheath
 shield_activate
