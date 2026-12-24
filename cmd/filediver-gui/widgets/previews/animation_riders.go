@@ -119,7 +119,7 @@ func (pv *UnitPreviewState) AddRider(avatar stingray.Hash, seat stingray.ThinHas
 	pv.root.children = append(pv.root.children, stingray.NewFileID(r.node, UNIT))
 	pv.riders = append(pv.riders, r)
 	pv.updateRiders()
-	return nil
+	return pv.finalizeObjectMaterials() // else the diver's textures never arrive and it stays black
 }
 
 func errOrMissing(err error) error {

@@ -18,6 +18,7 @@ import (
 	"github.com/xypwn/filediver/exec"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/ah_bin"
+	"github.com/xypwn/filediver/stingray/hd1"
 	"github.com/xypwn/filediver/stingray/shading_environment"
 )
 
@@ -277,6 +278,11 @@ func (c *Context) ExistsRaw(id stingray.FileID, typ stingray.DataType) bool {
 // IsHD1 reports whether the files come from the first Helldivers game.
 func (c *Context) IsHD1() bool {
 	return c.dataDir != nil && c.dataDir.IsHD1
+}
+
+// HD1ClipName labels an animation of the first Helldivers game without a known name.
+func (c *Context) HD1ClipName(clip stingray.Hash) string {
+	return hd1.NameClip(c.dataDir, clip, c.LookupThinHash)
 }
 
 // Runner gets the runner.

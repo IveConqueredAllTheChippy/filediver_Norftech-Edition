@@ -88,6 +88,8 @@ func NameAnimation(ctx *extractor.Context, path stingray.Hash) string {
 		pathList = append(pathList, filepath.Base(animationParent))
 		slices.Reverse(pathList)
 		animationName = strings.Join(pathList, "/")
+	} else if ctx.IsHD1() && strings.HasPrefix(animationName, "0x") {
+		animationName = ctx.HD1ClipName(path)
 	}
 	return animationName
 }
@@ -228,7 +230,11 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 	for boneIdx := uint32(0); boneIdx < animInfo.Header.BoneCount; boneIdx += 1 {
 		targetNode, err := getTargetNode(doc, boneInfo, boneIdx, scope)
 		if err != nil {
-			ctx.Warnf("writing gltf animation %v: %v", path.String(), err)
+			// The first game's helmets, capes and bodies play the Helldiver's clips with
+			// some of the Helldiver's bones each, so there it is no reason to warn.
+			if !ctx.IsHD1() {
+				ctx.Warnf("writing gltf animation %v: %v", path.String(), err)
+			}
 			continue
 		}
 		// The first Helldivers game calls the root node of its units "root".

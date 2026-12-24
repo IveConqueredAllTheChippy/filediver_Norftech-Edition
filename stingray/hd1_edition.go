@@ -386,7 +386,7 @@ func openDataDirHD1(ctx context.Context, fsys fs.FS, dirPath string, onProgress 
 		HD1Bundles: make(map[Hash]*HD1Bundle),
 		HD1Parts:   make(map[FileID]HD1Part),
 
-		hd1AdditiveOnce: new(sync.Once),
+		hd1MadeMu: new(sync.Mutex),
 
 		HD1MaterialSlots: make(map[Hash][]ThinHash),
 	}
@@ -466,14 +466,23 @@ func readNBytesHD1(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte,
 	return b, nil
 }
 
-// HD1AdditiveClips keeps the result of find, which lists the animations that are added
-// onto others. Only package stingray/hd1, which can read state machines, calls this.
-func (d *DataDir) HD1AdditiveClips(find func() map[Hash]bool) map[Hash]bool {
-	if d.hd1AdditiveOnce == nil {
-		return nil // not a Helldivers 1 folder
+// HD1Once returns what create made the first time it was called with this key.
+// Package stingray/hd1 keeps what it has worked out about the whole game with it.
+func (d *DataDir) HD1Once(key string, create func() any) any {
+	if d.hd1MadeMu == nil {
+		return create() // not a Helldivers 1 folder
 	}
-	d.hd1AdditiveOnce.Do(func() { d.hd1AdditiveClips = find() })
-	return d.hd1AdditiveClips
+	d.hd1MadeMu.Lock()
+	f, ok := d.hd1Made[key]
+	if !ok {
+		if d.hd1Made == nil {
+			d.hd1Made = make(map[string]any)
+		}
+		f = sync.OnceValue(create)
+		d.hd1Made[key] = f
+	}
+	d.hd1MadeMu.Unlock()
+	return f.(func() any)()
 }
 
 // ReadHD1 reads the unpacked main data of one file variant in a bundle.

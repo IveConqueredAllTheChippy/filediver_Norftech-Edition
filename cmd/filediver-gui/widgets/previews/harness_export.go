@@ -145,6 +145,10 @@ func (t *UnitThumbnails) HarnessRenderRider(id, avatar stingray.Hash, seat sting
 		if unitClip.Value != 0 {
 			pv.animation.sampleTime = at
 			pv.animation.play = false
+		} else {
+			for _, r := range pv.riders { // the unit has no clip for this: the diver plays alone
+				r.anim.sampleTime, r.anim.play = at, false
+			}
 		}
 		pv.updateRiders()
 		pv.applyDefaultVisibilityMasks()

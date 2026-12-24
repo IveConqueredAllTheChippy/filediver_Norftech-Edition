@@ -226,6 +226,18 @@ func convertUnit(d *stingray.DataDir, name stingray.Hash, raw []byte) (main, gpu
 	if exists(typeStateMachine) {
 		hdr.StateMachine = name
 	}
+	var outfit map[stingray.ThinHash]stingray.Hash // material files of the avatar's outfit
+	if d != nil {
+		if name == Avatar {
+			if m, err := u.dress(d); err == nil {
+				outfit = m
+			}
+		} else if hdr.StateMachine.Value == 0 && hdr.Bones.Value != 0 {
+			if from, ok := u.animatedBy(d, name); ok {
+				hdr.Bones, hdr.StateMachine = from, from
+			}
+		}
+	}
 	meshes, visible := u.drawnMeshes()
 
 	// Every mesh gets a layout of its own, also where meshes share a geometry (and its
@@ -391,7 +403,11 @@ func convertUnit(d *stingray.DataDir, name stingray.Hash, raw []byte) (main, gpu
 			w.u32(slot.Value)
 		}
 		for _, slot := range slots {
-			w.u64(d.HD1SubMaterial(u.material, slot).Value)
+			file := u.material
+			if f, ok := outfit[slot]; ok {
+				file = f
+			}
+			w.u64(d.HD1SubMaterial(file, slot).Value)
 		}
 	}
 

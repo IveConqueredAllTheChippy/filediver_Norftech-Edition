@@ -74,7 +74,7 @@ func Export(opts Options) extractor.ExtractFunc {
 		}
 
 		if len(opts.Divers) > 0 {
-			did := stingray.NewFileID(Avatar, typeUnit)
+			did := stingray.NewFileID(AvatarOf(ctx.Read), typeUnit)
 			dctx := ctx.WithFileID(did).WithConfig(quiet)
 			d0, s0 := len(doc.Nodes), len(doc.Skins)
 			sceneBefore := len(doc.Scenes[0].Nodes)

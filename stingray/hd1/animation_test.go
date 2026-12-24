@@ -55,7 +55,7 @@ func TestConvertAnimationAdditive(t *testing.T) {
 		}
 		w.u16(animKeyEnd)
 		for _, additive := range []bool{false, true} {
-			b, err := convertAnimation(w.b, additive)
+			b, err := convertAnimation(w.b, additive, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

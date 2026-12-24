@@ -63,7 +63,12 @@ func Convert(d *stingray.DataDir, id stingray.FileID, typ stingray.DataType, raw
 	case typeTexture:
 		return convertTexture(raw)
 	case typeAnimation:
-		return convertAnimation(raw, additiveClips(d)[name])
+		use := clipUses(d)[name]
+		var rest []boneRest
+		if use.avatar {
+			rest = avatarRest(d)
+		}
+		return convertAnimation(raw, use.additive, rest)
 	case typeStateMachine:
 		return convertStateMachine(raw)
 	case typeBones:

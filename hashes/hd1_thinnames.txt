@@ -762,6 +762,7 @@ g_body_grenadelauncher_gib
 g_body_grenadelauncher_shield
 g_body_old
 g_body_skinned
+g_bodyf
 g_bolt
 g_bomb
 g_bomb_broken
@@ -804,6 +805,8 @@ g_cape_alpine
 g_cape_ranger
 g_casing
 g_chair
+g_character_admiral
+g_character_scientist
 g_claw_01
 g_claw_02
 g_claw_03
@@ -811,6 +814,7 @@ g_claw_bottom
 g_claw_top
 g_cliff
 g_cloud
+g_coat
 g_collision
 g_core
 g_cover
@@ -891,6 +895,8 @@ g_face_female
 g_face_male
 g_fan_large
 g_fan_small
+g_fbody
+g_fcoat
 g_fin
 g_flag
 g_flamethrower
@@ -943,6 +949,8 @@ g_ground_glow_red
 g_ground_glow_yellow
 g_groundmarks
 g_gunship
+g_hair
+g_hair_short
 g_hatch
 g_hatch01
 g_hatch02
@@ -973,8 +981,10 @@ g_hatchr
 g_head_glow
 g_heart
 g_heavyarmor
+g_hellpad
 g_hellpod
 g_hellpod_shadowdecal
+g_helm
 g_helmet
 g_hologram
 g_hose
@@ -1015,6 +1025,7 @@ g_legs_dmg
 g_lensflare
 g_level30_armor
 g_level30_body
+g_level30_coat
 g_level30_helmet
 g_lid
 g_light
@@ -1216,6 +1227,8 @@ g_target
 g_target_computer
 g_targeter
 g_tentacle
+g_terrain_boot_left
+g_terrain_boot_right
 g_thruster_left
 g_thruster_right
 g_tip_1
@@ -2510,6 +2523,7 @@ legs_turn_left
 legs_turn_right
 legs_turned_left
 legs_turned_right
+level30
 light
 light2
 light_1

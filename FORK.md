@@ -825,6 +825,17 @@ Then upstream master was merged in, and on top of that:
     Also for all units of Helldivers 1: meshes without a known name are drawn (the preview
     left them out next to named ones, so armours had no suit and turrets missed parts), decal boxes
     and damaged versions start hidden (Tree View shows them), and surfaces seen from behind are lit.
+129. **Helldivers 1 diver animations**: every armour, helmet and cape of the first game plays the
+     player character's 367 clips, in Preview, in the Animations window and in the model export (with
+     "Enable animations"). The game animates an invisible stand-in and hangs the outfit onto it, so
+     Filediver gives each piece the stand-in's skeleton, and shows the stand-in in the starting outfit.
+     Characters and elites that share a skeleton with a sibling (admiral, engineer, scientist, ...) get
+     its clips the same way. Bones that the game moves by physics (capes) keep their rest pose.
+     Clips without a known name are labelled with the events that start them. The Animations window
+     seats divers on the bike, APC, tank destroyer, exosuits, manned turret and dropship, with the
+     seats, enter and exit clips from the game's own settings. Also fixed, for both games: a diver
+     seated in Preview had no textures. (`stingray/hd1/diver.go`, `restpose.go`, `clipnames.go`,
+     `extractor/vehicle_scene/hd1.go`.)
 130. **Helldivers 1 fonts**: `font` files show text in the font (type your own) and all its characters, and
     export as a BMFont `.fnt` with a `.png`. Reader: `stingray/bitmapfont`.
 131. **Helldivers 1 particle effects** play in the preview, with pause, speed and a list of their parts that

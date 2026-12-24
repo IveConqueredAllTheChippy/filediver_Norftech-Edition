@@ -88,10 +88,10 @@ func (a *guiApp) startAnimUsersScan(dd *stingray.DataDir) {
 		// the diver first, then by hash, so lists are stable
 		for h := range byAnim {
 			slices.SortFunc(byAnim[h], func(a, b stingray.Hash) int {
-				if a == vs.Avatar {
+				if vs.IsAvatar(a) {
 					return -1
 				}
-				if b == vs.Avatar {
+				if vs.IsAvatar(b) {
 					return 1
 				}
 				return a.Cmp(b)

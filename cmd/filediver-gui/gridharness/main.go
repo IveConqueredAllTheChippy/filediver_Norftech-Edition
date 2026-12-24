@@ -66,6 +66,7 @@ func main() {
 	clipAt := flag.Float64("at", 0, "with -clip: seconds into the clip")
 	prime := flag.Bool("prime", true, "with -clip: sample the base before the frame (as later frames of the preview do)")
 	riderOn := flag.String("rider", "", "unit path: draw it, seat a diver on its first seat (as the Animations window does), draw again; -out gets <name>-before/-after.png and the draw-state diff is printed")
+	yaw := flag.Float64("yaw", 0, "with -rider: turn the camera by this many degrees")
 	noSeat := flag.Bool("noseat", false, "with -rider: play the unit's clip only, no diver")
 	files := flag.String("files", "", "render these non-unit types as Model Grid tiles instead (comma-separated: level, prefab, speedtree)")
 	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
@@ -254,6 +255,7 @@ func main() {
 				os.Exit(0)
 			}
 			if *riderOn != "" {
+				th.Yaw += float32(*yaw * math.Pi / 180)
 				u := stingray.Sum(*riderOn)
 				if h, err := stingray.ParseHash(*riderOn); err == nil && strings.HasPrefix(*riderOn, "0x") {
 					u = h
@@ -264,7 +266,7 @@ func main() {
 					if h, err := stingray.ParseHash(*clip); err == nil && strings.HasPrefix(*clip, "0x") {
 						c = h
 					}
-					before, after, size, _, err := th.HarnessRenderRider(u, vehicle_scene.Avatar, stingray.ThinHash{}, "", c, stingray.Hash{}, float32(*clipAt), false)
+					before, after, size, _, err := th.HarnessRenderRider(u, vehicle_scene.AvatarOf(a.DataDir.Read), stingray.ThinHash{}, "", c, stingray.Hash{}, float32(*clipAt), false)
 					fmt.Printf("UNITCLIP\t%v\t%v\tat %.3f\terr %v\tbefore %d px\tafter %d px\n", *riderOn, *clip, *clipAt, err, nonBackground(before), nonBackground(after))
 					if *out != "" && after != nil {
 						img := &image.RGBA{Pix: after, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
@@ -286,6 +288,7 @@ func main() {
 							if len(c.Seats) > 0 {
 								s = info.Seats[c.Seats[0]]
 							}
+							unitClip = c.With
 						}
 					}
 					for _, c := range info.VehicleClips {
@@ -305,7 +308,7 @@ func main() {
 					}
 					fmt.Printf("RIDERCLIP\tunit %v %q\tdiver %v %q\tseat %v\n", unitClip, a.LookupHash(unitClip), riderClip, a.LookupHash(riderClip), s.Name)
 				}
-				before, after, size, diff, err := th.HarnessRenderRider(u, vehicle_scene.Avatar, s.Node, s.Name, unitClip, riderClip, float32(*clipAt), !*noSeat)
+				before, after, size, diff, err := th.HarnessRenderRider(u, info.Avatar, s.Node, s.Name, unitClip, riderClip, float32(*clipAt), !*noSeat)
 				fmt.Printf("RIDER\t%v\tseat %v\terr %v\tbefore %d px\tafter %d px\n%s", *riderOn, s.Name, err, nonBackground(before), nonBackground(after), diff)
 				if *out != "" {
 					for name, pix := range map[string][]byte{"before": before, "after": after} {
