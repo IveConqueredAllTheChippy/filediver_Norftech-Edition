@@ -11,6 +11,7 @@
 package inspect
 
 import (
+	"encoding/binary"
 	"fmt"
 	"io"
 	"strings"
@@ -146,7 +147,11 @@ func Inspect(id stingray.FileID, typeName string, data [3][]byte, lk Lookup) *Re
 	}
 	main := data[stingray.DataMain]
 
-	if d, ok := decoders[id.Type]; ok {
+	d, ok := decoders[id.Type]
+	if hd1, isHD1Type := hd1Decoders[id.Type]; !ok && isHD1Type && len(main) >= 4 && binary.LittleEndian.Uint32(main) == hd1.version {
+		d.name, d.fn, ok = hd1.name, hd1.fn, true
+	}
+	if ok {
 		r.Decoder = d.name
 		nodes, err := safeDecode(d.fn, main, lk)
 		r.Readable = append(r.Readable, nodes...)

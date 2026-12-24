@@ -40,7 +40,7 @@ type Font struct {
 }
 
 const (
-	version     = 5
+	Version     = 5 // the first word of a font file
 	headerSize  = 64
 	glyphSize   = 32
 	kerningSize = 12
@@ -65,7 +65,7 @@ func Load(b []byte) (*Font, error) {
 	if len(b) < headerSize {
 		return nil, errors.New("font file is too short")
 	}
-	if u32(0) != version {
+	if u32(0) != Version {
 		return nil, errors.New("not a bitmap font of a known version")
 	}
 	numGlyphs, numKerning := uint64(u32(24)), uint64(u32(28))

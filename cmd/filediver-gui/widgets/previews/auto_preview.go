@@ -28,6 +28,7 @@ import (
 	"github.com/xypwn/filediver/stingray/entity"
 	"github.com/xypwn/filediver/stingray/inspect"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
+	"github.com/xypwn/filediver/stingray/particles"
 	"github.com/xypwn/filediver/stingray/shading_environment"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
@@ -52,6 +53,7 @@ const (
 	AutoPreviewXAML
 	AutoPreviewFont
 	AutoPreviewBitmapFont
+	AutoPreviewParticles
 	AutoPreviewPackage
 	AutoPreviewStateMachine
 	AutoPreviewAnimation
@@ -77,6 +79,7 @@ type AutoPreview struct {
 		xaml         *XamlPreview
 		font         *FontPreview
 		bitmapFont   *BitmapFontPreview
+		particles    *ParticlesPreview
 		stateMachine *StateMachinePreview
 		animation    *AnimationPreview
 		inspect      *InspectPreview
@@ -146,6 +149,9 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 	pv.previews.xaml = NewXamlPreview()
 	pv.previews.font = NewFontPreview()
 	pv.previews.bitmapFont = NewBitmapFontPreview()
+	if pv.previews.particles, err = NewParticlesPreview(); err != nil {
+		return nil, err
+	}
 	pv.previews.stateMachine = NewStateMachinePreview(cfg, pv.lookupHash, pv.lookupThinHash)
 	pv.previews.stateMachine.SetMode(ReadableTree)
 	pv.previews.animation = NewAnimationPreview(pv.lookupHash, pv.lookupThinHash, AnimationPreviewOnly)
@@ -161,6 +167,7 @@ func (pv *AutoPreview) Delete() {
 	pv.previews.xaml.Delete()
 	pv.previews.font.Delete()
 	pv.previews.bitmapFont.Delete()
+	pv.previews.particles.Delete()
 }
 
 func (pv *AutoPreview) Err() error {
@@ -548,6 +555,34 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			return
 		}
 		pv.previews.bitmapFont.Load(font, img.Image)
+	case stingray.Sum("particles"): // fork (FORK.md 131): Helldivers 1
+		if err := loadFiles(stingray.DataMain); err != nil {
+			pv.err = err
+			return
+		}
+		effect, err := particles.Load(data[stingray.DataMain])
+		if errors.Is(err, particles.ErrVersion) { // Helldivers 2
+			pv.activeType = AutoPreviewInspect
+			pv.loadInspect(fileID)
+			break
+		}
+		pv.activeType = AutoPreviewParticles
+		if err != nil {
+			pv.err = fmt.Errorf("loading particle effect: %w", err)
+			return
+		}
+		materialOf := func(slot stingray.ThinHash) stingray.Hash {
+			if pv.DataDir == nil {
+				return fileID.Name
+			}
+			dd := pv.DataDir()
+			file := fileID.Name
+			if dd != nil && dd.HD1Parts[fileID].File.Value != 0 {
+				file = dd.HD1Parts[fileID].File // a variant uses the same materials
+			}
+			return dd.HD1SubMaterial(file, slot)
+		}
+		pv.previews.particles.Load(effect, materialOf, pv.getResourceGenerator(false), pv.lookupHash)
 	default:
 		pv.activeType = AutoPreviewInspect
 		pv.loadInspect(fileID)
@@ -668,6 +703,8 @@ func (pv *AutoPreview) Draw(name string) bool {
 		pv.previews.font.Draw(name)
 	case AutoPreviewBitmapFont:
 		pv.previews.bitmapFont.Draw(name)
+	case AutoPreviewParticles:
+		pv.previews.particles.Draw(name)
 	case AutoPreviewStateMachine:
 		pv.previews.stateMachine.Draw(name)
 	case AutoPreviewAnimation:
