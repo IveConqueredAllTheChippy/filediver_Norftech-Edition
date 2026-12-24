@@ -131,7 +131,8 @@ func DecodeInfo(r io.Reader) (Info, error) {
 			info.ColorModel = color.NRGBAModel
 			info.Decompress = DecompressDXT1
 		case [4]byte{'D', 'X', 'T', '3'}:
-			return Info{}, errors.New("DXT3 compression unsupported")
+			info.ColorModel = color.NRGBAModel
+			info.Decompress = DecompressDXT3
 		case [4]byte{'D', 'X', 'T', '5'}:
 			info.ColorModel = color.NRGBAModel
 			info.Decompress = DecompressDXT5
@@ -168,7 +169,8 @@ func DecodeInfo(r io.Reader) (Info, error) {
 				info.ColorModel = color.NRGBAModel
 				info.Decompress = DecompressDXT1
 			case DXGIFormatBC2UNorm:
-				return Info{}, errors.New("DXT3 compression unsupported")
+				info.ColorModel = color.NRGBAModel
+				info.Decompress = DecompressDXT3
 			case DXGIFormatBC3UNorm:
 				info.ColorModel = color.NRGBAModel
 				info.Decompress = DecompressDXT5
