@@ -821,6 +821,8 @@ Then upstream master was merged in, and on top of that:
     them. Approximations: a texture without opacity is taken to glow, vector fields are made up, nothing
     collides, and heat haze, lights and models are only listed. The "Data and names" view and the exported
     report show every value of an effect or font.
+132. **Tools with Helldivers 1 open**: "Used in" knows what particle effects and fonts use (its index is
+    built anew once), and the Patch Exporter says that it only writes Helldivers 2 archives.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

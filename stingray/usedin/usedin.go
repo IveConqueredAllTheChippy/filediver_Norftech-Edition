@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/gob"
+	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -26,8 +27,10 @@ import (
 	"sync/atomic"
 
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/bitmapfont"
 	"github.com/xypwn/filediver/stingray/level"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
+	"github.com/xypwn/filediver/stingray/particles"
 	"github.com/xypwn/filediver/stingray/prefab"
 	"github.com/xypwn/filediver/stingray/speedtree"
 	"github.com/xypwn/filediver/stingray/state_machine"
@@ -48,6 +51,7 @@ var (
 	typeSpeedtree     = stingray.Sum("speedtree")
 	typeParticles     = stingray.Sum("particles")
 	typePackage       = stingray.Sum("package")
+	typeFont          = stingray.Sum("font")
 )
 
 // Kind says how a file uses another.
@@ -129,7 +133,7 @@ type ReadMain func(id stingray.FileID) ([]byte, error)
 // Indexed reports whether Build reads files of a type.
 func Indexed(typ stingray.Hash) bool {
 	switch typ {
-	case typeUnit, typeMaterial, typeStateMachine, typeLevel, typePrefab, typeSpeedtree, typePackage:
+	case typeUnit, typeMaterial, typeStateMachine, typeLevel, typePrefab, typeSpeedtree, typePackage, typeParticles, typeFont:
 		return true
 	}
 	return false
@@ -165,7 +169,7 @@ func Fingerprint(dir *stingray.DataDir) uint64 {
 
 // indexVersion is mixed into Fingerprint: raise it whenever the readers (refs) or Use
 // change, so indexes saved by an older Filediver are not loaded.
-const indexVersion = 2
+const indexVersion = 3
 
 // edge is one reference found while reading a file.
 type edge struct {
@@ -289,6 +293,28 @@ func refs(main []byte, id stingray.FileID) (out []edge, err error) {
 		}
 		for _, m := range st.StingrayMaterials {
 			add(m.Path, typeMaterial, KindPlantMaterial, 0)
+		}
+	case typeParticles: // fork (FORK.md 131): Helldivers 1
+		e, err := particles.Load(main)
+		if errors.Is(err, particles.ErrVersion) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range e.Systems {
+			for _, v := range s.Visualizers {
+				switch v.Type {
+				case particles.Billboard:
+					add(id.Name, typeMaterial, KindMaterial, uint64(v.Material.Value))
+				case particles.Mesh:
+					add(v.Unit, typeUnit, KindPlacedUnit, 0)
+				}
+			}
+		}
+	case typeFont: // fork (FORK.md 130): Helldivers 1
+		if _, err := bitmapfont.Load(main); err == nil {
+			add(id.Name, typeTexture, KindTexture, 0)
 		}
 	}
 	return out, nil
