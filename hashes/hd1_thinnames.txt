@@ -818,6 +818,7 @@ g_cape
 g_cape_alpine
 g_cape_ranger
 g_cargoplatform_01
+g_carpet
 g_casing
 g_chair
 g_character_admiral
@@ -1150,6 +1151,8 @@ g_ring
 g_ring1
 g_ring2
 g_ring3
+g_rings
+g_rings_rotation
 g_rock_round_01
 g_rocket1
 g_rocket2

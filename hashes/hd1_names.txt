@@ -1135,6 +1135,7 @@ characters/helldiver_private_01/animations/carry_crate_one_move_strafeback_left
 characters/helldiver_private_01/animations/carry_crate_one_move_strafeback_right
 characters/helldiver_private_01/animations/carry_crate_one_pickup
 characters/helldiver_private_01/animations/carry_crate_one_reload
+characters/helldiver_private_01/animations/carry_crate_one_reload_lasersmg
 characters/helldiver_private_01/animations/carry_crate_one_reload_revolver
 characters/helldiver_private_01/animations/carry_crate_one_walk
 characters/helldiver_private_01/animations/carry_crate_one_walk_backwards
@@ -1152,6 +1153,20 @@ characters/helldiver_private_01/animations/helldiver_aim_idle
 characters/helldiver_private_01/animations/helldiver_bike_idle1
 characters/helldiver_private_01/animations/helldiver_bike_turn_left1
 characters/helldiver_private_01/animations/helldiver_bike_turn_right1
+characters/helldiver_private_01/animations/helldiver_climb_into_apc_back1
+characters/helldiver_private_01/animations/helldiver_climb_into_apc_front1
+characters/helldiver_private_01/animations/helldiver_climb_into_apc_right1
+characters/helldiver_private_01/animations/helldiver_climb_into_bike_rear
+characters/helldiver_private_01/animations/helldiver_climb_into_bike_side
+characters/helldiver_private_01/animations/helldiver_climb_into_dropship_left1
+characters/helldiver_private_01/animations/helldiver_climb_into_dropship_right1
+characters/helldiver_private_01/animations/helldiver_climb_into_mannable_turret
+characters/helldiver_private_01/animations/helldiver_climb_into_mechsuit1
+characters/helldiver_private_01/animations/helldiver_climb_off_mannable_turret
+characters/helldiver_private_01/animations/helldiver_climb_out_of_apc_back1
+characters/helldiver_private_01/animations/helldiver_climb_out_of_apc_right1
+characters/helldiver_private_01/animations/helldiver_climb_out_of_bike_back1
+characters/helldiver_private_01/animations/helldiver_climb_out_of_mechsuit1
 characters/helldiver_private_01/animations/helldiver_com_move
 characters/helldiver_private_01/animations/helldiver_com_no
 characters/helldiver_private_01/animations/helldiver_com_stop
@@ -2233,6 +2248,7 @@ effects/illuminate_boss_pop
 effects/illuminate_boss_spawned
 effects/illuminate_boss_spawning
 effects/illuminate_boss_teleport
+effects/illuminate_carry_power_down
 effects/illuminate_hunter_beam
 effects/illuminate_hunter_chargeup
 effects/illuminate_illusionist_cast
@@ -4985,6 +5001,7 @@ menu/locator
 menu/logo_democracy_strikes_back
 menu/logo_helldivers
 menu/logo_helldivers_no_wings
+menu/logo_title_dive_harder
 menu/logo_turning_up_the_heat
 menu/menu
 menu/menu_armory_data
@@ -5085,6 +5102,7 @@ menu/menu_region_space_01
 menu/menu_region_space_02
 menu/menu_region_space_03
 menu/menu_region_space_04
+menu/menu_season_won_carpet
 menu/menu_ship_01
 menu/menu_ship_exterior01
 menu/menu_ship_exterior02
@@ -5146,6 +5164,7 @@ menu/planet_forest
 menu/planet_lava
 menu/planet_lava_sun
 menu/planet_moon
+menu/planet_rings_diff_01
 menu/planet_snow
 menu/planet_sun
 menu/planet_surface_city_diff
@@ -5575,6 +5594,8 @@ psvita_spot_light
 psvita_spot_light:shadow_mapping
 psvita_spot_light:skin
 psvita_spot_light:skin:shadow_mapping
+rendering/cloud_shadow_01
+rendering/color_grading_black
 rendering/ss_dust
 resource_packages/common
 resource_packages/intro
