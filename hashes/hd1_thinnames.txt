@@ -230,6 +230,8 @@ c_hatch_02
 c_hit_box
 c_house
 c_house_back
+c_house_back1
+c_house_back2
 c_house_big
 c_house_front
 c_house_small
@@ -829,9 +831,11 @@ g_claw_03
 g_claw_bottom
 g_claw_top
 g_cliff
+g_cloth
 g_cloud
 g_coat
 g_collision
+g_collision_cube
 g_core
 g_cover
 g_cyborg_boss
@@ -1177,6 +1181,7 @@ g_rotorcontrol
 g_rpg_backpack_01
 g_rpg_barrel
 g_rpg_round_01
+g_rpg_round_01_singel
 g_rpg_round_02
 g_rpg_round_03
 g_rpg_round_04
@@ -1214,6 +1219,8 @@ g_shield2_dmg
 g_shield3
 g_shield3_dmg
 g_shield_inner
+g_shields
+g_shields_border
 g_shine
 g_ship
 g_ship_destroyed
@@ -1276,6 +1283,7 @@ g_tree
 g_trickster
 g_tripod_head
 g_tripwire
+g_truck
 g_tube
 g_tube_liquid
 g_turbinecover
@@ -1289,6 +1297,7 @@ g_upper_barrel
 g_vent1
 g_vent2
 g_vent3
+g_ventilation_drum
 g_wallpanel_01
 g_wallpanel_02
 g_walls
@@ -3733,6 +3742,7 @@ side_1
 side_2
 silhouette_color
 silhouette_depth_fade
+singel_planet
 sit
 smoke
 smoke_jet
@@ -3814,6 +3824,7 @@ spit_poison_load
 splash_mud
 spray
 spray_back
+spray_back2
 spray_forward
 sprint_stop
 stalker_gib_head

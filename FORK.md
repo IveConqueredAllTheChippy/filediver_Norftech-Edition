@@ -851,7 +851,7 @@ Then upstream master was merged in, and on top of that:
     specular strength were swapped and are now right, and tint, edge light, self illumination, specular
     and detail maps, and snow laid on top are drawn. All material settings and textures have their names.
     Not drawn: cloaking, decay, pulsing, moving textures and ground that mixes several textures. Names:
-    2,827 more files and 1,017 short names found by the guesser and in the game's shaders.
+    3,010 more files and 1,028 short names found by the guesser and in the game's shaders.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
