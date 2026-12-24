@@ -25,17 +25,22 @@ import (
 // hd1DataFolder is what the first game calls its data folder.
 const hd1DataFolder = "contents"
 
-// DetectHD1GameDir returns the folder of the first Helldivers game
-// (app ID 394510), or an error if Steam or the game couldn't be found.
-func DetectHD1GameDir() (string, error) {
-	dir, err := steampath.GetAppPath("394510", "Helldivers")
-	if err != nil {
-		return "", err
+// DetectHD1GameDir returns the folder of the first Helldivers game (app ID 394510), or
+// an error that says where it was looked for. otherGameDir may be the folder of another
+// Steam game: the folder next to it is tried first.
+func DetectHD1GameDir(otherGameDir string) (string, error) {
+	var common []string
+	if filepath.IsAbs(otherGameDir) {
+		common = append(common, filepath.Dir(filepath.Clean(otherGameDir)))
 	}
-	if err := VerifyGameDir(dir); err != nil {
-		return "", err
+	return steampath.FindApp("394510", "Helldivers", verifyHD1GameDir, common...)
+}
+
+func verifyHD1GameDir(dir string) error {
+	if gameDataFolderName(dir) != hd1DataFolder {
+		return os.ErrNotExist
 	}
-	return dir, nil
+	return VerifyGameDir(dir)
 }
 
 // gameDataFolderName is the name of the data folder in a game folder:

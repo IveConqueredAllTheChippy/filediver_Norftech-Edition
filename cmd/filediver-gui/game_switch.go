@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	"github.com/AllenDang/cimgui-go/imgui"
+	"github.com/ncruces/zenity"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 
 	"github.com/xypwn/filediver/app"
@@ -46,11 +47,15 @@ func (a *guiApp) drawGameMenu() {
 	if imgui.MenuItemBoolV("Helldivers 1", "", hd1, true) && !hd1 {
 		src := a.preferences.HD1Source
 		if src.Dir == "" || app.VerifyGameDir(src.Dir) != nil {
-			dir, err := app.DetectHD1GameDir()
+			dir, err := app.DetectHD1GameDir(a.extractorConfig.Gamedir)
 			if err != nil {
-				a.showErrorPopup(fmt.Errorf("Helldivers 1 was not found in your Steam libraries (%w). If it is installed, set its folder as Gamedir under \"%v Extractor config\"", err, fnt.I.SettingsApplications))
-				imgui.EndMenu()
-				return
+				picked, pickErr := zenity.SelectFile(zenity.Title("Helldivers 1 was not found: choose its game folder"), zenity.Directory())
+				if pickErr != nil || app.VerifyGameDir(picked) != nil {
+					a.showErrorPopup(fmt.Errorf("Helldivers 1 was not found (%w). If it is installed, set its folder as Gamedir under \"%v Extractor config\"", err, fnt.I.SettingsApplications))
+					imgui.EndMenu()
+					return
+				}
+				dir = picked
 			}
 			src = gameSource{Dir: dir}
 		}

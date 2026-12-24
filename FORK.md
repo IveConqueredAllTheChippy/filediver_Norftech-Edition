@@ -810,6 +810,10 @@ Then upstream master was merged in, and on top of that:
     - Filediver no longer stays black on a screen that reports no refresh rate.
 126. **DXT3 and transparent DXT1 textures** decode (both were errors; Helldivers 1 has some).
     The CLI's `-T a,b` matches files of any of the types (it matched none).
+127. **The games are found more often**: Steam's list of what is installed in each library lags behind a
+    new install, so package `steampath` (`FindApp`) also looks at the library folders themselves, at
+    Steam's app manifests, at the usual library places and next to the other game. If Helldivers 1 still
+    isn't found, Filediver asks for its folder. Used for both games.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

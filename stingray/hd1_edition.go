@@ -386,6 +386,8 @@ func openDataDirHD1(ctx context.Context, fsys fs.FS, dirPath string, onProgress 
 		HD1Bundles: make(map[Hash]*HD1Bundle),
 		HD1Parts:   make(map[FileID]HD1Part),
 
+		hd1AdditiveOnce: new(sync.Once),
+
 		HD1MaterialSlots: make(map[Hash][]ThinHash),
 	}
 	for i, r := range results {
@@ -467,6 +469,9 @@ func readNBytesHD1(d *DataDir, file FileInfo, typ DataType, nBytes int) ([]byte,
 // HD1AdditiveClips keeps the result of find, which lists the animations that are added
 // onto others. Only package stingray/hd1, which can read state machines, calls this.
 func (d *DataDir) HD1AdditiveClips(find func() map[Hash]bool) map[Hash]bool {
+	if d.hd1AdditiveOnce == nil {
+		return nil // not a Helldivers 1 folder
+	}
 	d.hd1AdditiveOnce.Do(func() { d.hd1AdditiveClips = find() })
 	return d.hd1AdditiveClips
 }

@@ -61,7 +61,14 @@ import (
 
 // Returns error if steam path couldn't be found.
 func DetectGameDir() (string, error) {
-	return steampath.GetAppPath("553850", "Helldivers 2")
+	dir, err := steampath.GetAppPath("553850", "Helldivers 2")
+	if err != nil {
+		// fork, FORK.md 127: Steam's list doesn't always have the game
+		if found, findErr := steampath.FindApp("553850", "Helldivers 2", VerifyGameDir); findErr == nil {
+			return found, nil
+		}
+	}
+	return dir, err
 }
 
 func VerifyGameDir(path string) error {
