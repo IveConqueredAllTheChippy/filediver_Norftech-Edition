@@ -4,10 +4,13 @@
 additive
 additive:diffuse_map
 additive:diffuse_map:diffuse_uv_anim
+additive:diffuse_map:diffuse_uv_anim:diffuse_uv_step_anim
+additive:diffuse_map:diffuse_uv_anim:diffuse_uv_step_anim:double_sided
 additive:diffuse_map:diffuse_uv_anim:double_sided
 additive:diffuse_map:diffuse_uv_anim:fresnel
 additive:diffuse_map:diffuse_uv_anim:skinned_2weights
 additive:diffuse_map:diffuse_uv_anim:vc_tint_rgb
+additive:diffuse_map:diffuse_uv_rotation_anim
 additive:diffuse_map:double_sided
 additive:diffuse_map:double_sided:skinned_3weights
 additive:diffuse_map:skinned_3weights
@@ -104,6 +107,7 @@ base:diffuse_map:double_sided:material_map:normal_map:skinned_3weights
 base:diffuse_map:double_sided:normal_map:normal_uv_anim:one_bit_alpha
 base:diffuse_map:double_sided:normal_uv_anim
 base:diffuse_map:double_sided:normal_uv_anim:one_bit_alpha:vc_tint_rgb
+base:diffuse_map:external_alpha_ref:one_bit_alpha:skinned_3weights
 base:diffuse_map:fresnel
 base:diffuse_map:fresnel:material_map:normal_map
 base:diffuse_map:fresnel:material_map:normal_map:self_illumination_map
@@ -169,6 +173,12 @@ base:vc_compressed:vc_tint_rgb
 base:vc_tint_rgb
 beckmann_distribution_lut
 billboard
+billboard:blend_additive:camera_bias:diffuse_map
+billboard:blend_additive:camera_bias:diffuse_map:normal_map:rotation:soft_particles:vertex_color
+billboard:blend_additive:camera_bias:diffuse_map:rotation:soft_particles:vertex_color
+billboard:blend_additive:camera_bias:diffuse_map:soft_particles
+billboard:blend_additive:camera_bias:diffuse_map:soft_particles:vertex_color
+billboard:blend_additive:camera_bias:diffuse_map:vertex_color
 billboard:blend_additive:diffuse_map
 billboard:blend_additive:diffuse_map:normal_map:rotation:soft_particles:vertex_color
 billboard:blend_additive:diffuse_map:rotation:soft_particles:vertex_color
@@ -176,6 +186,9 @@ billboard:blend_additive:diffuse_map:rotation:vertex_color
 billboard:blend_additive:diffuse_map:soft_particles
 billboard:blend_additive:diffuse_map:soft_particles:vertex_color
 billboard:blend_additive:diffuse_map:vertex_color
+billboard:camera_bias:diffuse_map:rotation:soft_particles:vertex_color
+billboard:camera_bias:diffuse_map:soft_particles
+billboard:camera_bias:diffuse_map:soft_particles:vertex_color
 billboard:diffuse_map
 billboard:diffuse_map:normal_map
 billboard:diffuse_map:normal_map:rotation:soft_particles:vertex_color
