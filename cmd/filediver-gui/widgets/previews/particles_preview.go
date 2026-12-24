@@ -26,6 +26,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	"github.com/xypwn/filediver/dds"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/hd1"
 	"github.com/xypwn/filediver/stingray/particles"
 	"github.com/xypwn/filediver/stingray/unit/material"
 	"github.com/xypwn/filediver/stingray/unit/texture"
@@ -34,8 +35,8 @@ import (
 //go:embed shaders/particles.vert shaders/particles.frag
 var particlesShaderCode embed.FS
 
-// uvTileSetting is the size of a tile in a particle material's texture. Its name is unknown.
-var uvTileSetting = stingray.ThinHash{Value: 0xf568604b}
+// uvTileSetting is the size of a tile in a particle material's texture.
+var uvTileSetting = stingray.Sum("animation_frame_size").Thin()
 
 type particleVertex struct {
 	Position mgl32.Vec3
@@ -180,12 +181,12 @@ func (l *particleLayer) loadMaterial(getResource common.GetResourceFunc) error {
 			}
 		}
 	}
+	l.additive = hd1.MaterialBlend(mat) == hd1.BlendGlow
 	name := mat.Textures[stingray.Sum("diffuse_map").Thin()]
 	if name.Value == 0 {
 		if mat.Textures[stingray.Sum("normal_map").Thin()].Value != 0 {
 			return errors.New("bends the light behind it, which isn't drawn here")
 		}
-		l.additive = true
 		return nil // drawn as a soft dot
 	}
 	var data []byte
@@ -212,8 +213,6 @@ func (l *particleLayer) loadMaterial(getResource common.GetResourceFunc) error {
 	if img.Rect.Empty() {
 		return errors.New("its texture is empty")
 	}
-	// Glowing textures have no opacity: they are added to what is behind them.
-	l.additive = img.Opaque()
 	gl.GenTextures(1, &l.texture)
 	gl.BindTexture(gl.TEXTURE_2D, l.texture)
 	gl.PixelStorei(gl.UNPACK_ROW_LENGTH, 0)

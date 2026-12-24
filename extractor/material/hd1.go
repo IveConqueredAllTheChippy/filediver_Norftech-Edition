@@ -17,8 +17,9 @@ import (
 	"github.com/xypwn/filediver/stingray/unit/material"
 )
 
-// addHD1Material adds a material of the first Helldivers game (FORK.md 125).
-// Its material_map holds specular in red, glossiness in green and occlusion in blue.
+// addHD1Material adds a material of the first Helldivers game (FORK.md 125, 133).
+// Its material_map holds glossiness in red and specular strength in green. Textures and
+// numbers that glTF has no place for are kept in the extras under the game's names.
 func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Document, imgOpts *ImageOptions, matName string) uint32 {
 	extras := make(map[string]any)
 	for name, value := range mat.Settings {
@@ -52,20 +53,43 @@ func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Do
 	}
 	pbr := res.PBRMetallicRoughness
 
+	blend := hd1.MaterialBlend(mat)
 	diffusePostProcess := postProcessToOpaque
-	if diffuse := mat.Textures[stingray.Sum("diffuse_map").Thin()]; diffuse.Value != 0 {
-		if opaque, err := isAlphaOpaque(ctx, diffuse); err != nil {
-			ctx.Warnf("isAlphaOpaque: diffuse_map: %v", err)
-		} else if !opaque {
-			diffusePostProcess = nil
-			res.AlphaMode = gltf.AlphaMask
-			res.AlphaCutoff = gltf.Float(0.5)
-			res.DoubleSided = true
+	switch blend {
+	case hd1.BlendCutout:
+		diffusePostProcess = nil
+		res.AlphaMode = gltf.AlphaMask
+		res.AlphaCutoff = gltf.Float(0.5)
+		res.DoubleSided = true
+	case hd1.BlendAlpha, hd1.BlendGlow:
+		diffusePostProcess = nil
+		res.AlphaMode = gltf.AlphaBlend
+	}
+	color := [4]float32{1, 1, 1, 1}
+	multiply := func(name string, factor float32) {
+		if c := mat.Settings[stingray.Sum(name).Thin()]; len(c) == 3 {
+			for i, v := range c {
+				color[i] *= v * factor
+			}
 		}
 	}
-	pbr.BaseColorTexture = add("diffuse_map", "diffuse_map", diffusePostProcess, "")
-	if c := mat.Settings[stingray.Sum("diffuse_rgb").Thin()]; len(c) == 3 {
-		pbr.BaseColorFactor = &[4]float32{clamp01(c[0]), clamp01(c[1]), clamp01(c[2]), 1}
+	multiply("diffuse_rgb", 1)
+	if diffuse := add("diffuse_map", "diffuse_map", diffusePostProcess, ""); diffuse != nil {
+		multiply("tint_rgb", 2) // the game doubles it
+		pbr.BaseColorTexture = diffuse
+	}
+	if blend == hd1.BlendGlow {
+		// glTF can't add light to what is behind: a see-through surface that shines
+		// in the diffuse map's colour comes closest.
+		multiply("color", clamp01(scalar("intensity", 1)))
+		res.EmissiveTexture = pbr.BaseColorTexture
+		res.EmissiveFactor = [3]float32{clamp01(color[0]), clamp01(color[1]), clamp01(color[2])}
+	}
+	for i := range color {
+		color[i] = clamp01(color[i])
+	}
+	if color != [4]float32{1, 1, 1, 1} {
+		pbr.BaseColorFactor = &color
 	}
 
 	if normal := add("normal_map", "normal_map", postProcessReconstructNormalZ, ""); normal != nil {
@@ -73,16 +97,25 @@ func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Do
 	}
 
 	glossiness := scalar("glossiness", 0.5)
-	pbr.MetallicRoughnessTexture = add("material_map", "occlusion_roughness",
-		hd1OcclusionRoughness(glossiness), fmt.Sprintf(" occlusion roughness %.3g", glossiness))
-	if orm := pbr.MetallicRoughnessTexture; orm != nil {
-		res.OcclusionTexture = &gltf.OcclusionTexture{Index: gltf.Index(orm.Index)}
-	} else {
+	pbr.MetallicRoughnessTexture = add("material_map", "roughness", hd1Roughness(0, glossiness),
+		fmt.Sprintf(" roughness %.3g", glossiness))
+	if pbr.MetallicRoughnessTexture == nil {
+		pbr.MetallicRoughnessTexture = add("specular_map", "roughness", hd1Roughness(3, glossiness),
+			fmt.Sprintf(" roughness %.3g", glossiness))
+	}
+	if pbr.MetallicRoughnessTexture == nil {
 		pbr.RoughnessFactor = gltf.Float(clamp01(1 - glossiness))
 	}
 
-	if res.EmissiveTexture = add("self_illumination_map", "self_illumination_map", postProcessToOpaque, ""); res.EmissiveTexture != nil {
+	if light := add("self_illumination_map", "self_illumination_map", postProcessToOpaque, ""); light != nil {
+		res.EmissiveTexture = light
 		res.EmissiveFactor = [3]float32{1, 1, 1}
+	}
+	for _, slot := range []string{
+		"material_map", "specular_map", "detail_normal_map", "detail_material_map",
+		"projected_texture", "projected_normal_map", "projected_material_map",
+	} {
+		add(slot, slot, nil, "")
 	}
 
 	doc.Materials = append(doc.Materials, res)
@@ -93,19 +126,19 @@ func isHD1Material(mat *material.Material) bool { return mat.Version == hd1.Mate
 
 func clamp01(v float32) float32 { return min(max(v, 0), 1) }
 
-// hd1OcclusionRoughness turns a material_map into glTF's occlusion (red),
+// hd1Roughness turns a texture with glossiness in the given channel into glTF's
 // roughness (green) and metalness (blue).
-func hd1OcclusionRoughness(glossiness float32) func(image.Image) (image.Image, error) {
+func hd1Roughness(channel int, glossiness float32) func(image.Image) (image.Image, error) {
 	return func(img image.Image) (image.Image, error) {
 		src, ok := img.(*image.NRGBA)
 		if !ok {
-			return nil, fmt.Errorf("hd1OcclusionRoughness: unsupported image type %T", img)
+			return nil, fmt.Errorf("hd1Roughness: unsupported image type %T", img)
 		}
 		for y := src.Rect.Min.Y; y < src.Rect.Max.Y; y++ {
 			for x := src.Rect.Min.X; x < src.Rect.Max.X; x++ {
 				p := src.Pix[src.PixOffset(x, y):][:4]
-				gloss := float32(p[1]) / 255 * glossiness
-				p[0], p[1], p[2], p[3] = p[2], uint8(math.Round(float64(clamp01(1-gloss))*255)), 0, 255
+				gloss := float32(p[channel]) / 255 * glossiness
+				p[0], p[1], p[2], p[3] = 255, uint8(math.Round(float64(clamp01(1-gloss))*255)), 0, 255
 			}
 		}
 		return src, nil

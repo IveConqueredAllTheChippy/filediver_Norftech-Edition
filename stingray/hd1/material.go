@@ -76,7 +76,7 @@ func convertMaterial(raw []byte, idx int) ([]byte, error) {
 	hdr := material.Header{
 		Version:      MaterialVersion,
 		Unk01:        [4]uint8{0x18},
-		BaseMaterial: stingray.Hash{Value: uint64(s.shader.Value) << 32},
+		BaseMaterial: shaderFile(s.shader),
 		NumTextures:  uint32(len(s.channels)),
 		NumSettings:  uint32(len(s.variables)),
 	}

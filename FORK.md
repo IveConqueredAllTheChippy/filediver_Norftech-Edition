@@ -818,11 +818,18 @@ Then upstream master was merged in, and on top of that:
     export as a BMFont `.fnt` with a `.png`. Reader: `stingray/bitmapfont`.
 131. **Helldivers 1 particle effects** play in the preview, with pause, speed and a list of their parts that
     links to materials and models. `stingray/particles` reads the files (all 492 in the game) and simulates
-    them. Approximations: a texture without opacity is taken to glow, vector fields are made up, nothing
+    them. Approximations: vector fields are made up, nothing
     collides, and heat haze, lights and models are only listed. The "Data and names" view and the exported
     report show every value of an effect or font.
 132. **Tools with Helldivers 1 open**: "Used in" knows what particle effects and fonts use (its index is
     built anew once), and the Patch Exporter says that it only writes Helldivers 2 archives.
+133. **Helldivers 1 materials as the game draws them**: a material shows the name of its shader, and is
+    solid, cut out, see-through or glowing accordingly (`stingray/hd1/shaders.txt`, made from the game by
+    `stingray/hd1/generate/shaders`; also used for particles and by the glTF/Blender export). Gloss and
+    specular strength were swapped and are now right, and tint, edge light, self illumination, specular
+    and detail maps, and snow laid on top are drawn. All material settings and textures have their names.
+    Not drawn: cloaking, decay, pulsing, moving textures and ground that mixes several textures. Names:
+    1,865 more files and 972 short names found by the guesser and in the game's shaders.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
