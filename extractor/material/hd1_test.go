@@ -26,3 +26,18 @@ func TestHD1Roughness(t *testing.T) {
 		}
 	}
 }
+
+func TestHD1Glow(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	img.SetNRGBA(0, 0, color.NRGBA{A: 255})
+	img.SetNRGBA(1, 0, color.NRGBA{R: 10, G: 255, B: 200, A: 100})
+	res, err := hd1Glow(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for x, want := range []color.NRGBA{{}, {R: 10, G: 255, B: 200, A: 100}} {
+		if got := res.At(x, 0); got != want {
+			t.Errorf("pixel %v: got %v, want %v", x, got, want)
+		}
+	}
+}

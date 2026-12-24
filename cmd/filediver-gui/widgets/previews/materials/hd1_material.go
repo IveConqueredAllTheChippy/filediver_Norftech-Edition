@@ -114,6 +114,10 @@ func (mat *HD1Material) Use() bool {
 	if !mat.BaseMaterial.Use() {
 		return false
 	}
+	// materials have different maps, so a map's texture unit differs too
+	for i, texture := range mat.textures {
+		gl.Uniform1i(mat.uniforms.locations[texture.slot], int32(i))
+	}
 	gl.Uniform1iv(mat.uniforms.locations["hd1Maps[0]"], int32(len(mat.has)), &mat.has[0])
 	gl.Uniform1i(mat.uniforms.locations["hd1Blend"], mat.blend)
 	for i, v := range mat.settings {

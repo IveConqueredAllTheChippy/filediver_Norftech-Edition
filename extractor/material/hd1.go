@@ -18,8 +18,8 @@ import (
 )
 
 // addHD1Material adds a material of the first Helldivers game (FORK.md 125, 133).
-// Its material_map holds glossiness in red and specular strength in green. Textures and
-// numbers that glTF has no place for are kept in the extras under the game's names.
+// Its material_map holds glossiness in red and specular strength in green. The names of
+// textures and the numbers that glTF has no place for are kept in the extras.
 func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Document, imgOpts *ImageOptions, matName string) uint32 {
 	extras := make(map[string]any)
 	for name, value := range mat.Settings {
@@ -54,15 +54,19 @@ func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Do
 	pbr := res.PBRMetallicRoughness
 
 	blend := hd1.MaterialBlend(mat)
-	diffusePostProcess := postProcessToOpaque
+	diffusePostProcess, suffix := postProcessToOpaque, ""
 	switch blend {
 	case hd1.BlendCutout:
 		diffusePostProcess = nil
 		res.AlphaMode = gltf.AlphaMask
 		res.AlphaCutoff = gltf.Float(0.5)
 		res.DoubleSided = true
-	case hd1.BlendAlpha, hd1.BlendGlow:
+	case hd1.BlendAlpha:
 		diffusePostProcess = nil
+		res.AlphaMode = gltf.AlphaBlend
+	case hd1.BlendGlow:
+		diffusePostProcess = hd1Glow
+		suffix = " glow"
 		res.AlphaMode = gltf.AlphaBlend
 	}
 	color := [4]float32{1, 1, 1, 1}
@@ -74,7 +78,7 @@ func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Do
 		}
 	}
 	multiply("diffuse_rgb", 1)
-	if diffuse := add("diffuse_map", "diffuse_map", diffusePostProcess, ""); diffuse != nil {
+	if diffuse := add("diffuse_map", "diffuse_map", diffusePostProcess, suffix); diffuse != nil {
 		multiply("tint_rgb", 2) // the game doubles it
 		pbr.BaseColorTexture = diffuse
 	}
@@ -83,6 +87,13 @@ func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Do
 		// in the diffuse map's colour comes closest.
 		multiply("color", clamp01(scalar("intensity", 1)))
 		res.EmissiveTexture = pbr.BaseColorTexture
+		// Shields shine at the edge and are clear in the middle.
+		if v := mat.Settings[stingray.Sum("fresnel_params").Thin()]; len(v) == 3 {
+			color[3] = v[0]
+		}
+		if pbr.BaseColorTexture == nil {
+			color[3] = min(max(color[3], 0.1), 0.35) // don't hide what is inside
+		}
 		res.EmissiveFactor = [3]float32{clamp01(color[0]), clamp01(color[1]), clamp01(color[2])}
 	}
 	for i := range color {
@@ -115,7 +126,10 @@ func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Do
 		"material_map", "specular_map", "detail_normal_map", "detail_material_map",
 		"projected_texture", "projected_normal_map", "projected_material_map",
 	} {
-		add(slot, slot, nil, "")
+		// only the name: Blender 5.3 can't import a picture that no material shows
+		if tex := mat.Textures[stingray.Sum(slot).Thin()]; tex.Value != 0 {
+			extras[slot] = ctx.LookupHash(tex)
+		}
 	}
 
 	doc.Materials = append(doc.Materials, res)
@@ -125,6 +139,21 @@ func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Do
 func isHD1Material(mat *material.Material) bool { return mat.Version == hd1.MaterialVersion }
 
 func clamp01(v float32) float32 { return min(max(v, 0), 1) }
+
+// hd1Glow makes the dark parts of a glowing texture see-through.
+func hd1Glow(img image.Image) (image.Image, error) {
+	src, ok := img.(*image.NRGBA)
+	if !ok {
+		return nil, fmt.Errorf("hd1Glow: unsupported image type %T", img)
+	}
+	for y := src.Rect.Min.Y; y < src.Rect.Max.Y; y++ {
+		for x := src.Rect.Min.X; x < src.Rect.Max.X; x++ {
+			p := src.Pix[src.PixOffset(x, y):][:4]
+			p[3] = uint8(uint(max(p[0], p[1], p[2])) * uint(p[3]) / 255)
+		}
+	}
+	return src, nil
+}
 
 // hd1Roughness turns a texture with glossiness in the given channel into glTF's
 // roughness (green) and metalness (blue).

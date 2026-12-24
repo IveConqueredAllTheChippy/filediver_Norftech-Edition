@@ -143,7 +143,7 @@ void main() {
     // dark (0.15 on average), and look nearly black without this
     vec3 base = pow(clamp(diffuse.rgb, 0.0, 1.0), vec3(0.65));
     float roughness = clamp(1.0 - surface.r, 0.15, 1.0);
-    vec4 lit = calculateLighting(vec4(base, 1.0), roughness, 0.0, clamp(surface.g, 0.0, 1.0) * 0.5, 1.0, n, 1.0, 1.0);
+    vec4 lit = calculateLighting(vec4(base, 1.0), roughness, 0.0, clamp(surface.g, 0.0, 1.0) * 0.15, 1.0, n, 1.0, 1.0);
     if (HAS_SELF_ILLUMINATION) {
         lit.rgb += texture(self_illumination_map, fragUV0).rgb * self_illumination_multiplier;
     }
