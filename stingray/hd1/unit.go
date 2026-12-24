@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
+	"strings"
 
 	"github.com/x448/float16"
 
@@ -167,8 +169,8 @@ func (u *unitData) skin(m meshObject) int {
 }
 
 // drawnMeshes returns the meshes that show the unit. Collision, shadow and other
-// helper meshes are left out, unless there is nothing else.
-func (u *unitData) drawnMeshes() []meshObject {
+// helper meshes are left out, unless there is nothing else (ok is false then).
+func (u *unitData) drawnMeshes() (meshes []meshObject, ok bool) {
 	var visible, all []meshObject
 	for _, m := range u.meshes {
 		if m.Geometry == 0 || int(m.Geometry) > len(u.geometries) || int(m.Node) >= u.numNodes {
@@ -183,9 +185,23 @@ func (u *unitData) drawnMeshes() []meshObject {
 		}
 	}
 	if len(visible) > 0 {
-		return visible
+		return visible, true
 	}
-	return all
+	return all, false
+}
+
+var damagedSlot = regexp.MustCompile(`_(dmg|damaged|gibs?)$|destroyed`)
+
+// special tells meshes that aren't part of the unit's usual look by the names of their
+// materials: boxes that project a decal, and a damaged or destroyed version of the unit.
+func (g *geometry) special() bool {
+	for _, slot := range g.materials {
+		box := g.numIndices == 3*12 && strings.Contains(slot, "decal")
+		if !box && !damagedSlot.MatchString(slot) {
+			return false
+		}
+	}
+	return len(g.materials) > 0
 }
 
 func convertUnit(d *stingray.DataDir, name stingray.Hash, raw []byte) (main, gpu []byte, err error) {
@@ -210,7 +226,7 @@ func convertUnit(d *stingray.DataDir, name stingray.Hash, raw []byte) (main, gpu
 	if exists(typeStateMachine) {
 		hdr.StateMachine = name
 	}
-	meshes := u.drawnMeshes()
+	meshes, visible := u.drawnMeshes()
 
 	// Every mesh gets a layout of its own, also where meshes share a geometry (and its
 	// data): the exporter moves the vertices of a layout to where its mesh is.
@@ -316,10 +332,16 @@ func convertUnit(d *stingray.DataDir, name stingray.Hash, raw []byte) (main, gpu
 		}
 		for i, m := range meshes {
 			g := &u.geometries[m.Geometry-1]
+			meshType := unit.MeshTypeUnknown02
+			if visible && g.special() {
+				meshType = unit.MeshTypeHD1Special
+			} else if visible {
+				meshType = unit.MeshTypeHD1Drawn
+			}
 			mh := unit.MeshHeader{
 				AABB:               g.aabb,
 				UnkFloat00:         g.radius,
-				MeshType:           unit.MeshTypeUnknown02,
+				MeshType:           meshType,
 				MeshName:           stingray.ThinHash{Value: m.Name},
 				AABBTransformIndex: m.Node,
 				TransformIdx:       m.Node,

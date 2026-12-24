@@ -194,6 +194,12 @@ func MountAssembliesOf(d *datalib.BuildEntityData, has func(stingray.FileID) boo
 		slices.SortFunc(asm.Related, func(a, b RelatedPart) int { return strings.Compare(lookupHash(a.Entity), lookupHash(b.Entity)) })
 	}
 
+	addMountOptions(list)
+	return list, nil
+}
+
+// addMountOptions fills in the Options of each assembly.
+func addMountOptions(list []MountAssembly) {
 	// options: parts on the same mount name of the same base unit, across assemblies
 	type key struct {
 		base  stingray.Hash
@@ -226,7 +232,6 @@ func MountAssembliesOf(d *datalib.BuildEntityData, has func(stingray.FileID) boo
 			}
 		}
 	}
-	return list, nil
 }
 
 // relatedNodeHints gives the words of a related entity's name that are not the base's

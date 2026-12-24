@@ -27,7 +27,11 @@ func (a *guiApp) drawCapeToggle(w *kitAssemblerWindow) {
 		w.hideCape = !show
 		a.preview.Unit().SetCapeShown(show)
 	}
-	imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Tree View).\nThe armour decides the cape's shape (most use medium_cape, a few shock_trooper_cape).")
+	if a.isHD1() {
+		imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Tree View).")
+	} else {
+		imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Tree View).\nThe armour decides the cape's shape (most use medium_cape, a few shock_trooper_cape).")
+	}
 }
 
 // capeKitByArchive finds a cape kit of the build.
@@ -56,6 +60,10 @@ func capeKitLabel(k datalib.ArmorSet) string {
 // drawCapePicker draws the cape colours combo (FORK.md 98): the set's own cape kit (4 sets
 // have one; otherwise the armour's cape stays plain), or any cape kit of the build.
 func (a *guiApp) drawCapePicker(gd *GameData, w *kitAssemblerWindow) {
+	if a.isHD1() {
+		a.drawHD1CapePicker(w) // FORK.md 128
+		return
+	}
 	const own = "Set's own cape kit (plain if it has none)"
 	label := own
 	if k, ok := w.capeKitByArchive(w.capeKit); ok {
@@ -92,7 +100,7 @@ func (a *guiApp) drawCapePicker(gd *GameData, w *kitAssemblerWindow) {
 // capeFiles adds the picked cape kit's textures to a set's export selection when the cape is
 // shown (the cape mesh comes with the armour kit, which lists it). Files already listed are left out.
 func (w *kitAssemblerWindow) capeFiles(gd *GameData, have []stingray.FileID) []stingray.FileID {
-	if w.hideCape {
+	if w.hideCape || gd.DataDir.IsHD1 { // (hd1ExportGroup has the cape)
 		return nil
 	}
 	k, ok := w.capeKitByArchive(w.capeKit)
@@ -231,7 +239,11 @@ func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
 	imgui.SetItemTooltip("Load the picked armour and helmet (all body types) and the armour's cape in Preview, each with its own kit's colours")
 	imgui.SameLine()
 	if imgui.Button(fnt.I.FileExport + " Select mix files for export") {
-		files, missing := w.setFiles(gd, armorKitGroup{kits: kits})
+		g := armorKitGroup{kits: kits}
+		if a.isHD1() {
+			g = w.hd1ExportGroup(gd, g) // FORK.md 128
+		}
+		files, missing := w.setFiles(gd, g)
 		files = append(files, w.capeFiles(gd, files)...)
 		if w.replaceExport {
 			clear(a.filesSelectedForExport)

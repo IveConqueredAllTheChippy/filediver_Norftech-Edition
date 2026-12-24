@@ -110,6 +110,9 @@ void main() {
     }
     n.x = -n.x;
     n = normalize(n);
+    if (view.z < 0.0) {
+        n = -n; // seen from behind, like the inside of a cape: light that side
+    }
 
     if (HAS_PROJECTED) {
         // snow, sand and moss

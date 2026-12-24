@@ -788,7 +788,7 @@ Then upstream master was merged in, and on top of that:
 125. **Helldivers 1**: Filediver opens the first Helldivers game (2015, Steam app 394510). Settings >
     Game switches between the two games and finds each in the Steam library; the CLI takes the game's
     folder with `-g`. The game is read only and has no tables, so what needs Helldivers 2's tables
-    (armour kits, Game Stats, planets) stays empty.
+    (Game Stats, planets) stays empty.
     - *How it works*: package `stingray` lists the bundles (`hd1_edition.go`) and package
       `stingray/hd1` rewrites each file in Helldivers 2's layout as it is read, so the rest of
       Filediver works as it does for Helldivers 2: units, materials, textures, animations, state
@@ -814,6 +814,17 @@ Then upstream master was merged in, and on top of that:
     new install, so package `steampath` (`FindApp`) also looks at the library folders themselves, at
     Steam's app manifests, at the usual library places and next to the other game. If Helldivers 1 still
     isn't found, Filediver asks for its folder. Used for both games.
+128. **Kit Assembler for Helldivers 1**: 22 armours, 24 helmets, 41 capes and the two perks that show
+    on the body, with the game's own names. The game has no kit tables: its LuaJIT settings scripts
+    are run by a small evaluator without any access to files or the system (`stingray/hd1/script`), and
+    `stingray/hd1/kits.go` reads the lists. Sets pair the pieces of one name, or those that are
+    unlocked together. Capes are models of their own, so the cape list swaps the model. "Mounted
+    parts" has vehicle guns and upgrades, exosuit arms, the cyborg boss's weapons and every weapon,
+    grenade and backpack on a dressed Helldiver. Kit ids are made up: 1xx armour, 2xx helmet,
+    3xx cape, 4xx heavy armour, 5xx all terrain boots, each with the number in the game's list.
+    Also for all units of Helldivers 1: meshes without a known name are drawn (the preview
+    left them out next to named ones, so armours had no suit and turrets missed parts), decal boxes
+    and damaged versions start hidden (Tree View shows them), and surfaces seen from behind are lit.
 130. **Helldivers 1 fonts**: `font` files show text in the font (type your own) and all its characters, and
     export as a BMFont `.fnt` with a `.png`. Reader: `stingray/bitmapfont`.
 131. **Helldivers 1 particle effects** play in the preview, with pause, speed and a list of their parts that

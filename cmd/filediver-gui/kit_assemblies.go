@@ -38,7 +38,11 @@ func (m *mountAssemblies) buildFrom(gd *GameData, d *datalib.BuildEntityData, ha
 		m.list, m.err = nil, nil // another build without mount data: single units only
 		return
 	}
-	m.list, m.err = previews.MountAssembliesOf(d, has, gd.LookupHash, gd.LookupThinHash)
+	if gd.DataDir.IsHD1 {
+		m.list, m.err = previews.HD1Assemblies(gd.HD1Assemblies), nil // FORK.md 128
+	} else {
+		m.list, m.err = previews.MountAssembliesOf(d, has, gd.LookupHash, gd.LookupThinHash)
+	}
 	for i, asm := range m.list {
 		seen := map[stingray.Hash]bool{}
 		for _, p := range asm.Parts {

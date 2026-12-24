@@ -55,10 +55,11 @@ type kitAssemblerWindow struct {
 	matchFrom     string
 	selectedSet   int // index into matches
 	replaceExport bool
-	hideCape      bool               // FORK.md 97: "Show cape" off
-	capeKit       stingray.Hash      // FORK.md 98: archive of the cape kit picked for the cape's colours (zero: the set's own)
-	capeKits      []datalib.ArmorSet // FORK.md 98: cape kits of the build, by name
-	mix           kitMix             // FORK.md 99: Mix and match tab
+	hideCape      bool                   // FORK.md 97: "Show cape" off
+	capeKit       stingray.Hash          // FORK.md 98: archive of the cape kit picked for the cape's colours (zero: the set's own)
+	capeKits      []datalib.ArmorSet     // FORK.md 98: cape kits of the build, by name
+	mix           kitMix                 // FORK.md 99: Mix and match tab
+	hd1Perks      map[stingray.Hash]bool // FORK.md 128: perks shown on Helldivers 1 kits
 	status        string
 	lastActive    stingray.FileID
 
@@ -324,7 +325,7 @@ func (a *guiApp) drawKitAssemblerWindow() {
 
 	// ---- input: the piece in Preview, or a search
 	imutils.Textf("%v kits, from %v", len(gd.ArmorSets), gd.ArmorSetsSource)
-	if imgui.IsItemHovered() {
+	if !a.isHD1() && imgui.IsItemHovered() {
 		imgui.SetTooltip("Release builds ship their tables in plain form and are read directly.\nLater builds seal them: filediver carries the kit data of the sealed builds it knows (2024-03 .. 2026-12-08).\nFor a newer build, set FILEDIVER_HD2_KEYFILE to a key file of your own (.hd2key) before starting filediver;\notherwise the live table embedded in filediver is used, plus kits put together from their packages.")
 	}
 	imgui.Checkbox("Follow Preview", &w.followPreview)
@@ -445,6 +446,11 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 		imgui.PushIDStr(kit.Archive.String())
 		imutils.Textf("%v %v", kit.Type.String(), kit.Name)
 		imgui.SameLine()
+		if a.isHD1() { // fork (FORK.md 128): no rarities and kit archives
+			imgui.TextDisabled(fmt.Sprintf("kit %v", kit.Id.Value))
+			imgui.PopID()
+			continue
+		}
 		imgui.TextDisabled(fmt.Sprintf("kit %v  rarity %v", kit.Id.Value, kit.Rarity.String()))
 		if kit.Passive != nil && kit.Passive.Name != "" {
 			imgui.SameLine()
@@ -488,6 +494,9 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 	imgui.SetItemTooltip("Take this set's armour and helmet into the Mix and match tab, to swap pieces from other sets")
 	a.drawCapePicker(gd, w) // fills the line: the export button goes on the next one
 	if imgui.Button(fnt.I.FileExport + " Select set files for export") {
+		if a.isHD1() {
+			g = w.hd1ExportGroup(gd, g) // FORK.md 128
+		}
 		files, missing := w.setFiles(gd, g)
 		files = append(files, w.capeFiles(gd, files)...) // FORK.md 98
 		if w.replaceExport {
@@ -535,7 +544,11 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 			imgui.TableNextColumn()
 			imgui.TextUnformatted(p.data.Type.String())
 			imgui.TableNextColumn()
-			imgui.TextUnformatted(p.data.Weight.String())
+			if a.isHD1() {
+				imgui.TextDisabled("-")
+			} else {
+				imgui.TextUnformatted(p.data.Weight.String())
+			}
 			imgui.TableNextColumn()
 			id := stingray.NewFileID(p.unit, unitTypeHash)
 			if _, ok := gd.DataDir.Files[id]; ok {
