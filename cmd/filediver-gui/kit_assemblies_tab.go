@@ -253,7 +253,7 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 				guessed = append(guessed, path.Base(gd.LookupHash(p.Unit))+" on "+res.GuessedNode[i])
 			}
 		}
-		w.asmStatus = fmt.Sprintf("Assembled %v of %v parts (Tree View lists them)", loaded, len(parts))
+		w.asmStatus = fmt.Sprintf("Assembled %v of %v parts (Object Hierarchy lists them)", loaded, len(parts))
 		if len(guessed) > 0 {
 			w.asmStatus += "; placed by name: " + strings.Join(guessed, ", ")
 		}

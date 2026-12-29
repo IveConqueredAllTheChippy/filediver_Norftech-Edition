@@ -250,10 +250,15 @@ func meshTriangles(info unit.MeshInfo) int {
 	return n
 }
 
+var realCollWords = strings.NewReplacer("collar", "co_ar", "collector", "co_ector", "collaps", "co_aps")
+
 // helperObjectName reports whether an object name looks like a mesh that is
 // not meant to be seen (shadow, cull, collision, rubble, debris, AI
 // blockers, navigation).
 func helperObjectName(object string) bool {
+	// "coll" is for collision; real parts such as collars and water collectors have it too
+	// (idea from upstream's meshShown).
+	object = realCollWords.Replace(object)
 	return strings.Contains(object, "shadow") ||
 		strings.HasPrefix(object, "c_") ||
 		strings.HasSuffix(object, "_c") ||

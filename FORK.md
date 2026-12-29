@@ -850,6 +850,17 @@ Then upstream master was merged in, and on top of that:
     table's size, and a test checks it. Only the entity dump tools read health this way; Game Stats was right already. Sound
     banks and streams whose chunk sizes run past 4 GiB are refused as broken
     instead of wrapping around (vefose's fix, upstream pull request #344, BSD-3-Clause).
+137. **Upstream master merged** (5efb5518, 44 commits by Ryan Sims, Darwin, xypwn, Payton Rogers and
+    vefose, BSD-3-Clause). New from it: **texture baking** (the oven button above the preview saves the
+    colour, normal and AO/roughness/metal of armour, helmets and capes as PNG), the new background task
+    code, locks around the shared texture data, the toolbar with icon buttons, the detail scale of armour
+    taken from the material, MP4 export on Linux. Kept ours where both had changed the same thing: the
+    lighting, the cape drawing (upstream's `cape_lut.frag` is not used), mesh picking, tangents per
+    vertex, how a cape kit lists its data. Changed in the baking code: a hidden or missing part no longer
+    stops the bake, pieces that share a mesh name get their own files, errors are shown, the bake copy of
+    a material is freed and follows texture overrides. Collars and water collectors are no longer hidden
+    as "collision" meshes. `gridharness -bake DIR` (and `-bakeflip`) bakes kits offline. Known limit:
+    values changed by hand in Material Settings are not in the bake.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

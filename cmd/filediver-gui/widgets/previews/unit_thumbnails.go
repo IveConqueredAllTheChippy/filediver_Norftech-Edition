@@ -116,7 +116,7 @@ func NewUnitThumbnails(
 	lookupThinHash func(stingray.ThinHash) string,
 	cfg *appconfig.Config,
 ) (*UnitThumbnails, error) {
-	pv, err := NewUnitPreview(getResource, getOverride, armorParams, lookupHash, lookupThinHash, cfg)
+	pv, err := NewUnitPreview(getResource, getOverride, armorParams, lookupHash, lookupThinHash, cfg, new(string))
 	if err != nil {
 		return nil, err
 	}

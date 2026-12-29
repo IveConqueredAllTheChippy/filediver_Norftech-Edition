@@ -3,6 +3,7 @@ package materials
 import (
 	"maps"
 
+	"github.com/xypwn/filediver/cmd/filediver-gui/glutils"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit/material"
 )
@@ -31,6 +32,7 @@ var lutShaderSources = []string{
 
 type LutMaterial struct {
 	*BaseMaterial
+	bakeMaterial *BakeableMaterial
 }
 
 func isLutMaterial(mat *material.Material) bool {
@@ -50,15 +52,102 @@ func NewLutMaterial(id stingray.FileID, name string, shown bool) *LutMaterial {
 			name:     name,
 			shown:    shown,
 		},
+		bakeMaterial: &BakeableMaterial{
+			BaseMaterial: &BaseMaterial{
+				id:       id.Name,
+				override: id,
+				name:     name,
+				shown:    shown,
+			},
+		},
 	}
 }
 
 func (mat *LutMaterial) Generate() error {
+	if err := mat.bakeMaterial.generate(lutShaderSources, 0, append(baseUniforms, lutTextureNames...)); err != nil {
+		return err
+	}
+
 	return mat.generate(
 		lutShaderSources,
 		0,
 		append(baseUniforms, lutTextureNames...),
 	)
+}
+
+// Delete also frees the bake copy (fork: upstream leaves its program, buffers and textures behind).
+func (mat *LutMaterial) Delete(textureCache *glutils.TextureCache) {
+	mat.BaseMaterial.Delete(textureCache)
+	mat.bakeMaterial.Delete(textureCache)
+}
+
+func (mat *LutMaterial) UseBakeable() bool {
+	mat.bakeMaterial.shown = true // fork: Use refuses hidden materials, and the bake then never got past one
+	return mat.bakeMaterial.Use()
+}
+
+func (mat *LutMaterial) ReleaseTextures(textureCache *glutils.TextureCache) {
+	mat.BaseMaterial.ReleaseTextures(textureCache)
+	mat.bakeMaterial.ReleaseTextures(textureCache)
+}
+
+func (mat *LutMaterial) SetUniform(name string, count int32, value any) error {
+	err := mat.BaseMaterial.SetUniform(name, count, value)
+	if err != nil {
+		return err
+	}
+	// fork: the bake shaders have no camera, so uniforms such as projection are not in them
+	if err := mat.bakeMaterial.SetUniform(name, count, value); err != nil && err != UNIFORM_NOT_FOUND {
+		return err
+	}
+	return nil
+}
+
+func (mat *LutMaterial) Bakeable() bool {
+	return mat.bakeMaterial.Bakeable()
+}
+
+func (mat *LutMaterial) SetTextureLocation(location, value int32) {
+	mat.BaseMaterial.SetTextureLocation(location, value)
+	mat.bakeMaterial.SetTextureLocation(location, value)
+}
+
+func (mat *LutMaterial) SetTextureSettings(idx int, id uint32, override stingray.FileID, created bool) {
+	mat.BaseMaterial.SetTextureSettings(idx, id, override, created)
+	mat.bakeMaterial.SetTextureSettings(idx, id, override, created)
+}
+
+func (mat *LutMaterial) GetBakeable() Material {
+	return mat.bakeMaterial
+}
+
+func (ml *MaterialManager) handleLutUniformBlocks(material *BaseMaterial, originalTextures map[stingray.ThinHash]stingray.Hash, capeMask uint32, transparentLut int32) {
+	for _, block := range material.uniformBlocks {
+		if _, contains := block.uniformOffsets["seed"]; contains {
+			block.Set("seed", &seed)
+			block.SetDefault("seed", &seed)
+		}
+		if _, contains := block.uniformOffsets["use_decals"]; contains {
+			val, contains := originalTextures[stingray.Sum("decal_sheet").Thin()]
+			hasValue := val.Value != 0x0
+			useDecals := uint32(0)
+			if (contains || hasValue) && capeMask == 0 {
+				// fork: a cape's decal_sheet is the emblem atlas for its cape_lut icon
+				// layers, not an armour decal; drawn as one it browned the whole cape.
+				useDecals = 1
+			}
+			block.Set("use_decals", &useDecals)
+			block.SetDefault("use_decals", &useDecals)
+		}
+		if _, contains := block.uniformOffsets["cape_mask"]; contains {
+			block.Set("cape_mask", &capeMask)
+			block.SetDefault("cape_mask", &capeMask)
+		}
+		if _, contains := block.uniformOffsets["transparent_lut"]; contains {
+			block.Set("transparent_lut", &transparentLut)
+			block.SetDefault("transparent_lut", &transparentLut)
+		}
+	}
 }
 
 func (ml *MaterialManager) updateLutMaterial(material *LutMaterial, mat *material.Material) {
@@ -89,35 +178,13 @@ func (ml *MaterialManager) updateLutMaterial(material *LutMaterial, mat *materia
 	}
 
 	ml.setupMaterialCommon(lutTextureNames, material, mat)
+	ml.setupMaterialCommon(lutTextureNames, material.bakeMaterial, mat)
 
-	for _, block := range material.uniformBlocks {
-		if _, contains := block.uniformOffsets["seed"]; contains {
-			block.Set("seed", &seed)
-			block.SetDefault("seed", &seed)
-		}
-		if _, contains := block.uniformOffsets["use_decals"]; contains {
-			val, contains := originalTextures[stingray.Sum("decal_sheet").Thin()]
-			hasValue := val.Value != 0x0
-			useDecals := uint32(0)
-			if (contains || hasValue) && capeMask == 0 {
-				// fork: a cape's decal_sheet is the emblem atlas for its cape_lut icon
-				// layers, not an armour decal; drawn as one it browned the whole cape.
-				useDecals = 1
-			}
-			block.Set("use_decals", &useDecals)
-			block.SetDefault("use_decals", &useDecals)
-		}
-		if _, contains := block.uniformOffsets["cape_mask"]; contains {
-			block.Set("cape_mask", &capeMask)
-			block.SetDefault("cape_mask", &capeMask)
-		}
-		if _, contains := block.uniformOffsets["transparent_lut"]; contains {
-			block.Set("transparent_lut", &transparentLut)
-			block.SetDefault("transparent_lut", &transparentLut)
-		}
-	}
+	ml.handleLutUniformBlocks(material.BaseMaterial, originalTextures, capeMask, transparentLut)
+	ml.handleLutUniformBlocks(material.bakeMaterial.BaseMaterial, originalTextures, capeMask, transparentLut)
 
 	ml.HandleGlobalBlocks(material.BaseMaterial)
+	ml.HandleGlobalBlocks(material.bakeMaterial.BaseMaterial)
 }
 
 var _ Material = &LutMaterial{}

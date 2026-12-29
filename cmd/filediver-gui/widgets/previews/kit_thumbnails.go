@@ -14,6 +14,7 @@ import (
 	"image"
 	"math"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 
 	"github.com/AllenDang/cimgui-go/imgui"
@@ -131,6 +132,13 @@ func (t *UnitThumbnails) renderKitScene(kitID uint32, w, h, ss int, yaw, pitch f
 		if r := recover(); r != nil {
 			fmt.Printf("[kit render] panic on kit %v: %v\n%s\n", kitID, r, debug.Stack())
 			img, err = nil, fmt.Errorf("crashed while rendering: %v", r)
+		}
+		if err == nil && HarnessBakeDir != "" { // fork: gridharness -bake
+			if n, bakeErr := pv.harnessBake(filepath.Join(HarnessBakeDir, fmt.Sprint(kitID))); bakeErr != nil {
+				fmt.Printf("BAKE\t%v\tERR %v\n", kitID, bakeErr)
+			} else {
+				fmt.Printf("BAKE\t%v\t%d parts\n", kitID, n)
+			}
 		}
 		pv.Clear()
 	}()

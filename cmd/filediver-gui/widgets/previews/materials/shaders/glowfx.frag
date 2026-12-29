@@ -11,6 +11,7 @@
 // breaks it into streaks. Output is premultiplied: the viewport blends it with ONE,
 // ONE_MINUS_SRC_ALPHA.
 
+#include "utils.frag"
 #include "lighting.frag"
 
 out vec4 fragColor;

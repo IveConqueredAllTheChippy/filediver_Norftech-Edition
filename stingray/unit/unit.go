@@ -179,6 +179,7 @@ const (
 	ItemPosition          MeshLayoutItemType = 0
 	ItemNormal            MeshLayoutItemType = 1
 	ItemTangent           MeshLayoutItemType = 2
+	ItemBitangent         MeshLayoutItemType = 3
 	ItemUVCoords          MeshLayoutItemType = 4
 	ItemColor             MeshLayoutItemType = 5
 	ItemBoneIdx           MeshLayoutItemType = 6
@@ -731,7 +732,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 					mesh.Normals = append(mesh.Normals, normal)
 					mesh.Tangents = append(mesh.Tangents, tangent)
 					mesh.Bitangents = append(mesh.Bitangents, bitangent)
-				case 2, 3:
+				case ItemTangent, ItemBitangent:
 					if item.Format != FormatVec4F16 {
 						return Mesh{}, fmt.Errorf("expected type %d item to have format [4]float16, but got: %v", int(item.Type), item.Format)
 					}
@@ -1566,9 +1567,9 @@ func readVec4F16(r io.Reader) (v mgl32.Vec4, err error) {
 
 func setTangentItem(mesh *Mesh, typ MeshLayoutItemType, v mgl32.Vec4) {
 	switch {
-	case typ == 2 && len(mesh.Tangents) > 0:
+	case typ == ItemTangent && len(mesh.Tangents) > 0:
 		mesh.Tangents[len(mesh.Tangents)-1] = v
-	case typ == 3 && len(mesh.Bitangents) > 0:
+	case typ == ItemBitangent && len(mesh.Bitangents) > 0:
 		mesh.Bitangents[len(mesh.Bitangents)-1] = v.Vec3()
 	}
 }

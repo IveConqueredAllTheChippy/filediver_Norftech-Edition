@@ -244,6 +244,22 @@ func TestLut(t *testing.T) {
 	}
 }
 
+func TestLutBake(t *testing.T) {
+	fs := &bakeFS{
+		FS: unitPreviewShaderCode,
+	}
+	shaders, err := CreateProgramFromSources(fs, lutShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create lut bake sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate lut bake %v shader: %v", shader.stage, err)
+		}
+	}
+}
+
 func TestRock(t *testing.T) {
 	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, rockShaderSources...)
 	if err != nil {

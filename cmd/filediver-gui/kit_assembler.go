@@ -472,7 +472,7 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 		kit := g.kit
 		if a.preview.ShowArmorSet(kit.Id.Value, kit.Archive) {
 			w.lastActive = a.preview.ActiveID()
-			w.status = "Assembled " + g.name + " in Preview (Tree View shows the Any / Stocky / Slim groups)"
+			w.status = "Assembled " + g.name + " in Preview (Object Hierarchy shows the Any / Stocky / Slim groups)"
 		} else {
 			w.status = "Could not assemble this set"
 		}

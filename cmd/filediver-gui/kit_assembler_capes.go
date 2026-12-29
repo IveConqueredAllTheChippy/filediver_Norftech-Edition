@@ -27,7 +27,7 @@ func (a *guiApp) drawCapeToggle(w *kitAssemblerWindow) {
 		w.hideCape = !show
 		a.preview.Unit().SetCapeShown(show)
 	}
-	imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Tree View).\nThe armour decides the cape's shape (most use medium_cape, a few shock_trooper_cape).")
+	imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Object Hierarchy).\nThe armour decides the cape's shape (most use medium_cape, a few shock_trooper_cape).")
 }
 
 // capeKitByArchive finds a cape kit of the build.
@@ -223,7 +223,7 @@ func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
 		}
 		if a.preview.ShowKitMix(ids, kits[0].Archive) {
 			w.lastActive = a.preview.ActiveID()
-			m.status = "Assembled the mix in Preview (Tree View: Any / Stocky / Slim / Cape)"
+			m.status = "Assembled the mix in Preview (Object Hierarchy: Any / Stocky / Slim / Cape)"
 		} else {
 			m.status = "Could not assemble the mix"
 		}

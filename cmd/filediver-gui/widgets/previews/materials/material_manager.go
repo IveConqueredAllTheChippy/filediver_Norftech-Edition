@@ -422,7 +422,9 @@ func (ml *MaterialManager) loadMaterialDetailer() {
 	textureLoader := ml.getTextureLoaderFunc(materialDetailerHash)
 	go func() {
 		textureLoader()
+		ml.textureDataMutex.Lock()
 		ml.detailerTextureData = ml.textureData[materialDetailerHash]
+		ml.textureDataMutex.Unlock()
 		ml.detailerLoadState = DetailerLoaded
 	}()
 }
@@ -621,7 +623,7 @@ func (ml *MaterialManager) loadMaterialTextureAsync(slotHash stingray.ThinHash, 
 
 	if ml.textureCache.Contains(overrideID, target) {
 		// Already loaded, so we don't need to reload the data
-		fmt.Printf("texture data already cached for %v.texture\n", ml.lookupHash(overrideID.Name))
+		fmt.Printf("texture data already cached for %v.texture in slot %v\n", ml.lookupHash(overrideID.Name), slot)
 		return
 	}
 
@@ -688,6 +690,9 @@ func (ml *MaterialManager) loadMaterialTexturesAsync(mat *material.Material, tex
 }
 
 func (ml *MaterialManager) FinalizeMaterialTextures(material Material) error {
+	if material == nil {
+		return nil
+	}
 	for idx, texture := range material.Textures() {
 		if texture.override == texture.previousOverride {
 			continue
@@ -729,6 +734,10 @@ func (ml *MaterialManager) FinalizeMaterialTextures(material Material) error {
 			}
 		}
 		gl.ProgramUniform1i(material.Program(), uniform, int32(idx))
+	}
+
+	if material.Bakeable() {
+		return ml.FinalizeMaterialTextures(material.GetBakeable())
 	}
 	return nil
 }
@@ -801,6 +810,13 @@ func (ml *MaterialManager) setupMaterialCommon(textureNames []string, previewMat
 }
 
 func (ml *MaterialManager) ReloadTextures(material Material, mat *material.Material) {
+	if material == nil {
+		return
+	}
+	if material.Bakeable() {
+		// fork: the bake copy holds its own list of the same textures
+		defer ml.ReloadTextures(material.GetBakeable(), mat)
+	}
 	for texIdx := range material.Textures() {
 		texture := material.Textures()[texIdx]
 		textureID := stingray.NewFileID(texture.name, stingray.Sum("texture"))

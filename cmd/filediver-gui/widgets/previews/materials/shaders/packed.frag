@@ -11,6 +11,7 @@
 //   layout 1 "mra": (copied into the same samplers) albedo rgb; mra r metal, g roughness,
 //                   b occlusion; normal rg normal
 
+#include "utils.frag"
 #include "lighting.frag"
 
 out vec4 fragColor;
