@@ -2,6 +2,7 @@ package level
 
 import (
 	"encoding/binary"
+	"encoding/gob"
 	"fmt"
 	"io"
 
@@ -257,6 +258,7 @@ type Level struct {
 	PrefabHashIndexRange         []HashIndexRange
 	EmbeddedPrefabHashIndexRange []HashIndexRange
 	UnkHashIndexRange5           []HashIndexRange
+	Extra                        *Extra // fork (FORK.md 251), nil for Helldivers 2
 }
 
 func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (*Level, error) {
@@ -519,7 +521,18 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		})
 	}
 
+	var extra *Extra
+	if raw.Magic == ExtraMagic { // fork (FORK.md 251)
+		if _, err := r.Seek(int64(raw.UnkCount01), io.SeekStart); err != nil {
+			return nil, err
+		}
+		if err := gob.NewDecoder(r).Decode(&extra); err != nil {
+			return nil, fmt.Errorf("read extra: %v", err)
+		}
+	}
+
 	return &Level{
+		Extra:                        extra,
 		Name:                         raw.Name,
 		Metadata:                     metadata,
 		Prefabs:                      prefabs,

@@ -121,6 +121,21 @@ func TestArchive(t *testing.T) {
 				counts["placed units"] += len(l.Units)
 				counts["placed particles"] += len(l.Particles)
 				counts["units with script data"] += len(l.Metadata)
+				for _, set := range l.Extra.ObjectSets {
+					counts["object sets"]++
+					counts["units in object sets"] += len(set.Units)
+					counts["particles in object sets"] += len(set.Particles)
+				}
+				counts["level settings"] += len(l.Extra.Settings)
+				counts["boxes"] += len(l.Extra.Boxes)
+				counts["areas"] += len(l.Extra.Areas)
+				counts["routes"] += len(l.Extra.Routes)
+				counts["sounds"] += len(l.Extra.Sounds)
+				for _, s := range l.Extra.Sounds {
+					if m := s.Matrix.Mat3().Det(); m < 0.99 || m > 1.01 {
+						t.Errorf("level %v: sound with a turn of %v", id.Name, m)
+					}
+				}
 				for _, u := range l.Units {
 					if len(d.Files[stingray.FileID{Type: typeUnit, Name: u.Path()}]) == 0 {
 						t.Errorf("level %v: missing unit %v", id.Name, u.Path())

@@ -145,7 +145,11 @@ func (pv *UnitPreviewState) classifySkyUnits() {
 				}
 			}
 		}
-		if kind := classifySkyUnit(pv.lookupHash(fileID.Name), meshes, mats); kind != skyUnitNone {
+		name := fileID.Name
+		if src, ok := pv.riderAlias[fileID]; ok { // a level's own copy (FORK.md 251)
+			name = src.Name
+		}
+		if kind := classifySkyUnit(pv.lookupHash(name), meshes, mats); kind != skyUnitNone {
 			if pv.skyUnits == nil {
 				pv.skyUnits = make(map[stingray.FileID]skyUnitKind)
 			}

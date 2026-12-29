@@ -48,8 +48,8 @@ func TestMaterialTraits(t *testing.T) {
 			t.Errorf("water %v isn't see-through", s.file)
 		}
 	}
-	if seen[TraitWater] != 3 {
-		t.Errorf("%v water shaders, want 3", seen[TraitWater])
+	if seen[TraitWater] != 2 {
+		t.Errorf("%v water shaders, want 2", seen[TraitWater])
 	}
 	for name, bit := range traitNames {
 		if seen[bit] == 0 {

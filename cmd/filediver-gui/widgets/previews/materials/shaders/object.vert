@@ -99,11 +99,12 @@ void main() {
     boneOutY = bones[indices.y][0];
     boneOutZ = bones[indices.z][0];
     boneOutW = bones[indices.w][0];
-    vec4 placed = instModel * position;
+    gl_Position = projection * view * model * instModel * position;
     if (speed != 0.0) {
-        placed.xyz += sway(normalize(mat3(instModel) * inNormal));
+        vec4 swayed = instModel * position;
+        swayed.xyz += sway(normalize(mat3(instModel) * inNormal));
+        gl_Position = projection * view * model * swayed;
     }
-    gl_Position = projection * view * model * placed;
     fragPosition = vec3(model * vec4(inPosition, 1.0));
     fragInstPosition = vec3(instanceModel * vec4(inPosition, 1.0));
     objPosition = inPosition;

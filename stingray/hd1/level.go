@@ -5,7 +5,13 @@
 package hd1
 
 import (
+	"bytes"
 	"encoding/binary"
+	"encoding/gob"
+	"fmt"
+	"strings"
+
+	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/level"
@@ -16,10 +22,11 @@ import (
 // hd1LevelHeaderSize is where a level's units begin.
 const hd1LevelHeaderSize = 0x98
 
-// convertLevel keeps the placed units (with their materials), the particle
-// effects and the units' script data. The first game has no prefabs, trees or
-// entities in levels. Not read: the ground's paths, the logic (flow) and the
-// themes' lists of objects.
+// convertLevel keeps the placed units (with their materials), scattered plants (as
+// units), the particle effects and the units' script data. What Helldivers 2 has no
+// place for goes into a level.Extra: object sets, trigger boxes, areas, routes, sounds
+// and settings. The first game has no prefabs, trees or entities in levels. Not read:
+// the logic (flow) and the navigation mesh.
 func convertLevel(d *stingray.DataDir, name stingray.Hash, raw []byte) ([]byte, error) {
 	r := &reader{b: raw}
 	var hdr [hd1LevelHeaderSize / 4]uint32
@@ -80,6 +87,23 @@ func convertLevel(d *stingray.DataDir, name stingray.Hash, raw []byte) ([]byte, 
 	}
 
 	// Each unit's script data is laid out as in Helldivers 2.
+	extra := level.Extra{}
+	metadata := func() (entry level.MetadataEntry) {
+		r.pos = (r.pos + 3) &^ 3
+		for range r.count(4) {
+			entry.VariableNames = append(entry.VariableNames, r.thin())
+		}
+		entry.Type = level.LevelMetadataType(r.u32())
+		switch entry.Type {
+		case level.LevelMetadata_string:
+			entry.ValueString = strings.TrimRight(string(r.bytes(r.count(1))), "\x00")
+		case level.LevelMetadata_float32:
+			entry.ValueFloat = r.f32()
+		default:
+			entry.ValueUint = r.u32()
+		}
+		return entry
+	}
 	type data struct {
 		index int
 		bytes []byte
@@ -96,25 +120,137 @@ func convertLevel(d *stingray.DataDir, name stingray.Hash, raw []byte) ([]byte, 
 			}
 			list(o, 1, 4)
 			for range r.count(16) {
-				r.pos = (r.pos + 3) &^ 3
-				r.bytes(4 * r.count(4))
-				if r.u32() == uint32(level.LevelMetadata_string) {
-					r.bytes(r.count(1))
-				} else {
-					r.u32()
-				}
+				metadata()
 			}
 			if r.err == nil {
 				datas = append(datas, data{i, raw[o:r.pos]})
 			}
 		}
 	}
+	if hdr[14] != 0 {
+		list(hdr[14], 1, 4)
+		for range r.count(16) {
+			extra.Settings = append(extra.Settings, metadata())
+		}
+	}
+
+	matrix := func() (m mgl32.Mat4) {
+		for i := range m {
+			m[i] = r.f32()
+		}
+		return m
+	}
+	vec3 := func() mgl32.Vec3 { return mgl32.Vec3{r.f32(), r.f32(), r.f32()} }
+	for i := range uint32(list(hdr[10], hdr[9], 88)) {
+		r.pos = int(hdr[10] + 88*i)
+		box := level.Box{Matrix: matrix(), HalfExtents: vec3()}
+		r.u32()
+		r.u32() // "static"
+		box.Name = r.thin()
+		extra.Boxes = append(extra.Boxes, box)
+	}
+	for range list(hdr[18], hdr[17], 8) {
+		route := level.Route{Name: r.thin()}
+		for range r.count(12) {
+			route.Points = append(route.Points, vec3())
+		}
+		extra.Routes = append(extra.Routes, route)
+	}
+	for range list(hdr[20], hdr[19], 172) {
+		start := r.pos
+		area := level.Area{Matrix: matrix()}
+		vec3() // lowest corner
+		area.Height = vec3()[2]
+		matrix() // the matrix' inverse
+		r.u64()
+		numTriangles, trianglesOffset, numPoints := r.u32(), r.u32(), r.count(8)
+		for range numPoints {
+			area.Points = append(area.Points, mgl32.Vec2{r.f32(), r.f32()})
+		}
+		if r.err == nil {
+			r.pos = start + int(trianglesOffset)
+			r.bytes(16 * int(min(numTriangles, uint32(len(raw))/16+1)))
+		}
+		extra.Areas = append(extra.Areas, area)
+	}
+	if offset := hdr[32]; offset != 0 {
+		list(offset, 1, 4)
+		for range r.count(108) {
+			sound := level.Sound{Event: r.thin(), Matrix: matrix()}
+			isBox, size := r.u32() != 0, vec3()
+			if isBox {
+				sound.HalfExtents = &size
+			} else {
+				sound.Radius = size[0]
+			}
+			sound.Range = r.f32()
+			r.bytes(20)
+			extra.Sounds = append(extra.Sounds, sound)
+		}
+	}
+	if offset := hdr[31]; offset != 0 { // plants and small things scattered over the ground
+		type kind struct {
+			unit            stingray.Hash
+			count, instance uint32
+		}
+		list(offset, 1, 4)
+		kinds := make([]kind, r.count(48))
+		for i := range kinds {
+			kinds[i].unit.Value = r.u64()
+			r.bytes(32)
+			kinds[i].count, kinds[i].instance = r.u32(), r.u32()
+		}
+		for i, k := range kinds {
+			for j := range list(offset+k.instance, k.count, 32) {
+				u := level.Unit{UUID: stingray.Sum(fmt.Sprintf("%v scattered %v %v", name, i, j)), Hash: k.unit}
+				u.Name = u.UUID
+				u.PositionVec = vec3()
+				r.u32() // the unit whose ground it stands on
+				u.RotationVec = mgl32.Vec4{r.f32(), r.f32(), r.f32(), r.f32()}
+				u.ScaleVec = mgl32.Vec3{1, 1, 1}
+				if r.err == nil {
+					units = append(units, u)
+				}
+			}
+		}
+	}
+	setOffsets := make([]uint32, list(hdr[24], hdr[23], 4))
+	for i := range setOffsets {
+		setOffsets[i] = r.u32()
+	}
+	setIndex := make(map[stingray.ThinHash]int)
+	for i, o := range setOffsets {
+		if list(o, 1, 1); r.err != nil {
+			break
+		}
+		text, _, _ := bytes.Cut(raw[o:], []byte{0})
+		extra.ObjectSets = append(extra.ObjectSets, level.ObjectSet{Name: string(text)})
+		setIndex[stingray.Sum(string(text)).Thin()] = i
+	}
+	// members calls add for each object set that each of n things is in.
+	members := func(offset, n uint32, add func(set *level.ObjectSet, thing int)) {
+		if len(setIndex) == 0 || offset == 0 {
+			return
+		}
+		for i := range uint32(list(offset, n, 8)) {
+			r.pos = int(offset + 8*i)
+			num, o := r.u32(), r.u32()
+			for range list(o, num, 4) {
+				if set, ok := setIndex[r.thin()]; ok {
+					add(&extra.ObjectSets[set], int(i))
+				}
+			}
+		}
+	}
+	members(hdr[25], numUnits, func(set *level.ObjectSet, i int) { set.Units = append(set.Units, i) })
+	members(hdr[26], numParticles, func(set *level.ObjectSet, i int) { set.Particles = append(set.Particles, i) })
 	if r.err != nil {
 		return nil, r.err
 	}
 
+	numUnits = uint32(len(units)) // with the scattered ones
 	var w writer
-	out := level.RawLevel{Magic: hdr[0], UnitCount: numUnits, Name: name}
+	out := level.RawLevel{Magic: level.ExtraMagic, UnitCount: numUnits, Name: name}
 	w.put(out)
 	for _, u := range units {
 		w.put(u)
@@ -144,6 +280,12 @@ func convertLevel(d *stingray.DataDir, name stingray.Hash, raw []byte) ([]byte, 
 			}
 		}
 	}
+	var extraData bytes.Buffer
+	if err := gob.NewEncoder(&extraData).Encode(extra); err != nil {
+		return nil, err
+	}
+	out.UnkCount01 = uint64(w.len())
+	w.b = append(w.b, extraData.Bytes()...)
 	if _, err := binary.Encode(w.b, binary.LittleEndian, out); err != nil {
 		return nil, err
 	}

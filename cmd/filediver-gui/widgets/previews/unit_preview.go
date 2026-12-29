@@ -268,6 +268,7 @@ type UnitPreviewState struct {
 	lastProjection    mgl32.Mat4                 // fork: projection of the last renderScene, for the post stack
 	// fork (FORK.md 93): sky units of a level/prefab scene, the sky mode version the zoom
 	// limit was fitted for, and the camera in scene space for the sky pass
+	levelVariations *levelVariations // fork (FORK.md 251): levels of the first game
 	skyUnits        map[stingray.FileID]skyUnitKind
 	skyUnitsVersion int
 	skyCamScene     mgl32.Vec3
@@ -750,6 +751,7 @@ func (pv *UnitPreviewState) Clear() {
 	pv.unitUdims = nil
 	pv.bakedObjects, pv.bakeIdx, pv.bakeError = nil, -1, nil // fork: a running bake would look for meshes that are gone
 	pv.skyUnits = nil                                        // fork: FORK.md 93
+	pv.levelVariations, pv.riderAlias = nil, nil             // fork: FORK.md 251
 	pv.materialSwaps = nil
 	pv.skin = nil
 	for hash := range pv.nodes {
@@ -850,6 +852,8 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 	}
 
 	childrenRange := make(map[stingray.ThinHash][]stingray.FileID)
+	pv.levelVariations = newLevelVariations(levelInfo.Extra) // fork (FORK.md 251)
+	setNames := make(map[stingray.ThinHash]string)
 	for idx, unit := range levelInfo.Units {
 		var collection *level.HashIndexRange
 		for _, hashRange := range levelInfo.UnitHashIndexRange {
@@ -861,6 +865,10 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 				childrenRange[collection.Hash] = make([]stingray.FileID, 0)
 			}
 		}
+		if sets := levelInfo.Extra.SetsOf(idx); sets != "" { // fork (FORK.md 251)
+			collection = &level.HashIndexRange{Hash: stingray.Sum(sets).Thin()}
+			setNames[collection.Hash] = sets
+		}
 		childId := stingray.NewFileID(unit.UUID, stingray.Hash{})
 		if collection == nil {
 			children = append(children, childId)
@@ -868,14 +876,22 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 			childrenRange[collection.Hash] = append(childrenRange[collection.Hash], childId)
 		}
 		unitID := stingray.NewFileID(unit.Hash, UNIT)
+		objectID := pv.levelUnit(unitID, levelInfo.MaterialOverrides[idx]) // fork (FORK.md 251)
+		name := pv.lookupHash(unit.Name)
+		if levelInfo.Extra != nil {
+			name = pv.lookupHash(unit.Hash) // its copies have no names of their own
+			if level.IsHelper(name) {
+				pv.levelVariations.helpers = append(pv.levelVariations.helpers, unit.UUID)
+			}
+		}
 		pv.nodes[unit.UUID] = unitPreviewNode{
-			name:     pv.lookupHash(unit.Name),
+			name:     name,
 			shown:    true,
 			matrix:   unit.Matrix(),
-			children: []stingray.FileID{unitID},
+			children: []stingray.FileID{objectID},
 			parent:   fileID,
 		}
-		if _, contains := pv.objects[unitID]; contains {
+		if _, contains := pv.objects[objectID]; contains {
 			continue
 		}
 		unitMainData, exists, err := pv.getResource(unitID, stingray.DataMain)
@@ -889,7 +905,7 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 		// Some units won't have GPU data but will have terrain or geometry group info
 		unitGpuData, _, _ := pv.getResource(unitID, stingray.DataGPU)
 
-		err = pv.loadUnit(unitID, unitMainData, unitGpuData)
+		err = pv.loadUnit(objectID, unitMainData, unitGpuData)
 		if err != nil {
 			return fmt.Errorf("loading %v.unit in %v.level for rendering: %v", pv.lookupHash(unit.Hash), pv.lookupHash(fileID), err)
 		}
@@ -1026,6 +1042,10 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 
 	for collectionHash, collectionChildren := range childrenRange {
 		name := pv.lookupThinHash(collectionHash)
+		if sets, ok := setNames[collectionHash]; ok { // fork (FORK.md 251)
+			name = sets
+			pv.levelVariations.groups[stingray.Sum(name)] = strings.Split(sets, " + ")
+		}
 		collectionId := stingray.NewFileID(stingray.Sum(name), stingray.Sum("collection"))
 		if strings.HasPrefix(name, "0x") {
 			hash := stingray.Hash{
@@ -1053,6 +1073,8 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 	pv.rootHash = stingray.NewFileID(fileID, LEVEL)
 	pv.classifySkyUnits() // fork: sky spheres (FORK.md 93)
 	pv.maxViewDistance = pv.getMaxZoom(pv.root, pv.rootHash, false)
+	pv.applyLevelVariations() // fork (FORK.md 251)
+	pv.centerLevel()
 
 	return pv.finalizeObjectMaterials()
 }
@@ -1675,7 +1697,11 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		pv.udimNames[i] = ""
 	}
 	pv.numUdims = 1
-	visibilityMask, ok, err := pv.visibilityMaskOf(fileID.Name)
+	maskUnit := fileID
+	if src, ok := pv.riderAlias[fileID]; ok && !pv.enableAnimation { // fork (FORK.md 251)
+		maskUnit = src
+	}
+	visibilityMask, ok, err := pv.visibilityMaskOf(maskUnit.Name)
 	if err != nil {
 		return err
 	}
@@ -2933,7 +2959,7 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 		maxCamDistDelta := float32(-math.MaxFloat32)
 		for nodeName, node := range pv.nodes {
 			hash, contains := pv.getNodeUnitFileID(nodeName)
-			if !contains || pv.skyUnitSkipped(hash) { // fork: sky units do not frame the level (FORK.md 93)
+			if !contains || pv.skyUnitSkipped(hash) || (pv.levelVariations != nil && !node.shown) { // fork: sky units do not frame the level (FORK.md 93)
 				continue
 			}
 			for name := range pv.objects[hash] {
@@ -3017,6 +3043,11 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		},
 		func(pos, size imgui.Vec2) {
 			dl := imgui.WindowDrawList()
+			if pv.levelVariations != nil { // fork (FORK.md 251)
+				modelPos, _, view, projection := pv.computeMVP(size.X/size.Y, true)
+				pv.drawLevelOverlay(dl, pos, size,
+					projection.Mul4(view).Mul4(pv.model).Mul4(mgl32.Translate3D(modelPos.Vec3().Elem())))
+			}
 
 			// Scale indicator
 			{
@@ -3227,6 +3258,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 				break
 			}
 		}
+		pv.centerLevel() // fork (FORK.md 251)
 		pv.doAutoZoomNextFrame = true
 		pv.animTime = 0
 	}
@@ -3347,6 +3379,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		show = "Hide"
 	}
 	imgui.SetItemTooltip(show + " Bake Controls")
+	pv.drawLevelVariationsButton() // fork (FORK.md 251)
 	imgui.SameLine()
 
 	if imgui.Checkbox(fnt.I.AllOut+" Auto-zoom", &pv.autoZoomEnabled) && pv.autoZoomEnabled {
