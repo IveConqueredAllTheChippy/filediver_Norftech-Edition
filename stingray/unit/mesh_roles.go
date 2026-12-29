@@ -69,14 +69,23 @@ var (
 // collision and shadow shapes, and shapes that keep the ground from being dented (FORK.md 156).
 func IsHelperShader(name string) bool {
 	switch name[strings.LastIndexByte(name, '/')+1:] {
-	case "m_collision", "m_shadow", "deformable_terrain_prevention", "water_height_generator":
+	case "m_collision", "m_shadow", "deformable_terrain_prevention", "deformable_terrain_prevention_water", "water_height_generator":
 		return true
 	}
 	return false
 }
 
+// ShaderName is the name a material's look goes by: its base material's, or its own where the
+// game puts a base material straight on a model.
+func ShaderName(own, base string) string {
+	if IsHelperShader(own) {
+		return own
+	}
+	return base
+}
+
 // OnlyHelperShaders says whether every material of a mesh is one the game never draws.
-// baseOf returns the name of a material's base material, "" if unknown.
+// baseOf returns a material's ShaderName, "" if unknown.
 func (info *Info) OnlyHelperShaders(slots []stingray.ThinHash, baseOf func(material stingray.Hash) string) bool {
 	for _, slot := range slots {
 		mat, ok := info.Materials[slot]

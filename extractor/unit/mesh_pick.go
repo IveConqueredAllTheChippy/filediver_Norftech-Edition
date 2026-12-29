@@ -57,7 +57,7 @@ func pickMeshes(ctx *extractor.Context, info *unit.Info, meshes []geometry.MeshI
 		if err != nil {
 			return ""
 		}
-		return ctx.LookupHash(mat.BaseMaterial)
+		return unit.ShaderName(ctx.LookupHash(name), ctx.LookupHash(mat.BaseMaterial))
 	}
 	for i, u := range uses {
 		keep := !u.Far && (u.Role == unit.MeshVisual || u.Role == unit.MeshDestroyed)

@@ -925,6 +925,9 @@ Then upstream master was merged in, and on top of that:
     The planet region and subregion settings are gone: they picked a random ground, the painted one is known now.
     Levels and prefabs open as .blend too: the importer stopped at the first plain material (lamps, baked ground) and at
     pictures no material shows (Blender 5.3).
+    Rocks and plants have their colours in .blend again (since v41 the planet's colour table was written but not
+    found again). Rocks made for the ice planets are only snowed on there (`material.SnowOnRocks`, our reading
+    of the files). The shape that keeps the ground from being dented is no longer exported as a white plate.
 158. **Painted ground baked into pictures**: colour, normal and roughness, 40 pixels a metre, so any
     program shows the ground.
 159. **Plain pictures for .glb and .gltf** (`extractor/plainlook`, `extractor/material/lut_bake.go`): rocks,

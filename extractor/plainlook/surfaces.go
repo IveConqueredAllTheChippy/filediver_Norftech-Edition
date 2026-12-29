@@ -234,7 +234,7 @@ type rock struct {
 }
 
 func newRock(s *source, grade Grade) (surface, error) {
-	r := &rock{grade: grade, snowy: s.base("rock_snow"), ice: s.base("rock_ice")}
+	r := &rock{grade: grade, snowy: s.base("rock_snow") && material.SnowOnRocks(s.ctx.OverrideAsset), ice: s.base("rock_ice")}
 	if err := s.load(map[string]*picture{
 		"base_normal_ao_dirt": &r.base, "detail_mask_": &r.mask,
 		"triplanar_detail_albedo": &r.albedo, "triplanar_detail_data": &r.data,

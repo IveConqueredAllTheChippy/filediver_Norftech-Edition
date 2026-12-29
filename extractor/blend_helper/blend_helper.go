@@ -57,6 +57,7 @@ func ExportBlend(doc *gltf.Document, outPath string, runner *exec.Runner) error 
 		write.Close()
 		return err
 	}
+	giveExtras(doc)
 	encErr := gltf.NewEncoder(write).Encode(doc)
 	write.Close()
 	waitErr := cmd.Wait()
@@ -81,6 +82,16 @@ func ExportBlend(doc *gltf.Document, outPath string, runner *exec.Runner) error 
 		return fmt.Errorf("blender exporter finished but wrote no .blend file\n== Stdout Log==\n%s== Stderr Log ==\n%s", stdout.Bytes(), stderr.Bytes())
 	}
 	return nil
+}
+
+// giveExtras makes sure every material has extras (fork, FORK.md 157): the script looks for its
+// settings there and gives up on a material without, like the baked ground of a level.
+func giveExtras(doc *gltf.Document) {
+	for _, m := range doc.Materials {
+		if m.Extras == nil {
+			m.Extras = map[string]any{"filediver_baked": 1}
+		}
+	}
 }
 
 // savedSince reports whether path is a non-empty file written at or after t.

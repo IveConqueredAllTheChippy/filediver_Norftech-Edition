@@ -921,9 +921,25 @@ func AddColorGradingLUT(ctx *extractor.Context, doc *gltf.Document, colorGrading
 	}
 	colorGradingId := stingray.NewFileID(colorGradingName, stingray.Sum("texture"))
 	colorGradingOpts := &ImageOptions{PngCompression: png.DefaultCompression, Jpeg: false, Raw: true}
-	_, err := WriteDDS(ctx.WithFileID(colorGradingId), doc, bytes.NewReader(colorGradingDDS.Bytes()), nil, colorGradingOpts, "")
-	if err != nil {
-		ctx.Warnf("Speedtree: writing asset grading lut to document: %v", err)
+	procKey, _ := postProcessKey(nil)
+	procKey += "+dds"
+	made := slices.ContainsFunc(doc.Textures, func(t *gltf.Texture) bool {
+		extras, _ := t.Extras.(map[string]any)
+		return t.Source != nil && doc.Images[*t.Source].Name == colorGradingName.String() && extras[texProcessExtra] == procKey
+	})
+	if !made {
+		idx, err := WriteDDS(ctx.WithFileID(colorGradingId), doc, bytes.NewReader(colorGradingDDS.Bytes()), nil, colorGradingOpts, "")
+		if err != nil {
+			ctx.Warnf("Speedtree: writing asset grading lut to document: %v", err)
+		} else {
+			// Tagged like writeTexture does, which finds it by that: it is not a file (fork, FORK.md 157).
+			extras, ok := doc.Textures[idx].Extras.(map[string]any)
+			if !ok {
+				extras = map[string]any{}
+			}
+			extras[texProcessExtra] = procKey
+			doc.Textures[idx].Extras = extras
+		}
 	}
 
 	matInfo.Textures[stingray.Sum("asset_color_grading_lut").Thin()] = colorGradingName
@@ -1653,7 +1669,7 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 	}
 
 	snowRockBase := stingray.Sum("content/art_shared/base_shaders/rock_snow")
-	if mat.BaseMaterial == snowRockBase || ctx.FileID().Name == snowRockBase {
+	if (mat.BaseMaterial == snowRockBase || ctx.FileID().Name == snowRockBase) && material.SnowOnRocks(ctx.OverrideAsset) {
 		settings := entity.GetSnowSettings(ctx)
 		for key, value := range settings {
 			materialSettingsAndTextures[ctx.LookupThinHash(key)] = value
