@@ -105,6 +105,7 @@ type SimpleLevel struct {
 	PrefabHashIndexRange         []SimpleHashIndexRange   `json:"prefab_hash_index_range"`
 	EmbeddedPrefabHashIndexRange []SimpleHashIndexRange   `json:"embedded_prefab_hash_index_range"`
 	UnkHashIndexRange5           []SimpleHashIndexRange   `json:"unk_hash_index_range_5"`
+	Extra                        *SimpleExtra             `json:"extra,omitempty"` // fork (FORK.md 252)
 }
 
 func ExtractLevelJSON(ctx *extractor.Context) error {
@@ -235,6 +236,7 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 		Speedtrees:        speedtrees,
 		Entity:            simpleEntity,
 		EmbeddedPrefabs:   embeddedPrefabs,
+		Extra:             toSimpleExtra(ctx, levelData.Extra),
 	}
 
 	if levelData.UnitHashIndexRange != nil {
@@ -464,6 +466,7 @@ func ConvertOpts(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 		doc.Nodes[levelIdx].Children = append(doc.Nodes[levelIdx].Children, node)
 	}
 
+	unitParent := levelGroups(ctx, doc, levelIdx, levelData) // fork (FORK.md 252)
 	for idx, unit := range levelData.Units {
 		if ctxErr := ctx.Ctx().Err(); errors.Is(ctxErr, context.Canceled) {
 			return ctxErr
@@ -481,7 +484,7 @@ func ConvertOpts(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 			metadata[entry.Key(ctx.LookupThinHash)] = entry.Value()
 		}
 		unitId := ctx.OverrideAsset(stingray.NewFileID(unit.Path(), stingray.Sum("unit")))
-		err := extr_prefab.AddOrDuplicateModel(ctx.WithFileID(unitId), doc, imgOpts, &unit, levelIdx, materialOverrides, metadata)
+		err := extr_prefab.AddOrDuplicateModel(ctx.WithFileID(unitId), doc, imgOpts, &unit, unitParent(idx), materialOverrides, metadata)
 		if err != nil {
 			return err
 		}

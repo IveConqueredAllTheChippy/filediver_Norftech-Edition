@@ -41,8 +41,9 @@ func newLevelVariations(extra *level.Extra) *levelVariations {
 	}
 	lv := &levelVariations{extra: extra, time: -1, other: -1, groups: make(map[stingray.Hash][]string)}
 	lv.times, lv.others = extra.ObjectSetChoices()
-	lv.time = slices.IndexFunc(lv.times, func(set level.ObjectSet) bool { return strings.Contains(set.Name, "[day]") })
-	lv.other = slices.IndexFunc(lv.others, func(set level.ObjectSet) bool { return len(set.Units) > 0 })
+	time, other := extra.Default()
+	lv.time = slices.IndexFunc(lv.times, func(set level.ObjectSet) bool { return set.Name == time })
+	lv.other = slices.IndexFunc(lv.others, func(set level.ObjectSet) bool { return set.Name == other })
 	return lv
 }
 
@@ -209,18 +210,10 @@ func (pv *UnitPreviewState) drawLevelOverlay(dl *imgui.DrawList, pos, size imgui
 			dl.AddTextVec2(toScreen(p), color, s)
 		}
 	}
-	apply := func(m mgl32.Mat4, x, y, z float32) mgl32.Vec3 { return m.Mul4x1(mgl32.Vec4{x, y, z, 1}).Vec3() }
-	box := func(m mgl32.Mat4, half mgl32.Vec3, color uint32) {
-		var corners [8]mgl32.Vec3
-		for i := range corners {
-			sign := func(bit int) float32 { return float32(i>>bit&1)*2 - 1 }
-			corners[i] = apply(m, half[0]*sign(0), half[1]*sign(1), half[2]*sign(2))
-		}
-		for i := range corners {
-			for bit := range 3 {
-				if j := i | 1<<bit; j != i {
-					line(corners[i], corners[j], color)
-				}
+	outline := func(lines [][]mgl32.Vec3, color uint32) {
+		for _, l := range lines {
+			for i := range len(l) - 1 {
+				line(l[i], l[i+1], color)
 			}
 		}
 	}
@@ -229,53 +222,28 @@ func (pv *UnitPreviewState) drawLevelOverlay(dl *imgui.DrawList, pos, size imgui
 	if lv.showBoxes {
 		c := color(1, 0.6, 0.2)
 		for _, b := range lv.extra.Boxes {
-			box(b.Matrix, b.HalfExtents, c)
+			outline(b.Outline(), c)
 			text(b.Matrix.Col(3).Vec3(), c, pv.lookupThinHash(b.Name))
 		}
 	}
 	if lv.showAreas {
-		c := color(0.4, 1, 0.4)
 		for _, a := range lv.extra.Areas {
-			for i, p := range a.Points {
-				q := a.Points[(i+1)%len(a.Points)]
-				line(apply(a.Matrix, p[0], p[1], 0), apply(a.Matrix, q[0], q[1], 0), c)
-				line(apply(a.Matrix, p[0], p[1], a.Height), apply(a.Matrix, q[0], q[1], a.Height), c)
-				line(apply(a.Matrix, p[0], p[1], 0), apply(a.Matrix, p[0], p[1], a.Height), c)
-			}
+			outline(a.Outline(), color(0.4, 1, 0.4))
 		}
 	}
 	if lv.showRoutes {
 		c := color(1, 0.3, 0.3)
 		for _, r := range lv.extra.Routes {
-			for i, p := range r.Points {
-				if i > 0 {
-					line(r.Points[i-1], p, c)
-				} else {
-					text(p, c, "start")
-				}
+			outline([][]mgl32.Vec3{r.Points}, c)
+			if len(r.Points) > 0 {
+				text(r.Points[0], c, "start")
 			}
 		}
 	}
 	if lv.showSounds {
 		c := color(0.4, 0.8, 1)
 		for _, s := range lv.extra.Sounds {
-			if s.HalfExtents != nil {
-				box(s.Matrix, *s.HalfExtents, c)
-			} else {
-				const steps = 32
-				radius := max(s.Radius, 0.1)
-				at := func(i, axis int) mgl32.Vec3 {
-					sin, cos := math.Sincos(2 * math.Pi * float64(i) / steps)
-					var p mgl32.Vec3
-					p[axis], p[(axis+1)%3] = float32(sin)*radius, float32(cos)*radius
-					return s.Matrix.Col(3).Vec3().Add(p)
-				}
-				for i := range steps {
-					for axis := range 3 {
-						line(at(i, axis), at(i+1, axis), c)
-					}
-				}
-			}
+			outline(s.Outline(), c)
 			text(s.Matrix.Col(3).Vec3(), c, pv.lookupThinHash(s.Event))
 		}
 	}

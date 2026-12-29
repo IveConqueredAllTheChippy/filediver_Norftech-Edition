@@ -39,6 +39,7 @@ material_loaders: List[FilediverMaterialLoaderInterface] = [
     ConcreteAltMaterialLoader(),
     ConcreteMaterialLoader(),
     FenceMaterialLoader(),
+    HD1MaterialLoader(),
     IceRockMaterialLoader(),
     IlluminateBuildingMaterialLoader(),
     IlluminateBuildingMonoplanarMaterialLoader(),
@@ -156,6 +157,16 @@ def add_to_armor_set(node: Dict):
     for other in obj.users_collection:
         other.objects.unlink(obj)
     collection.objects.link(obj)
+
+def allow_unused_images():
+    """Blender 5.3's own importer forgets an argument for pictures that no material shows."""
+    try:
+        from io_scene_gltf2.blender.imp.image import BlenderImage
+        create = BlenderImage.create
+        if "use_ktx_loader" in create.__code__.co_varnames[:create.__code__.co_argcount] and not create.__defaults__:
+            create.__defaults__ = (False,)
+    except (ImportError, AttributeError):
+        pass  # another version, nothing to mend
 
 def convert_materials(gltf: Dict, node: Dict, variants: List[Dict], hasVariants: bool, materialTextures: Dict[int, Dict[str, Image]], packall: bool):
     global material_loaders
@@ -803,10 +814,52 @@ def add_state_machine(gltf: Dict, node: Dict):
     obj.animation_data.action = None
 
 def instance_mesh_materials(mesh_materials: Dict[str, Dict[str, int]], object: Object, name: str) -> Dict[str, int]:
-    """Helldivers 1: the materials of one mesh of an instance, by material slot"""
+    """The materials of one mesh of an instance, by material slot"""
     # Blender adds .001 and so on to names that are taken
     materials = mesh_materials.get(name) or mesh_materials.get(re.sub(r"\.\d{3,}$", "", name)) or {}
     return {slot: material for slot, material in materials.items() if int(slot) < len(object.material_slots)}
+
+def add_level_groups(gltf: Dict, nodes_to_objects: Dict[int, Object]):
+    """Helldivers 1 levels: a collection for each of a level's variations, and one for each kind of
+    invisible thing. What the game would not draw together starts out hidden."""
+    scene_collection = bpy.context.scene.collection
+
+    def add_collection(name: str, hidden: bool) -> Collection:
+        collection = bpy.data.collections.new(name)
+        scene_collection.children.link(collection)
+        collection.hide_viewport = hidden
+        collection.hide_render = hidden
+        return collection
+
+    def move(object: Object, collection: Collection):
+        for old in list(object.users_collection):
+            old.objects.unlink(object)
+        collection.objects.link(object)
+        for child in object.children:
+            move(child, collection)
+
+    for node in gltf["nodes"]:
+        extras = node.get("extras") or {}
+        object = nodes_to_objects.get(extras.get("node"))
+        if object is None:
+            continue
+        if "level_group" in extras:
+            move(object, add_collection(extras["level_group"], extras.get("level_group_hidden") == 1))
+        for kind, outlines in (extras.get("level_outlines") or {}).items():
+            collection = add_collection(kind, True)
+            for outline in outlines:
+                curve = bpy.data.curves.new(outline["name"], "CURVE")
+                curve.dimensions = "3D"
+                for line in outline["lines"]:
+                    spline = curve.splines.new("POLY")
+                    spline.points.add(len(line) - 1)
+                    for point, position in zip(spline.points, line):
+                        point.co = (*position, 1)
+                curve_object = bpy.data.objects.new(outline["name"], curve)
+                collection.objects.link(curve_object)
+                curve_object.parent = object
+        if "level_outlines" in object:
+            del object["level_outlines"]
 
 def main():
     parser = ArgumentParser("hd2_accurate_blender_importer")
@@ -850,6 +903,7 @@ def main():
         if "extras" in gltf and "frameRate" in gltf["extras"]:
             print(f"Setting FPS to {gltf['extras']['frameRate']}")
             bpy.context.scene.render.fps = gltf["extras"]["frameRate"]
+        allow_unused_images()
         bpy.ops.import_scene.gltf(filepath=str(path), bone_heuristic="TEMPERANCE", import_unused_materials=True)
     finally:
         if tmp_file:
@@ -889,6 +943,8 @@ def main():
             nodes_to_objects[object.get("node")] = object
 
 
+    add_level_groups(gltf, nodes_to_objects)
+
     def convert_loc(x): return Vector([x[0], -x[2], x[1]])
     def convert_quat(q): return Quaternion([q[3], q[0], -q[2], q[1]])
     def convert_scale(s): return Vector([s[0], s[2], s[1]])
@@ -926,7 +982,8 @@ def main():
             for child in object.children:
                 new_nested_child = bpy.data.objects.new(child.name, child.data)
                 instance_materials = instance["materials"]
-                if instance.get("mesh_materials"):
+                mesh_materials = instance.get("mesh_materials") or {}
+                if child.name in mesh_materials or re.sub(r"\.\d{3,}$", "", child.name) in mesh_materials:
                     instance_materials = instance_mesh_materials(instance["mesh_materials"], new_nested_child, child.name)
                 if instance_materials != None and len(new_nested_child.material_slots) > 0:
                     new_nested_child.data = new_nested_child.data.copy()

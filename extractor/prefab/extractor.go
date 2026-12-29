@@ -131,10 +131,11 @@ func getModelMetadata(ctx *extractor.Context, doc *gltf.Document, extrasId strin
 }
 
 // overrideDuplicateModelMaterials returns the materials of a further copy of a model, by
-// material slot. In the first Helldivers game a unit has many meshes with slots of their
-// own, so there the result is meshMaterials: by the name of the mesh's node, then by slot.
+// material slot. Units with several meshes have slots of their own in each, so meshMaterials
+// has them by the name of the mesh's node, then by slot (fork, FORK.md 252); materials,
+// which mixes the meshes up, is for importers that don't know it.
 func overrideDuplicateModelMaterials(ctx *extractor.Context, doc *gltf.Document, imgOpts *extr_material.ImageOptions, materialOverrides map[stingray.ThinHash]stingray.Hash, modelMetadata map[string]any) (materials map[uint32]uint32, meshMaterials map[string]map[uint32]uint32, err error) {
-	if materialOverrides == nil {
+	if materialOverrides == nil && modelMetadata["overridden"] == nil {
 		return
 	}
 
@@ -196,15 +197,12 @@ func overrideDuplicateModelMaterials(ctx *extractor.Context, doc *gltf.Document,
 				// I mean I assume they don't need to override every slot?
 				continue
 			}
-			if ctx.IsHD1() {
-				if meshSlot != -1 {
-					name := doc.Nodes[nodeIdx].Name
-					if meshMaterials[name] == nil {
-						meshMaterials[name] = make(map[uint32]uint32)
-					}
-					meshMaterials[name][uint32(meshSlot)] = materialIdx
+			if meshSlot != -1 {
+				name := doc.Nodes[nodeIdx].Name
+				if meshMaterials[name] == nil {
+					meshMaterials[name] = make(map[uint32]uint32)
 				}
-				continue
+				meshMaterials[name][uint32(meshSlot)] = materialIdx
 			}
 			materials[uint32(idx)] = materialIdx
 		}
@@ -281,6 +279,9 @@ func AddOrDuplicateModel(ctx *extractor.Context, doc *gltf.Document, imgOpts *ex
 		doc.Nodes[parentNode].Children = append(doc.Nodes[parentNode].Children, root)
 
 		modelMetadata["parent"] = parentNode
+		if materialOverrides != nil { // fork (FORK.md 252): copies without overrides must not take these
+			modelMetadata["overridden"] = true
+		}
 		extras[extrasId] = modelMetadata
 		doc.Extras = extras
 	} else {

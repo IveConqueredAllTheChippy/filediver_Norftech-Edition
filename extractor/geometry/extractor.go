@@ -838,6 +838,7 @@ func setExtras(doc *gltf.Document, geometryGroup stingray.Hash, extras map[strin
 
 func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, meshInfos []MeshInfo, bones []stingray.ThinHash, meshLayouts []unit.MeshLayout, unitInfo *unit.Info, meshNodes *[]uint32, materialIndices []MaterialVariantMap, parent uint32, skin *uint32) error {
 	cfg := ctx.Config()
+	hd1ColorsDone := make(map[hd1ColorKey]uint32)
 
 	unitName, contains := ctx.Hashes()[ctx.FileID().Name]
 	if !contains {
@@ -1286,6 +1287,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 				}
 			}
 
+			attributes := hd1Colors(doc, groupAttr, material, hd1ColorsDone)
 			var mappings []map[string]any = nil
 			if len(materialIndices) > 1 {
 				mappings = make([]map[string]any, 0)
@@ -1309,7 +1311,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 					Extras: map[string]stingray.ThinHash{
 						"slot": header.Materials[group.MaterialIdx],
 					},
-					Attributes: groupAttr,
+					Attributes: attributes,
 					Indices:    gltf.Index(indexAccessor),
 					Material:   material,
 				})

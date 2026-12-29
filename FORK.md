@@ -950,6 +950,20 @@ Then upstream master was merged in, and on top of that:
     their scan lines, and vertex colours tint. What a shader does with them is read from the game's compiled shaders
     (`stingray/hd1/generate/shaders`, extra columns of `shaders.txt`). The game's formulas are in
     `hd1.frag`, `hd1_ground.frag` and `object.vert`.
+251. **Levels in the preview, whole**: a **Map** button in the preview's toolbar picks the variation of a
+    level (time of day and what stands there), or shows all of them at once. A Helldivers 1 level holds
+    several sets of objects, of which the game takes one per mission; its scattered plants, areas, trigger
+    boxes, routes and sounds are read too, and can be drawn over the map. Helper boxes that the game
+    doesn't draw are hidden. Copies of a unit with their own materials now show them, in Helldivers 2
+    levels too. `stingray/level/extra.go`, `stingray/hd1/level.go`, `previews/level_variations.go`.
+    Not read: level flow and the navigation mesh.
+252. **Helldivers 1 levels and materials in Blender**: an exported level has a collection per variation
+    (only the first one of each kind shown), one for what the game doesn't draw, and outlines for its
+    areas, routes and sounds; the same is in the `.json`. Mixed ground, snow on top of things, water,
+    shields and things that move or pulse get a node material (`hd1_material_loader.py`), driven by the
+    frame. Vertex colours are only exported as colours where the game multiplies with them; masks are in
+    the attribute `_HD1_COLOR`. For both games, copies in a level whose unit has several meshes get the
+    right material on each (`mesh_materials`). The importer also runs on Blender 5.3 now.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

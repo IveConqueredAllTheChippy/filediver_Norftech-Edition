@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"slices"
+	"strings"
 
 	"github.com/qmuntal/gltf"
 
@@ -16,6 +18,61 @@ import (
 	"github.com/xypwn/filediver/stingray/hd1"
 	"github.com/xypwn/filediver/stingray/unit/material"
 )
+
+// What the vertex colours of a mesh are for, in the extras of the material drawn on it
+// (see hd1Colors in extractor/geometry).
+const (
+	HD1VertexColorExtra = "hd1_vertex_color"
+	HD1VertexColorTint  = "tint" // multiplies the colour
+	HD1VertexColorGlow  = "glow" // multiplies the light, opacity included
+	HD1VertexColorData  = "data" // something else, like which ground lies where
+)
+
+// The kinds of shader that glTF can't describe, in the extras as "hd1_shader". The Blender
+// importer builds those (scripts/material_loaders/hd1_material_loader.py).
+const (
+	hd1ShaderGround  = "ground"  // up to four materials mixed by the vertex colours
+	hd1ShaderWater   = "water"   //
+	hd1ShaderGlow    = "glow"    // adds light to what is behind
+	hd1ShaderSurface = "surface" // a second material on top, fine detail, or movement
+)
+
+var (
+	hd1GroundLayers = []string{
+		"first_blend_diffuse_map", "first_blend_normal_map", "first_blend_material_map",
+		"second_blend_diffuse_map", "second_blend_normal_map", "second_blend_material_map",
+		"third_blend_diffuse_map", "third_blend_normal_map", "third_blend_material_map",
+	}
+	hd1SurfaceExtras = []string{
+		"projected_texture", "projected_normal_map", "projected_material_map",
+		"detail_normal_map", "detail_material_map", "scanline_map",
+	}
+)
+
+// hd1ShaderKind returns the kind of a material's shader, empty if glTF can describe it.
+func hd1ShaderKind(mat *material.Material) string {
+	has := func(slots []string) bool {
+		return slices.ContainsFunc(slots, func(slot string) bool {
+			return mat.Textures[stingray.Sum(slot).Thin()].Value != 0
+		})
+	}
+	const moves = hd1.TraitMoveDiffuse | hd1.TraitMoveNormal | hd1.TraitMoveMaterial | hd1.TraitMoveLight
+	traits := hd1.MaterialTraits(mat)
+	pulse := mat.Settings[stingray.Sum("pulse_amplitude").Thin()]
+	pulses := len(pulse) == 1 && pulse[0] != 0 &&
+		mat.Textures[stingray.Sum("self_illumination_map").Thin()].Value != 0
+	switch {
+	case has(hd1GroundLayers):
+		return hd1ShaderGround
+	case traits&hd1.TraitWater != 0:
+		return hd1ShaderWater
+	case hd1.MaterialBlend(mat) == hd1.BlendGlow:
+		return hd1ShaderGlow
+	case has(hd1SurfaceExtras) || traits&moves != 0 || pulses:
+		return hd1ShaderSurface
+	}
+	return ""
+}
 
 // addHD1Material adds a material of the first Helldivers game (FORK.md 125, 133).
 // Its material_map holds glossiness in red and specular strength in green. The names of
@@ -122,13 +179,52 @@ func addHD1Material(ctx *extractor.Context, mat *material.Material, doc *gltf.Do
 		res.EmissiveTexture = light
 		res.EmissiveFactor = [3]float32{1, 1, 1}
 	}
-	for _, slot := range []string{
-		"material_map", "specular_map", "detail_normal_map", "detail_material_map",
-		"projected_texture", "projected_normal_map", "projected_material_map",
-	} {
-		// only the name: Blender 5.3 can't import a picture that no material shows
+	extras[HD1VertexColorExtra] = HD1VertexColorData
+	if hd1.MaterialTraits(mat)&hd1.TraitTint != 0 {
+		switch blend {
+		case hd1.BlendGlow:
+			extras[HD1VertexColorExtra] = HD1VertexColorGlow
+		case hd1.BlendOpaque, hd1.BlendCutout:
+			extras[HD1VertexColorExtra] = HD1VertexColorTint
+		}
+	}
+	kind := hd1ShaderKind(mat)
+	names := []string{"material_map", "specular_map"}
+	if kind == "" {
+		names = append(names, hd1SurfaceExtras...)
+	}
+	for _, slot := range names {
 		if tex := mat.Textures[stingray.Sum(slot).Thin()]; tex.Value != 0 {
 			extras[slot] = ctx.LookupHash(tex)
+		}
+	}
+	if kind != "" {
+		extras["hd1_shader"] = kind
+		extras["hd1_blend"] = []string{"opaque", "cutout", "alpha", "glow"}[blend]
+		var moves []string
+		for _, m := range []struct {
+			trait hd1.Traits
+			name  string
+		}{
+			{hd1.TraitMoveDiffuse, "diffuse_map"}, {hd1.TraitMoveNormal, "normal_map"},
+			{hd1.TraitMoveMaterial, "material_map"}, {hd1.TraitMoveLight, "self_illumination_map"},
+		} {
+			if hd1.MaterialTraits(mat)&m.trait != 0 {
+				moves = append(moves, m.name)
+			}
+		}
+		extras["hd1_moves"] = moves
+		// The maps as the game has them, for the importer to mix.
+		slots := append([]string{
+			"diffuse_map", "normal_map", "material_map", "specular_map", "self_illumination_map",
+		}, hd1SurfaceExtras...)
+		slots = append(slots, hd1GroundLayers...)
+		for _, slot := range slots {
+			var postProcess func(image.Image) (image.Image, error)
+			if strings.HasSuffix(slot, "normal_map") {
+				postProcess = postProcessReconstructNormalZ
+			}
+			add(slot, slot, postProcess, "")
 		}
 	}
 
