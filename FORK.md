@@ -939,7 +939,7 @@ Then upstream master was merged in, and on top of that:
     levels) draw as concrete with tile seams, laid on in world space (`surface.frag`, mode kit); base shaders of
     the building family used directly as a material draw like the rest of the family. Plants: leaf normals are
     unpacked the right way, hollows are darker, light shines through leaves. The colours of plants stay as they
-    were: treating them as linear values, as the shader text suggests, washes them out.
+    were: treating them as linear values, as the shader text suggests, washes them out. Rocks: the ground-facing blend under moss and snow looked at the wrong axis.
 170. **Clip decoding follows the engine**: a compressed scale is read like a position
     (`(v-32767)*10/32767`), not as 1 plus a half float; beats are read before the float track names; bone
     numbers go past 0x3FF; a clip is additive when more than half of its bones start at scale 0. The
