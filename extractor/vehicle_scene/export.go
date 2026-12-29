@@ -7,6 +7,7 @@ package vehicle_scene
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/qmuntal/gltf"
@@ -109,19 +110,30 @@ func Export(opts Options) extractor.ExtractFunc {
 				if i > 0 {
 					root, scope = cloneSubtree(doc, top, diverSkins)
 				}
+				var way uint32 // 0: none
 				seat, ok := findNode(doc, vscope, d.Seat)
 				if !ok {
 					ctx.Warnf("seat %v not found in the vehicle; diver %d left at the origin", d.Seat.Name, i+1)
 					doc.Scenes[0].Nodes = append(doc.Scenes[0].Nodes, root)
 				} else {
+					if slices.ContainsFunc(d.Clips, func(c Clip) bool { return slides(d.Seat, c) }) {
+						// a node between seat and diver, for the way from the door
+						way = uint32(len(doc.Nodes))
+						doc.Nodes = append(doc.Nodes, &gltf.Node{Name: "way | " + d.Seat.Name})
+						doc.Nodes[seat].Children = append(doc.Nodes[seat].Children, way)
+						seat = way
+					}
 					doc.Nodes[seat].Children = append(doc.Nodes[seat].Children, root)
 					doc.Nodes[root].Rotation = uncvt
 				}
 				doc.Nodes[root].Name = "diver | " + d.Seat.Name
 				for _, c := range d.Clips {
 					ctx.Statusf("diver %v: %v", d.Seat.Name, c.Label)
-					if _, err := extr_animation.AddAnimationScoped(dctx, doc, dbones, c.Anim, scope, d.Seat.Name+" | "+c.Label); err != nil {
+					anim, err := extr_animation.AddAnimationScoped(dctx, doc, dbones, c.Anim, scope, d.Seat.Name+" | "+c.Label)
+					if err != nil {
 						ctx.Warnf("diver clip %v: %v", c.Label, err)
+					} else if way != 0 && slides(d.Seat, c) {
+						slideAnimation(doc, anim, way, vinfo.Bones, d.Seat, c)
 					}
 				}
 			}

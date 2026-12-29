@@ -42,6 +42,9 @@ type Clip struct {
 	Loop     bool          // own clips: that state loops
 	Additive bool          // own clips: that state is additive
 	With     stingray.Hash // diver clips: the unit's own clip that plays along (0: found by name)
+	// Slide is how many seconds the game takes to move the diver from the seat's door to the
+	// seat while the clip plays, less than 0 for out again. 0: the clip itself moves them.
+	Slide float32
 }
 
 // Blend is a blend state of the unit's state machine: several clips mixed by weights.
@@ -58,6 +61,7 @@ type Blend struct {
 type Seat struct {
 	Name string
 	Node stingray.ThinHash
+	Door stingray.ThinHash // node where a diver gets in, for clips with Slide (0: none)
 }
 
 // Info is what Inspect finds for a vehicle.

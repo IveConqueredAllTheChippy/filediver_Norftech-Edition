@@ -15,6 +15,7 @@ import (
 	"fmt"
 
 	"github.com/go-gl/mathgl/mgl32"
+	"github.com/xypwn/filediver/extractor/vehicle_scene"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
 )
@@ -25,6 +26,8 @@ type rider struct {
 	obj     stingray.FileID // key in pv.objects
 	anim    *AnimationPreview
 	boneMap map[stingray.ThinHash]uint8
+	door    stingray.ThinHash // where the clip starts or ends if slide isn't 0
+	slide   float32           // vehicle_scene.Clip.Slide
 }
 
 // Seat transforms of the root unit's skeleton (animated if a clip plays, else bind pose).
@@ -198,10 +201,7 @@ func (pv *UnitPreviewState) RiderClip(seat stingray.ThinHash) stingray.Hash {
 // clip while one plays (so scrubbing the timeline moves both), on its own clock otherwise.
 func (pv *UnitPreviewState) updateRiders() {
 	for _, r := range pv.riders {
-		m, _ := pv.animation.nodeTransform(r.seat)
-		n := pv.nodes[r.node]
-		n.matrix = m
-		pv.nodes[r.node] = n
+		pv.placeRider(r)
 		if !r.anim.Loaded() {
 			continue
 		}
@@ -218,6 +218,32 @@ func (pv *UnitPreviewState) updateRiders() {
 			r.anim.sampleTime = t
 		} else {
 			r.anim.Update()
+		}
+		if r.slide != 0 {
+			pv.placeRider(r) // where the clip is now
+		}
+	}
+}
+
+// placeRider puts a diver on the seat, or on the way there.
+func (pv *UnitPreviewState) placeRider(r *rider) {
+	m, _ := pv.animation.nodeTransform(r.seat)
+	if r.slide != 0 {
+		if door, ok := pv.animation.nodeTransform(r.door); ok {
+			m = vehicle_scene.SlideAt(m, door, r.anim.sampleTime, r.slide)
+		}
+	}
+	n := pv.nodes[r.node]
+	n.matrix = m
+	pv.nodes[r.node] = n
+}
+
+// SlideRider lets the diver on a seat move from door to seat in the first seconds of the
+// clip, or the other way if seconds is less than 0. 0 stops that.
+func (pv *UnitPreviewState) SlideRider(seat, door stingray.ThinHash, seconds float32) {
+	for _, r := range pv.riders {
+		if r.seat == seat {
+			r.door, r.slide = door, seconds
 		}
 	}
 }

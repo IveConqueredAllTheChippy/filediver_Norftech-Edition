@@ -738,6 +738,11 @@ func (a *guiApp) playDiverClip(w *animationsWin, info *vs.Info, ci int) {
 	if err := upv.PlayRider(s.Node, c.Anim, true); err != nil {
 		w.playErr = err
 	}
+	slide := c.Slide
+	if s.Door.Value == 0 {
+		slide = 0
+	}
+	upv.SlideRider(s.Node, s.Door, slide)
 }
 
 // matchingUnitClip finds the unit's clip that goes with diver clip c on seat: the same name

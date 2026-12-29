@@ -367,7 +367,7 @@ func main() {
 					if h, err := stingray.ParseHash(*clip); err == nil && strings.HasPrefix(*clip, "0x") {
 						c = h
 					}
-					before, after, size, _, err := th.HarnessRenderRider(u, vehicle_scene.AvatarOf(a.DataDir.Read), stingray.ThinHash{}, "", c, stingray.Hash{}, float32(*clipAt), false)
+					before, after, size, _, err := th.HarnessRenderRider(u, vehicle_scene.AvatarOf(a.DataDir.Read), stingray.ThinHash{}, "", c, stingray.Hash{}, float32(*clipAt), false, stingray.ThinHash{}, 0)
 					fmt.Printf("UNITCLIP\t%v\t%v\tat %.3f\terr %v\tbefore %d px\tafter %d px\n", *riderOn, *clip, *clipAt, err, nonBackground(before), nonBackground(after))
 					if *out != "" && after != nil {
 						img := &image.RGBA{Pix: after, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
@@ -382,6 +382,7 @@ func main() {
 				}
 				s := info.Seats[0]
 				var unitClip, riderClip stingray.Hash
+				var slide float32
 				if *clip != "" {
 					for _, c := range info.DiverClips {
 						if c.Event == *clip || strings.HasSuffix(a.LookupHash(c.Anim), *clip) {
@@ -390,6 +391,9 @@ func main() {
 								s = info.Seats[c.Seats[0]]
 							}
 							unitClip = c.With
+							if s.Door.Value != 0 {
+								slide = c.Slide
+							}
 						}
 					}
 					for _, c := range info.VehicleClips {
@@ -409,7 +413,7 @@ func main() {
 					}
 					fmt.Printf("RIDERCLIP\tunit %v %q\tdiver %v %q\tseat %v\n", unitClip, a.LookupHash(unitClip), riderClip, a.LookupHash(riderClip), s.Name)
 				}
-				before, after, size, diff, err := th.HarnessRenderRider(u, info.Avatar, s.Node, s.Name, unitClip, riderClip, float32(*clipAt), !*noSeat)
+				before, after, size, diff, err := th.HarnessRenderRider(u, info.Avatar, s.Node, s.Name, unitClip, riderClip, float32(*clipAt), !*noSeat, s.Door, slide)
 				fmt.Printf("RIDER\t%v\tseat %v\terr %v\tbefore %d px\tafter %d px\n%s", *riderOn, s.Name, err, nonBackground(before), nonBackground(after), diff)
 				if *out != "" {
 					for name, pix := range map[string][]byte{"before": before, "after": after} {

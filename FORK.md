@@ -964,6 +964,9 @@ Then upstream master was merged in, and on top of that:
     frame. Vertex colours are only exported as colours where the game multiplies with them; masks are in
     the attribute `_HD1_COLOR`. For both games, copies in a level whose unit has several meshes get the
     right material on each (`mesh_materials`). The importer also runs on Blender 5.3 now.
+253. **Helldivers 1 divers climb in and out**: with an enter or exit clip the diver moves between the
+    vehicle's door and the seat, as the game's scripts do it (in the preview, and in the export as
+    channels of a node between seat and diver). `extractor/vehicle_scene/slide.go`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

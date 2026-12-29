@@ -33,10 +33,14 @@ func AvatarOf(read ReadFunc) stingray.Hash {
 func IsAvatar(u stingray.Hash) bool { return u == Avatar || u == hd1.Avatar }
 
 // hd1Clip is a diver event and the event that the vehicle gets at the same time, if any.
-type hd1Clip struct{ diver, vehicle string }
+type hd1Clip struct {
+	diver, vehicle string
+	slide          float32 // Clip.Slide: enter_time, or exit_time as a negative number
+}
 
 type hd1Seat struct {
-	node  string
+	node  string // attach_node
+	door  string // enter_node, "" if not known
 	clips []hd1Clip
 }
 
@@ -49,34 +53,34 @@ type hd1Vehicle struct {
 // hd1Vehicles is what the vehicles' settings in the game's scripts say about their seats.
 var hd1Vehicles = []hd1Vehicle{
 	{"bike", []string{"gameobject_bike_01"}, []hd1Seat{
-		{"j_character_main_seat", []hd1Clip{
-			{"enter_bike_side", "enter_bike_side"}, {"bike_idle", "idle"}, {"lean_left", "lean_left"}, {"lean_right", ""},
-			{"exit_bike_side", "exit_apc_front"},
+		{"j_character_main_seat", "j_character_main_attach", []hd1Clip{
+			{"enter_bike_side", "enter_bike_side", 2}, {"bike_idle", "idle", 0}, {"lean_left", "lean_left", 0}, {"lean_right", "", 0},
+			{"exit_bike_side", "exit_apc_front", -1.2},
 		}},
-		{"j_character_secondary_seat", []hd1Clip{{"enter_bike_back", "enter_apc_back"}, {"exit_bike_back", "exit_apc_back"}}},
+		{"j_character_secondary_seat", "j_character_secondary_attach", []hd1Clip{{"enter_bike_back", "enter_apc_back", 1}, {"exit_bike_back", "exit_apc_back", -1.1}}},
 	}},
 	{"apc", []string{"gameobject_infantryvehicle", "gameobject_infantryvehicle_cannon"}, []hd1Seat{
-		{"seat_driver", []hd1Clip{{"enter_apc_front", "enter_apc_front"}, {"exit_apc_right", "exit_apc_front"}}},
-		{"seat_gunner", []hd1Clip{{"enter_apc_back", "enter_apc_back"}, {"exit_apc_back", "exit_apc_back"}}},
-		{"seat_passenger_1", []hd1Clip{{"enter_apc_right", "enter_apc_right"}, {"exit_apc_right", "exit_apc_right"}}},
-		{"seat_passenger_2", []hd1Clip{{"enter_apc_right", "enter_apc_left"}, {"exit_apc_right", "exit_apc_left"}}},
+		{"seat_driver", "enter_driver", []hd1Clip{{"enter_apc_front", "enter_apc_front", 2}, {"exit_apc_right", "exit_apc_front", -0.9}}},
+		{"seat_gunner", "enter_gunner", []hd1Clip{{"enter_apc_back", "enter_apc_back", 2}, {"exit_apc_back", "exit_apc_back", -0.9}}},
+		{"seat_passenger_1", "enter_passenger_1", []hd1Clip{{"enter_apc_right", "enter_apc_right", 2}, {"exit_apc_right", "exit_apc_right", -0.9}}},
+		{"seat_passenger_2", "enter_passenger_2", []hd1Clip{{"enter_apc_right", "enter_apc_left", 2}, {"exit_apc_right", "exit_apc_left", -0.9}}},
 	}},
 	{"tankdestroyer", []string{"gameobject_tankdestroyer_01"}, []hd1Seat{
-		{"j_front_enter_attach", []hd1Clip{{"enter_apc_front", "enter_apc_front"}, {"exit_apc_right", "exit_apc_front"}}},
-		{"j_back_enter_attach", []hd1Clip{{"enter_apc_back", "enter_apc_back"}, {"exit_apc_back", "exit_apc_back"}}},
+		{"j_front_enter_attach", "j_front_enter", []hd1Clip{{"enter_apc_front", "enter_apc_front", 2}, {"exit_apc_right", "exit_apc_front", -0.9}}},
+		{"j_back_enter_attach", "j_back_enter", []hd1Clip{{"enter_apc_back", "enter_apc_back", 2}, {"exit_apc_back", "exit_apc_back", -0.9}}},
 	}},
 	{"mechsuit", []string{"gameobject_mechsuit_01", "gameobject_mechsuit_02", "gameobject_mechsuit_03", "gameobject_mechsuit_autocannon_01"}, []hd1Seat{
-		{"j_character_attach", []hd1Clip{{"enter_mechsuit", ""}, {"exit_mechsuit", ""}}},
+		{"j_character_attach", "j_character_climb_in", []hd1Clip{{"enter_mechsuit", "", 1.13333}, {"exit_mechsuit", "", -0.666}}},
 	}},
 	{"mannable_turret", []string{"gameobject_mannable_turret_01"}, []hd1Seat{
-		{"j_character_attach", []hd1Clip{{"enter_mannable_turret", "mount"}, {"mannable_turret_idle", "idle"}, {"exit_mannable_turret", "dismount"}}},
+		{"j_character_attach", "j_character_climb_in", []hd1Clip{{"enter_mannable_turret", "mount", 0.8}, {"mannable_turret_idle", "idle", 0}, {"exit_mannable_turret", "dismount", -0.666}}},
 	}},
 	{"dropship", []string{"shuttle_01"}, []hd1Seat{
-		{"j_left_character_climb_in", []hd1Clip{{"enter_dropship_left", ""}}},
-		{"j_right_character_climb_in", []hd1Clip{{"enter_dropship_right", ""}}},
+		{"j_left_character_climb_in", "", []hd1Clip{{"enter_dropship_left", "", 0}}},
+		{"j_right_character_climb_in", "", []hd1Clip{{"enter_dropship_right", "", 0}}},
 	}},
 	{"hellpod", []string{"gameobject_hellpod_menu"}, []hd1Seat{
-		{"j_character_attach", []hd1Clip{{"climb_in_to_pod", ""}, {"climb_out_of_pod", ""}}},
+		{"j_character_attach", "j_character_climb_in", []hd1Clip{{"climb_in_to_pod", "", 3}, {"climb_out_of_pod", "", -2.4}}},
 	}},
 }
 
@@ -127,7 +131,11 @@ func inspectHD1(read ReadFunc, info *Info, ui *unit.Info) error {
 			}
 			seats[c] = append(seats[c], len(info.Seats))
 		}
-		info.Seats = append(info.Seats, Seat{Name: s.node, Node: node})
+		seat := Seat{Name: s.node, Node: node}
+		if door := stingray.Sum(s.door).Thin(); nodes[door] {
+			seat.Door = door
+		}
+		info.Seats = append(info.Seats, seat)
 	}
 	uses := map[string]int{}
 	for _, c := range order {
@@ -138,7 +146,7 @@ func inspectHD1(read ReadFunc, info *Info, ui *unit.Info) error {
 		if anim.Value == 0 {
 			continue
 		}
-		clip := Clip{Anim: anim, Label: c.diver, Event: c.diver, Group: v.short, Length: clipLength(read, anim), Seats: seats[c]}
+		clip := Clip{Anim: anim, Label: c.diver, Event: c.diver, Group: v.short, Length: clipLength(read, anim), Seats: seats[c], Slide: c.slide}
 		if uses[c.diver] > 1 { // the same clip on two seats, with another door
 			clip.Label += " | " + strings.TrimPrefix(info.Seats[seats[c][0]].Name, "seat_")
 		}
