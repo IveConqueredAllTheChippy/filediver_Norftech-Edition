@@ -59,6 +59,8 @@ type archiveVersions struct {
 	// Data directories of other builds, opened in the background.
 	dirsMu sync.Mutex
 	dirs   map[string]*versionDir
+	// cacheDir holds the build caches (FORK.md 201), shared with the browsed build's.
+	cacheDir string
 
 	// Data directory the preview reads from instead of the browsed build's.
 	previewDir atomic.Pointer[stingray.DataDir]
@@ -259,9 +261,9 @@ func (v *archiveVersions) versionDir(label string) (*stingray.DataDir, error) {
 	}
 	d := &versionDir{lastUse: time.Now()}
 	v.dirs[label] = d
-	storeDir := v.store.Dir
+	storeDir, cacheDir := v.store.Dir, v.cacheDir
 	go func() {
-		dd, _, err := app.OpenArchivedDataDir(context.Background(), storeDir, label, nil)
+		dd, _, err := app.OpenArchivedDataDirCached(context.Background(), storeDir, label, cacheDir, nil)
 		v.dirsMu.Lock()
 		d.dd, d.err, d.done = dd, err, true
 		v.dirsMu.Unlock()

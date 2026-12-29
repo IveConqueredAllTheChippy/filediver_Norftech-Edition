@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/xypwn/filediver/app"
 	"github.com/xypwn/filediver/cmd/filediver-gui/textutils"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
@@ -124,6 +125,62 @@ func TestFileSearchFilters(t *testing.T) {
 	}})
 	if err != fail || len(got) != 7000 {
 		t.Errorf("failing filter: %v results, %v", len(got), err)
+	}
+}
+
+func TestAllBuildsList(t *testing.T) {
+	unit := stingray.Sum("unit")
+	id := func(name string) stingray.FileID { return stingray.NewFileID(stingray.Sum(name), unit) }
+	size := func(n uint32) [stingray.NumDataType]uint32 { return [stingray.NumDataType]uint32{n} }
+	idx := &app.BuildIndex{
+		Builds: []app.VersionHistoryBuild{{Label: "1"}, {Label: "2"}, {Label: "3"}},
+		Files: map[stingray.FileID][]app.BuildRun{
+			id("walker/always"):  {{First: 0, Last: 2, Sizes: size(1)}},
+			id("walker/cut"):     {{First: 0, Last: 1, Sizes: size(1)}},
+			id("walker/new"):     {{First: 2, Last: 2, Sizes: size(1)}},
+			id("walker/back"):    {{First: 0, Last: 0, Sizes: size(1)}, {First: 2, Last: 2, Sizes: size(1)}},
+			id("walker/resized"): {{First: 0, Last: 0, Sizes: size(1)}, {First: 1, Last: 2, Sizes: size(2)}},
+			id("walker/unknown"): {{First: 1, Last: 1, Sizes: size(1)}},
+		},
+	}
+	known := map[stingray.Hash]string{unit: "unit"}
+	for _, n := range []string{"always", "cut", "new", "back", "resized"} {
+		known[stingray.Sum("walker/"+n)] = "walker/" + n
+	}
+	l := newAllBuildsList(idx, &GameData{}, known, 2)
+	here := func(f stingray.FileID) bool { return f == id("walker/always") }
+	for _, c := range []struct {
+		query string
+		which allBuildsWhich
+		named bool
+		want  string
+	}{
+		{"walker", abAll, false, "always back cut new resized"},
+		{"", abAll, true, "always back cut new resized"},
+		{"-walker", abAll, false, "?"},
+		{"", abNotHere, true, "back cut new resized"},
+		{"", abGone, false, "? cut"},
+		{"", abNew, false, "new"},
+		{"", abCameBack, false, "back"},
+		{"", abResized, false, "resized"},
+		{"", abOneBuild, false, "? new"},
+		{stingray.Sum("walker/unknown").String(), abAll, false, "?"},
+	} {
+		var got []string
+		for _, p := range l.find(c.query, "unit", c.which, c.named, here) {
+			name, ok := strings.CutPrefix(known[l.search.entries[p].id.Name], "walker/")
+			if !ok {
+				name = "?"
+			}
+			got = append(got, name)
+		}
+		slices.Sort(got)
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("%q, %v, named %v: %q, want %q", c.query, c.which, c.named, s, c.want)
+		}
+	}
+	if n := len(l.find("", "texture", abAll, false, here)); n != 0 {
+		t.Errorf("%v textures", n)
 	}
 }
 

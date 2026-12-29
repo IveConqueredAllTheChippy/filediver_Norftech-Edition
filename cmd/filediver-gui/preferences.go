@@ -26,6 +26,8 @@ type Preferences struct {
 	ViewportPostCustom             previews.PostSettings // fork: the Custom post preset's settings
 	BrowserView                    string                // fork: "folders" (or empty) or "list"
 	TableKeyFile                   string                // fork: path of the user's own table key file (only the path, never the key)
+	LastArchiveDir                 string                // fork: game version archive opened last, for the All builds window (FORK.md 202)
+	BuildCacheMB                   int                   // fork: limit for the caches of archived builds, 0 = default, -1 = keep none (FORK.md 201)
 	PatchNotesHTML                 bool                  // fork: Game Stats patch notes as HTML instead of Markdown
 	PatchNotesDir                  string                // fork: folder the last patch notes were saved to
 

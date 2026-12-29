@@ -81,6 +81,7 @@ func main() {
 	var optThinHashListMode *string
 	var optHelpMetadata *bool
 	var optListBuilds *bool
+	var optFindBuilds *string
 	// Config common to CLI and GUI
 	cfg := appconfig.Config{}
 
@@ -149,6 +150,9 @@ func main() {
 		optListBuilds = argp.Flag("", "list-builds", &argparse.Option{
 			Help: "with a game version archive as game directory: list its builds, then exit",
 		})
+		optFindBuilds = argp.String("", "find-builds", &argparse.Option{
+			Help: "with a game version archive as game directory: list the builds that hold each matching file (name or hash; glob syntax, or a part of the name), then exit",
+		})
 	}); err != nil {
 		log.Fatal(err)
 	} else if !dontExit {
@@ -181,7 +185,7 @@ Options:`)
 		}
 		tabw.Flush()
 		os.Exit(0)
-	} else if !*optListBuilds && *optInclGlob == "" && *optInclArchives == "" && *optInclTriads == "" && *optMetadataFilter == "" {
+	} else if !*optListBuilds && *optFindBuilds == "" && *optInclGlob == "" && *optInclArchives == "" && *optInclTriads == "" && *optMetadataFilter == "" {
 		fmt.Println("\nExpected some specifier of which files to extract/list/search (--include, --archives or --filter-metadata).\nIf you wish to select all files, just pass -i \"*\".\nSee --help for help page")
 		os.Exit(1)
 	}
@@ -301,6 +305,13 @@ Options:`)
 			prt.Fatalf("%v", err)
 		}
 		knownHashes = append(knownHashes, hashes.ParseHashes(string(b))...)
+	}
+
+	if *optFindBuilds != "" {
+		if err := findBuilds(prt, gamedir, *optFindBuilds, inclOnlyTypes, knownHashes); err != nil {
+			prt.Fatalf("%v", err)
+		}
+		return
 	}
 
 	var knownThinHashes []string

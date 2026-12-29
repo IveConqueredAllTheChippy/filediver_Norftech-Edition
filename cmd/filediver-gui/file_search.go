@@ -128,18 +128,28 @@ type fileSearchFilter struct {
 // search appends the matching files to out, ordered by known name. When
 // filter.matches fails, the results before the failing file and the error are returned.
 func (x *fileSearchIndex) search(out []stingray.FileID, query textutils.Query, filter fileSearchFilter) ([]stingray.FileID, error) {
+	pos, err := x.positions(query, filter)
+	out = slices.Grow(out, len(pos))
+	for _, i := range pos {
+		out = append(out, x.entries[i].id)
+	}
+	return out, err
+}
+
+// positions is search, giving the places of the matching files in entries.
+func (x *fileSearchIndex) positions(query textutils.Query, filter fileSearchFilter) ([]int32, error) {
 	n := len(x.entries)
 	if query.Empty() && filter.only == nil && len(filter.types) == 0 && filter.held == nil && filter.matches == nil {
-		out = slices.Grow(out, n)
-		for i := range x.entries {
-			out = append(out, x.entries[i].id)
+		out := make([]int32, n)
+		for i := range out {
+			out[i] = int32(i)
 		}
 		return out, nil
 	}
-	found := make([][]stingray.FileID, runtime.GOMAXPROCS(0)+1)
+	found := make([][]int32, runtime.GOMAXPROCS(0)+1)
 	errs := make([]error, len(found))
 	chunks := parallelChunks(n, func(c, from, to int) {
-		var res []stingray.FileID
+		var res []int32
 		for i := from; i < to; i++ {
 			e := &x.entries[i]
 			if filter.only != nil && !filter.only[i] {
@@ -166,10 +176,11 @@ func (x *fileSearchIndex) search(out []stingray.FileID, query textutils.Query, f
 					continue
 				}
 			}
-			res = append(res, e.id)
+			res = append(res, int32(i))
 		}
 		found[c] = res
 	})
+	var out []int32
 	for c := range chunks {
 		out = append(out, found[c]...)
 		if errs[c] != nil {
