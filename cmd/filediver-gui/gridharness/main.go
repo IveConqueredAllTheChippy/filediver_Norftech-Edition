@@ -82,7 +82,7 @@ func main() {
 	smCheckFlag := flag.Bool("smcheck", false, "no rendering: export every state machine to JSON and Blender drivers, print the failures")
 	texProbeFlag := flag.Bool("texprobe", false, "no rendering: with -only, print each material texture's format and channel min/mean/max (TEX lines)")
 	matSurvey := flag.Bool("matsurvey", false, "no rendering: list the material families (base shaders) the preview draws with its plain fallback, by how many units use them (FORK.md 95 sweep)")
-	flag.StringVar(&previews.HarnessBakeDir, "bake", "", "with -kits: also bake each kit's textures (colour, normal, AO/roughness/metal) into <dir>/<kit id>")
+	flag.StringVar(&previews.HarnessBakeDir, "bake", "", "also bake the textures of each kit or unit (colour, normal, AO/roughness/metal, glow) into <dir>/<id>")
 	flag.BoolVar(&previews.HarnessBakeFlip, "bakeflip", false, "with -bake: bake the back of the faces (capes: the outside)")
 	skinTone := flag.Int("skintone", 0, "skin tone of armour with bare skin, 0 = the default (FORK.md 138)")
 	flag.Parse()
