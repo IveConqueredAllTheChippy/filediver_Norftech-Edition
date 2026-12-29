@@ -834,6 +834,22 @@ Then upstream master was merged in, and on top of that:
     three levels up) within 1% is posed under that ancestor for the whole clip. The aoe clips scan
     at 16 streaks, like the titan's other clips. legacyanim `-detail` prints these fits, `-dump`
     writes the raw clip and .bones.
+135. **Upstream's newer names**: names from upstream Filediver that this fork did not have yet: 1,484
+    file and other 64-bit names, 3,229 numbered sound files and 1,073 thin names. 1,094 of them name
+    files of the 2026-12-08 build that had none; the rest came without the hash they were found for
+    (states, level objects, bones, other builds), so they are taken on trust. Found by Payton
+    Rogers (paytonrog; 685 and 376 of the first and third group) and Ryan Sims (ryanjsims; most of
+    the rest), from upstream master 5efb551, pull request #353 and two of ryanjsims' branches
+    (upstream's BSD-3-Clause licence).
+    Three file names of ours were chance matches and give way to upstream's: a tutorial dummy
+    projectile, a concrete damage decal and a Cyberstan extraction objective. Where two thin names
+    share one hash, the fork keeps the one it showed before. `addnames` now takes names with a colon
+    (`volumetric_clouds_raymarch:quality_high`).
+136. **Health data and broken sound files**: `HealthComponent` was one byte longer than the 8.0.0
+    tables, so an entity's health data could not be read (all 524 entities that have it); it now has the
+    table's size, and a test checks it. Only the entity dump tools read health this way; Game Stats was right already. Sound
+    banks and streams whose chunk sizes run past 4 GiB are refused as broken
+    instead of wrapping around (vefose's fix, upstream pull request #344, BSD-3-Clause).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
