@@ -877,6 +877,45 @@ Then upstream master was merged in, and on top of that:
     and pieces that share a mesh name keep the same file names on every bake. The shared armour detail
     texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
     not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
+160. **Shader reading follows the file**: the reader for a base material's own shaders guessed where lists
+    end and stopped with "not a DXBC file" on newer builds. It now follows the counts in the file, knows
+    both pass sizes and that newer builds store a repeated shader once (`stingray/unit/material/gpu.go`).
+    All 542 base shaders and 912 shader libraries of the 2026-12-10 build read to the last byte (they
+    were read with a second, independent reader before). The shader export writes each shader once, named by variant, layer and
+    stage, plus `shaders.txt` with the whole structure. Live shaders carry no names: textures, values
+    and samplers get theirs from the tables beside the code. `glsl` stays text for reading, not for running;
+    compute shaders are written too. The `decal_id` "unused" mark of the exporter works on live builds again.
+    The August 2023, February 2024 and January 2025 builds read whole too (samples of 90 to 110 base
+    shaders and every library each).
+161. **Blending, sides and cut-outs from the shader's own render states** (`stingray/unit/material/look.go`):
+    the preview's glass pass and the glTF export guessed from names and texture alpha. They now read
+    how the game draws the base shader: blend mode, back faces, depth writing, cut out pixels, glow.
+    Names only decide when the shader file is missing, and for holograms. Scopes are solid again, one-sided
+    glass is drawn once. The export also takes glass opacity from the settings, and an emissive strength under 1 was
+    turned upside down (1/x).
+162. **Shader names**: 1,009 thin names (285 list from the pre-release build's renderer files, words of its
+    symbol list, guesses checked against the hashes in the live shaders: `gbuffer_opaque`,
+    `terrain_masking`, `hdr_transparent_pre`..., and 374 library shaders such as `gui:DIFFUSE_MAP`, which are known
+    twice over: the file name is the hash of the same name in lower case) and 29 shader library names. `cmd/tools/shaderinspect`
+    prints loose shader files and lists the names still missing.
+163. **Materials that were plain white or grey**: one more preview shader (`surface.frag`, chosen by
+    `SurfaceRecipeOf`) draws concrete, glass, scope lenses with reticle, eyes, grey pictures coloured by
+    a strip, flipbooks, smoke, additive glows, flat colours with worn edges and ship holograms, with the formulas read
+    from the game's shaders and written anew. Of 10,405 live materials 2,066 still get the plain
+    fallback, 1,879 of them terrain parents that are never drawn. The noise picture of the glow effects (item 114)
+    was never bound; it is now.
+164. **Ship pieces that drew nothing**: meshes kept in a geometry group (most of the Destroyer) were
+    placed on the unit's root instead of their own node, so walls, ceilings and signs lay on their side
+    outside the picture. Vistas 40 km wide lay behind the fixed far plane.
+165. **Material sets and library shaders**: a material file can hold several named materials, and a
+    material can take its shader from a library. Both are read now; the material view shows every material
+    of a set, and exporting textures takes them all.
+166. **Shader view**: shader_library and shader_library_group files have a viewer (structure, and each
+    shader as readable text), and the material view has a "Show Shaders" button that finds the shaders in the
+    file, its parent or a library. `gridharness/shadercheck` draws both without the game.
+167. **Glowing parts**: material rows that glow (LUT column 13: colour x (1 - roughness) x strength x
+    1000, never on cloth) glow in the preview, and Bake writes a `_glow.png` for parts that do. Upstream PR #354
+    had the idea of glow in bakes; the code is our own.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
@@ -907,15 +946,3 @@ The names were found with the name guesser of IveConqueredAllTheChippy (GitHub).
 | FILEDIVER_RENDER_DEBUG | per-kit log |
 
 This fork reads game files offline only. It does not touch the running game, online services or anti-cheat.
-160. **Shader reading follows the file**: the reader for a base material's own shaders guessed where lists
-    end and stopped with "not a DXBC file" on newer builds. It now follows the counts in the file, knows
-    both pass sizes and that newer builds store a repeated shader once (`stingray/unit/material/gpu.go`).
-    All 542 base shaders and 912 shader libraries of the 2026-12-10 build read to the last byte (they
-    were read with a second, independent reader before). The shader export writes each shader once, named by variant, layer and
-    stage, plus `shaders.txt` with the whole structure. Live shaders carry no names: textures, values
-    and samplers get theirs from the tables beside the code. `glsl` stays text for reading, not for running;
-    compute shaders are written too. The `decal_id` "unused" mark of the exporter works on live builds again.
-162. **Shader names**: 635 thin names (285 list from the pre-release build's renderer files, words of its
-    symbol list, and guesses checked against the hashes in the live shaders: `gbuffer_opaque`,
-    `terrain_masking`, `hdr_transparent_pre`...) and 29 shader library names. `cmd/tools/shaderinspect`
-    prints loose shader files and lists the names still missing.

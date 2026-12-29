@@ -118,3 +118,10 @@ vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float s
 
     return vec4(diffuseLight * mix(base_color.rgb, vec3(0.0), metallic) + reflectedLight, 1.0);
 }
+
+// fork (FORK.md 167): light the surface gives off. The game's values go far over 1; squeezing the
+// brightest channel keeps the hue and still leaves enough over 1 for the bloom.
+vec4 addGlow(vec4 color, vec3 glow) {
+    float top = max(glow.r, max(glow.g, glow.b));
+    return vec4(color.rgb + glow * 1.5 / (1.0 + top), color.a);
+}

@@ -282,6 +282,7 @@ type UnitPreviewState struct {
 	bakeColor        uint32
 	bakeNormal       uint32
 	bakeORM          uint32
+	bakeGlow         uint32 // fork: FORK.md 167
 	bakeFBO          uint32
 	bakeRBO          uint32
 	bakeIdx          int
@@ -379,6 +380,7 @@ func NewUnitPreview(
 	gl.GenTextures(1, &pv.bakeColor)
 	gl.GenTextures(1, &pv.bakeNormal)
 	gl.GenTextures(1, &pv.bakeORM)
+	gl.GenTextures(1, &pv.bakeGlow)
 	pv.outDir = *outDir
 	pv.currentExportDir = outDir
 	pv.bakeResolution = 10
@@ -393,6 +395,7 @@ func (pv *UnitPreviewState) Delete() {
 	gl.DeleteTextures(1, &pv.bakeColor)
 	gl.DeleteTextures(1, &pv.bakeNormal)
 	gl.DeleteTextures(1, &pv.bakeORM)
+	gl.DeleteTextures(1, &pv.bakeGlow)
 	gl.DeleteFramebuffers(1, &pv.bakeFBO)
 	gl.DeleteRenderbuffers(1, &pv.bakeRBO)
 
@@ -3506,6 +3509,7 @@ var bakeAttachments = []uint32{
 	gl.COLOR_ATTACHMENT0,
 	gl.COLOR_ATTACHMENT1,
 	gl.COLOR_ATTACHMENT2,
+	gl.COLOR_ATTACHMENT3,
 }
 
 func (pv *UnitPreviewState) StartBake() {
@@ -3597,7 +3601,7 @@ func (pv *UnitPreviewState) Bake() error {
 	gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, resolution, resolution)
 	gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, pv.bakeRBO)
 
-	gl.DrawBuffers(3, &bakeAttachments[0])
+	gl.DrawBuffers(int32(len(bakeAttachments)), &bakeAttachments[0])
 	gl.ClearColor(0.0, 0.0, 0.0, 0.0)
 	gl.Disable(gl.DEPTH_TEST)
 	if pv.bakeFlipFaces {
@@ -3622,6 +3626,12 @@ func (pv *UnitPreviewState) Bake() error {
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
 	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
 	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, pv.bakeORM, 0)
+
+	gl.BindTexture(gl.TEXTURE_2D, pv.bakeGlow)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, resolution, resolution, 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT3, gl.TEXTURE_2D, pv.bakeGlow, 0)
 
 	if gl.CheckFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE {
 		return fmt.Errorf("baking object %v: framebuffer is incomplete", pv.bakeIdx)
@@ -3663,18 +3673,18 @@ func (pv *UnitPreviewState) Bake() error {
 		pv.bakeJobs -= 1
 		pv.bakeMutex.Unlock()
 	}
-	imgColor, imgNormal, imgORM := pv.CopyBakes(statusf, warnf)
+	imgColor, imgNormal, imgORM, imgGlow := pv.CopyBakes(statusf, warnf)
 	pv.bakeMutex.Lock()
 	pv.bakeJobs += 1
 	pv.bakeMutex.Unlock()
-	go saveBakes(imgColor, imgNormal, imgORM, pv.outDir, pv.bakeName(info), statusf, warnf, done)
+	go saveBakes(imgColor, imgNormal, imgORM, imgGlow, pv.outDir, pv.bakeName(info), statusf, warnf, done)
 
 	pv.bakeIdx += 1
 
 	return nil
 }
 
-func (pv *UnitPreviewState) CopyBakes(statusf, warnf func(string, ...any)) (imgColor, imgNormal, imgORM *image.NRGBA) {
+func (pv *UnitPreviewState) CopyBakes(statusf, warnf func(string, ...any)) (imgColor, imgNormal, imgORM, imgGlow *image.NRGBA) {
 	gl.BindFramebuffer(gl.READ_FRAMEBUFFER, pv.bakeFBO)
 
 	obj := pv.bakedObjects[pv.bakeIdx]
@@ -3688,6 +3698,7 @@ func (pv *UnitPreviewState) CopyBakes(statusf, warnf func(string, ...any)) (imgC
 	imgColor = image.NewNRGBA(image.Rect(0, 0, int(resolution), int(resolution)))
 	imgNormal = image.NewNRGBA(image.Rect(0, 0, int(resolution), int(resolution)))
 	imgORM = image.NewNRGBA(image.Rect(0, 0, int(resolution), int(resolution)))
+	imgGlow = image.NewNRGBA(image.Rect(0, 0, int(resolution), int(resolution)))
 
 	statusf("Output dir %v\n", pv.outDir)
 	gl.BindTexture(gl.TEXTURE_2D, pv.bakeColor)
@@ -3704,6 +3715,11 @@ func (pv *UnitPreviewState) CopyBakes(statusf, warnf func(string, ...any)) (imgC
 	gl.FramebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pv.bakeORM, 0)
 
 	gl.ReadPixels(0, 0, resolution, resolution, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(imgORM.Pix))
+
+	gl.BindTexture(gl.TEXTURE_2D, pv.bakeGlow)
+	gl.FramebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pv.bakeGlow, 0)
+
+	gl.ReadPixels(0, 0, resolution, resolution, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(imgGlow.Pix))
 
 	statusf("Bake %v copied\n", pv.bakeIdx)
 	return
@@ -3756,7 +3772,7 @@ func createBakeFile(path string, buf bytes.Buffer, statusf, warnf func(string, .
 	}
 }
 
-func saveBakes(imgColor, imgNormal, imgORM *image.NRGBA, dir, name string, statusf, warnf func(string, ...any), done func()) {
+func saveBakes(imgColor, imgNormal, imgORM, imgGlow *image.NRGBA, dir, name string, statusf, warnf func(string, ...any), done func()) {
 	defer done() // fork: a failed save kept its job slot
 	var buf bytes.Buffer
 	err := png.Encode(&buf, imgColor)
@@ -3787,6 +3803,30 @@ func saveBakes(imgColor, imgNormal, imgORM *image.NRGBA, dir, name string, statu
 
 	path = filepath.Join(dir, fmt.Sprintf("%v_orm.png", name))
 	createBakeFile(path, buf, statusf, warnf)
+
+	// fork (FORK.md 167): most armour does not glow, so there is a picture only if this part does
+	if !anyColour(imgGlow) {
+		return
+	}
+	buf.Reset()
+	if err := png.Encode(&buf, imgGlow); err != nil {
+		warnf("encoding glow png: %w", err)
+		return
+	}
+	createBakeFile(filepath.Join(dir, fmt.Sprintf("%v_glow.png", name)), buf, statusf, warnf)
+}
+
+// anyColour says whether a picture has a pixel that is not black.
+func anyColour(img *image.NRGBA) bool {
+	if img == nil {
+		return false
+	}
+	for i := 0; i+3 < len(img.Pix); i += 4 {
+		if img.Pix[i]|img.Pix[i+1]|img.Pix[i+2] != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (pv *UnitPreviewState) DrawSettings() {

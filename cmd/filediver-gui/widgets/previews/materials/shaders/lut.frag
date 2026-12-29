@@ -512,10 +512,19 @@ void main() {
 
     roughness = clamp(weathering_dirt_roughness * (0.8 - roughness) + roughness, 0.0, 1.0);
 
+    // fork (FORK.md 167): glowing rows. Column 13 holds the strength in x, on every surface kind
+    // but cloth (column 0 w = 1); smoother parts glow more. The factor 1000 is the game's.
+    vec3 glow = vec3(0.0);
+    if (textureSize(material_lut, 0).x > 13 && abs(texelFetch(material_lut, ivec2(0, material_lut_row), 0).w - 1.0) > 0.5) {
+        float strength = max(texelFetch(material_lut, ivec2(13, material_lut_row), 0).x, 0.0);
+        glow = max(base_color.xyz, vec3(0.0)) * (1.0 - roughness) * strength * 1000.0;
+    }
+
     base_color.xyz = sRGBFromIntensity(base_color.xyz);
 
     normal_modified = normalize(normal_modified);
 
     // perform basic lighting calcs
     fragColor = calculateLighting(vec4(base_color.xyz, 1.0), roughness, detail_metallic, 0.0, base_data_sample.z, normal_modified, 1.2, 1.0);
+    fragColor = addGlow(fragColor, glow);
 }
