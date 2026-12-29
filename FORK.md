@@ -935,6 +935,11 @@ Then upstream master was merged in, and on top of that:
 167. **Glowing parts**: material rows that glow (LUT column 13: colour x (1 - roughness) x strength x
     1000, never on cloth) glow in the preview, and Bake writes a `_glow.png` for parts that do. Upstream PR #354
     had the idea of glow in bakes; the code is our own.
+168. **City materials and plants**: platform and wall kits without a texture layout (54,829 pieces in the city
+    levels) draw as concrete with tile seams, laid on in world space (`surface.frag`, mode kit); base shaders of
+    the building family used directly as a material draw like the rest of the family. Plants: leaf normals are
+    unpacked the right way, hollows are darker, light shines through leaves. The colours of plants stay as they
+    were: treating them as linear values, as the shader text suggests, washes them out.
 170. **Clip decoding follows the engine**: a compressed scale is read like a position
     (`(v-32767)*10/32767`), not as 1 plus a half float; beats are read before the float track names; bone
     numbers go past 0x3FF; a clip is additive when more than half of its bones start at scale 0. The

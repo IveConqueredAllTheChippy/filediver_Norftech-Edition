@@ -36,7 +36,17 @@ func isBuildingMaterial(mat *material.Material) bool {
 		return false
 	}
 
-	return slices.Contains(buildingBaseMaterialNames, mat.BaseMaterial)
+	if slices.Contains(buildingBaseMaterialNames, mat.BaseMaterial) {
+		return true
+	}
+	// fork (FORK.md 168): the family's own base shaders are used as materials too, and some have no known name
+	for _, slot := range []string{"texture_lut", "Detail_Data", "NAC", "surface_data_array"} {
+		if _, ok := mat.Textures[stingray.Sum(slot).Thin()]; !ok {
+			return false
+		}
+	}
+	_, ok := mat.Settings[stingray.Sum("material_8_surface").Thin()]
+	return ok
 }
 
 type BuildingMaterial struct {

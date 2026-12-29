@@ -62,6 +62,7 @@ func TestSurfaceRecipe(t *testing.T) {
 		{"fire", []string{"texture_grayscale_map", "lut_emissive"}, map[string][]float32{"lut_exp": {0.5}}, add, true, SurfaceLut, SurfaceAdded, true},
 		{"hologram without pictures", nil, nil, add, true, SurfaceRim, SurfaceAdded, true},
 		{"terrain", []string{"albedo_blend_tex", "nar_tex"}, nil, alpha, true, SurfaceTexture, SurfaceSolid, true},
+		{"building kit", []string{"pattern_data", "surface_data_array"}, map[string][]float32{"base_color": {0.2, 0.2, 0.2}, "secondary_color": {0.3, 0.3, 0.3}, "tertiary_color": {0.1, 0.1, 0.1}}, opaque, true, SurfaceKit, SurfaceSolid, true},
 		{"helper without anything", nil, nil, opaque, true, 0, 0, false},
 		{"plain picture", []string{"albedo", "normal"}, nil, opaque, true, SurfaceTexture, SurfaceSolid, true},
 		{"unknown picture stays with the fallback", []string{"basemap_lowlands"}, nil, opaque, true, 0, 0, false},
@@ -77,6 +78,20 @@ func TestSurfaceRecipe(t *testing.T) {
 }
 
 // TestSurfaceRecipesOfFiles reads *.main and *.gpu material files from FILEDIVER_SHADER_FILES.
+func TestBuildingFamily(t *testing.T) {
+	m := &material.Material{Textures: map[stingray.ThinHash]stingray.Hash{}, Settings: map[stingray.ThinHash][]float32{}}
+	for _, slot := range []string{"texture_lut", "Detail_Data", "NAC", "surface_data_array"} {
+		if isBuildingMaterial(m) {
+			t.Errorf("building material without %v", slot)
+		}
+		m.Textures[stingray.Sum(slot).Thin()] = stingray.Hash{Value: 1}
+	}
+	m.Settings[stingray.Sum("material_8_surface").Thin()] = []float32{1}
+	if !isBuildingMaterial(m) {
+		t.Error("a base shader of the building family is not recognised")
+	}
+}
+
 func TestSurfaceRecipesOfFiles(t *testing.T) {
 	dir := os.Getenv("FILEDIVER_SHADER_FILES")
 	if dir == "" {

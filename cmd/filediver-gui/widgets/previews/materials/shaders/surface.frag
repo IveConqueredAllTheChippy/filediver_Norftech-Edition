@@ -13,6 +13,9 @@
 out vec4 fragColor;
 
 in vec2 fragUV0;
+in vec3 fragInstPosition;
+in mat3 dbg_fragTBN;
+in mat3 dbg_fragITBN;
 
 // keep in step with the surfaceMode constants
 const int MODE_TEXTURE = 0;  // colour picture x tint
@@ -24,6 +27,7 @@ const int MODE_LENS = 5;     // sight glass with its reticle
 const int MODE_LUT = 6;      // grey picture looked up in a colour strip
 const int MODE_EYE = 7;
 const int MODE_RIM = 8;      // glows at the silhouette
+const int MODE_KIT = 9;      // three colours by the height of a surface picture, laid on from three sides
 
 const int NORMAL_NONE = 0;
 const int NORMAL_XY = 1;     // blue rebuilt
@@ -33,6 +37,7 @@ uniform sampler2D surf_color;
 uniform sampler2D surf_data;
 uniform sampler2D surf_normal;
 uniform sampler2D surf_emissive;
+uniform sampler2DArray surf_layers;
 
 uniform int surfMode;
 uniform int surfNormalKind;
@@ -79,6 +84,42 @@ vec3 unpackNormal(vec4 t, int kind) {
     }
     n.x = -n.x;
     return normalize(n);
+}
+
+// surfaceKit: the building kits have no layout of their own. A pattern and a surface picture (both
+// rg normal, b occlusion or height, a height or roughness) are laid on along the world's axes.
+// params: pattern tiling, surface tiling, surface layer, pattern strength in the colour;
+// rough: roughness, its share from the pattern and from the surface; params2: the third colour.
+void surfaceKit(out vec3 colour, out float roughness, out float ao, out vec3 n) {
+    // back to the game's axes, z up
+    vec3 p = vec3(fragInstPosition.x, -fragInstPosition.z, fragInstPosition.y);
+    vec3 face = normalize(dbg_fragTBN[2]);
+    face = vec3(face.x, -face.z, face.y);
+    vec3 w = abs(face);
+    w = pow(w / max(w.x, max(w.y, w.z)), vec3(128.0)); // by the largest first: 0.7^128 is almost nothing
+    w /= dot(w, vec3(1.0));
+
+    p *= vec3(1.0, -1.0, -1.0);
+    vec3 a = p * surfParams.x, b = p * surfParams.y;
+    vec4 px = texture(surf_data, a.yz), py = texture(surf_data, a.xz), pz = texture(surf_data, a.xy);
+    vec4 sx = texture(surf_layers, vec3(b.yz, surfParams.z));
+    vec4 sy = texture(surf_layers, vec3(b.xz, surfParams.z));
+    vec4 sz = texture(surf_layers, vec3(b.xy, surfParams.z));
+    vec4 pattern = px * w.x + py * w.y + pz * w.z;
+    vec4 surface = sx * w.x + sy * w.y + sz * w.z;
+
+    float height = surface.b * 2.0 - 1.0, grain = pattern.a * 2.0 - 1.0;
+    colour = mix(surfTint.rgb, surfEdge.rgb, clamp(height, 0.0, 1.0));
+    colour = mix(colour, surfParams2.rgb, clamp(-height, 0.0, 1.0));
+    colour = clamp(colour + 0.25 * grain * surfParams.w, 0.0, 1.0);
+    roughness = clamp(surfRough.x + grain * surfRough.y + (surface.a * 2.0 - 1.0) * surfRough.z, 0.0, 1.0);
+    ao = pattern.b * pattern.b;
+
+    // both pictures bend the face's own normal, each along the side it is laid on from
+    vec2 tx = (px.rg + sx.rg) * 2.0 - 2.0, ty = (py.rg + sy.rg) * 2.0 - 2.0, tz = (pz.rg + sz.rg) * 2.0 - 2.0;
+    vec3 bent = 2.0 * face + w.x * vec3(0.0, -tx.x, tx.y) + w.y * vec3(ty.x, 0.0, ty.y) + w.z * vec3(tz, 0.0);
+    bent = normalize(bent);
+    n = normalize(dbg_fragITBN * vec3(bent.x, bent.z, -bent.y));
 }
 
 void main() {
@@ -191,6 +232,8 @@ void main() {
         light = surfEdge.rgb * mark + dots;
     } else if (surfMode == MODE_RIM) {
         alpha = clamp(pow(1.0 - abs(view.z), surfParams.x) + surfParams.y, 0.0, 1.0) * surfTint.a;
+    } else if (surfMode == MODE_KIT) {
+        surfaceKit(colour, roughness, ao, n);
     }
 
     if (gl_FrontFacing) {

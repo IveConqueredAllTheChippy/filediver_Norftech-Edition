@@ -37,10 +37,11 @@ const (
 	SurfaceLut
 	SurfaceEye
 	SurfaceRim
+	SurfaceKit
 )
 
 func (m SurfaceMode) String() string {
-	names := [...]string{"texture", "colour", "glass", "concrete", "glow", "lens", "colour strip", "eye", "rim glow"}
+	names := [...]string{"texture", "colour", "glass", "concrete", "glow", "lens", "colour strip", "eye", "rim glow", "building kit"}
 	if m >= 0 && int(m) < len(names) {
 		return names[m]
 	}
@@ -80,6 +81,7 @@ type SurfaceRecipe struct {
 	Mode SurfaceMode
 	// slots of the material that feed the shader's four pictures, "" for none
 	Color, Data, Normal, Emissive string
+	Layers                        string // picture with several layers
 
 	NormalKind, DataKind int32
 	Unlit, Display       bool
@@ -206,6 +208,18 @@ func SurfaceRecipeOf(mat *material.Material, look material.Look, known bool, loo
 		// the game tiles by metres; a trim sheet's own layout is a few metres across
 		t := max(s.num(0.25, "concrete_tiling")*8, 1)
 		r.Tile, r.Light, r.Blend = [2]float32{t, t}, s.rgb([3]float32{}, "color"), SurfaceSolid
+		return r, true
+	}
+	if s.has("pattern_data", "surface_data_array") && s.vec(3, "secondary_color") != nil {
+		// building kits (platforms, walls): three colours by the height of a surface picture
+		r.Mode, r.Blend = SurfaceKit, SurfaceSolid
+		r.Data, r.Layers = "pattern_data", "surface_data_array"
+		r.Tint = rgba(s.rgb(white3, "base_color"), 1)
+		r.Edge = rgba(s.rgb(white3, "secondary_color"), 1)
+		r.Params2 = rgba(s.rgb(white3, "tertiary_color"), 1)
+		r.Params = [4]float32{s.num(1, "pattern_tiling"), s.num(1, "surface_tiling"), s.num(0, "material_surface"), s.num(0, "pattern_value_tint")}
+		r.Rough = [4]float32{s.num(0.5, "base_roughness"), s.num(0, "roughness_pattern"), s.num(0, "roughness_surface"), 0}
+		r.Light = [3]float32{}
 		return r, true
 	}
 	if s.has("reticle_texture", "normals") {
@@ -474,7 +488,7 @@ var GlassOpacityScale float32 = 1
 var surfaceClock = time.Now()
 
 // surfaceSlots are the shader's pictures.
-var surfaceSlots = []string{"ibl_brdf_lut", "surf_color", "surf_data", "surf_normal", "surf_emissive"}
+var surfaceSlots = []string{"ibl_brdf_lut", "surf_color", "surf_data", "surf_normal", "surf_emissive", "surf_layers"}
 
 var surfaceShaderSources = []string{
 	"shaders/object.vert",
@@ -572,7 +586,7 @@ func (ml *MaterialManager) surfaceRecipe(mat *material.Material) (SurfaceRecipe,
 }
 
 func (ml *MaterialManager) updateSurfaceMaterial(material *SurfaceMaterial, mat *material.Material, r SurfaceRecipe) {
-	for i, slot := range []string{r.Color, r.Data, r.Normal, r.Emissive} {
+	for i, slot := range []string{r.Color, r.Data, r.Normal, r.Emissive, r.Layers} {
 		if slot != "" {
 			mat.Textures[stingray.Sum(surfaceSlots[i+1]).Thin()] = mat.Textures[stingray.Sum(slot).Thin()]
 		}
