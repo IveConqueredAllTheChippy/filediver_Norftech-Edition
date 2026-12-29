@@ -1774,7 +1774,7 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 		if emissiveStrength > 1.0 {
 			strength["emissiveStrength"] = emissiveStrength
 		} else if emissiveStrength != 0.0 {
-			strength["emissiveStrength"] = 1.0 / emissiveStrength
+			strength["emissiveStrength"] = emissiveStrength // fork: was 1/x, dim lamps came out bright
 		}
 		if !slices.Contains(doc.ExtensionsUsed, "KHR_materials_emissive_strength") {
 			doc.ExtensionsUsed = append(doc.ExtensionsUsed, "KHR_materials_emissive_strength")
@@ -1806,7 +1806,7 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			if emissiveIntensity[0] > 1.0 {
 				strength["emissiveStrength"] = emissiveIntensity[0]
 			} else if emissiveIntensity[0] != 0.0 {
-				strength["emissiveStrength"] = 1.0 / emissiveIntensity[0]
+				strength["emissiveStrength"] = emissiveIntensity[0] // fork: was 1/x
 			}
 			if !slices.Contains(doc.ExtensionsUsed, "KHR_materials_emissive_strength") {
 				doc.ExtensionsUsed = append(doc.ExtensionsUsed, "KHR_materials_emissive_strength")
@@ -1882,6 +1882,10 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 				gltfMat.PBRMetallicRoughness.BaseColorTexture = &gltf.TextureInfo{Index: texIdx}
 			}
 		}
+	}
+
+	if look, ok := baseLook(ctx, mat); ok {
+		applyLook(gltfMat, mat, look) // fork (FORK.md 161)
 	}
 
 	// glTF allows alphaCutoff only on MASK materials.

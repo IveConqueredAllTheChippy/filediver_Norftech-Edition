@@ -71,6 +71,7 @@ func main() {
 	noSeat := flag.Bool("noseat", false, "with -rider: play the unit's clip only, no diver")
 	files := flag.String("files", "", "render these non-unit types as Model Grid tiles instead (comma-separated: level, prefab, speedtree)")
 	twoFrames := flag.Bool("twoframes", false, "with -clip: draw the clip's start first, then the frame at -at (as the interactive preview's later frames)")
+	noSurface := flag.Bool("nosurface", false, "draw the surface families (FORK.md 163) with the old plain fallback, for before/after pictures")
 	noPacked := flag.Bool("nopacked", false, "draw the packed PBR families (FORK.md 113) with the old plain fallback, for before/after pictures")
 	cacheDir := flag.String("cachedir", "", "full load (no -light): use this cache folder, as the GUI does (archived builds get their own, FORK.md 118)")
 	openTime := flag.Bool("opentime", false, "only open the game data, print how long it took (OPEN line) and exit")
@@ -91,6 +92,7 @@ func main() {
 			os.Exit(1)
 		}
 	}
+	preview_mats.HarnessNoSurface = *noSurface
 	preview_mats.HarnessNoPacked = *noPacked
 	previews.SetHarnessMasks(*masks)
 	previews.SetViewportLook(*look)
