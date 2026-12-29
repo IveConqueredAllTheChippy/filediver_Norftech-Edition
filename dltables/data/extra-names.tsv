@@ -1,7 +1,8 @@
 # Field names for members the game's typelibs leave unnamed, applied when the type has the given size.
-# S <type hash> <type size> <member offset> <member size> <name> <comment>
-S	0c15ccb0	68	0	1	weaves	missile weaves in flight (name from community stat tools)
-S	0c15ccb0	68	16	4	deviation	missile weave deviation (name from community stat tools)
+# S <type hash> <type size> <member offset> <member size> <name> <comment> [<length of the stripped name>]
+# With the length given, a build that laid the type out differently gets the name too, where exactly one
+# unnamed member of that size and name length is left. What the fields do was looked up in HellForge's
+# field notes (GPL-3.0) and checked against the live tables; names and texts are our own.
 S	11b8b5cd	152	120	4	arc_type	arc row the explosion makes (name from community stat tools)
 S	3a145ece	280	156	4	climb_time_limit	above 0 marks a hover pack (name from community stat tools)
 S	3cbea9e7	216	185	1	explodes_at_last_stage	blows up at the last stage's charge time (unsafe mode) (name from community stat tools)
@@ -21,3 +22,54 @@ S	e5073b6a	8	4	4	overcharge_limit	held this long, it blows up; 600 = never (name
 S	d19131cf	552	0	456	info	the zone's settings (name for the unnamed wrapper member)
 S	728f0129	22096	64	456	default_damageable_zone_info	used when no specific zone was hit (name carried by type)
 S	728f0129	22072	56	456	default_damageable_zone_info	used when no specific zone was hit (name carried by type)
+S	d25fc7f7	1272	144	4	primary_fire_mode	first fire mode slot (name fits the game's name length)	17
+S	d25fc7f7	1272	148	4	secondary_fire_mode	second fire mode slot (name fits the game's name length)	19
+S	d25fc7f7	1272	152	4	tertiary_fire_mode	third fire mode slot (name fits the game's name length)	18
+S	d25fc7f7	1272	156	4	alternative_fire_mode	fire mode of the second barrel or launcher (One-Two, Stoker, Arbitrator) (name fits the game's name length)	21
+S	d25fc7f7	1272	984	4	alternative_fire_ability	ability the alternative fire mode uses instead of fire_ability (Variable, Bullet Storm) (name fits the game's name length)	24
+S	d25fc7f7	1272	988	4	programmable_ammo_ability	ability used instead of fire_ability while the weapon function is on (W.A.S.P.) (name fits the game's name length)	25
+S	d4967a6b	232	84	4	drop_animation	the Helldiver's animation event on dropping it (name fits the game's name length)	14
+S	d4967a6b	232	188	4	drop_ability	ability run on dropping it (name fits the game's name length)	12
+S	d4967a6b	232	152	8	dropped_icon	HUD icon of a dropped one (name fits the game's name length)	12
+S	d4967a6b	232	228	4	left_hand_node	node the left hand reaches for (our own name for it)	22
+S	2290c42e	616	272	4	fire_single_alternative_audio_event	posted for every shot of the alternative fire mode (our own name for it)	25
+S	3a145ece	280	176	8	max_speeds	top speed sideways and up (m/s) (name fits the game's name length)	10
+S	3a145ece	280	208	4	takeoff_forward_speed	forward speed at takeoff (m/s) (our own name for it)	18
+S	3a145ece	280	212	4	takeoff_speed	upward speed at takeoff (m/s) (name fits the game's name length)	13
+S	3a145ece	280	216	4	takeoff_speed_other_stance	upward speed at takeoff from another stance (m/s) (our own name for it)	19
+S	3da202f2	120	108	4	num_beams_per_pulse	beams per pulse (name fits the game's name length)	19
+S	3da202f2	120	112	4	pulse_length	length of a pulse; limits the fire rate (s) (our own name for it)	13
+S	8f124598	24	0	4	temperature_threshold	heat from which this level applies (name fits the game's name length)	21
+S	3a90b51f	592	72	4	fire_rate_multiplier	fire rate multiplier at full heat (name fits the game's name length)	20
+S	3a90b51f	592	76	4	fire_rate_curve	exponent of the fire rate over heat curve (our own name for it)	22
+S	3a90b51f	592	80	1	overheat_locks	the weapon locks at full heat (our own name for it)	15
+S	3cbea9e7	216	188	4	projectiles_per_charge	shots fired per charge (name fits the game's name length)	22
+S	3cbea9e7	216	192	4	burst_delay	time between the shots of one charge (s) (our own name for it)	16
+S	b1dbd585	224	8	4	stamina_cost_per_swing	stamina one attack costs (name fits the game's name length)	22
+S	0c15ccb0	68	0	1	enabled	missiles veer off, curve and swing back to the target (name fits the game's name length)	7
+S	0c15ccb0	68	4	4	direction_min	lowest veer direction around the flight line (degrees) (our own name for it)	21
+S	0c15ccb0	68	8	4	direction_max	highest veer direction (degrees) (our own name for it)	21
+S	0c15ccb0	68	12	4	angle_min	smallest veer angle (degrees) (our own name for it)	21
+S	0c15ccb0	68	16	4	angle_max	largest veer angle (degrees) (our own name for it)	21
+S	0c15ccb0	68	20	12	curve_min	lowest pitch, roll and yaw of the curve after the veer (degrees) (our own name for it)	27
+S	0c15ccb0	68	32	12	curve_max	highest pitch, roll and yaw of the curve (degrees) (our own name for it)	27
+S	0c15ccb0	68	44	1	curve_random_sign	the curve may go either way (our own name for it)	38
+S	0c15ccb0	68	48	4	curve_speed	how fast the curve turns (times per second) (our own name for it)	29
+S	0c15ccb0	68	52	4	veer_end	when the veer ends, after launch (s) (our own name for it)	21
+S	0c15ccb0	68	56	4	veer_start	when the veer starts, after launch (s) (our own name for it)	18
+S	0c15ccb0	68	60	4	return_time	time to swing back to the target (s) (our own name for it)	22
+S	0c15ccb0	68	64	4	return_turn_rate_multiplier	turn rate while swinging back, times the normal one (our own name for it)	39
+S	56ec9f0c	632	120	4	warp_distance	distance of a warp (m) (our own name for it)	29
+S	56ec9f0c	632	128	4	upward_bias	upward part of the warp direction (our own name for it)	24
+S	56ec9f0c	632	132	4	downward_bias	downward part of the warp direction (our own name for it)	26
+S	56ec9f0c	632	140	4	safe_heat_threshold	heat up to which a warp is safe (our own name for it)	21
+S	56ec9f0c	632	144	4	unsafe_heat_threshold	heat from which a warp is dangerous (our own name for it)	20
+S	56ec9f0c	632	148	4	heat_per_warp	heat one warp adds (our own name for it)	18
+S	56ec9f0c	632	152	4	heat_loss_per_second	heat lost per second (our own name for it)	27
+S	49eccd2f	24	4	4	injury_damage	damage to this body part when warping too hot (name fits the game's name length)	13
+S	973ccfdf	40	0	4	ability	ability this fire mode starts on the weapon (our own name for it)	17
+S	973ccfdf	40	32	1	consumes_ammo	starting the ability spends a round (name fits the game's name length)	13
+S	973ccfdf	40	33	1	always_starts	starts whenever the weapon fires, without a check (our own name for it)	23
+S	463f606a	76	72	4	max_angle	largest angle off straight on at which it sticks (degrees) (name fits the game's name length)	9
+S	194ae4e5	16	8	4	speed_min	lowest random move speed (m/s; used when both are above 0) (name fits the game's name length)	9
+S	194ae4e5	16	12	4	speed_max	highest random move speed (m/s; used when both are above 0) (name fits the game's name length)	9

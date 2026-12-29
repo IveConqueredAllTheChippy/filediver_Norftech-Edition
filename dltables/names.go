@@ -51,14 +51,16 @@ func (ns *Names) Add(tl *Typelib, label string) {
 // Bitfield flags may move to other bits when a flag is added before them, so their bit
 // position is not part of the shape (their order still is, through the LCS).
 func sameShape(a, b *Member) bool {
+	if a.Atom == AtomBitfield && b.Atom == AtomBitfield {
+		// A flag word that ran out of bits gets a wider storage; its flags stay the same.
+		return a.Bits == b.Bits
+	}
 	if a.Atom != b.Atom || a.Storage != b.Storage || a.TypeID != b.TypeID {
 		return false
 	}
 	switch a.Atom {
 	case AtomInlineArray:
 		return true
-	case AtomBitfield:
-		return a.Bits == b.Bits
 	}
 	return a.Size == b.Size && a.ArrayLen == b.ArrayLen
 }
@@ -176,7 +178,7 @@ func pairUnique(a, b []Member, used map[int]bool) [][2]int {
 		case AtomInlineArray:
 			k.size = 0
 		case AtomBitfield:
-			k.size = uint32(m.Bits)
+			k.storage, k.size = 0, uint32(m.Bits)
 		}
 		return k
 	}
