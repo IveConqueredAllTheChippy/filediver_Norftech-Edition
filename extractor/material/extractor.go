@@ -2084,7 +2084,7 @@ func ConvertToFolder(ctx *extractor.Context) error {
 		return err
 	}
 
-	for _, texture := range mat.Textures {
+	for _, texture := range mat.AllTextures() {
 		id := stingray.NewFileID(texture, stingray.Sum("texture"))
 		var data []byte
 		var err error

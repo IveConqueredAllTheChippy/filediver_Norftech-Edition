@@ -53,6 +53,7 @@ const (
 	AutoPreviewStateMachine
 	AutoPreviewAnimation
 	AutoPreviewInspect
+	AutoPreviewShaders // fork: FORK.md 166
 )
 
 type AutoPreview struct {
@@ -76,6 +77,7 @@ type AutoPreview struct {
 		stateMachine *StateMachinePreview
 		animation    *AnimationPreview
 		inspect      *InspectPreview
+		shaders      *ShaderPreview
 	}
 
 	// inspectBack is the preview type to return to when the inspect view was
@@ -145,6 +147,7 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 	pv.previews.stateMachine.SetMode(ReadableTree)
 	pv.previews.animation = NewAnimationPreview(pv.lookupHash, pv.lookupThinHash, AnimationPreviewOnly)
 	pv.previews.inspect = NewInspectPreview()
+	pv.previews.shaders = NewShaderPreview(pv.lookupHash, pv.lookupThinHash)
 	return pv, nil
 }
 
@@ -464,9 +467,29 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			return
 		}
 
-		err = pv.previews.material.LoadMaterial(data, pv.getResourceGenerator(false), pv.hashes, pv.thinhashes)
+		err = pv.previews.material.LoadMaterial(fileID, data, pv.getResourceGenerator(false), pv.hashes, pv.thinhashes)
 		if err != nil {
 			pv.err = fmt.Errorf("loading material: %w", err)
+			return
+		}
+	case stingray.Sum("shader_library"):
+		pv.activeType = AutoPreviewShaders
+		if err := loadFiles(stingray.DataGPU); err != nil {
+			pv.err = err
+			return
+		}
+		if err := pv.previews.shaders.LoadLibrary(data[stingray.DataGPU]); err != nil {
+			pv.err = fmt.Errorf("loading shader library: %w", err)
+			return
+		}
+	case stingray.Sum("shader_library_group"):
+		pv.activeType = AutoPreviewShaders
+		if err := loadFiles(stingray.DataMain); err != nil {
+			pv.err = err
+			return
+		}
+		if err := pv.previews.shaders.LoadGroup(data[stingray.DataMain]); err != nil {
+			pv.err = fmt.Errorf("loading shader library group: %w", err)
 			return
 		}
 	case stingray.Sum("xaml"):
@@ -616,6 +639,8 @@ func (pv *AutoPreview) Draw(name string) bool {
 		pv.previews.stateMachine.Draw(name)
 	case AutoPreviewAnimation:
 		pv.previews.animation.Draw(name)
+	case AutoPreviewShaders:
+		pv.previews.shaders.Draw(name)
 	case AutoPreviewInspect:
 		if pv.inspectBack != AutoPreviewEmpty {
 			if imgui.SmallButton("< Back to the preview") {

@@ -12,7 +12,8 @@ type Header struct {
 	// 117): 258 on the builds of 2024, 287 since 2025 (Stingray resources start with their
 	// compiler version; docs/notes/vt2-modding-tools.md).
 	Version         uint32
-	Unk00           [8]uint8
+	Kind            uint32 // fork (FORK.md 165): KindMaterial or KindMaterialSet
+	Unk00           [4]uint8
 	SectionMainSize uint32   // == size of ins[DataMain] - 0x18
 	SectionGPUSize  uint32   // == size of ins[DataGPU]
 	Unk01           [4]uint8 // seems to always == 0x18
@@ -21,8 +22,15 @@ type Header struct {
 	NumTextures     uint32
 	Unk03           [36]uint8
 	NumSettings     uint32
-	Unk04           [28]uint8
+	Unk04           [20]uint8
+	LibraryShader   stingray.ThinHash // set when the material has no parent and no own shaders
+	Unk05           [4]uint8
 }
+
+const (
+	KindMaterialSet = 0 // several named materials in one file
+	KindMaterial    = 1
+)
 
 type SettingsType uint32
 
@@ -45,8 +53,21 @@ type SettingDefinition struct {
 type Material struct {
 	Version      uint32 // the header's format version
 	BaseMaterial stingray.Hash
-	Textures     map[stingray.ThinHash]stingray.Hash
-	Settings     map[stingray.ThinHash][]float32
+	// LibraryShader is the shader the material takes from a shader library, such as
+	// gui:DIFFUSE_MAP. A material has a parent, a library shader or shaders of its own
+	// (fork, FORK.md 165).
+	LibraryShader stingray.ThinHash
+	Textures      map[stingray.ThinHash]stingray.Hash
+	Settings      map[stingray.ThinHash][]float32
+	// Set holds the materials of a material set (a file with several named materials). The
+	// other fields are then those of the first one.
+	Set []NamedMaterial
+}
+
+// NamedMaterial is one material of a set.
+type NamedMaterial struct {
+	Name stingray.ThinHash
+	Material
 }
 
 func LoadMain(r io.ReadSeeker) (*Material, error) {
@@ -54,6 +75,14 @@ func LoadMain(r io.ReadSeeker) (*Material, error) {
 	if err := binary.Read(r, binary.LittleEndian, &hdr); err != nil {
 		return nil, err
 	}
+	if hdr.Kind == KindMaterialSet {
+		return loadSet(r)
+	}
+	return hdr.loadBody(r)
+}
+
+// loadBody reads the textures and settings that follow the header.
+func (hdr *Header) loadBody(r io.ReadSeeker) (*Material, error) {
 	textureMap := make(map[stingray.ThinHash]stingray.Hash)
 	{
 		keys := make([]stingray.ThinHash, hdr.NumTextures)
@@ -101,9 +130,10 @@ func LoadMain(r io.ReadSeeker) (*Material, error) {
 		}
 	}
 	return &Material{
-		Version:      hdr.Version,
-		BaseMaterial: hdr.BaseMaterial,
-		Textures:     textureMap,
-		Settings:     settingsMap,
+		Version:       hdr.Version,
+		BaseMaterial:  hdr.BaseMaterial,
+		LibraryShader: hdr.LibraryShader,
+		Textures:      textureMap,
+		Settings:      settingsMap,
 	}, nil
 }
