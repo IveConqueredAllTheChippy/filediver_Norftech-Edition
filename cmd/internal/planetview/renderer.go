@@ -99,6 +99,7 @@ type surface struct {
 	ShowRegions, ShowCities, Graticule bool
 	MarkedCell, PickedCity             int // -1: none
 	LineScale                          float32
+	Haze                               float32 // how milky the hologram is, 0 to 1
 }
 
 // globeScene is one frame of the globe.
@@ -109,6 +110,8 @@ type globeScene struct {
 	Radius           float32
 	WorldToPlanet    mgl32.Mat3
 	SunDir           mgl32.Vec3 // world
+	Names            bool       // of cities
+	Ring             [4]float32 // screen colour of the ring around it; alpha 0: none
 }
 
 // renderer owns the GPU side: programs, the shown planet's textures and the target picture.
@@ -121,6 +124,14 @@ type renderer struct {
 	textures map[string]uint32
 	cells    uint32
 	guess    uint32
+
+	noSeas    bool                // the planet has no continents picture
+	seas      map[uint32]*texData // polarSeas by layout
+	seasOf    uint32              // layout whose seas are in textures["continents"]
+	layout    *Layout
+	marks     *marker
+	towns     []town
+	cityIcons [2]uint32 // city, factory
 
 	meshVAO, meshVBO, meshIBO uint32
 	meshCount                 int32
@@ -148,6 +159,10 @@ func newRenderer() (*renderer, error) {
 			return nil, err
 		}
 		*p.to = prog
+	}
+	var err error
+	if r.marks, err = newMarker(); err != nil {
+		return nil, err
 	}
 	gl.GenVertexArrays(1, &r.emptyVAO)
 	gl.GenVertexArrays(1, &r.meshVAO)
@@ -178,6 +193,8 @@ func (r *renderer) setPlanet(d *planetData) {
 	for name, t := range d.textures {
 		r.textures[name] = t.upload()
 	}
+	r.noSeas, r.seasOf = d.noSeas, 0
+	r.putSeas()
 }
 
 func dataTexture(id *uint32) {
@@ -195,6 +212,8 @@ func dataTexture(id *uint32) {
 
 func (r *renderer) setRegions(l *Layout, guess []uint16, cityOf []int) {
 	r.changes++
+	r.layout = l
+	r.putSeas()
 	table := cellTable(l, cityOf)
 	dataTexture(&r.cells)
 	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, int32(len(l.Cells)), cellRows, 0, gl.RGBA, gl.FLOAT, gl.Ptr(table))
@@ -320,6 +339,7 @@ func (r *renderer) useSurface(p *program, s *surface) {
 	p.int("marked_cell", s.MarkedCell)
 	p.int("picked_city", s.PickedCity)
 	p.float("line_scale", s.LineScale)
+	p.bool("signs", p == r.globe)
 }
 
 // drawGlobe draws the globe. under draws a scene (the holotable) into the bound framebuffer
@@ -364,7 +384,14 @@ func (r *renderer) drawGlobe(w, h int32, s *globeScene, under func()) error {
 			r.useSurface(r.globe, &s.surface)
 			camera(r.globe)
 			r.globe.mat3("world_to_planet", s.WorldToPlanet)
+			r.globe.float("haze", s.Haze)
 			gl.DrawArrays(gl.TRIANGLES, 0, 3)
+			if s.ShowCities {
+				r.drawTowns(s, viewProj)
+			}
+			if s.Ring[3] > 0 {
+				r.drawRing(s, viewProj)
+			}
 		}
 		gl.Disable(gl.BLEND)
 	})
@@ -417,7 +444,9 @@ func (r *renderer) picture() *image.NRGBA {
 
 func (r *renderer) delete() {
 	r.clearPlanet()
-	for _, id := range []*uint32{&r.cells, &r.guess, &r.texture} {
+	r.setTowns(nil)
+	r.marks.delete()
+	for _, id := range []*uint32{&r.cells, &r.guess, &r.texture, &r.cityIcons[0], &r.cityIcons[1]} {
 		gl.DeleteTextures(1, id)
 	}
 	for _, p := range []*program{r.globe, r.glow, r.back, r.flat, r.bake} {

@@ -181,7 +181,7 @@ func (w *Window) viewPicture(width int, names bool) (*image.NRGBA, error) {
 			return nil, errors.New("no planet is loaded")
 		}
 		s := w.globeScene(float32(width), float32(height))
-		s.MarkedCell = -1
+		s.MarkedCell, s.Names = -1, names
 		whole := s.Projection
 		img, err := w.r.tiled(width, height, false, func(tw, th int32, part [4]float32) error {
 			s.Projection = tileProjection(whole, part)
@@ -193,17 +193,7 @@ func (w *Window) viewPicture(width int, names bool) (*image.NRGBA, error) {
 			}
 			return w.r.drawGlobe(tw, th, s, under)
 		})
-		if err != nil || !names || !w.look.ShowCities {
-			return img, err
-		}
-		s.Projection = whole
-		var labels []pictureName
-		for i := range w.planet.Cities {
-			if at, ok := s.onScreen(w.cityPlace(i), 1, float32(width), float32(height)); ok {
-				labels = append(labels, pictureName{float64(at.X), float64(at.Y) + float64(min(width, height))*0.032, cityName(&w.planet.Cities[i])})
-			}
-		}
-		return img, writeNames(img, labels, max(12, float64(min(width, height))/55))
+		return img, err
 	}
 	if !w.gx.ready() {
 		return nil, errors.New("the galaxy is not loaded yet")

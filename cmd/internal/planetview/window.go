@@ -33,7 +33,6 @@ var WindowName = fnt.I.Globe + " Planets"
 
 const (
 	holotableUnit = "content/env_ship/bridge/bridge_galaxy_table_01"
-	cityIcon      = "content/ui/ship/hologram/misc/city_operation"
 )
 
 // Source is the opened game data. GetResource is called from a background goroutine too.
@@ -52,11 +51,14 @@ type loaded struct {
 	source   any
 	material string
 	data     *planetData
-	icon     *texData
+	icons    [2]*texData
 	err      error
 }
 
 // Window is the Planets window's state. Its zero value is ready to use.
+// The signs of cities and of the Automatons' megafactories.
+var cityIcons = [2]string{"content/ui/ship/hologram/misc/city_operation", "content/ui/ship/hologram/misc/factory_city_operation"}
+
 type Window struct {
 	catalog    *Catalog
 	catalogErr error
@@ -76,7 +78,6 @@ type Window struct {
 	loadErr  error
 	mu       sync.Mutex
 	done     *loaded
-	icon     uint32
 	iconRef  imgui.TextureRef
 
 	flat   bool // flat map instead of the globe
@@ -111,7 +112,9 @@ type Window struct {
 	look       surface
 	drawn      any // what the picture shows, see changed
 	showLabels bool
-	still      bool    // a picture for a script: the mouse does not count
+	still      bool // a picture for a script: the mouse does not count
+	showRing   bool
+	holder     Side    // of the shown planet, on the last day of the war's archive
 	dragged    float32 // pixels moved since the mouse button went down
 }
 
@@ -138,8 +141,8 @@ func (w *Window) init() {
 	w.zoom = 1
 	w.parts = [2]int{defaultWedges, defaultTurns}
 	w.meshKey = [2]int{-1, 0}
-	w.look = surface{Sun: 2.2, Ambient: 0.12, Relief: 1, ShowRegions: true, ShowCities: true, MarkedCell: -1, PickedCity: -1, LineScale: 1}
-	w.showLabels = true
+	w.look = surface{Sun: 2.2, Ambient: 0.12, Relief: 1, ShowCities: true, Haze: 0.7, MarkedCell: -1, PickedCity: -1, LineScale: 1}
+	w.showLabels, w.showRing = true, true
 	w.save.width, w.save.names = 4096, true
 	w.gx.init()
 	if w.planet == nil {
@@ -158,10 +161,14 @@ func (w *Window) SetPlanet(p *Planet) {
 	w.cityOf = w.layout.cityOfCell(p.Cities)
 	w.look.PickedCity, w.look.MarkedCell = -1, -1
 	w.flying = 0
-	w.look.Atmosphere, w.look.Mark = [3]float32{.25, .62, 1}, [3]float32{.45, .8, 1}
+	w.look.Atmosphere, w.look.Mark = [3]float32{.85, .94, 1}, [3]float32{1, .72, .2}
+	snap := w.gx.extras
+	if snap != nil && snap.Gloom[p.Name] >= 1 { // seen on Bore Rock, which lies in the gloom
+		w.look.Atmosphere = [3]float32{1, .82, .2}
+	}
 	w.lat, w.lon = rad(30), rad(12)
 	if p.Layout == cyberstanLayout {
-		w.look.Atmosphere, w.look.Mark = [3]float32{1, .25, .15}, [3]float32{1, .12, .08}
+		w.look.Atmosphere, w.look.Mark = [3]float32{1, .35, .25}, [3]float32{1, .12, .08}
 		w.lat, w.lon = rad(15), rad(15)
 	} else if len(p.Cities) > 0 && p.Layout != superEarthLayout {
 		w.lat, w.lon = latLon(w.cityPlace(0))
@@ -171,6 +178,30 @@ func (w *Window) SetPlanet(p *Planet) {
 		w.guesses[p.Layout] = guessGrid(w.layout)
 	}
 	w.r.setRegions(w.layout, w.guesses[p.Layout], w.cityOf)
+	towns := make([]town, len(p.Cities))
+	for i := range towns {
+		c := &p.Cities[i]
+		t := town{place: w.cityPlace(i), name: cityName(c), color: [3]float32{.42, .66, 1}, factory: c.Factory()}
+		if t.factory {
+			t.color = [3]float32{1, .42, .4}
+		}
+		if snap != nil {
+			if state, ok := snap.Cities[p.Name][c.Number]; ok {
+				t.state = &state
+			}
+		}
+		t.blocks = newSolid(cityBlocks(w.layout, w.cityOf, i, t.place, t.factory))
+		towns[i] = t
+	}
+	w.r.setTowns(towns)
+	w.holder = SideNone
+	if w.gx.war != nil {
+		for _, q := range w.gx.war.At(w.gx.war.Days() - 1) {
+			if p.Name != "" && strings.EqualFold(q.Name, p.Name) {
+				w.holder = q.Owner
+			}
+		}
+	}
 }
 
 func rad(deg float64) float64   { return deg * math.Pi / 180 }
@@ -197,18 +228,20 @@ func (w *Window) load(src *Source) {
 		if done.err == nil {
 			w.r.setPlanet(done.data)
 		}
-		if done.icon != nil {
-			if w.icon != 0 {
-				gl.DeleteTextures(1, &w.icon)
+		for i, t := range done.icons {
+			if t != nil {
+				gl.DeleteTextures(1, &w.r.cityIcons[i])
+				w.r.cityIcons[i] = t.upload()
+				if i == 0 {
+					w.iconRef = *imgui.NewTextureRefTextureID(imgui.TextureID(w.r.cityIcons[0]))
+				}
 			}
-			w.icon = done.icon.upload()
-			w.iconRef = *imgui.NewTextureRefTextureID(imgui.TextureID(w.icon))
 		}
 	}
 	if want := w.planet.Material; w.loading == "" && w.loadedOf != want {
 		w.loading = want
 		id, get := src.ID, src.GetResource
-		needIcon := w.icon == 0
+		needIcon := w.r.cityIcons[0] == 0
 		go func() {
 			l := &loaded{source: id, material: want}
 			defer func() {
@@ -220,7 +253,9 @@ func (w *Window) load(src *Source) {
 				w.mu.Unlock()
 			}()
 			if needIcon {
-				l.icon, _ = readTexture(get, stingray.Sum(cityIcon)) // only an ornament
+				for i, path := range cityIcons {
+					l.icons[i], _ = readTexture(get, stingray.Sum(path)) // only an ornament
+				}
 			}
 			l.data, l.err = readPlanet(get, want)
 		}()
@@ -293,6 +328,9 @@ func planetToWorld(p vec3) mgl32.Vec3 {
 	return mgl32.Vec3{float32(p[0]), float32(p[2]), float32(-p[1])}
 }
 
+// tableStep is how much further away the camera stands when the table is shown.
+const tableStep = 1.4
+
 const globeFOV = 30 * math.Pi / 180
 
 // globeScene turns the globe so that the place in the middle (lat, lon) faces the camera, as
@@ -303,12 +341,16 @@ func (w *Window) globeScene(width, height float32) *globeScene {
 	out, distance := mgl32.Vec3{0, 0, 1}, float32(w.distance)
 	target := mgl32.Vec3{}
 	if table {
-		s.Radius = w.tableWide * 0.24
-		s.Center = mgl32.Vec3{0, w.tableTop + s.Radius*1.25, 0}
-		target = s.Center.Sub(mgl32.Vec3{0, s.Radius * 0.6, 0})
+		// Sunk into the bowl and nearly as wide as the table, as on the ship.
+		s.Radius = w.tableWide * 0.34
+		s.Center = mgl32.Vec3{0, w.tableTop + s.Radius*0.2, 0}
+		target = s.Center.Sub(mgl32.Vec3{0, s.Radius * 0.35, 0})
 		out = planetToWorld(dirOf(w.tableUp, w.tableAround))
-		distance *= 2
+		distance *= tableStep
+	} else if c := sideColors[w.holder]; w.holder != SideNone && w.showRing {
+		s.Ring = [4]float32{c[0], c[1], c[2], .45}
 	}
+	s.Names = w.showLabels
 	s.Eye = target.Add(out.Mul(distance * s.Radius))
 	s.View = mgl32.LookAtV(s.Eye, target, mgl32.Vec3{0, 1, 0})
 	near := (distance - 1) * s.Radius * 0.2
@@ -518,10 +560,14 @@ func (w *Window) drawToolbar() {
 		imgui.Checkbox("City names", &w.showLabels)
 		imgui.Checkbox("Latitude and longitude lines", &w.look.Graticule)
 		imgui.Separator()
+		imgui.Checkbox("Ring in the holder's colour", &w.showRing)
 		imgui.Checkbox("Light stays with the planet", &w.sunFixed)
 		imgui.SetItemTooltip("On: turn the globe to see its night side. Off: the light follows you.")
 		imgui.SetNextItemWidth(imutils.S(140))
 		imgui.SliderFloatV("Light", &w.look.Sun, 0.5, 4, "%.1f", 0)
+		imgui.SetNextItemWidth(imutils.S(140))
+		imgui.SliderFloatV("Haze", &w.look.Haze, 0, 1, "%.2f", 0)
+		imgui.SetItemTooltip("0.70: as on the ship's table. 0: the bare planet.")
 		imgui.SetNextItemWidth(imutils.S(140))
 		imgui.SliderFloatV("Line width", &w.look.LineScale, 0.5, 3, "%.1f", 0)
 		imgui.ColorEdit3V("Glow", &w.look.Atmosphere, imgui.ColorEditFlagsNoInputs|imgui.ColorEditFlagsFloat)
@@ -590,11 +636,11 @@ func (w *Window) drawStatus() {
 	if len(w.planet.Cities) > 0 {
 		switch w.planet.Cities[0].Spot {
 		case SpotChecked:
-			spots = "city spots checked against known places"
+			spots = "city spots checked"
 		case SpotFixed:
 			spots = "city spots stored in the game files, not compared in game"
 		default:
-			spots = fnt.I.Warning + " city spots unconfirmed: worked out from the game's own steps"
+			spots = fnt.I.Warning + " city spots worked out from the game's own steps, which came out right on Gatria and Charon Prime"
 		}
 	}
 	imgui.TextUnformatted(w.planet.DisplayName())
@@ -707,7 +753,8 @@ func side(v float64, plus, minus string) string {
 }
 
 func (w *Window) drawLabels(list *imgui.DrawList, pos, size imgui.Vec2, place func(p vec3, lift float32) (imgui.Vec2, bool)) {
-	if !w.look.ShowCities || !w.showLabels || !w.r.hasPlanet() {
+	// On the globe the signs are part of the picture.
+	if !w.flat || !w.look.ShowCities || !w.showLabels || !w.r.hasPlanet() {
 		return
 	}
 	for i := range w.planet.Cities {
@@ -717,10 +764,7 @@ func (w *Window) drawLabels(list *imgui.DrawList, pos, size imgui.Vec2, place fu
 		}
 		at = at.Add(pos)
 		icon := min(size.X, size.Y) * 0.036
-		if !w.flat && w.showTable && w.table != nil { // the globe is half as large
-			icon *= 0.55
-		}
-		if w.icon != 0 {
+		if w.r.cityIcons[0] != 0 {
 			list.AddImageV(w.iconRef, at.Add(imgui.NewVec2(-icon/2, -icon*1.9)), at.Add(imgui.NewVec2(icon/2, -icon*0.9)),
 				imgui.NewVec2(0, 0), imgui.NewVec2(1, 1), 0xFFFFFFFF)
 		}
@@ -756,7 +800,7 @@ func (w *Window) globeView(src *Source, size, mouse, drag imgui.Vec2, wheel floa
 		// The place grabbed stays under the mouse (in the middle of the globe).
 		far := w.distance
 		if table {
-			far *= 2
+			far *= tableStep
 		}
 		perPixel := 2 * math.Tan(globeFOV/2) * (far - 1) / float64(size.Y)
 		perPixel = min(perPixel, 0.012)
@@ -933,9 +977,5 @@ func (w *Window) Delete() {
 	if w.table != nil {
 		w.table.Delete()
 		w.table = nil
-	}
-	if w.icon != 0 {
-		gl.DeleteTextures(1, &w.icon)
-		w.icon = 0
 	}
 }

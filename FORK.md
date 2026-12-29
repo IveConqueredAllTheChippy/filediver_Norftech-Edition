@@ -1212,6 +1212,23 @@ Then upstream master was merged in, and on top of that:
     tiles (`export.go`). `hd2planets -export FILE -width N`.
 224. **Planet as a ball for Blender**: a `.glb` with colours, bumps and lights as pictures. Checked in
     Blender 5.3. `hd2planets -export FILE.glb`.
+225. **The globe as the ship shows it**, matched to in-game screenshots: on the holotable it is nearly as wide
+    as the table and sunk into its bowl (it was a small ball floating above); milky surface, bright rim, fine
+    grid, a ring in the holder's colour, yellow light on planets in the gloom. "Haze" 0 gives the bare
+    planet. Region borders are off at first, the game does not show them. The coast of the polar seas is new:
+    most planets have no sea map in the files, so it is made from their polar regions with a made-up ragged edge.
+226. **Gloom on the galaxy map**: the game's own two pictures and formula (`shaders/gloom.frag`), thickness per
+    planet spread over the area nearest to it.
+227. **Your destroyer and the Democracy Space Station** as small models on the galaxy map, from the game files.
+228. **Flags of special forces** beside planets, with the game's banner and icons. Stronger sector colours,
+    names of the sides along the rim, names in the holder's colour with a fight bar, glowing supply lines.
+    What 226 to 228 show about the war is a snapshot of one day (`data/snapshot.tsv`, 2026-12-29, facts from
+    the community's war API, names from github.com/helldivers-2/json, MIT) and is labelled with its date.
+    Which flag the game picks when a planet has several is not known; SEAF comes first here.
+229. **Cities and megafactories on the globe**: glass blocks over their regions (red for factories, blue for
+    cities), the game's icon, name and health bar lying on the ground. The files hold no model of the
+    blocks, so which block stands where is made up. City spots compared with the game on Gatria and Charon
+    Prime: both right. Charon Prime's factory Maskin is new in the list.
 230. **Game Stats, more field names**: 170 settings that were numbers now have names, found by comparing the
     order, sizes and name lengths of the stripped layout with the last one that had names (moved blocks, wider
     flag words, changed offsets), plus 12 type names. `dltables/runs.go`, `dltables/data/extra-names.tsv`.

@@ -9,6 +9,7 @@ uniform bool show_regions, show_cities, show_graticule;
 uniform int marked_cell;      // under the mouse, or -1
 uniform int picked_city;      // or -1
 uniform float line_scale;
+uniform bool signs;           // cities have signs and blocks of their own
 
 vec4 cellRow(int cell, int row) { return texelFetch(cells, ivec2(cell, row), 0); }
 
@@ -68,7 +69,7 @@ vec3 withRegions(vec3 surface, Spot q) {
 		if (other != city) strong = min(strong, d);
 		else if (!blocked) thin = min(thin, d);
 	}
-	if (city >= 0) surface = mix(surface, mark_color, city == picked_city ? 0.45 : 0.2);
+	if (city >= 0) surface = mix(surface, mark_color, city == picked_city ? 0.4 : (signs ? 0.1 : 0.2));
 	if (own == marked_cell) surface = mix(surface, vec3(1.0), 0.12);
 	vec3 col = toScreen(surface);
 
@@ -77,9 +78,10 @@ vec3 withRegions(vec3 surface, Spot q) {
 		col = mix(col, line_color, 0.41 * lineCover(thin, max(min(0.00225, 1.6 * pixel) * line_scale, 0.5 * pixel), pixel));
 	}
 	if (show_cities) {
-		col = mix(col, line_color, 0.35 * exp(-strong / 0.006));
-		col = mix(col, line_color, 0.96 * lineCover(strong, max(min(0.0057, 4.0 * pixel) * line_scale, 0.7 * pixel), pixel));
-		if (city >= 0) {
+		float mark = signs && city != picked_city ? 0.45 : 1.0;
+		col = mix(col, line_color, mark * 0.35 * exp(-strong / 0.006));
+		col = mix(col, line_color, mark * 0.96 * lineCover(strong, max(min(0.0057, 4.0 * pixel) * line_scale, 0.7 * pixel), pixel));
+		if (city >= 0 && !signs) {
 			// The city square: find the middle of the city this region belongs to.
 			for (int r = 1; r < rows; r++) {
 				int c = r == 1 ? own : int(cellRow(own, r).w);

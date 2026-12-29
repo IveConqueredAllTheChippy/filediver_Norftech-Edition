@@ -1,0 +1,102 @@
+kind	planet	number	side	value	note
+date				2026-12-29	community war API, 22:20 UTC
+gloom	AZUR SECUNDUS			75	
+gloom	BORE ROCK			100	
+gloom	BRILLIANCE			100	
+gloom	DIASPORA X			75	
+gloom	ENULIALE			75	
+gloom	EPSILON PHOENCIS VI			100	
+gloom	ERSON SANDS			75	
+gloom	ESKER			50	
+gloom	GEMSTONE BLUFFS			100	
+gloom	NABATEA SECUNDUS			100	
+gloom	NAVI VII			100	
+gloom	NIVEL 43			100	
+gloom	OMICRON			100	
+gloom	SOCORRO III			100	
+gloom	ZAGON PRIME			100	
+flag	ALAIRT III		I	il_bodyhorror	Vote Snatchers
+flag	ALARAPH		H	seaf_warfront	Heavy SEAF Presence
+flag	ALATHFAR XI		I	il_engineer	Appropriators
+flag	BEKVAM III		A	bots_armadas	Botnet Squadron
+flag	BORE ROCK		T	bugs_dragon	Dragonroaches
+flag	BRILLIANCE		T	bugs_super_predator	Predator Strain
+flag	CHARBAL-VII		H	seaf_warfront	Heavy SEAF Presence
+flag	CHARBAL-VII		A	bots_ivory_legion	The Incineration Corps
+flag	CHARBAL-VII		A	bots_armadas	Botnet Squadron
+flag	CYBERSTAN		A	bots_cyborgs	Cyborgs
+flag	CYBERSTAN		A	bots_ivory_legion	The Incineration Corps
+flag	DOLPH		A	elite_bot_jumpattack	The Jet Brigade
+flag	DOLPH		A	bots_armadas	Botnet Squadron
+flag	DOLPH		A	bots_ivory_legion	The Incineration Corps
+flag	FURY		H	seaf_warfront	Heavy SEAF Presence
+flag	GATRIA		T	bugs_defiler	Noxious Strain
+flag	GENESIS PRIME		I	il_harvester	Mindless Masses
+flag	HYDROBIUS		I	il_harvester	Mindless Masses
+flag	IRO		I	il_harvester	Mindless Masses
+flag	JULHEIM		H	seaf_warfront	Heavy SEAF Presence
+flag	KERTH SECUNDUS		I	il_harvester	Mindless Masses
+flag	MARFARK		A	elite_bot_jumpattack	The Jet Brigade
+flag	MARTALE		A	bots_armadas	Botnet Squadron
+flag	MATAR BAY		A	bots_cyborgs	Cyborgs
+flag	MENKENT		A	elite_bot_jumpattack	The Jet Brigade
+flag	MINTORIA		A	bots_cyborgs	Cyborgs
+flag	MORT		A	bots_ivory_legion	The Incineration Corps
+flag	MORT		A	elite_bot_jumpattack	The Jet Brigade
+flag	OMICRON		T	bugs_hive_lord	Hive Lords
+flag	PARSH		I	il_harvester	Mindless Masses
+flag	PARTION		T	bugs_acid	Caustic Strain
+flag	POLARIS PRIME		T	bugs_dragon	Dragonroaches
+flag	SHETE		I	il_harvester	Mindless Masses
+flag	TERREK		T	bugs_acid	Caustic Strain
+flag	USTOTU		H	seaf_warfront	Heavy SEAF Presence
+flag	USTOTU		A	bots_cyborgs	Cyborgs
+flag	VALMOX		H	seaf_warfront	Heavy SEAF Presence
+flag	VERNEN WELLS		H	seaf_warfront	Heavy SEAF Presence
+flag	WASAT		A	bots_cyborgs	Cyborgs
+flag	WASAT		A	bots_ivory_legion	The Incineration Corps
+flag	X-45		A	bots_cyborgs	Cyborgs
+flag	X-45		A	elite_bot_jumpattack	The Jet Brigade
+station	CHARON PRIME		H		
+city	ALAIRT III	0	I	100	closed
+city	ALAIRT III	1	I	100	open
+city	ALAIRT III	2	I	100	closed
+city	ALAIRT III	3	I	100	open
+city	ALARAPH	0	I	100	open
+city	ALARAPH	1	I	100	open
+city	ALATHFAR XI	0	I	100	open
+city	ALATHFAR XI	1	I	100	closed
+city	ALATHFAR XI	2	I	100	closed
+city	ASPEROTH PRIME	0	I	100	closed
+city	ASPEROTH PRIME	1	I	100	open
+city	AURORA BAY	0	A	100	closed
+city	AURORA BAY	1	A	100	open
+city	CHARON PRIME	0	A	15	open
+city	CHOEPESSA IV	0	A	100	closed
+city	CHOEPESSA IV	1	A	100	open
+city	CHOEPESSA IV	2	A	100	closed
+city	CHOEPESSA IV	3	A	100	open
+city	GATRIA	0	H	100	closed
+city	GATRIA	1	T	100	open
+city	GRAFMERE	0	I	100	open
+city	GRAFMERE	1	I	100	closed
+city	GRAFMERE	2	I	100	closed
+city	HEZE BAY	0	I	100	open
+city	HEZE BAY	1	I	100	closed
+city	HYDROBIUS	0	I	100	open
+city	JULHEIM	0	A	100	open
+city	KARLIA	0	I	98	open
+city	MARFARK	0	A	100	closed
+city	MARFARK	1	A	99	open
+city	MINTORIA	0	A	100	open
+city	MINTORIA	1	A	100	closed
+city	OASIS	0	I	100	open
+city	POLARIS PRIME	0	T	100	open
+city	POLARIS PRIME	1	T	100	open
+city	POLARIS PRIME	2	T	100	open
+city	VALMOX	0	I	100	closed
+city	VALMOX	1	I	100	open
+city	VALMOX	2	I	100	closed
+city	VEGA BAY	0	A	100	closed
+city	VEGA BAY	1	A	100	closed
+city	VEGA BAY	2	A	83	open

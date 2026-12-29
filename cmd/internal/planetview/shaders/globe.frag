@@ -13,6 +13,7 @@ uniform vec3 center;
 uniform float radius;
 uniform mat3 world_to_planet;
 uniform vec3 sun; // world
+uniform float haze;
 
 #include "screencolor.glsl"
 #include "planet_surface.glsl"
@@ -32,6 +33,13 @@ void main() {
 	if (miss > 1.0 + pixel || b > 0.0) discard;
 
 	vec3 col = planetSurface(q, world_to_planet * -dir, world_to_planet * sun, false, true);
+	// The milk and the bright rim of the ship's hologram (fitted to screenshots), the same all
+	// around, and its fine grid over the whole ball.
+	vec2 uv = globeUV(q.p);
+	float rim = pow(1.0 - clamp(dot(normalize(hit), -dir), 0.0, 1.0), 2.3);
+	float grid = gridLines(uv, globeStep(uv, q.p + q.dx), globeStep(uv, q.p + q.dy));
+	col = mix(col, vec3(dot(col, vec3(0.3, 0.5, 0.2))), 0.55 * haze);
+	col = col * (1.0 - 0.9 * haze) + atmosphere * haze * (0.15 + 1.6 * rim + 0.25 * grid);
 	float cover = 1.0 - smoothstep(1.0 - pixel, 1.0, miss);
 	color = vec4(withRegions(col, q), 1.0) * cover;
 

@@ -149,7 +149,7 @@ Ground groundAt(Spot q, vec2 uv, vec2 gx, vec2 gy) {
 	g.land = land;
 	g.solid = L;
 	g.occlusion = mix(hi.a, lo.a, low);
-	g.coast = water * land;
+	g.coast = max(water * land, 0.5 * sat(fwidth(water)));
 	g.lights = min(emissive_color * emissive_intensity, vec3(6.0))
 		* sat(hemiSample(emissive_planet, h, emissive_planet_tiling, 0.0).r * L * lo.a
 		* sat(n.r - 0.25) * 6.0 - (1.0 - min(civilization_amount, 0.9)));

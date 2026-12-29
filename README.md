@@ -232,10 +232,14 @@ anti-cheat.
   time line or jump to a moment. The history is bundled, from the community's
   [helldivers-history](https://github.com/sebsebmc/helldivers-history) archive; no server is asked.
 - Every planet in the game's files as the ship's hologram table draws it, on or off the current war map.
+  On the holotable it is as large as on the ship; "Haze" makes the hologram milkier or shows the bare planet.
+- The galaxy map also has the gloom, your destroyer, the Democracy Space Station and the flags of special
+  forces, as they stood on 2026-12-29.
+- Cities and megafactories stand on the globe as small glass blocks with their icon, name and health.
 - Drag to turn, wheel to zoom, right drag to walk around the holotable, click a city to pick it.
 - Flat map: 14 projections of the same surface, among them the Euler spiral, orange wedges, Mercator and
   the circle around a place of your choice. Drag turns the globe under the map, right drag moves the map.
-- City spots of most planets are worked out from the game's placement steps and marked as unconfirmed.
+- City spots of most planets are worked out from the game's placement steps; they were right on the two planets compared in game.
 - Save: large pictures of any view, whole flat maps, a ground picture to wrap around a ball, or the planet as a
   ready ball for Blender (.glb).
 - Planet models also show their real colours in the normal preview.
@@ -300,7 +304,8 @@ extracted from known builds (kits, mounted parts, stats). For a newer build, poi
 - Fork additions: IveConqueredAllTheChippy. Some ideas (grid sorting, blend states, unlinked clips, playing a
   browsed clip on its unit) come from mrbluehi's fork, evil-ai-filediver; the code here is our own.
 - The war history behind the galaxy map: the community's public archive
-  [helldivers-history](https://github.com/sebsebmc/helldivers-history). What some unnamed stats do was looked up in
+  [helldivers-history](https://github.com/sebsebmc/helldivers-history); names of the war's
+  effects: [helldivers-2/json](https://github.com/helldivers-2/json) (MIT). What some unnamed stats do was looked up in
   HellForge's field notes and checked against the game's tables; no HellForge code is used.
 - Filediver icon by @gobashroom on [HD2 Modding Discord](https://discord.gg/helldiversmodding)
 - Filediver builds on a lot of work from other people. This includes:

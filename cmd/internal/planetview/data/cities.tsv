@@ -135,11 +135,12 @@ MORT	0	SAPPHIRE LAKE	City	worked out
 INGMAR	0	FORT SANGUINE	Settlement	worked out
 INGMAR	1	KNIGHT'S HONOR	Settlement	worked out
 INGMAR	2	SEVENSEAL	Mega City	worked out
-CHARBAL-VII	0	UTOPIA VAREN	Settlement	worked out
+CHARBAL-VII	0	UTOPIA VAREN	Megafactory	worked out
+CHARON PRIME	0	MASKIN	Megafactory	checked
 CHOEPESSA IV	0	HILJAISUUS	Town	worked out
 CHOEPESSA IV	1	KALASATAMA	City	worked out
 CHOEPESSA IV	2	YDINKESKUSTA	Mega City	worked out
-CHOEPESSA IV	3	EVOLUTION PLATS	Settlement	worked out
+CHOEPESSA IV	3	EVOLUTION PLATS	Megafactory	worked out
 CLAORELL	0	MAJOSYRI	City	worked out
 CLAORELL	1	QUASAR	City	worked out
 CLAORELL	2	ZENITH	Mega City	worked out
@@ -149,8 +150,8 @@ CLASA	2	VOTING DISTRICT F-012357	City	worked out
 ERATA PRIME	0	NEW DA NANG	Town	worked out
 ERATA PRIME	1	PHAM'S SITE	Settlement	worked out
 ERATA PRIME	2	OLD CHEMLAND	Town	worked out
-GATRIA	0	ALTONBURG	Settlement	worked out
-GATRIA	1	ERSATZ	City	worked out
+GATRIA	0	ALTONBURG	Settlement	checked
+GATRIA	1	ERSATZ	City	checked
 HERTHON SECUNDUS	0	PENSCEWT	Town	worked out
 HERTHON SECUNDUS	1	EAGLE'S LIKENESS	Town	worked out
 HERTHON SECUNDUS	2	CONSENSUS	City	worked out
@@ -168,7 +169,7 @@ LESATH	3	BUCU'S REST	Mega City	worked out
 MALEVELON CREEK	0	LIFEBLOOD	Settlement	worked out
 MALEVELON CREEK	1	REQUIEM	Settlement	worked out
 MALEVELON CREEK	2	DIVER'S REST	Town	worked out
-MARFARK	0	TECHNOLOCKIA ALLATEED	Settlement	worked out
+MARFARK	0	TECHNOLOCKIA ALLATEED	Megafactory	worked out
 MARFARK	1	DOGTOWN	Mega City	worked out
 MARTALE	0	SONGGUO CUN	Settlement	worked out
 MARTALE	1	XIN FUZHOU	City	worked out
@@ -202,12 +203,12 @@ WASAT	1	DRYWELL	Mega City	worked out
 VEGA BAY	0	ONSEN	Settlement	worked out
 VEGA BAY	1	GIRI	Town	worked out
 VEGA BAY	2	SAPPORO	Town	worked out
-ZZANIAH PRIME	0	GEMSTELLE GENERATOR	Settlement	worked out
-CYBERSTAN	0	TRANSCENDENCE	Mega City	fixed in files
-CYBERSTAN	1	AUTONOMY	Settlement	fixed in files
-CYBERSTAN	2	STAR KIELD	City	fixed in files
-CYBERSTAN	3	OMNIPARITUS	Town	fixed in files
-CYBERSTAN	4	SOLIDARITET	Settlement	fixed in files
-CYBERSTAN	5	URSOOT NINE	City	fixed in files
-CYBERSTAN	6	LURZA	Town	fixed in files
-CYBERSTAN	7	CAMRAT FOR	Town	fixed in files
+ZZANIAH PRIME	0	GEMSTELLE GENERATOR	Megafactory	worked out
+CYBERSTAN	0	TRANSCENDENCE	Megafactory	fixed in files
+CYBERSTAN	1	AUTONOMY	Megafactory	fixed in files
+CYBERSTAN	2	STAR KIELD	Megafactory	fixed in files
+CYBERSTAN	3	OMNIPARITUS	Megafactory	fixed in files
+CYBERSTAN	4	SOLIDARITET	Megafactory	fixed in files
+CYBERSTAN	5	URSOOT NINE	Megafactory	fixed in files
+CYBERSTAN	6	LURZA	Megafactory	fixed in files
+CYBERSTAN	7	CAMRAT FOR	Megafactory	fixed in files

@@ -45,6 +45,10 @@ type galaxyView struct {
 	held           [2]float64 // place under the mouse when a drag began
 
 	labels, sectorNames bool
+
+	// Gloom, flags and the station are known for one day only.
+	extras              *Snapshot
+	gloom, flags, ships bool
 }
 
 type galaxyLoaded struct {
@@ -63,7 +67,11 @@ func (g *galaxyView) init() {
 	g.day, g.shown = g.war.Days()-1, -1
 	g.zoom, g.tilt = zoomFar, rad(32)
 	g.labels, g.sectorNames = true, false
-	g.scene = galaxyScene{Sectors: true, Rings: true, Links: true, BallSize: 1, Brightness: 1, Marked: -1, MarkedSector: -1}
+	if g.extras, g.err = LoadSnapshot(); g.err != nil {
+		return
+	}
+	g.gloom, g.flags, g.ships = true, true, true
+	g.scene = galaxyScene{Sectors: true, SideNames: true, Links: true, BallSize: 1, Brightness: 1, Marked: -1, MarkedSector: -1, Station: -1, Ship: -1}
 }
 
 func (g *galaxyView) ready() bool { return g.r != nil && g.r.ready() }
@@ -98,7 +106,7 @@ func (g *galaxyView) apply(s Shot, p *Planet) error {
 		g.tilt = rad(max(0, min(75, s.Tilt)))
 	}
 	if s.Plain {
-		g.labels, g.scene.Rings, g.scene.Links = false, false, false
+		g.labels, g.scene.Rings, g.scene.Links, g.scene.SideNames = false, false, false, false
 	}
 	return nil
 }
@@ -193,6 +201,8 @@ func (g *galaxyView) update(c *Catalog) {
 		s.Balls = append(s.Balls, b)
 	}
 	s.Sides = sectorSides(planets)
+	s.Names = rimNames(&s.Sides)
+	g.putExtras(planets, date)
 	if s.Marked >= 0 && s.find(s.Marked) == nil {
 		s.Marked = -1
 	}
@@ -215,6 +225,51 @@ func (g *galaxyView) update(c *Catalog) {
 	}
 }
 
+// putExtras puts the gloom, the flags and the station into the scene, on the day they are
+// known for.
+func (g *galaxyView) putExtras(planets []*WarPlanet, date string) {
+	s := &g.scene
+	s.Flags, s.Station, s.Gloom = s.Flags[:0], -1, false
+	if !g.extrasOn(date) {
+		return
+	}
+	for _, p := range planets {
+		if g.flags && len(g.extras.Flags[p.Name]) > 0 {
+			s.Flags = append(s.Flags, galaxyFlag{p, g.extras.Flags[p.Name][0]})
+		}
+		if g.ships && p.Name == g.extras.Station {
+			s.Station = p.Number
+		}
+	}
+	if s.Gloom = g.gloom; s.Gloom {
+		g.r.setGloom(gloomMap(planets, g.extras.Gloom))
+	}
+}
+
+func (g *galaxyView) extrasOn(date string) bool { return date == g.extras.Date }
+
+// rimNames finds the middle of the longest stretch of the rim each side holds, in radians
+// clockwise from the top, or NaN.
+func rimNames(sides *[sectorCount]Side) (out [5]float64) {
+	rim := sectorMap()[sectorRings-1]
+	for side := range out {
+		best, from := 0, 0
+		for start := range rim {
+			n := 0
+			for n < sectorSlices && sides[rim[(start+n)%sectorSlices]] == Side(side) {
+				n++
+			}
+			if n > best {
+				best, from = n, start
+			}
+		}
+		if out[side] = math.NaN(); best >= 2 {
+			out[side] = (float64(from) + float64(best)/2) / sectorSlices * 2 * math.Pi
+		}
+	}
+	return
+}
+
 func (g *galaxyView) drawToolbar() {
 	if g.err != nil || g.war == nil {
 		imgui.NewLine()
@@ -227,6 +282,14 @@ func (g *galaxyView) drawToolbar() {
 		imgui.Checkbox("Sectors", &g.scene.Sectors)
 		imgui.Checkbox("Sector names", &g.sectorNames)
 		imgui.Checkbox("Supply lines", &g.scene.Links)
+		imgui.Checkbox("Names of the sides", &g.scene.SideNames)
+		changed := imgui.Checkbox("Gloom", &g.gloom)
+		changed = imgui.Checkbox("Flags of special forces", &g.flags) || changed
+		changed = imgui.Checkbox("Your destroyer and the Democracy Space Station", &g.ships) || changed
+		if changed {
+			g.shown = -1
+		}
+		imgui.TextDisabled("Gloom, flags and station: known for " + g.extras.Date + " only")
 		imgui.Checkbox("Rings: who holds it, how far the fight is", &g.scene.Rings)
 		imgui.Checkbox("Planet names", &g.labels)
 		imgui.Separator()
@@ -371,6 +434,14 @@ func (w *Window) drawGalaxy(src *Source) {
 		return
 	}
 	g.update(w.catalog)
+	g.scene.Ship = -1
+	if g.ships && w.planet != nil { // the destroyer waits at the planet that is open
+		for i := range g.scene.Balls {
+			if b := &g.scene.Balls[i]; strings.EqualFold(b.planet.Name, w.planet.Name) {
+				g.scene.Ship = b.planet.Number
+			}
+		}
+	}
 	size := imgui.ContentRegionAvail()
 	if size.X < 16 || size.Y < 16 {
 		return
@@ -433,7 +504,7 @@ func (w *Window) drawGalaxy(src *Source) {
 			b := &s.Balls[i]
 			at, scale := s.onScreen(b.planet.X, b.planet.Y, size.X, size.Y)
 			d := float32(math.Hypot(float64(at.X-mouse.X), float64(at.Y-mouse.Y)))
-			if d < max(s.radius()*scale*1.4, imutils.S(7)) && d < nearest {
+			if d < max(s.radiusOf(b.planet)*scale*1.4, imutils.S(7)) && d < nearest {
 				nearest, over = d, b
 			}
 		}
@@ -498,14 +569,34 @@ func (g *galaxyView) describe(b *galaxyBall) string {
 	if f := g.war.FateOf(p.Name, g.war.Date(g.day)); f != nil {
 		t += "\n" + string(f.Kind) + " since " + f.From + ": " + f.Note
 	}
+	if g.extrasOn(g.war.Date(g.day)) {
+		for _, f := range g.extras.Flags[p.Name] {
+			t += "\n" + f.Name
+		}
+		if g.extras.Gloom[p.Name] > 0 {
+			t += "\nin the Gloom"
+		}
+		if g.extras.Station == p.Name {
+			t += "\nDemocracy Space Station"
+		}
+	}
 	return t + "\n\nDouble click: open the planet"
 }
 
 func (g *galaxyView) drawLabels(list *imgui.DrawList, pos, size imgui.Vec2, over *galaxyBall) {
 	g.placeLabels(size, over, imgui.CalcTextSize, imutils.S(1), func(l galaxyLabel) {
 		at, pad := pos.Add(l.at).Sub(imgui.NewVec2(l.size.X/2, 0)), imutils.SVec2(3, 1)
-		list.AddRectFilledV(at.Sub(pad), at.Add(l.size).Add(pad), 0x90140C04, imutils.S(3), 0)
+		list.AddRectFilledV(at.Sub(pad), at.Add(l.size).Add(pad), 0x70140C04, imutils.S(3), 0)
 		list.AddTextVec2(at, l.color, l.text)
+		if l.bar >= 0 { // how far the fight is, as under the names on the ship's table
+			lo := pos.Add(l.at).Add(imgui.NewVec2(-imutils.S(26), l.size.Y+imutils.S(2)))
+			hi := lo.Add(imutils.SVec2(52, 6))
+			split := lo.X + (hi.X-lo.X)*l.bar
+			list.AddRectFilledV(lo, hi, 0xFF100C08, 0, 0)
+			in := imutils.SVec2(1.5, 1.5)
+			list.AddRectFilledV(lo.Add(in), imgui.NewVec2(max(split, lo.X+in.X), hi.Y-in.Y), packed(sideColors[SideSuperEarth]), 0, 0)
+			list.AddRectFilledV(imgui.NewVec2(max(split, lo.X+in.X), lo.Y+in.Y), hi.Sub(in), l.enemy, 0, 0)
+		}
 	})
 }
 
@@ -513,6 +604,12 @@ type galaxyLabel struct {
 	at, size imgui.Vec2 // top middle
 	text     string
 	color    uint32
+	bar      float32 // part of the fight won, or -1
+	enemy    uint32
+}
+
+func packed(c [3]float32) uint32 {
+	return 0xFF000000 | uint32(c[2]*255)<<16 | uint32(c[1]*255)<<8 | uint32(c[0]*255)
 }
 
 // placeLabels picks the names there is room for, the important ones first.
@@ -520,6 +617,7 @@ func (g *galaxyView) placeLabels(size imgui.Vec2, over *galaxyBall, measure func
 	s := &g.scene
 	type box struct{ lo, hi imgui.Vec2 }
 	var taken []box
+	bar, enemy := float32(-1), uint32(0)
 	put := func(at imgui.Vec2, text string, color uint32, must bool) {
 		t := measure(text)
 		left, pad := at.Sub(imgui.NewVec2(t.X/2, 0)), imgui.NewVec2(3*unit, unit)
@@ -533,7 +631,7 @@ func (g *galaxyView) placeLabels(size imgui.Vec2, over *galaxyBall, measure func
 			return
 		}
 		taken = append(taken, b)
-		emit(galaxyLabel{at, t, text, color})
+		emit(galaxyLabel{at, t, text, color, bar, enemy})
 	}
 	if g.sectorNames || s.MarkedSector >= 0 {
 		var sum [sectorCount][3]float64
@@ -583,12 +681,22 @@ func (g *galaxyView) placeLabels(size imgui.Vec2, over *galaxyBall, measure func
 			continue
 		}
 		at, scale := s.onScreen(b.planet.X, b.planet.Y, size.X, size.Y)
+		p := b.planet
 		color := uint32(0xFFFFFFFF)
-		if n == 5 {
-			color = 0xFF66E0FF
+		if p.Owner > SideSuperEarth {
+			color = packed(sideColors[p.Owner])
 		} else if n == 0 {
 			color = 0xB0FFFFFF
 		}
-		put(at.Add(imgui.NewVec2(0, s.radius()*scale*1.6+2*unit)), b.planet.Name, color, n == 5)
+		if n == 5 && p.Owner <= SideSuperEarth {
+			color = 0xFF66E0FF
+		}
+		bar = -1
+		if p.Attacker != SideNone {
+			bar, enemy = float32(p.Health)/100, packed(sideColors[p.Attacker])
+		} else if p.Owner > SideSuperEarth && p.Health < 100 {
+			bar, enemy = 1-float32(p.Health)/100, packed(sideColors[p.Owner])
+		}
+		put(at.Add(imgui.NewVec2(0, s.radiusOf(b.planet)*scale*1.6+2*unit)), b.planet.Name, color, n == 5)
 	}
 }

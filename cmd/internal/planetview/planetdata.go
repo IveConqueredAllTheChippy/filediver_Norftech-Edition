@@ -47,6 +47,7 @@ var planetSettings = []setting{
 type planetData struct {
 	settings map[string][]float32
 	textures map[string]*texData
+	noSeas   bool // the continents picture is empty
 }
 
 // texData is a texture either as the game stores it (compressed, all sizes) or decoded.
@@ -205,6 +206,7 @@ func readPlanet(get GetResourceFunc, materialName string) (*planetData, error) {
 		}
 		d.textures[name] = t
 	}
+	d.noSeas = d.textures["continents"].width < 4
 	return d, nil
 }
 

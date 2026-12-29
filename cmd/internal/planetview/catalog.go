@@ -113,6 +113,9 @@ type Cell struct {
 	Edges   []uint16 // indices into Layout.Edges
 }
 
+// Factory reports whether it is one of the Automatons' megafactories.
+func (c *City) Factory() bool { return c.Size == "Megafactory" }
+
 // Layout is a division of the sphere into 512 regions, shared by many planets.
 type Layout struct {
 	ID    uint32

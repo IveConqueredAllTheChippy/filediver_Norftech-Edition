@@ -56,8 +56,8 @@ func TestCatalog(t *testing.T) {
 			cities += len(p.Cities)
 		}
 	}
-	if planets != 84 || cities != 212 {
-		t.Errorf("%d cities on %d planets, want 212 on 84", cities, planets)
+	if planets != 85 || cities != 213 {
+		t.Errorf("%d cities on %d planets, want 213 on 85", cities, planets)
 	}
 	// The shader looks a region up on a coarse grid and corrects by stepping to neighbours.
 	for id, l := range c.Layouts {

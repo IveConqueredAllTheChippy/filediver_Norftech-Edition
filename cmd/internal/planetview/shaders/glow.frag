@@ -25,7 +25,7 @@ void main() {
 	float d = length(nearest);
 	if (d < 1.0 - fwidth(d) || b > 0.0) discard;
 	float side = clamp(0.6 + 0.5 * dot(nearest / d, sun), 0.0, 1.0);
-	vec3 glow = atmosphere * 0.22 * exp(-max(d - 1.0, 0.0) * 14.0) * side;
+	vec3 glow = atmosphere * 0.07 * exp(-max(d - 1.0, 0.0) * 14.0) * side;
 	color = vec4(toScreen(background + glow) - toScreen(background), 0.0);
 	vec4 at = view_projection * vec4(center + nearest * radius, 1.0);
 	gl_FragDepth = clamp(at.z / at.w * 0.5 + 0.5, 0.0, 1.0);
