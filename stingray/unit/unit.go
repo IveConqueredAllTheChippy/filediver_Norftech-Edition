@@ -807,7 +807,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 					default:
 						return Mesh{}, fmt.Errorf("expected bone weight item to have format float32, [4]float16, [2]float16, or packed32, but got: %v", item.Format.String())
 					}
-					mesh.BoneWeights = append(mesh.BoneWeights, val)
+					mesh.BoneWeights = append(mesh.BoneWeights, fullWeights(val))
 				case ItemBoneIdx:
 					var val [4]uint8
 					switch item.Format {

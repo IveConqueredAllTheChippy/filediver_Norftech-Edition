@@ -8,9 +8,12 @@ package previews
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
 
@@ -33,12 +36,22 @@ type AnimScanResult struct {
 	Additive  bool    // additive clip (layered on another in the game; scored on the rest pose)
 	Stretched float64 // share of mesh edges more than StretchLimit times their rest length
 	Streaks   int     // edges both over StretchLimit and longer than StreakSize of the unit: the long spikes and streaks you see
+	Long      int     // streaks longer than LongStreak of the unit
 	Extra     bool    // not in the unit's state machine: a clip of the unit's folder that fits its skeleton
 	MaxRatio  float64 // longest edge stretch
 	Growth    float64 // skinned box diagonal / rest box diagonal
 	NaN       bool
 	Err       string
-	KeySpaced int // tracks keyed in an ancestor's space (findKeySpaces, FORK.md 123)
+	KeySpaced int      // tracks keyed in an ancestor's space (findKeySpaces, FORK.md 123)
+	Why       []string // with AnimScanWhy: where the streaks are, worst first
+}
+
+// AnimScanWhy makes the scan name the meshes and bones between which the mesh tears.
+var AnimScanWhy = false
+
+type tear struct {
+	mesh int
+	a, b string // the bones that hold the edge's two ends
 }
 
 // AnimScanUnit is a unit's scan: its state machine's clips, scored.
@@ -66,6 +79,12 @@ const StretchLimit = 2.0
 // passed it.
 const StreakSize = 0.05
 
+// LongStreak is the length, as a share of the unit's rest size, that no folded joint
+// reaches. A leg tucked under a dense shell (the charger under ground), a crouching soldier
+// or a folded robot has many streaks over StreakSize and is right; a bone that flies off
+// (the Bile Titan's legs, 9 m away) has long ones (FORK.md 175).
+const LongStreak = 0.2
+
 // BrokenStreaks is the streak count from which a clip is worth a look.
 const BrokenStreaks = 10
 
@@ -76,12 +95,12 @@ const TornStreaks = 300
 
 // Broken says the clip is worth a look: it stretches some edges past the limit.
 func (r AnimScanResult) Broken() bool {
-	return r.Torn() || r.Streaks >= BrokenStreaks
+	return r.Torn() || r.Stretched > 0.05 || r.Streaks >= BrokenStreaks
 }
 
 // Torn says the clip visibly tears the mesh.
 func (r AnimScanResult) Torn() bool {
-	return r.NaN || r.Stretched > 0.05 || r.Streaks >= TornStreaks
+	return r.NaN || r.Long >= BrokenStreaks && (r.Stretched > 0.05 || r.Streaks >= TornStreaks)
 }
 
 // Verdict is "torn", "suspect" or "ok".
@@ -104,6 +123,7 @@ type scanMesh struct {
 	rest    [][3]float32
 	idx     [][4]uint8
 	wts     [][4]float32
+	name    string
 	edges   [][2]uint32
 	restLen []float32
 	matrix  mgl32.Mat4
@@ -200,7 +220,8 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 		if mi := int(m.Info.Header.SkeletonMapIdx); mi < 0 || mi >= len(info.SkeletonMaps) {
 			res.MaplessSkin = true
 		}
-		sm := scanMesh{rest: m.Positions, idx: m.BoneIndices[0], wts: m.BoneWeights, skinMap: int(m.Info.Header.SkeletonMapIdx)}
+		sm := scanMesh{rest: m.Positions, idx: m.BoneIndices[0], wts: m.BoneWeights, skinMap: int(m.Info.Header.SkeletonMapIdx),
+			name: lookupThinHash(m.Info.Header.MeshName)}
 		if t := int(m.Info.Header.TransformIdx); t < len(info.Bones) {
 			sm.matrix = info.Bones[t].Matrix
 		} else {
@@ -253,6 +274,21 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 	player := NewAnimationPreview(lookupHash, lookupThinHash, AnimationPreviewOnly)
 	player.LoadSkeleton(info, boneMap)
 	skinned := [][3]float32{}
+	slotName := map[int]string{}
+	for i, b := range player.skeleton {
+		if _, ok := slotName[b.Slot]; !ok || b.TargetIndex >= 0 {
+			slotName[b.Slot] = fmt.Sprintf("%v(%d)", lookupThinHash(b.NameHash), i)
+		}
+	}
+	holders := func(m *scanMesh, v uint32) string {
+		var names []string
+		for _, c := range slices.SortedFunc(slices.Values([]int{0, 1, 2, 3}), func(a, b int) int { return cmp.Compare(m.wts[v][b], m.wts[v][a]) }) {
+			if m.wts[v][c] > 0.1 {
+				names = append(names, slotName[int(m.idx[v][c])])
+			}
+		}
+		return strings.Join(names, "+")
+	}
 	for _, clip := range clips {
 		r := AnimScanResult{Clip: clip, Bones: len(boneMap), Extra: !slices.Contains(smClips, clip)}
 		data, ok, err := getResource(stingray.NewFileID(clip, ANIMATION), stingray.DataMain)
@@ -290,12 +326,13 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 				t = player.duration / 2
 			}
 			player.sampleTime = t
-			var over, total, streaks int
+			var over, total, streaks, long int
 			streakLen := float32(StreakSize * restDiag)
 			var maxRatio float64
 			var acc boxAcc
 			nan := false
-			for _, m := range meshes {
+			tears := map[tear]int{}
+			for mi, m := range meshes {
 				mats := player.SampleMesh(id, m.matrix, m.skinMap)
 				skinned = skinned[:0]
 				for v, p := range m.rest {
@@ -329,6 +366,12 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 						over++
 						if l > streakLen {
 							streaks++
+							if float64(l) > LongStreak*restDiag {
+								long++
+							}
+							if AnimScanWhy {
+								tears[tear{mi, holders(&m, ed[0]), holders(&m, ed[1])}]++
+							}
 						}
 					}
 					if ratio > maxRatio {
@@ -345,7 +388,14 @@ func ScanUnitAnimations(id stingray.Hash, getResource common.GetResourceFunc, lo
 			}
 			cand := AnimScanResult{Stretched: share, Streaks: streaks}
 			if nan || cand.score() > r.score() || (cand.score() == r.score() && maxRatio > r.MaxRatio) {
-				r.Stretched, r.Streaks, r.MaxRatio, r.Growth, r.At = share, streaks, maxRatio, growth, t
+				r.Stretched, r.Streaks, r.Long, r.MaxRatio, r.Growth, r.At = share, streaks, long, maxRatio, growth, t
+				r.Why = r.Why[:0]
+				for _, k := range slices.SortedFunc(maps.Keys(tears), func(a, b tear) int { return tears[b] - tears[a] }) {
+					if len(r.Why) == 8 {
+						break
+					}
+					r.Why = append(r.Why, fmt.Sprintf("%d in mesh %s between %s and %s", tears[k], meshes[k.mesh].name, k.a, k.b))
+				}
 			}
 			r.NaN = r.NaN || nan
 		}
