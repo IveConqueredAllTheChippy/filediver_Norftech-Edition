@@ -211,8 +211,8 @@ func (pv *UnitPreviewState) loadedSeeThroughKind(slot string, materialName sting
 		return seeThroughSurface
 	}
 	kind := materialSeeThroughKind(slot, materialName, mat, pv.lookupHash)
-	if mat == nil {
-		return kind
+	if mat == nil || materials.IsPlanetMaterial(mat) {
+		return kind // planets are drawn solid by their own shader (FORK.md 222)
 	}
 	look, ok := pv.ml.BaseLook(mat.BaseMaterial)
 	if !ok {
