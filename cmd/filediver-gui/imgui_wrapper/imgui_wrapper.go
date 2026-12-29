@@ -234,6 +234,11 @@ func Main(title string, options Options) error {
 		monitor := C.glfwGetPrimaryMonitor()
 		videoMode := C.glfwGetVideoMode(monitor)
 		state.FrameRate = float64(videoMode.refreshRate)
+		if state.FrameRate <= 0 {
+			// fork (FORK.md 177): virtual screens (Xvfb, some remote desktops) say 0, and the
+			// window then stayed black forever
+			state.FrameRate = 60
+		}
 	}
 	if options.OnInitWindow != nil {
 		if err := options.OnInitWindow(&state); err != nil {

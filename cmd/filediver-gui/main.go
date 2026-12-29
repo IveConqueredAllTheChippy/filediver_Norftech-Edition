@@ -454,6 +454,9 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		// fork item 53: what earlier exports wrote, for the export size estimate
 		a.exportSizes.load(filepath.Join(filepath.Dir(a.preferencesPath), "export-sizes.json"))
 		state.GUIScale = a.preferences.GUIScale
+		if a.preferences.TargetFPS <= 0 { // fork: saved on a virtual screen (FORK.md 177)
+			a.preferences.TargetFPS = a.defaultPreferences.TargetFPS
+		}
 		state.FrameRate = a.preferences.TargetFPS
 		// fork: viewport lighting preset, also picked from the preview toolbar
 		previews.SetViewportLook(a.preferences.ViewportLighting)

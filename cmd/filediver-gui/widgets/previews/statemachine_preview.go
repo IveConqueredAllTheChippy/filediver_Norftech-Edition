@@ -175,6 +175,13 @@ func (pv *StateMachinePreview) drawLayer(idx int, layer state_machine.Layer) {
 		return
 	}
 	state := *current
+	if len(state.AnimationHashes) == 0 && state.EmitEndEvent.Value == 0 && state.RagdollName.Value == 0 {
+		// most machines have many layers that wait in an empty state: one line each
+		imgui.PushStyleColorVec4(imgui.ColText, *imgui.StyleColorVec4(imgui.ColTextDisabled))
+		imutils.Textf("Layer %v: %v, plays nothing", idx, pv.lookupHash(state.Name))
+		imgui.PopStyleColor()
+		return
+	}
 	var childFlags = imgui.ChildFlagsFrameStyle | imgui.ChildFlagsAutoResizeY
 
 	colorActive := fromImgui(*imgui.StyleColorVec4(imgui.ColFrameBgActive))
@@ -194,7 +201,7 @@ func (pv *StateMachinePreview) drawLayer(idx int, layer state_machine.Layer) {
 	imgui.PushStyleColorVec4(imgui.ColFrameBg, result)
 	defer imgui.PopStyleColor()
 	if imgui.BeginChildStrV(fmt.Sprintf("%v %v", state.Name.String(), idx), imgui.NewVec2(0.0, 0.0), childFlags, imgui.WindowFlagsNone) {
-		imgui.SeparatorText(fmt.Sprintf("State: %v", pv.lookupHash(state.Name)))
+		imgui.SeparatorText(fmt.Sprintf("Layer %v, state: %v", idx, pv.lookupHash(state.Name)))
 		if pv.layerStates[idx].triggeringEvent.Value != 0x0 {
 			imgui.Text("Triggered by")
 			imgui.SameLine()
@@ -255,9 +262,12 @@ func (pv *StateMachinePreview) drawStates() {
 	pv.drawVariables()
 	if imgui.BeginChildStr("##Layers Child") {
 		for _, st := range pv.lastSteps {
+			by := ""
 			if st.Conditional {
-				imutils.Textf("Layer %v chose its state by value %.3g.", st.Layer, st.Value)
+				by = fmt.Sprintf(" (by value %.3g)", st.Value)
 			}
+			imutils.Textf("%v: layer %v went to %v%v", pv.lookupThinHash(st.Event), st.Layer,
+				pv.lookupHash(pv.Layers[st.Layer].States[st.Link.Index].Name), by)
 		}
 		for idx, layer := range pv.Layers {
 			pv.drawLayer(idx, layer)
@@ -473,6 +483,7 @@ func (pv *StateMachinePreview) Reset() {
 func (pv *StateMachinePreview) Clear() {
 	pv.StateMachine = nil
 	pv.sim = nil
+	pv.lastSteps = nil
 	pv.tree = nil
 	pv.allFiles = make([]stingray.Hash, 0)
 	pv.shownFiles = make([]stingray.Hash, 0)

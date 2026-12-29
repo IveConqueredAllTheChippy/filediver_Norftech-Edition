@@ -117,6 +117,9 @@ func (pv *UnitPreviewState) drawRagdoll(dl *imgui.DrawList, pos, size imgui.Vec2
 		}
 		return pos.Add(imgui.NewVec2((p.X()/p.W()+1)*size.X/2, (1-p.Y()/p.W())*size.Y/2)), true
 	}
+	// the names overlap on anything with more than a few bodies: only the body nearest the mouse
+	// shows its own
+	mouse, nearest, label, labelAt, labelColor := imgui.MousePos(), float32(60*60), "", imgui.Vec2{}, uint32(0)
 	for i := range o.bodies {
 		b := &o.bodies[i]
 		at, ok := pv.animation.nodeTransform(b.bone)
@@ -136,7 +139,16 @@ func (pv *UnitPreviewState) drawRagdoll(dl *imgui.DrawList, pos, size imgui.Vec2
 			mid = mid.Add(v.Mul(1 / float32(len(b.verts))))
 		}
 		if p, ok := project(m, mid); ok {
-			dl.AddTextVec2(p.Sub(imgui.CalcTextSize(b.label).Mul(0.5)), b.color, b.label)
+			d := p.Sub(mouse)
+			if dist := d.X*d.X + d.Y*d.Y; dist < nearest {
+				nearest, label, labelAt, labelColor = dist, b.label, p, b.color
+			}
 		}
+	}
+	if label != "" {
+		half := imgui.CalcTextSize(label).Mul(0.5)
+		pad := imgui.NewVec2(4, 2)
+		dl.AddRectFilled(labelAt.Sub(half).Sub(pad), labelAt.Add(half).Add(pad), imgui.ColorU32Vec4(imgui.NewVec4(0, 0, 0, 0.75)))
+		dl.AddTextVec2(labelAt.Sub(half), labelColor, label)
 	}
 }

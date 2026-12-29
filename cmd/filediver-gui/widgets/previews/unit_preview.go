@@ -3265,7 +3265,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		imgui.ColorEdit4V("Bounding box color", (*[4]float32)(&pv.aabbColor), colorPickerFlags)
 
 		imgui.Checkbox("Ragdoll bodies", &pv.ragdoll.show)
-		imgui.SetItemTooltip("The pieces the unit falls apart into when it dies, with their weights")
+		imgui.SetItemTooltip("The pieces the unit falls apart into when it dies. Point at one for its name and weight")
 
 		imgui.Checkbox("Vertex normals", &pv.visualizeNormals)
 		imgui.SetItemTooltip("Normal is blue")
