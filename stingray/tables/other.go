@@ -9,6 +9,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/havok"
 )
 
@@ -123,7 +124,7 @@ func wwiseProperties(d data, names Names) ([]Table, error) {
 }
 
 // networkConfig reads the value types of the network description: how many bits a value of
-// each type takes and its range. The messages and objects after them are not read.
+// each type takes and its range, then the objects and calls that use them.
 func networkConfig(d data, names Names) ([]Table, error) {
 	const size = 24
 	for _, h := range []int{0x16, 0x1e} { // the live build has a hash before the counts
@@ -142,20 +143,91 @@ func networkConfig(d data, names Names) ([]Table, error) {
 		if !good {
 			continue
 		}
-		kinds := map[byte]string{0: "yes/no", 1: "whole number", 2: "number", 3: "position", 4: "rotation"}
-		return []Table{{"types", "Value types and how the game packs them", []string{"type", "kind", "bits", "flags", "step", "min", "max"}, n, func(i int) []string {
+		kinds := map[byte]string{0: "yes/no", 1: "whole number", 2: "number", 3: "position", 4: "rotation", 9: "64-bit id", 10: "list", 11: "direction"}
+		typeName := func(t uint32) string {
+			if int(t) < n {
+				return names.thin(rows.u32(size*int(t) + 8))
+			}
+			return "type " + itoa(t)
+		}
+		types := Table{"types", "Value types and how the game packs them", []string{"type", "kind", "bits", "flags", "step", "min", "max"}, n, func(i int) []string {
 			r := rows[size*i:]
 			out := []string{names.thin(r.u32(8)), kinds[r[0]], itoa(r[1]), nonzero(uint32(r.u16(2))), "", "", ""}
 			if out[1] == "" {
 				out[1] = "kind " + itoa(r[0])
 			}
-			if r[0] >= 2 && r[0] <= 4 {
+			switch r[0] {
+			case 2, 3, 4, 11:
 				out[4], out[5], out[6] = ftoa(r.f32(12)), ftoa(r.f32(16)), ftoa(r.f32(20))
+			case 10:
+				out[1] = "list of " + typeName(r.u32(16))
+				out[6] = itoa(r.u32(20))
 			}
 			return out
-		}}}, nil
+		}}
+		return append([]Table{types}, networkUses(d, h+size*n, h == 0x16, names, typeName)...), nil
 	}
 	return nil, ErrLayout
+}
+
+// networkUses reads the objects and calls after the value types. Older builds also hold the
+// object names as text.
+func networkUses(d data, o int, old bool, names Names, typeName func(uint32) string) []Table {
+	next := func() int { v := int(d.u32(o)); o += 4; return v }
+	block := func(size int) data { n := next(); r := d.list(o, n, size); o += len(r); return r }
+	text := map[uint32]string{}
+	if old {
+		block(2) // text positions, they overflow
+		for _, s := range strings.Split(string(block(1)), "\x00") {
+			text[stingray.Sum(s).Thin().Value] = s
+		}
+	} else {
+		block(4)
+		block(1)
+	}
+	block(1)
+	thin := func(h uint32) string {
+		if s := text[h]; s != "" {
+			return s
+		}
+		return names.thin(h)
+	}
+	var objects, calls [][]string
+	for range next() {
+		name := thin(d.u32(o))
+		o += 20
+		types := block(4)
+		fields := block(4)
+		o += 4
+		for i := 0; i < len(types); i += 4 {
+			field := ""
+			if i < len(fields) {
+				field = thin(fields.u32(i))
+			}
+			objects = append(objects, []string{name, field, typeName(types.u32(i))})
+		}
+		if len(types) == 0 {
+			objects = append(objects, []string{name, "", ""})
+		}
+	}
+	for range next() {
+		name, _, _ := strings.Cut(string(d[o+10:o+74]), "\x00")
+		o += 74
+		var args []string
+		types := block(4)
+		for i := 0; i < len(types); i += 4 {
+			args = append(args, typeName(types.u32(i)))
+		}
+		calls = append(calls, []string{name, strings.Join(args, ", ")})
+	}
+	if o != len(d) {
+		panic("unknown data at the end")
+	}
+	rows := func(r [][]string) func(int) []string { return func(i int) []string { return r[i] } }
+	return []Table{
+		{"objects", "Kinds of objects and their fields", []string{"object", "field", "type"}, len(objects), rows(objects)},
+		{"calls", "Calls and the types of their values", []string{"call", "values"}, len(calls), rows(calls)},
+	}
 }
 
 // physicsProperties reads the game-wide surface materials and motion presets.

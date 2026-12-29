@@ -31,11 +31,13 @@ import (
 	extr_bik "github.com/xypwn/filediver/extractor/bink"
 	extr_bones "github.com/xypwn/filediver/extractor/bones"
 	extr_entity "github.com/xypwn/filediver/extractor/entity"
+	extr_gamedata "github.com/xypwn/filediver/extractor/gamedata"
 	extr_geogroup "github.com/xypwn/filediver/extractor/geometry_group"
 	extr_inspect "github.com/xypwn/filediver/extractor/inspect"
 	extr_level "github.com/xypwn/filediver/extractor/level"
 	extr_material "github.com/xypwn/filediver/extractor/material"
 	extr_package "github.com/xypwn/filediver/extractor/package"
+	extr_physics "github.com/xypwn/filediver/extractor/physics"
 	extr_prefab "github.com/xypwn/filediver/extractor/prefab"
 	extr_shading_environment "github.com/xypwn/filediver/extractor/shading_environment"
 	extr_speedtree "github.com/xypwn/filediver/extractor/speedtree"
@@ -968,7 +970,22 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 		case "lua":
 			extr = extr_inspect.ExtractLua
 		case "physics":
-			extr = extr_inspect.ExtractRawWithReport(typ)
+			extr = extr_physics.ExtractCollision(extrFormat != "json") // fork (FORK.md 211)
+		case "font": // fork (FORK.md 212)
+			extr = extr_gamedata.Font
+		case "texture_atlas":
+			extr = extr_gamedata.Atlas
+		case "camera_shake": // fork (FORK.md 213)
+			extr = extr_gamedata.CameraShake
+		case "hash_lookup", "geleta", "wwise_properties", "network_config": // fork (FORK.md 214)
+			extr = extr_gamedata.Tables(typ, getSourceExtractFunc(extrCfg, typ), false)
+		case "vector_field", "renderable":
+			extr = extr_gamedata.Tables(typ, getSourceExtractFunc(extrCfg, typ), true)
+		case "havok_physics_properties": // fork (FORK.md 215)
+			extr = extr_gamedata.Both(extr_gamedata.Tables(typ, getSourceExtractFunc(extrCfg, typ), false),
+				extr_gamedata.Havok(typ, getSourceExtractFunc(extrCfg, typ)))
+		case "havok_ai_properties", "ragdoll_profile", "ik_skeleton", "cloth":
+			extr = extr_gamedata.Havok(typ, getSourceExtractFunc(extrCfg, typ))
 		case "config", "render_config": // fork (FORK.md 102)
 			extr = extr_inspect.ExtractConfigJSON(typ)
 		case "mouse_cursor":

@@ -5,12 +5,9 @@
 package tables
 
 import (
-	"fmt"
 	"math/bits"
 	"sort"
 	"strings"
-
-	"github.com/xypwn/filediver/stingray"
 )
 
 func powerOfTwo(n int) bool { return n > 0 && bits.OnesCount(uint(n)) == 1 }
@@ -51,7 +48,7 @@ func hashLookup(d data, names Names) ([]Table, error) {
 		}
 	}
 	// sound events: a map from the event's name to its Wwise id, the same map the other way
-	// round, and in older builds one from the id to a small number
+	// round, and in older builds one from the id to the kind of sound
 	if maps, ok := maps32(d, 0); ok {
 		extra := map[uint32]uint32{}
 		if len(maps) > 2 {
@@ -61,12 +58,17 @@ func hashLookup(d data, names Names) ([]Table, error) {
 		}
 		columns := []string{"name", "wwise id", "wwise id (hex)"}
 		if len(maps) > 2 {
-			columns = append(columns, "number")
+			columns = append(columns, "kind")
 		}
 		return []Table{keep("sounds", "Sound event names and the id Wwise knows them by", columns, maps[0], 8, anySet, func(r data) []string {
 			row := []string{names.thin(r.u32(0)), itoa(r.u32(4)), hex32(r.u32(4))}
 			if len(maps) > 2 {
-				row = append(row, itoa(extra[r.u32(4)]))
+				kind := extra[r.u32(4)]
+				text := map[uint32]string{5: "2D, once", 6: "2D, loops", 9: "3D, once", 10: "3D, loops"}[kind]
+				if text == "" {
+					text = nonzero(kind)
+				}
+				row = append(row, text)
 			}
 			return row
 		})}, nil
@@ -107,23 +109,74 @@ func hashLookup(d data, names Names) ([]Table, error) {
 	return nil, ErrLayout
 }
 
-// packageLookup reads generated_asset_packages_lookup. Its maps from assets to packages have
-// several entry sizes and no names, so this only lists the known names in file order: an
-// asset is followed by its packages.
+// packageLookup reads generated_asset_packages_lookup: which package holds what. After six
+// lists and a few tables come blocks of {asset, package} maps, each with replacements for a
+// planet type or an enemy side.
 func packageLookup(d data, names Names) ([]Table, bool) {
 	const endMark = 0xdeadbee7
-	if len(d) < 12 || d.u32(len(d)-4) != endMark || names.Known == nil {
+	if len(d) < 12 || d.u32(len(d)-4) != endMark || d.u32(0) != 2 && d.u32(0) != 3 {
 		return nil, false
 	}
-	var at []int
-	for o := 4; o+12 <= len(d); o += 4 {
-		if v := d.u64(o); v != 0 && names.Known(stingray.Hash{Value: v}) {
-			at = append(at, o)
-			o += 4
+	o := 4
+	next := func() int { v := int(d.u32(o)); o += 4; return v }
+	block := func(size int) data { n := next(); r := d.list(o, n, size); o += len(r); return r }
+
+	var lists [][]string
+	list := func(label string, r data) {
+		for i := 0; i < len(r); i += 8 {
+			lists = append(lists, []string{label, names.hash(r.u64(i))})
 		}
 	}
-	return []Table{{"names", "Known assets and packages in file order (an asset, then its packages)", []string{"offset", "name"}, len(at),
-		func(i int) []string { return []string{fmt.Sprintf("0x%x", at[i]), names.hash(d.u64(at[i]))} }}}, true
+	for i := range 6 {
+		list("list "+itoa(i+1), block(8))
+	}
+	var pairs [][]string
+	add := func(label, axis, value string, r data) {
+		for i := 0; i < len(r); i += 16 {
+			if a, p := r.u64(i), r.u64(i+8); a != 0 {
+				pairs = append(pairs, []string{label, names.hash(a), axis, value, names.hash(p)})
+			}
+		}
+	}
+	add("first", "", "", block(16))
+	if d.u32(0) == 2 {
+		members := block(8)
+		next()
+		groups := block(12) // {unknown, first member, count}
+		for i := 0; i < len(groups); i += 12 {
+			list("group "+itoa(i/12), members.list(8*int(groups.u32(i+4)), int(groups.u32(i+8)), 8))
+		}
+		block(8) // {unknown, group}
+	}
+	for i, r := 0, block(8); i < len(r); i += 8 {
+		if r.u64(i) != 0 {
+			lists = append(lists, []string{"single", names.hash(r.u64(i))})
+		}
+	}
+	for n := 1; d.u32(o) != endMark; n++ {
+		label := "block " + itoa(n)
+		add(label, "", "", block(16))
+		if v := d.u32(o); v == endMark || v >= 64 {
+			continue // the next block starts right away
+		}
+		for range next() {
+			axis, value := d.u32(o), d.u32(o+4)
+			o += 8
+			text := itoa(value)
+			if value > 0xffff {
+				text = names.thin(value)
+			}
+			add(label, names.thin(axis), text, block(16))
+		}
+	}
+	if o+4 != len(d) {
+		return nil, false
+	}
+	rows := func(r [][]string) func(int) []string { return func(i int) []string { return r[i] } }
+	return []Table{
+		{"packages", "Which package holds which asset", []string{"block", "asset", "depends on", "value", "package"}, len(pairs), rows(pairs)},
+		{"package-lists", "Packages listed on their own", []string{"list", "package"}, len(lists), rows(lists)},
+	}, true
 }
 
 func sortedBy(t Table, less func(a, b []string) bool) Table {

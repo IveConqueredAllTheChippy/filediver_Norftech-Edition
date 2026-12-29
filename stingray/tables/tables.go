@@ -31,9 +31,8 @@ type Table struct {
 
 // Names gives the names of hashes. Both functions must give the hash as text for unknown ones.
 type Names struct {
-	Hash  func(stingray.Hash) string
-	Thin  func(stingray.ThinHash) string
-	Known func(stingray.Hash) bool // optional
+	Hash func(stingray.Hash) string
+	Thin func(stingray.ThinHash) string
 }
 
 func (n Names) hash(v uint64) string {

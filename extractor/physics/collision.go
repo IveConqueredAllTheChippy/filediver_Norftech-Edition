@@ -210,7 +210,12 @@ func addModel(ctx *extractor.Context, doc *gltf.Document, c *physics.Collision, 
 
 // ExtractCollision writes the collision shapes of a physics file as a model (.physics.glb) and
 // a list of its bodies and shapes with names, surface materials and filters (.physics.json).
-func ExtractCollision(ctx *extractor.Context) error {
+// Without model it only writes the list.
+func ExtractCollision(model bool) extractor.ExtractFunc {
+	return func(ctx *extractor.Context) error { return extractCollision(ctx, model) }
+}
+
+func extractCollision(ctx *extractor.Context, model bool) error {
 	main, err := ctx.Read(ctx.FileID(), stingray.DataMain)
 	if err != nil {
 		return err
@@ -237,7 +242,7 @@ func ExtractCollision(ctx *extractor.Context) error {
 	if err := out.Close(); err != nil {
 		return err
 	}
-	if c.Triangles() == 0 {
+	if !model || c.Triangles() == 0 {
 		return nil // movers and trigger-only files have nothing to draw
 	}
 	doc := gltf.NewDocument()

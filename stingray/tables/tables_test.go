@@ -147,7 +147,7 @@ func TestGameFiles(t *testing.T) {
 			return s
 		}
 		return h.String()
-	}, func(h stingray.Hash) bool { return names[h] != "" }}
+	}}
 	for _, typ := range Types() {
 		files, _ := filepath.Glob(filepath.Join(dir, typ, "*"))
 		for _, f := range files {
