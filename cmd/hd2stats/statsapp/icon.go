@@ -2,10 +2,7 @@
 // Copyright (C) 2026 IveConqueredAllTheChippy
 // Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
 
-package main
-
-// The .syso file (exe icon and version info) is made from winres/ and icon/:
-//go:generate go tool go-winres make --in winres/winres.json --arch amd64
+package statsapp
 
 import (
 	"embed"
