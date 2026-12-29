@@ -6,6 +6,7 @@ package planet_look
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	datalib "github.com/xypwn/filediver/datalibrary"
@@ -44,6 +45,14 @@ func LookFor(ctx *extractor.Context, biome, file string) (*Look, error) {
 		return nil, err
 	}
 	planet := ChosenPlanet(ctx)
+	if name := ctx.Config().Planet.Name; planet == nil && name != "" && name != "<none>" {
+		// Without the game's texts there are no names; the internal ones work always.
+		if i := slices.IndexFunc(catalog.Planets, func(p datalib.PlanetData) bool { return p.Setup() == name }); i >= 0 {
+			planet = &catalog.Planets[i]
+		} else {
+			ctx.Warnf("planet %q is not in this game build; using the usual one for this file", name)
+		}
+	}
 	if planet == nil {
 		planet = datalib.PlanetOfSetup(catalog.Planets, datalib.PlanetSetupFor(biome, file, datalib.PlanetSetups(catalog.Planets)))
 	}
