@@ -74,8 +74,9 @@ type Config struct {
 		JpegQuality           int    `cfg:"tags=advanced depends=Unit.ImageFormat=jpeg range=1...100 default=90"`
 		AllTextures           bool   `cfg:"tags=advanced help='include all referenced textures, including wounds, marks etc. and unknown ones'"`
 		AccurateOnly          bool   `cfg:"tags=advanced"`
-		SampleAnimations      bool   `cfg:"help='write evenly spaced keys instead of the game\\'s own curves; for programs that do not read cubic glTF curves'"`
+		SampleAnimations      bool   `cfg:"help='write evenly spaced keys instead of the game\\'s own keys'"`
 		AnimationSampleRate   int    `cfg:"depends=Unit.SampleAnimations range=12...144 default=30"`
+		CubicAnimations       bool   `cfg:"tags=advanced depends=Unit.SampleAnimations=false help='write the game\\'s own curves as cubic glTF curves. Not for Blender: it drops their slopes and moves unevenly'"`
 		EntityName            string `cfg:"tags=advanced help='Defaults to unit name when not provided, can be used to override what entity is used to source skins'"`
 		EntityOverrideDefault bool   `cfg:"tags=advanced help='Use the first material swap material slot value as the default material, otherwise use it as a variant'"`
 	} `cfg:"help='general unit settings, affects materials, models and animations'"`

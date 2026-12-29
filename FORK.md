@@ -904,6 +904,11 @@ Then upstream master was merged in, and on top of that:
     stayed black.
     Left as they are: destroyer departure alt0 (the clip moves the hull 7 km from its thruster parts, a
     cutscene trick) and the pre-release Illusionist's lift_throw_right (made for an older skeleton).
+178. **Animation export that Blender plays right**: Blender's glTF importer drops the slopes of cubic curves
+    (seen in 5.3.1), so the curves of FORK 172 moved unevenly there: a Charger's walk was up to 25 cm off.
+    Clips are now written as the game's own keys plus extra keys where the curve bends, at most about
+    0.2 mm off, for about the same file size. The cubic curves are still there as a setting
+    (Unit > Cubic animations) for programs that read them fully.
 200. **Faster file search**: the Browser's list is made from an index held in memory, so typing in the search
     box no longer rebuilds everything for each letter. With 300,000 files a search takes about 10 ms instead of
     300, an empty search box 2 ms instead of a second. The results and their order are the same. Search by

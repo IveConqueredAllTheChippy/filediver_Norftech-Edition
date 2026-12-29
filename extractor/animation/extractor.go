@@ -117,10 +117,11 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 	return AddAnimationOpts(ctx, doc, boneInfo, path, Options{Scope: scope, Name: name, Parts: animation.WriteAll})
 }
 
-// writeTrack writes one channel: resampled at rate as straight lines, or with rate 0 the
-// clip's own keys as a cubic curve, which is the curve the engine plays (FORK.md 172). A
-// track without a move is written as its value at the start and the end.
-func writeTrack(doc *gltf.Document, track *animation.Track, path gltf.TRSProperty, rate int, duration float32, value, slope func(mgl32.Vec4) mgl32.Vec4) *gltf.AnimationSampler {
+// writeTrack writes one channel. With curves it holds the clip's own keys as a cubic curve,
+// which is the curve the engine plays (FORK.md 172). Else it is straight lines: at an even
+// rate, or with rate 0 the clip's own keys plus points where the curve bends (FORK.md 178).
+// A track without a move is written as its value at the start and the end.
+func writeTrack(doc *gltf.Document, track *animation.Track, path gltf.TRSProperty, curves bool, rate int, duration float32, value, slope func(mgl32.Vec4) mgl32.Vec4) *gltf.AnimationSampler {
 	if len(track.Keys) == 0 {
 		return nil
 	}
@@ -136,6 +137,11 @@ func writeTrack(doc *gltf.Document, track *animation.Track, path gltf.TRSPropert
 		}
 	case rate > 0:
 		for _, k := range track.Resample(rate, duration) {
+			times = append(times, k.Time)
+			values = append(values, value(k.Value))
+		}
+	case !curves:
+		for _, k := range track.LineKeys() {
 			times = append(times, k.Time)
 			values = append(values, value(k.Value))
 		}
@@ -227,7 +233,7 @@ func AddAnimationOpts(ctx *extractor.Context, doc *gltf.Document, boneInfo *bone
 		node := doc.Nodes[targetNode]
 		isRoot := node.Name == "StingrayEntityRoot"
 		add := func(track *animation.Track, path gltf.TRSProperty, value, slope func(mgl32.Vec4) mgl32.Vec4) {
-			if sampler := writeTrack(doc, track, path, sampleRate, animInfo.Header.AnimationLength, value, slope); sampler != nil {
+			if sampler := writeTrack(doc, track, path, cfg.Unit.CubicAnimations, sampleRate, animInfo.Header.AnimationLength, value, slope); sampler != nil {
 				channels = append(channels, &gltf.Channel{
 					Sampler: gltf.Index(uint32(len(samplers))),
 					Target:  gltf.ChannelTarget{Node: gltf.Index(targetNode), Path: path},

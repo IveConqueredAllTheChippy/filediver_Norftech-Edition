@@ -163,3 +163,33 @@ func TestRotationSign(t *testing.T) {
 		t.Errorf("halfway %v", v)
 	}
 }
+
+func TestLineKeys(t *testing.T) {
+	straight := Track{Keys: []Key{{0, mgl32.Vec4{}}, {1, mgl32.Vec4{0, 3, 0, 0}}}}
+	if got := straight.LineKeys(); len(got) != 2 {
+		t.Errorf("a straight move got %d keys, want 2", len(got))
+	}
+	bent := Track{Keys: []Key{{0, mgl32.Vec4{}}, {0.4, mgl32.Vec4{1, 0, 0, 0}}, {1, mgl32.Vec4{0, 1, 0, 0}}}}
+	keys := bent.LineKeys()
+	for i := 1; i < len(keys); i++ {
+		a, b := keys[i-1], keys[i]
+		if b.Time <= a.Time {
+			t.Fatalf("times don't rise: %v, %v", a.Time, b.Time)
+		}
+		for _, at := range []float32{0.1, 0.37, 0.5, 0.8} {
+			line := a.Value.Mul(1 - at).Add(b.Value.Mul(at))
+			if d := line.Sub(bent.At(a.Time + (b.Time-a.Time)*at)).Len(); d > 3*lineTolerance {
+				t.Errorf("lines are %v m off the curve at %v", d, a.Time)
+			}
+		}
+	}
+	for _, k := range bent.Keys {
+		found := false
+		for _, l := range keys {
+			found = found || l == k
+		}
+		if !found {
+			t.Errorf("own key at %v is missing", k.Time)
+		}
+	}
+}

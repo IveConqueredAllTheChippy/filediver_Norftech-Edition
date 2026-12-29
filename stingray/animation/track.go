@@ -175,6 +175,48 @@ func (t *Track) Resample(rate int, duration float32) []Key {
 	return append(out, Key{duration, t.At(duration)})
 }
 
+// Largest difference between the curve and the straight lines of [Track.LineKeys]:
+// 0.2 mm for positions, about 0.02 degrees for rotations.
+const (
+	lineTolerance    = 2e-4
+	lineMinStep      = 1.0 / 240
+	lineRotTolerance = 1.7e-4
+)
+
+// LineKeys returns the track's own keys plus as many points of the curve in between as it
+// takes to follow it with straight lines. Straight stretches get no extra keys.
+func (t *Track) LineKeys() []Key {
+	keys, _ := t.CurveKeys()
+	if len(keys) < 2 {
+		return keys
+	}
+	tolerance := float32(lineTolerance)
+	if t.Rotation {
+		tolerance = lineRotTolerance
+	}
+	near := func(a, b Key, at float32) bool {
+		line := t.finish(a.Value.Mul(1 - at).Add(b.Value.Mul(at)))
+		curve := t.At(a.Time + (b.Time-a.Time)*at)
+		return line.Sub(curve).Len() <= tolerance
+	}
+	out := []Key{keys[0]}
+	var split func(a, b Key)
+	split = func(a, b Key) {
+		if b.Time-a.Time > 2*lineMinStep && !(near(a, b, 0.25) && near(a, b, 0.5) && near(a, b, 0.75)) {
+			mid := (a.Time + b.Time) / 2
+			m := Key{mid, t.At(mid)}
+			split(a, m)
+			split(m, b)
+			return
+		}
+		out = append(out, b)
+	}
+	for i := 1; i < len(keys); i++ {
+		split(keys[i-1], keys[i])
+	}
+	return out
+}
+
 // CurveKeys returns the keys with the slope at each, for formats that store Hermite curves.
 // Of keys that share a time only the last is kept.
 func (t *Track) CurveKeys() (keys []Key, slopes []mgl32.Vec4) {
