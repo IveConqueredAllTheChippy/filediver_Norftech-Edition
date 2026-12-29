@@ -182,6 +182,7 @@ var Extractable = map[string]bool{
 	"ttf":            true,
 	"otf":            true,
 	"xaml":           true,
+	"timpani_bank":   true, // fork (FORK.md 125)
 	// fork (FORK.md 101-103): own export formats
 	"config":                      true,
 	"render_config":               true,
@@ -199,7 +200,7 @@ var Extractable = map[string]bool{
 	"shading_environment":         true,
 	"shading_environment_mapping": true,
 	// fork (FORK.md 212-215)
-	"font":                     true,
+	"font":                     true, // also the first game's (FORK.md 130)
 	"texture_atlas":            true,
 	"camera_shake":             true,
 	"hash_lookup":              true,

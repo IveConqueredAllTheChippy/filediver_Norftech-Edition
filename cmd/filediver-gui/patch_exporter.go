@@ -290,6 +290,12 @@ func (a *guiApp) drawPatchExporterWindow() {
 		w.initExtension(a)
 	}
 	w.poll()
+	if a.isHD1() {
+		imgui.PushTextWrapPos()
+		imgui.TextUnformatted("The patch exporter writes archives for Helldivers 2 only. Switch to it under Settings > Game.")
+		imgui.PopTextWrapPos()
+		return
+	}
 	grey := imgui.NewVec4(0.75, 0.75, 0.75, 1)
 	changed := false
 

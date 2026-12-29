@@ -450,6 +450,12 @@ const (
 	MeshTypeUnknown00 MeshHeaderType = 0x000
 	MeshTypeUnknown01 MeshHeaderType = 0x10a
 	MeshTypeUnknown02 MeshHeaderType = 0x189
+	// Not in any file: meshes of a converted Helldivers 1 unit, whose flags say that the
+	// game draws them (FORK.md 128), so both have MeshFlagVisible. The second kind is a decal
+	// box or a damaged version. The third is every mesh of a unit that shows nothing.
+	MeshTypeHD1Drawn   MeshHeaderType = 0x31444801
+	MeshTypeHD1Special MeshHeaderType = 0x31444811
+	MeshTypeHD1Hidden  MeshHeaderType = 0x31444810
 )
 
 func (m *MeshHeaderType) String() string {
@@ -460,6 +466,12 @@ func (m *MeshHeaderType) String() string {
 		return "Low detail?"
 	case MeshTypeUnknown02:
 		return "Full mesh?"
+	case MeshTypeHD1Drawn:
+		return "Drawn mesh (Helldivers 1)"
+	case MeshTypeHD1Special:
+		return "Decal box or damaged version (Helldivers 1)"
+	case MeshTypeHD1Hidden:
+		return "Not drawn (Helldivers 1)"
 	default:
 		return fmt.Sprintf("Very unknown value for mesh type: %08x", *m)
 	}

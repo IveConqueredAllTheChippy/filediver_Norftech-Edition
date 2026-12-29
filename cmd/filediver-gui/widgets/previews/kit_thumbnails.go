@@ -154,6 +154,9 @@ func (t *UnitThumbnails) renderKitScene(kitID uint32, w, h, ss int, yaw, pitch f
 		n.shown = false
 		pv.nodes[hide] = n
 	}
+	if pv.isHD1() { // fork (FORK.md 128): its characters face the other way
+		yaw += math.Pi
+	}
 	pv.viewRotation = mgl32.Vec2{yaw, pitch}
 	pv.animTime = -1
 	widthFit := float32(1)

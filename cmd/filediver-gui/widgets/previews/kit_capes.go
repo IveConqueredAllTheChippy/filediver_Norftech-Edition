@@ -152,6 +152,8 @@ func (pv *UnitPreviewState) LoadKitMix(kitIDs []uint32) bool {
 	pv.kitMix = true
 	defer func() { pv.kitMix = false }()
 	pv.loadArmorSet(sets)
+	pv.reloadKit = func() { pv.LoadKitMix(kitIDs) } // fork (FORK.md 128)
+	pv.faceKit()
 	return true
 }
 

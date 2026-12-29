@@ -26,6 +26,7 @@ import (
 	"github.com/xypwn/filediver/soundinfo"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
+	"github.com/xypwn/filediver/stingray/bitmapfont"
 	"github.com/xypwn/filediver/stingray/entity"
 	"github.com/xypwn/filediver/stingray/inspect"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
@@ -33,6 +34,7 @@ import (
 	"github.com/xypwn/filediver/stingray/shading_environment"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
+	"github.com/xypwn/filediver/stingray/timpani"
 	"github.com/xypwn/filediver/stingray/ttf"
 	"github.com/xypwn/filediver/stingray/unit/material"
 	"github.com/xypwn/filediver/stingray/unit/texture"
@@ -52,6 +54,7 @@ const (
 	AutoPreviewMaterial
 	AutoPreviewXAML
 	AutoPreviewFont
+	AutoPreviewBitmapFont
 	AutoPreviewParticles
 	AutoPreviewPackage
 	AutoPreviewStateMachine
@@ -79,6 +82,7 @@ type AutoPreview struct {
 		material     *MaterialPreview
 		xaml         *XamlPreview
 		font         *FontPreview
+		bitmapFont   *BitmapFontPreview
 		particles    *ParticlesPreview
 		stateMachine *StateMachinePreview
 		animation    *AnimationPreview
@@ -154,6 +158,7 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 	pv.previews.material = NewMaterialPreview()
 	pv.previews.xaml = NewXamlPreview()
 	pv.previews.font = NewFontPreview()
+	pv.previews.bitmapFont = NewBitmapFontPreview()
 	if pv.previews.particles, err = NewParticlesPreview(); err != nil {
 		return nil, err
 	}
@@ -174,6 +179,7 @@ func (pv *AutoPreview) Delete() {
 	pv.previews.texture.Delete()
 	pv.previews.xaml.Delete()
 	pv.previews.font.Delete()
+	pv.previews.bitmapFont.Delete()
 }
 
 func (pv *AutoPreview) Err() error {
@@ -189,7 +195,8 @@ func (pv *AutoPreview) ActiveType() AutoPreviewType {
 }
 
 func (pv *AutoPreview) NeedCJKFont() bool {
-	return pv.previews.strings.NeedCJKFont()
+	return pv.previews.strings.NeedCJKFont() ||
+		pv.activeType == AutoPreviewBitmapFont && pv.previews.bitmapFont.NeedCJKFont()
 }
 
 func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, maxVideoVerticalResolution int, colorGrading stingray.FileID, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) {
@@ -366,6 +373,22 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			pv.previews.audio.LoadStream(title, stream.Data, stream.Err, false)
 			pv.previews.audio.SetLastStreamEvents(events[id])
 		}
+	case stingray.Sum("timpani_bank"): // fork (FORK.md 125): Helldivers 1
+		pv.previews.audio.ClearStreams()
+		pv.activeType = AutoPreviewAudio
+		if err := loadFiles(stingray.DataMain, stingray.DataStream); err != nil {
+			pv.err = err
+			return
+		}
+		pv.previews.audio.Title = pv.lookupHash(fileID.Name)
+		sounds, err := timpani.LoadBank(data[stingray.DataMain], data[stingray.DataStream])
+		if err != nil {
+			pv.err = fmt.Errorf("loading sound bank: %w", err)
+			return
+		}
+		for _, sound := range sounds {
+			pv.previews.audio.AddTimpaniSound(pv.lookupHash(sound.Name), sound)
+		}
 	case stingray.Sum("bik"), stingray.Sum("bk2"):
 		pv.activeType = AutoPreviewVideo
 		if err := loadFiles(stingray.DataMain, stingray.DataStream, stingray.DataGPU); err != nil {
@@ -541,6 +564,37 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			pv.err = fmt.Errorf("loading ttf/otf into preview: %w", err)
 			return
 		}
+	case stingray.Sum("font"): // fork (FORK.md 130): Helldivers 1
+		pv.activeType = AutoPreviewBitmapFont
+		if err := loadFiles(stingray.DataMain); err != nil {
+			pv.err = err
+			return
+		}
+		font, err := bitmapfont.Load(data[stingray.DataMain])
+		if err != nil {
+			pv.err = fmt.Errorf("loading font: %w", err)
+			return
+		}
+		var tex []byte
+		for typ := range stingray.NumDataType {
+			b, _, err := pv.getResourceGenerator(false)(stingray.NewFileID(fileID.Name, stingray.Sum("texture")), typ)
+			if err != nil {
+				pv.err = fmt.Errorf("loading the font's texture: %w", err)
+				return
+			}
+			tex = append(tex, b...)
+		}
+		r := bytes.NewReader(tex)
+		if _, err := texture.DecodeInfo(r); err != nil {
+			pv.err = fmt.Errorf("loading the font's texture: %w", err)
+			return
+		}
+		img, err := dds.Decode(r, false)
+		if err != nil {
+			pv.err = fmt.Errorf("loading the font's texture: %w", err)
+			return
+		}
+		pv.previews.bitmapFont.Load(font, img.Image)
 	case stingray.Sum("particles"): // fork (FORK.md 131, 181)
 		if err := loadFiles(stingray.DataMain); err != nil {
 			pv.err = err
@@ -552,8 +606,17 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			pv.err = fmt.Errorf("loading particle effect: %w", err)
 			return
 		}
-		// only the first game's effects name materials by slot
-		materialOf := func(stingray.ThinHash) stingray.Hash { return fileID.Name }
+		materialOf := func(slot stingray.ThinHash) stingray.Hash {
+			if pv.DataDir == nil {
+				return fileID.Name
+			}
+			dd := pv.DataDir()
+			file := fileID.Name
+			if dd != nil && dd.HD1Parts[fileID].File.Value != 0 {
+				file = dd.HD1Parts[fileID].File // a variant uses the same materials
+			}
+			return dd.HD1SubMaterial(file, slot)
+		}
 		pv.previews.particles.Load(effect, materialOf, pv.getResourceGenerator(false), pv.lookupHash, pv.lookupThinHash)
 		pv.previews.particles.SetSource(fileID, data[stingray.DataMain])
 	default:
@@ -678,6 +741,8 @@ func (pv *AutoPreview) Draw(name string) bool {
 		pv.previews.xaml.Draw(name)
 	case AutoPreviewFont:
 		pv.previews.font.Draw(name)
+	case AutoPreviewBitmapFont:
+		pv.previews.bitmapFont.Draw(name)
 	case AutoPreviewParticles:
 		pv.previews.particles.Draw(name)
 	case AutoPreviewStateMachine:

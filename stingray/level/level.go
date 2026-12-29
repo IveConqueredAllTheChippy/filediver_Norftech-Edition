@@ -2,6 +2,7 @@ package level
 
 import (
 	"encoding/binary"
+	"encoding/gob"
 	"fmt"
 	"io"
 
@@ -299,7 +300,8 @@ type Level struct {
 	UnkHashIndexRange5           []HashIndexRange
 	Layers                       []Layer // fork (FORK.md 150)
 	NestedLevels                 []NestedLevel
-	BackgroundUnits              int // fork (FORK.md 150): how many of the last units are background
+	BackgroundUnits              int    // fork (FORK.md 150): how many of the last units are background
+	Extra                        *Extra // fork (FORK.md 251), nil for Helldivers 2
 }
 
 func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (*Level, error) {
@@ -581,7 +583,18 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		return nil, err
 	}
 
+	var extra *Extra
+	if raw.Magic == ExtraMagic { // fork (FORK.md 251)
+		if _, err := r.Seek(int64(raw.UnkCount01), io.SeekStart); err != nil {
+			return nil, err
+		}
+		if err := gob.NewDecoder(r).Decode(&extra); err != nil {
+			return nil, fmt.Errorf("read extra: %v", err)
+		}
+	}
+
 	return &Level{
+		Extra:                        extra,
 		Name:                         raw.Name,
 		Metadata:                     metadata,
 		Prefabs:                      prefabs,

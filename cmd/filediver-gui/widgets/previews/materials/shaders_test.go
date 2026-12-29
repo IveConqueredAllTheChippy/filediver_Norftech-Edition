@@ -454,3 +454,27 @@ func TestPlanet(t *testing.T) {
 		}
 	}
 }
+
+func TestHD1(t *testing.T) {
+	for _, look := range []hd1Look{hd1Surface, hd1Ground} {
+		shaders, err := CreateProgramFromSources(unitPreviewShaderCode, look.sources...)
+		if err != nil {
+			t.Errorf("Failed to create %v: %v", look.sources, err)
+		}
+		for _, shader := range shaders {
+			if err := shader.validate(); err != nil {
+				t.Errorf("Failed to validate %v %v shader: %v", look.sources, shader.stage, err)
+			}
+		}
+		for i, name := range look.maps {
+			if !bytes.Contains(shaders[2].source, []byte("sampler2D "+name+";")) {
+				t.Errorf("%v: map %v (%v) isn't declared", look.sources, i, name)
+			}
+		}
+		for _, setting := range look.settings {
+			if !bytes.Contains(shaders[2].source, []byte(" "+setting.name+";")) && !bytes.Contains(shaders[0].source, []byte(" "+setting.name+";")) {
+				t.Errorf("%v: setting %v isn't declared", look.sources, setting.name)
+			}
+		}
+	}
+}

@@ -88,6 +88,8 @@ func NameAnimation(ctx *extractor.Context, path stingray.Hash) string {
 		pathList = append(pathList, filepath.Base(animationParent))
 		slices.Reverse(pathList)
 		animationName = strings.Join(pathList, "/")
+	} else if ctx.IsHD1() && strings.HasPrefix(animationName, "0x") {
+		animationName = ctx.HD1ClipName(path)
 	}
 	return animationName
 }
@@ -223,12 +225,18 @@ func AddAnimationOpts(ctx *extractor.Context, doc *gltf.Document, boneInfo *bone
 	for boneIdx := range uint32(min(len(tracks), len(boneInfo.Hashes))) {
 		targetNode, err := getTargetNode(doc, boneInfo, boneIdx, opts.Scope)
 		if err != nil {
-			ctx.Warnf("writing gltf animation %v: %v", path.String(), err)
+			// The first game's helmets, capes and bodies play the Helldiver's clips with
+			// some of the Helldiver's bones each, so there it is no reason to warn.
+			if !ctx.IsHD1() {
+				ctx.Warnf("writing gltf animation %v: %v", path.String(), err)
+			}
 			continue
 		}
+		// The first Helldivers game calls the root node of its units "root".
+		isRoot := doc.Nodes[targetNode].Name == "StingrayEntityRoot" ||
+			(ctx.IsHD1() && doc.Nodes[targetNode].Name == "root")
 
 		node := doc.Nodes[targetNode]
-		isRoot := node.Name == "StingrayEntityRoot"
 		add := func(track *animation.Track, path gltf.TRSProperty, value, slope func(mgl32.Vec4) mgl32.Vec4) {
 			if sampler := writeTrack(doc, track, path, cfg.Unit.CubicAnimations, sampleRate, animInfo.Header.AnimationLength, value, slope); sampler != nil {
 				channels = append(channels, &gltf.Channel{

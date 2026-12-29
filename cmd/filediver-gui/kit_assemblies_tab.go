@@ -96,11 +96,17 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 			imutils.Textf("%v assemblies in build %v. Search e.g. apc, frv, lav, rover, combat_walker: matching assemblies and single units of that build are listed.", len(m.list), w.src.build.Label())
 		} else if active.Type == unitTypeHash && w.followPreview {
 			imutils.Textf("%v: not part of any of the %v mounted-part assemblies.", gd.LookupHash(active.Name), len(m.list))
+		} else if a.isHD1() {
+			imutils.Textf("%v assemblies of a unit with parts mounted on it (vehicles and their guns, exosuit arms, a Helldiver and the weapon in hand, ...). Open one of their parts in Preview, or search e.g. mechsuit, infantryvehicle, wep_, backpack.", len(m.list))
 		} else {
 			imutils.Textf("%v assemblies of a unit with parts mounted on it (vehicles and their guns, combat walker arms, the GATER turret, ...). Open one of their parts in Preview, or search e.g. frv, combat_walker, oil_rig.", len(m.list))
 		}
 		if !w.otherBuild() {
-			imgui.TextDisabled(fmt.Sprintf("Mounts and damage masks from %v.", gd.EntitySource))
+			if a.isHD1() {
+				imgui.TextDisabled(fmt.Sprintf("Mounts from %v.", gd.EntitySource))
+			} else {
+				imgui.TextDisabled(fmt.Sprintf("Mounts and damage masks from %v.", gd.EntitySource))
+			}
 		}
 		if !w.otherBuild() && gd.EntitySource == "embedded (live)" {
 			imgui.TextDisabled("Older builds use their own when their tables are plain (release builds), filediver carries them, or a key file is set.")

@@ -11,6 +11,7 @@ import (
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/level"
 )
 
 // Sky spheres in level and prefab views (FORK.md 93). Levels place the sky as units from
@@ -95,6 +96,11 @@ func classifySkyUnit(unitName string, meshNames, materialNames []string) skyUnit
 		}
 	}
 	unitName = strings.ToLower(unitName)
+	if unitName == level.HD1EffectBox {
+		// Helldivers 1 levels (FORK.md 125) place boxes that stand for an effect. As solid
+		// boxes they hide the level.
+		return skyUnitDome
+	}
 	if strings.Contains(unitName, editorSkydomeFolder) {
 		// fork (FORK.md 96): the editor's stand-in sky (core/editor_slave/units/skydome/skydome).
 		return skyUnitDome

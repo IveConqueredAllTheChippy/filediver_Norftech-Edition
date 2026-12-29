@@ -27,6 +27,7 @@ import (
 	"sync/atomic"
 
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/bitmapfont"
 	"github.com/xypwn/filediver/stingray/level"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
 	"github.com/xypwn/filediver/stingray/particles"
@@ -50,6 +51,7 @@ var (
 	typeSpeedtree     = stingray.Sum("speedtree")
 	typeParticles     = stingray.Sum("particles")
 	typePackage       = stingray.Sum("package")
+	typeFont          = stingray.Sum("font")
 )
 
 // Kind says how a file uses another.
@@ -135,7 +137,7 @@ type ReadMain func(id stingray.FileID) ([]byte, error)
 // Indexed reports whether Build reads files of a type.
 func Indexed(typ stingray.Hash) bool {
 	switch typ {
-	case typeUnit, typeMaterial, typeStateMachine, typeLevel, typePrefab, typeSpeedtree, typePackage, typeParticles:
+	case typeUnit, typeMaterial, typeStateMachine, typeLevel, typePrefab, typeSpeedtree, typePackage, typeParticles, typeFont:
 		return true
 	}
 	return false
@@ -171,7 +173,7 @@ func Fingerprint(dir *stingray.DataDir) uint64 {
 
 // indexVersion is mixed into Fingerprint: raise it whenever the readers (refs) or Use
 // change, so indexes saved by an older Filediver are not loaded.
-const indexVersion = 4
+const indexVersion = 5
 
 // edge is one reference found while reading a file.
 type edge struct {
@@ -325,6 +327,10 @@ func refs(main []byte, id stingray.FileID) (out []edge, err error) {
 					add(v.Unit, typeUnit, KindPlacedUnit, 0)
 				}
 			}
+		}
+	case typeFont: // fork (FORK.md 130): Helldivers 1
+		if _, err := bitmapfont.Load(main); err == nil {
+			add(id.Name, typeTexture, KindTexture, 0)
 		}
 	}
 	return out, nil

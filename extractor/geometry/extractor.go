@@ -839,6 +839,7 @@ func setExtras(doc *gltf.Document, geometryGroup stingray.Hash, extras map[strin
 
 func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, meshInfos []MeshInfo, bones []stingray.ThinHash, meshLayouts []unit.MeshLayout, unitInfo *unit.Info, meshNodes *[]uint32, materialIndices []MaterialVariantMap, parent uint32, skin *uint32) error {
 	cfg := ctx.Config()
+	hd1ColorsDone := make(map[hd1ColorKey]uint32)
 
 	unitName, contains := ctx.Hashes()[ctx.FileID().Name]
 	if !contains {
@@ -1043,6 +1044,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 		var transformedPositions, transformedNormals bool = false, false
 		var previousPositionAccessor, previousNormalAccessor *gltf.Accessor
 		var visibilityMasks map[uint16]map[string]any
+		meshParent := parent
 		for j, group := range header.Groups {
 			// Check if this group is a gib or collision mesh, if it is skip it unless include gibs or include lods is set
 			var materialName string
@@ -1129,6 +1131,15 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 
 			// Transform coordinates into glTF ones
 			transformMatrix = stingray.ToGLTFMatrix.Mul4(transformMatrix)
+
+			// fork: the moving parts of the first game's units are mostly meshes without skin
+			// weights: they hang from their node, with the vertices as they are stored.
+			if _, skinned := groupAttr[gltf.JOINTS_0]; ctx.IsHD1() && !skinned && skin != nil &&
+				ctx.RootFileID().Type == stingray.Sum("unit") &&
+				transformBoneIdxMesh >= 0 && int(transformBoneIdxMesh) < len(doc.Skins[*skin].Joints) {
+				meshParent = doc.Skins[*skin].Joints[transformBoneIdxMesh]
+				transformMatrix = mgl32.Ident4()
+			}
 
 			if positionAccessor, contains := groupAttr[gltf.POSITION]; contains {
 				addPositionMinMax(doc, transformMatrix, mgl32.Vec3(meshHeader.AABB.Min), mgl32.Vec3(meshHeader.AABB.Max), positionAccessor)
@@ -1284,6 +1295,8 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 				}
 			}
 
+			attributes := hd1Colors(doc, groupAttr, material, hd1ColorsDone)
+			attributes = hd1ProjectorBox(doc, attributes, material, transformMatrix)
 			var mappings []map[string]any = nil
 			if len(materialIndices) > 1 {
 				mappings = make([]map[string]any, 0)
@@ -1307,7 +1320,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 					Extras: map[string]stingray.ThinHash{
 						"slot": header.Materials[group.MaterialIdx],
 					},
-					Attributes: groupAttr,
+					Attributes: attributes,
 					Indices:    gltf.Index(indexAccessor),
 					Material:   material,
 				})
@@ -1353,7 +1366,15 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 				}
 				doc.Nodes[node].Extras = extras
 			}
-			doc.Nodes[parent].Children = append(doc.Nodes[parent].Children, node)
+			if hd1Special(unitInfo, bones[i]) {
+				extras, ok := doc.Nodes[node].Extras.(map[string]any)
+				if !ok {
+					extras = make(map[string]any)
+				}
+				extras["hd1_hidden"] = 1
+				doc.Nodes[node].Extras = extras
+			}
+			doc.Nodes[meshParent].Children = append(doc.Nodes[meshParent].Children, node)
 			*meshNodes = append(*meshNodes, node)
 		}
 	}

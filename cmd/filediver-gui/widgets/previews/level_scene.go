@@ -138,6 +138,9 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 	if err != nil {
 		return err
 	}
+	if levelInfo.Extra != nil {
+		return pv.loadHD1Level(fileID, levelInfo, entityInfo)
+	}
 	pv.startScene(fileID, entityInfo)
 
 	counts := levelInfo.LayerCounts()

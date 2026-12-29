@@ -559,10 +559,45 @@ func DecompressDXT1(buf []uint8, r io.Reader, width, height int, info Info) ([]u
 					buf[idx+0] = cR[code]
 					buf[idx+1] = cG[code]
 					buf[idx+2] = cB[code]
-					buf[idx+3] = 255
-					if cA[code] != 0 {
-						return nil, errors.New("expected alpha to be 0 in DXT 1 compressed image")
-					}
+					// cA is 255 for the transparent black of blocks with c0 <= c1 (fork,
+					// FORK.md 126: this was an error; Helldivers 1 has such textures)
+					buf[idx+3] = 255 - cA[code]
+				}
+			}
+		}
+	}
+	return raw, nil
+}
+
+// DecompressDXT3 decodes DXT3 (BC2): four bits of alpha per pixel, then the
+// colours as in DXT5 (fork, FORK.md 126).
+func DecompressDXT3(buf []uint8, r io.Reader, width, height int, info Info) ([]uint8, error) {
+	if info.ColorModel != color.NRGBAModel {
+		return nil, errors.New("DXT3 compression expects NRGBA color model")
+	}
+
+	var raw []uint8
+	for y := 0; y < height; y += 4 {
+		for x := 0; x < width; x += 4 {
+			var block [16]uint8
+			if _, err := io.ReadFull(r, block[:]); err != nil {
+				return nil, err
+			}
+			raw = append(raw, block[:]...)
+
+			alphaBits := binary.LittleEndian.Uint64(block[:8])
+			c0, c1 := binary.LittleEndian.Uint16(block[8:10]), binary.LittleEndian.Uint16(block[10:12])
+			bits := binary.LittleEndian.Uint32(block[12:16])
+			cR, cG, cB, _ := calculateDXTColors(c0, c1, true)
+
+			for j := 0; j < 4 && y+j < height; j++ {
+				for i := 0; i < 4 && x+i < width; i++ {
+					idx := 4 * ((y+j)*width + (x + i))
+					code := (bits >> ((4*j + i) * 2)) & 0x3
+					buf[idx+0] = cR[code]
+					buf[idx+1] = cG[code]
+					buf[idx+2] = cB[code]
+					buf[idx+3] = uint8(alphaBits>>((4*j+i)*4)&0xf) * 0x11
 				}
 			}
 		}

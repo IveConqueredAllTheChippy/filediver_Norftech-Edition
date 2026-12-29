@@ -85,7 +85,8 @@ func (t *UnitThumbnails) HarnessRenderAssemblyClip(id stingray.Hash, parts []Ass
 //
 // With unitClip set, the unit plays it (from at) in the second frame, and with riderClip
 // set and seated, the diver plays riderClip with it; seated false leaves the diver out.
-func (t *UnitThumbnails) HarnessRenderRider(id, avatar stingray.Hash, seat stingray.ThinHash, seatName string, unitClip, riderClip stingray.Hash, at float32, seated bool) (before, after []byte, size int, diff string, err error) {
+// door and slide are for SlideRider.
+func (t *UnitThumbnails) HarnessRenderRider(id, avatar stingray.Hash, seat stingray.ThinHash, seatName string, unitClip, riderClip stingray.Hash, at float32, seated bool, door stingray.ThinHash, slide float32) (before, after []byte, size int, diff string, err error) {
 	snap := func(pv *UnitPreviewState) map[string]string {
 		m := map[string]string{}
 		n := max(int(pv.numUdims), 1)
@@ -140,11 +141,16 @@ func (t *UnitThumbnails) HarnessRenderRider(id, avatar stingray.Hash, seat sting
 					err = rerr
 					return false
 				}
+				pv.SlideRider(seat, door, slide)
 			}
 		}
 		if unitClip.Value != 0 {
 			pv.animation.sampleTime = at
 			pv.animation.play = false
+		} else {
+			for _, r := range pv.riders { // the unit has no clip for this: the diver plays alone
+				r.anim.sampleTime, r.anim.play = at, false
+			}
 		}
 		pv.updateRiders()
 		pv.applyDefaultVisibilityMasks()

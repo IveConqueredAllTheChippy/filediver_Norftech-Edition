@@ -834,6 +834,73 @@ Then upstream master was merged in, and on top of that:
     three levels up) within 1% is posed under that ancestor for the whole clip. The aoe clips scan
     at 16 streaks, like the titan's other clips. legacyanim `-detail` prints these fits, `-dump`
     writes the raw clip and .bones.
+125. **Helldivers 1**: Filediver opens the first Helldivers game (2015, Steam app 394510). Settings >
+    Game switches between the two games and finds each in the Steam library; the CLI takes the game's
+    folder with `-g`. The game is read only and has no tables, so what needs Helldivers 2's tables
+    (Game Stats, planets) stays empty.
+    - *How it works*: package `stingray` lists the bundles (`hd1_edition.go`) and package
+      `stingray/hd1` rewrites each file in Helldivers 2's layout as it is read, so the rest of
+      Filediver works as it does for Helldivers 2: units, materials, textures, animations, state
+      machines, bones, levels, packages, texts, shading environments. One material file holds the
+      materials of a whole unit; they show up as `unit#slot`. Language and other variants of a file
+      show up as `name#variant`.
+    - *Preview and export*: materials have their own shader (`shaders/hd1.frag`, a look-alike) and glTF
+      materials (`extractor/material/hd1.go`). Parts without skin weights hang from their bone in
+      exports. Lua is LuaJIT 2.0 (`inspect/luajit.go`), sound is Timpani (`stingray/timpani`, Ogg
+      Vorbis or wav, with play buttons in the preview).
+    - *Names*: `hashes/hd1_names.txt` and `hd1_thinnames.txt`, found from nothing but the game's own
+      files and guessing: 2,636 of 7,184 names, most models and levels but few of the models' textures.
+    - *Not read*: level flow, paths and themes.
+    - *Tests*: `HD1_CONTENTS=<game>\contents go test ./stingray/hd1` converts every file of an
+      installed game. `cmd/tools/hd1index` lists the files of a game folder.
+    - The Blender importer gives each mesh of a copied unit its own materials (`mesh_materials`) and
+      accepts state machine layers without a default state. Exports work with an older importer, too,
+      but copies of a unit in a level then keep the first one's materials.
+    - Filediver no longer stays black on a screen that reports no refresh rate.
+126. **DXT3 and transparent DXT1 textures** decode (both were errors; Helldivers 1 has some).
+    The CLI's `-T a,b` matches files of any of the types (it matched none).
+127. **The games are found more often**: Steam's list of what is installed in each library lags behind a
+    new install, so package `steampath` (`FindApp`) also looks at the library folders themselves, at
+    Steam's app manifests, at the usual library places and next to the other game. If Helldivers 1 still
+    isn't found, Filediver asks for its folder. Used for both games.
+128. **Kit Assembler for Helldivers 1**: 22 armours, 24 helmets, 41 capes and the two perks that show
+    on the body, with the game's own names. The game has no kit tables: its LuaJIT settings scripts
+    are run by a small evaluator without any access to files or the system (`stingray/hd1/script`), and
+    `stingray/hd1/kits.go` reads the lists. Sets pair the pieces of one name, or those that are
+    unlocked together. Capes are models of their own, so the cape list swaps the model. "Mounted
+    parts" has vehicle guns and upgrades, exosuit arms, the cyborg boss's weapons and every weapon,
+    grenade and backpack on a dressed Helldiver. Kit ids are made up: 1xx armour, 2xx helmet,
+    3xx cape, 4xx heavy armour, 5xx all terrain boots, each with the number in the game's list.
+    Also for all units of Helldivers 1: meshes without a known name are drawn (the preview
+    left them out next to named ones, so armours had no suit and turrets missed parts), decal boxes
+    and damaged versions start hidden (Object Hierarchy shows them), and surfaces seen from behind are lit.
+129. **Helldivers 1 diver animations**: every armour, helmet and cape of the first game plays the
+     player character's 367 clips, in Preview, in the Animations window and in the model export (with
+     "Enable animations"). The game animates an invisible stand-in and hangs the outfit onto it, so
+     Filediver gives each piece the stand-in's skeleton, and shows the stand-in in the starting outfit.
+     Characters and elites that share a skeleton with a sibling (admiral, engineer, scientist, ...) get
+     its clips the same way. Bones that the game moves by physics (capes) keep their rest pose.
+     Clips without a known name are labelled with the events that start them. The Animations window
+     seats divers on the bike, APC, tank destroyer, exosuits, manned turret and dropship, with the
+     seats, enter and exit clips from the game's own settings. Also fixed, for both games: a diver
+     seated in Preview had no textures. (`stingray/hd1/diver.go`, `restpose.go`, `clipnames.go`,
+     `extractor/vehicle_scene/hd1.go`.)
+130. **Helldivers 1 fonts**: `font` files show text in the font (type your own) and all its characters, and
+    export as a BMFont `.fnt` with a `.png`. Reader: `stingray/bitmapfont`.
+131. **Helldivers 1 particle effects** play in the preview, with pause, speed and a list of their parts that
+    links to materials and models. `stingray/particles` reads the files (all 492 in the game) and simulates
+    them. Approximations: vector fields are made up, nothing
+    collides, and heat haze, lights and models are only listed. The "Data and names" view and the exported
+    report show every value of an effect or font.
+132. **Tools with Helldivers 1 open**: "Used in" knows what particle effects and fonts use (its index is
+    built anew once), and the Patch Exporter says that it only writes Helldivers 2 archives.
+133. **Helldivers 1 materials as the game draws them**: a material shows the name of its shader, and is
+    solid, cut out, see-through or glowing accordingly (`stingray/hd1/shaders.txt`, made from the game by
+    `stingray/hd1/generate/shaders`; also used for particles and by the glTF/Blender export). Gloss and
+    specular strength were swapped and are now right, and tint, edge light, self illumination, specular
+    and detail maps, and snow laid on top are drawn. All material settings and textures have their names.
+    Not drawn: cloaking and decay, which only the running game turns on (more in 250). Names:
+    3,059 more files and 1,031 short names found by the guesser and in the game's shaders.
 134. **Planets window and hd2planets** (Tools > Planets, or `hd2planets` on its own; both are
     `cmd/internal/planetview`): the game's planets as the ship's hologram table draws them, as a globe
     to turn, with the holotable itself under it if wanted (`previews/embed_scene.go` draws a unit into
@@ -1168,6 +1235,39 @@ Then upstream master was merged in, and on top of that:
     far they can be heard, how long they last and whether they loop (package `soundinfo`, from the build's
     `wwise_metadata`). Single `.wwise_stream` files do not have it: the link is in the bank. The
     `.wwise_metadata.tsv` export had the longest and shortest duration swapped; its columns are named now.
+250. **Helldivers 1 materials that move and mix**: ground lays its up to three extra materials where the
+    vertex colours say (the snow, sand and road tiles used to show one plain texture), textures slide,
+    turn and flick through pictures, lights and glows pulse, plants sway, water has waves, menu pictures
+    their scan lines, and vertex colours tint. What a shader does with them is read from the game's compiled shaders
+    (`stingray/hd1/generate/shaders`, extra columns of `shaders.txt`). The game's formulas are in
+    `hd1.frag`, `hd1_ground.frag` and `object.vert`.
+251. **Levels in the preview, whole**: a **Map** button in the preview's toolbar picks the variation of a
+    level (time of day and what stands there), or shows all of them at once. A Helldivers 1 level holds
+    several sets of objects, of which the game takes one per mission; its scattered plants, areas, trigger
+    boxes, routes and sounds are read too, and can be drawn over the map. Helper boxes that the game
+    doesn't draw are hidden. Copies of a unit with their own materials now show them, in Helldivers 2
+    levels too. `stingray/level/extra.go`, `stingray/hd1/level.go`, `previews/level_variations.go`.
+    Not read: level flow and the navigation mesh.
+252. **Helldivers 1 levels and materials in Blender**: an exported level has a collection per variation
+    (only the first one of each kind shown), one for what the game doesn't draw, and outlines for its
+    areas, routes and sounds; the same is in the `.json`. Mixed ground, snow on top of things, water,
+    shields and things that move or pulse get a node material (`hd1_material_loader.py`), driven by the
+    frame. Vertex colours are only exported as colours where the game multiplies with them; masks are in
+    the attribute `_HD1_COLOR`. For both games, copies in a level whose unit has several meshes get the
+    right material on each (`mesh_materials`). The importer also runs on Blender 5.3 now.
+253. **Helldivers 1 divers climb in and out**: with an enter or exit clip the diver moves between the
+    vehicle's door and the seat, as the game's scripts do it (in the preview, and in the export as
+    channels of a node between seat and diver). `extractor/vehicle_scene/slide.go`.
+254. **Helldivers 1 ground decals**: the dirt, scorch marks and shadows that the first game lays on the
+    ground from boxes (about 3,000 in its levels) are drawn in the preview (`previews/hd1_projectors.go`,
+    `hd1_projector.frag`), and exported levels get them in Blender as thin pieces of ground that follow
+    what is below. Burn marks and destroyed versions of a unit are in the export too, but hidden. For
+    both games, parts that start out hidden now stay hidden on every copy of a unit in a level.
+255. **Helldivers 1 next to the new readers**: converted files carry what the newer code asks for
+    (the kind of a material, the longer state machine header, what a state writes, the flags of a
+    mesh), the markers of its animation states are listed, and the exporter's rules for Helldivers 2
+    parts and baked materials leave the first game alone. For both games, a bone that is turned and
+    stretched unevenly gets its scale from the right side of its matrix.
 260. **Sample Mission window** (`extractor/mission`, `extractor/scene/mission.go`, `app/sample_mission.go`,
     `cmd/filediver-gui/sample_mission_window.go`; CLI `--sample-mission SEED[:SIZE]`): makes a map the way
     the game does, from its own recipe and building blocks, to look at or export as one model. The files

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/bitmapfont"
 	"github.com/xypwn/filediver/stingray/particles"
 )
 
@@ -20,6 +21,29 @@ var hd1Decoders = map[stingray.Hash]struct {
 	fn      Decoder
 }{
 	stingray.Sum("particles"): {"Particle effect", particles.Version, decodeParticles},
+	stingray.Sum("font"):      {"Bitmap font", bitmapfont.Version, decodeBitmapFont},
+}
+
+func decodeBitmapFont(main []byte, _ Lookup) ([]*Node, error) {
+	font, err := bitmapfont.Load(main)
+	if err != nil {
+		return nil, err
+	}
+	chars := N("Characters", fmt.Sprint(len(font.Glyphs)))
+	for _, g := range font.Glyphs {
+		chars.Add(N(fmt.Sprintf("U+%04X %q", g.Char, g.Char), fmt.Sprintf("at (%v, %v), size (%v, %v), offset (%v, %v), advance %v", g.X, g.Y, g.W, g.H, g.XOffset, g.YOffset, g.Advance)))
+	}
+	kerning := N("Kerning pairs", fmt.Sprint(len(font.Kerning)))
+	for _, k := range font.Kerning {
+		kerning.Add(N(fmt.Sprintf("%q %q", k.First, k.Second), fmt.Sprint(k.Amount)))
+	}
+	return []*Node{
+		N("Size", fmt.Sprint(font.Size)),
+		N("Line height", fmt.Sprint(font.LineHeight)),
+		N("Baseline", fmt.Sprint(font.Baseline)),
+		N("Texture", fmt.Sprintf("%v x %v, the texture with the font's name", font.TextureWidth, font.TextureHeight)),
+		chars, kerning,
+	}, nil
 }
 
 func decodeParticles(main []byte, lk Lookup) ([]*Node, error) {

@@ -18,6 +18,7 @@ import (
 	"github.com/xypwn/filediver/exec"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/ah_bin"
+	"github.com/xypwn/filediver/stingray/hd1"
 	"github.com/xypwn/filediver/stingray/shading_environment"
 )
 
@@ -274,6 +275,31 @@ func (c *Context) Exists(id stingray.FileID, typ stingray.DataType) bool {
 	}
 	files := c.dataDir.Files[id]
 	return len(files) > 0 && files[0].Exists(typ)
+}
+
+// OpenRaw is like [Context.Open], but gives the bytes the game stores: files of the
+// first Helldivers game are not converted (fork, FORK.md 125).
+func (c *Context) OpenRaw(id stingray.FileID, typ stingray.DataType) (io.ReadSeeker, error) {
+	b, err := c.dataDir.ReadRaw(id, typ)
+	if err != nil {
+		return nil, err
+	}
+	return bytes.NewReader(b), nil
+}
+
+// ExistsRaw is like [Context.Exists], for [Context.OpenRaw].
+func (c *Context) ExistsRaw(id stingray.FileID, typ stingray.DataType) bool {
+	return c.Exists(id, typ) && !(c.dataDir.IsHD1 && typ == stingray.DataGPU)
+}
+
+// IsHD1 reports whether the files come from the first Helldivers game.
+func (c *Context) IsHD1() bool {
+	return c.dataDir != nil && c.dataDir.IsHD1
+}
+
+// HD1ClipName labels an animation of the first Helldivers game without a known name.
+func (c *Context) HD1ClipName(clip stingray.Hash) string {
+	return hd1.NameClip(c.dataDir, clip, c.LookupThinHash)
 }
 
 // Runner gets the runner.

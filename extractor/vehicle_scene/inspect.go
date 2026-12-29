@@ -16,6 +16,7 @@ import (
 
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
+	"github.com/xypwn/filediver/stingray/hd1"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	"github.com/xypwn/filediver/stingray/unit"
 )
@@ -43,6 +44,10 @@ type Clip struct {
 	// Events are the animation events that lead to a state playing an own clip. The game
 	// sends one event to a vehicle and to the parts mounted on it (see [MatchingClip]).
 	Events []stingray.ThinHash
+	With   stingray.Hash // diver clips: the unit's own clip that plays along (0: found by name)
+	// Slide is how many seconds the game takes to move the diver from the seat's door to the
+	// seat while the clip plays, less than 0 for out again. 0: the clip itself moves them.
+	Slide float32
 }
 
 // Blend is a blend state of the unit's state machine: several clips mixed by weights.
@@ -59,12 +64,14 @@ type Blend struct {
 type Seat struct {
 	Name string
 	Node stingray.ThinHash
+	Door stingray.ThinHash // node where a diver gets in, for clips with Slide (0: none)
 }
 
 // Info is what Inspect finds for a vehicle.
 type Info struct {
 	Vehicle      stingray.Hash
-	Short        string // event prefix used for diver clips, e.g. "lav", "frv"
+	Avatar       stingray.Hash // the diver unit of this game
+	Short        string        // event prefix used for diver clips, e.g. "lav", "frv"
 	VehicleClips []Clip
 	DiverClips   []Clip
 	Seats        []Seat
@@ -125,6 +132,9 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 	if err != nil {
 		return nil, err
 	}
+	if info.Avatar != Avatar {
+		return info, nil // Helldivers 1: done above (inspectHD1)
+	}
 	return info.inspectDivers(read, lookupThin)
 }
 
@@ -138,7 +148,8 @@ func InspectUnit(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThi
 	if err != nil {
 		return nil, fmt.Errorf("vehicle unit: %w", err)
 	}
-	info := &Info{Vehicle: vehicle}
+	info := &Info{Vehicle: vehicle, Avatar: AvatarOf(read)}
+	isHD1 := info.Avatar != Avatar
 
 	// short name: last path component ("lav", "frv_supply", ...)
 	full := lookupHash(vehicle)
@@ -192,15 +203,29 @@ func InspectUnit(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThi
 			}
 			idx := map[stingray.Hash]int{}
 			for li, l := range sm.Layers {
+				var events [][]stingray.ThinHash
+				if isHD1 {
+					events = hd1.StateEvents(l)
+				}
 				for si, s := range l.States {
 					state := stateLabel(li, si, s, lookupHash)
+					eventLabel := ""
+					if isHD1 {
+						if eventLabel = hd1.EventLabel(events[si], lookupThin); eventLabel != "" {
+							state = fmt.Sprintf("layer %d / %v", li+1, eventLabel)
+						}
+					}
 					var members []int
 					for _, h := range s.AnimationHashes {
 						i, ok := idx[h]
 						if !ok {
 							i = len(info.VehicleClips)
 							idx[h] = i
-							info.VehicleClips = append(info.VehicleClips, Clip{Anim: h, Label: shortAnimName(lookupHash(h)), Group: "vehicle", Length: clipLength(read, h), State: state, Loop: s.Loop, Additive: s.Additive})
+							label := shortAnimName(lookupHash(h))
+							if isHD1 && strings.HasPrefix(label, "0x") {
+								label = hd1.ClipLabel(h, eventLabel)
+							}
+							info.VehicleClips = append(info.VehicleClips, Clip{Anim: h, Label: label, Group: "vehicle", Length: clipLength(read, h), State: state, Loop: s.Loop, Additive: s.Additive})
 						}
 						members = append(members, i)
 					}
@@ -261,6 +286,9 @@ func InspectUnit(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThi
 		}
 	}
 
+	if isHD1 {
+		return info, inspectHD1(read, info, ui)
+	}
 	return info, nil
 }
 

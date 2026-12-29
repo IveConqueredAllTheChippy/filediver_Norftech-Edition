@@ -84,6 +84,7 @@ type unitPreviewObject struct {
 
 	// fork: per group, glass drawn by drawSeeThrough (viewport_transparency.go)
 	seeThrough []seeThroughKind
+	box        [2]mgl32.Vec3 // fork: around the vertices, for decal boxes (hd1_projectors.go)
 }
 
 // uploadInstances sends the instance matrices to the GPU when they changed. fork: they were
@@ -270,6 +271,7 @@ type UnitPreviewState struct {
 	lastProjection    mgl32.Mat4                 // fork: projection of the last renderScene, for the post stack
 	// fork (FORK.md 93): sky units of a level/prefab scene, the sky mode version the zoom
 	// limit was fitted for, and the camera in scene space for the sky pass
+	levelVariations *levelVariations // fork (FORK.md 251): levels of the first game
 	skyUnits        map[stingray.FileID]skyUnitKind
 	skyUnitsVersion int
 	skyCamScene     mgl32.Vec3
@@ -296,6 +298,7 @@ type UnitPreviewState struct {
 	bakeORM          uint32
 	bakeGlow         uint32 // fork: FORK.md 167
 	bakeFBO          uint32
+	sceneDepth       uint32 // fork: texture, 0 until needed (hd1_projectors.go)
 	bakeRBO          uint32
 	decals           decalTarget // fork (FORK.md 155)
 	bakeIdx          int
@@ -313,6 +316,8 @@ type UnitPreviewState struct {
 	currentExportDir *string
 
 	armorSets                map[stingray.Hash]datalib.ArmorSet
+	hd1Dress                 hd1Dress // fork (FORK.md 128): what Helldivers 1 kits are assembled with
+	reloadKit                func()   // fork (FORK.md 128): assembles the shown kit again, if one is shown
 	selectedCamo             enum.CamouflageType
 	selectedSet              int64
 	getSelectedArchives      func() []stingray.Hash
@@ -411,6 +416,7 @@ func (pv *UnitPreviewState) Delete() {
 	gl.DeleteTextures(1, &pv.bakeORM)
 	gl.DeleteTextures(1, &pv.bakeGlow)
 	gl.DeleteFramebuffers(1, &pv.bakeFBO)
+	gl.DeleteTextures(1, &pv.sceneDepth) // fork
 	gl.DeleteRenderbuffers(1, &pv.bakeRBO)
 
 	pv.fb.Delete()
@@ -749,10 +755,12 @@ func (pv *UnitPreviewState) Clear() {
 	pv.dropPlanet()                     // fork (FORK.md 153)
 	pv.mission.Store(nil)               // fork (FORK.md 260)
 	pv.riderAlias = nil
+	pv.reloadKit = nil // fork (FORK.md 128)
 	pv.unitMasks = nil
 	pv.unitUdims = nil
 	pv.bakedObjects, pv.bakeIdx, pv.bakeError = nil, -1, nil // fork: a running bake would look for meshes that are gone
 	pv.skyUnits = nil                                        // fork: FORK.md 93
+	pv.levelVariations, pv.riderAlias = nil, nil             // fork: FORK.md 251
 	pv.materialSwaps = nil
 	pv.skin = nil
 	for hash := range pv.nodes {
@@ -1077,8 +1085,16 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			// were skipped, so the unit had nothing to draw. Give them UV 0,0.
 			mesh.UVCoords = [][][2]float32{make([][2]float32, len(mesh.Positions))}
 		}
+		if t := mesh.Info.Header.MeshType; t == unit.MeshTypeHD1Drawn || t == unit.MeshTypeHD1Special {
+			mesh.UVCoords = preview_mats.HD1VertexColors(&mesh) // fork (FORK.md 250)
+		}
 
 		object := unitPreviewObject{}
+		var around boxAcc
+		for _, p := range mesh.Positions {
+			around.addPoint(p)
+		}
+		object.box = around.box()
 		object.matrix = info.Bones[mesh.Info.Header.TransformIdx].Matrix
 		object.name = pv.sourceUnit(fileID).Name
 		object.skinMap = int(mesh.Info.Header.SkeletonMapIdx)
@@ -2005,6 +2021,8 @@ func (pv *UnitPreviewState) LoadArmorSetByKit(kitID uint32) bool {
 	pv.armorContextArchives = ctx
 	pv.selectedSet = int64(kitID)
 	pv.loadArmorSet(sets)
+	pv.reloadKit = func() { pv.LoadArmorSetByKit(kitID) } // fork (FORK.md 128)
+	pv.faceKit()
 	return true
 }
 
@@ -2015,6 +2033,7 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		return
 	}
 	pv.Clear()
+	armorSets = pv.hd1DressedKits(armorSets) // fork (FORK.md 128)
 	var selectedSet int
 	for idx := range armorSets {
 		if armorSets[idx].Id.Value == uint32(pv.selectedSet) {
@@ -2023,7 +2042,7 @@ func (pv *UnitPreviewState) loadArmorSet(armorSets []datalib.ArmorSet) {
 		}
 	}
 	// Load avatar bone map for helldiver animations
-	avatarHash := stingray.Sum("content/fac_helldivers/cha_avatar/avatar_helldiver")
+	avatarHash := pv.kitAvatar() // fork (FORK.md 128)
 	avatarUnit := stingray.NewFileID(avatarHash, UNIT)
 	pv.loadBones(avatarHash)
 	// fork (FORK.md 84): the node map is nil until some other preview has been shown, so assembling
@@ -2623,7 +2642,7 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 		maxCamDistDelta := float32(-math.MaxFloat32)
 		for nodeName, node := range pv.nodes {
 			hash, contains := pv.getNodeUnitFileID(nodeName)
-			if !contains || pv.skyUnitSkipped(hash) { // fork: sky units do not frame the level (FORK.md 93)
+			if !contains || pv.skyUnitSkipped(hash) || (pv.levelVariations != nil && !node.shown) { // fork: sky units do not frame the level (FORK.md 93)
 				continue
 			}
 			for name := range pv.objects[hash] {
@@ -2710,6 +2729,11 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		},
 		func(pos, size imgui.Vec2) {
 			dl := imgui.WindowDrawList()
+			if pv.levelVariations != nil { // fork (FORK.md 251)
+				modelPos, _, view, projection := pv.computeMVP(size.X/size.Y, true)
+				pv.drawLevelOverlay(dl, pos, size,
+					projection.Mul4(view).Mul4(pv.model).Mul4(mgl32.Translate3D(modelPos.Vec3().Elem())))
+			}
 
 			// Scale indicator
 			{
@@ -2909,6 +2933,9 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 
 	if imgui.Button(fnt.I.Home) {
 		pv.viewRotation = mgl32.Vec2{math.Pi, 0.0}
+		if pv.reloadKit != nil {
+			pv.faceKit() // fork (FORK.md 128)
+		}
 		pv.modelPos = mgl32.Vec4{0, 0, 0, 1}
 		for hash := range pv.objects {
 			for name := range pv.objects[hash] {
@@ -2919,6 +2946,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 				break
 			}
 		}
+		pv.centerLevel() // fork (FORK.md 251)
 		pv.doAutoZoomNextFrame = true
 		pv.animTime = 0
 	}
@@ -3045,6 +3073,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		show = "Hide"
 	}
 	imgui.SetItemTooltip(show + " Bake Controls")
+	pv.drawLevelVariationsButton() // fork (FORK.md 251)
 	imgui.SameLine()
 
 	if imgui.Checkbox(fnt.I.AllOut+" Auto-zoom", &pv.autoZoomEnabled) && pv.autoZoomEnabled {

@@ -32,7 +32,8 @@ func inScene(ctx *extractor.Context) bool {
 // It returns the context to export them with, and by mesh name what they are for; nil when
 // the unit does not say, in which case the exporter goes by their names.
 func pickMeshes(ctx *extractor.Context, info *unit.Info, meshes []geometry.MeshInfo, names []stingray.ThinHash) (*extractor.Context, []geometry.MeshInfo, []stingray.ThinHash, map[stingray.ThinHash]unit.MeshRole) {
-	if len(info.MeshInfos) == 0 || len(names) < len(meshes) {
+	// The first game has none of these flags; its converted units list only the drawn meshes.
+	if ctx.IsHD1() || len(info.MeshInfos) == 0 || len(names) < len(meshes) {
 		return ctx, meshes, names, nil
 	}
 	uses := info.MeshUses(ctx.LookupThinHash)

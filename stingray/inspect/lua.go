@@ -26,8 +26,11 @@ func init() {
 // LuaChunkStart returns where the Lua binary chunk begins inside a lua file's
 // main data, or -1.
 func LuaChunkStart(main []byte) int {
-	i := bytes.Index(main[:min(len(main), 256)], []byte("\x1bLua"))
-	return i
+	start := main[:min(len(main), 256)]
+	if i := bytes.Index(start, []byte("\x1bLua")); i >= 0 {
+		return i
+	}
+	return bytes.Index(start, []byte(luaJITSignature)) // Helldivers 1
 }
 
 func decodeLua(main []byte, lk Lookup) ([]*Node, error) {
@@ -43,6 +46,10 @@ func decodeLua(main []byte, lk Lookup) ([]*Node, error) {
 			h.Add(NO(off, fmt.Sprintf("+0x%02x", off), fmt.Sprintf("u32 %v (0x%x)", v, v)))
 		}
 		nodes = append(nodes, h)
+	}
+	if bytes.HasPrefix(main[start:], []byte(luaJITSignature)) {
+		jit, err := decodeLuaJIT(main, start)
+		return append(nodes, jit...), err
 	}
 	l := &luaReader{b: main, p: start}
 	hdr, err := l.header()

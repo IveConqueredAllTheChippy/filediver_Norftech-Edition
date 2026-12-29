@@ -108,6 +108,7 @@ type SimpleLevel struct {
 	PrefabHashIndexRange         []SimpleHashIndexRange   `json:"prefab_hash_index_range"`
 	EmbeddedPrefabHashIndexRange []SimpleHashIndexRange   `json:"embedded_prefab_hash_index_range"`
 	UnkHashIndexRange5           []SimpleHashIndexRange   `json:"unk_hash_index_range_5"`
+	Extra                        *SimpleExtra             `json:"extra,omitempty"` // fork (FORK.md 252)
 }
 
 func ExtractLevelJSON(ctx *extractor.Context) error {
@@ -248,6 +249,7 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 		Speedtrees:        speedtrees,
 		Entity:            simpleEntity,
 		EmbeddedPrefabs:   embeddedPrefabs,
+		Extra:             toSimpleExtra(ctx, levelData.Extra),
 	}
 
 	if levelData.UnitHashIndexRange != nil {
@@ -343,6 +345,9 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 func ConvertOpts(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 	if ctx.Config().Level.Format == "json" {
 		return ExtractLevelJSON(ctx)
+	}
+	if ctx.IsHD1() {
+		return convertHD1(ctx, gltfDoc)
 	}
 	return scene.Convert(ctx, gltfDoc)
 }

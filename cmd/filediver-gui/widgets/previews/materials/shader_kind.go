@@ -17,6 +17,8 @@ func ShaderKind(mat *material.Material) string {
 	switch {
 	case mat == nil:
 		return "missing"
+	case isHD1Material(mat):
+		return "hd1"
 	case IsShieldMaterial(mat):
 		return "shield"
 	case IsCritterMaterial(mat):

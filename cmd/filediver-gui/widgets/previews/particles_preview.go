@@ -26,6 +26,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	"github.com/xypwn/filediver/dds"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/hd1"
 	"github.com/xypwn/filediver/stingray/particles"
 	"github.com/xypwn/filediver/stingray/unit/material"
 	"github.com/xypwn/filediver/stingray/unit/texture"
@@ -220,6 +221,7 @@ func (l *particleLayer) loadMaterial(getResource common.GetResourceFunc) error {
 			}
 		}
 	}
+	l.additive = hd1.MaterialBlend(mat) == hd1.BlendGlow
 	name := mat.Textures[stingray.Sum("diffuse_map").Thin()]
 	if name.Value == 0 {
 		if mat.Textures[stingray.Sum("normal_map").Thin()].Value != 0 {

@@ -16,6 +16,7 @@ import (
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/soundinfo"
+	"github.com/xypwn/filediver/stingray/timpani"
 	"github.com/xypwn/filediver/wwise"
 )
 
@@ -35,6 +36,7 @@ type wwiseStream struct {
 type loadableWwiseStream struct {
 	title  string
 	events []soundinfo.Event // that play this sound (FORK.md 238)
+	start  func()            // set until loading starts, for sounds only loaded when played
 	loaded atomic.Bool
 	cancel atomic.Bool
 	*wwiseStream
@@ -84,6 +86,35 @@ func (pv *WwisePreview) ClearStreams() {
 
 // If streamErr != nil, it will be shown and the wemData will be ignored.
 func (pv *WwisePreview) LoadStream(title string, wemData []byte, streamErr error, playWhenDoneLoading bool) {
+	pv.load(title, func(canceled func() bool) ([]byte, []string, error) {
+		return decodeWemStereoPCM(wemData, pv.sampleRate, canceled)
+	}, streamErr, playWhenDoneLoading)
+}
+
+// AddTimpaniSound adds a sound of a Helldivers 1 bank. It is only decoded
+// when played: some banks hold over a thousand sounds.
+func (pv *WwisePreview) AddTimpaniSound(title string, sound timpani.Sound) {
+	stream := &loadableWwiseStream{title: title}
+	pv.streams = append(pv.streams, stream)
+	stream.start = func() {
+		stream.start = nil
+		pv.startLoading(stream, func(canceled func() bool) ([]byte, []string, error) {
+			dec, err := sound.NewDecoder()
+			if err != nil {
+				return nil, nil, err
+			}
+			return decodeStereoPCM(timpaniSource{dec}, pv.sampleRate, canceled)
+		}, true)
+	}
+}
+
+type timpaniSource struct{ *timpani.Decoder }
+
+func (s timpaniSource) ChannelLayout() wwise.ChannelLayout {
+	return wwise.ChannelLayout(wwise.SpeakerFL | wwise.SpeakerFR)
+}
+
+func (pv *WwisePreview) load(title string, decode func(canceled func() bool) ([]byte, []string, error), streamErr error, playWhenDoneLoading bool) {
 	loadableStream := &loadableWwiseStream{
 		title: title,
 	}
@@ -98,10 +129,14 @@ func (pv *WwisePreview) LoadStream(title string, wemData []byte, streamErr error
 		return
 	}
 
+	pv.startLoading(loadableStream, decode, playWhenDoneLoading)
+}
+
+func (pv *WwisePreview) startLoading(loadableStream *loadableWwiseStream, decode func(canceled func() bool) ([]byte, []string, error), playWhenDoneLoading bool) {
 	pv.streamWg.Add(1)
 	go func() {
 		strm := &wwiseStream{
-			title:            title,
+			title:            loadableStream.title,
 			playbackPosition: new(atomic.Int64),
 		}
 		defer func() {
@@ -109,7 +144,7 @@ func (pv *WwisePreview) LoadStream(title string, wemData []byte, streamErr error
 			loadableStream.loaded.Store(true)
 			pv.streamWg.Done()
 		}()
-		pcm, notes, err := decodeWemStereoPCM(wemData, pv.sampleRate, loadableStream.cancel.Load)
+		pcm, notes, err := decode(loadableStream.cancel.Load)
 		if err != nil {
 			strm.err = err
 			return
@@ -125,13 +160,23 @@ func (pv *WwisePreview) LoadStream(title string, wemData []byte, streamErr error
 // sampleRate (the player's format). canceled is polled between packets.
 // notes lists what was changed for playback (downmix, resampling).
 func decodeWemStereoPCM(wemData []byte, sampleRate int, canceled func() bool) (pcmOut []byte, notes []string, err error) {
-	var wem *wwise.Wem
-	var pcm bytes.Buffer
-
-	wem, err = wwise.OpenWem(bytes.NewReader(wemData))
+	wem, err := wwise.OpenWem(bytes.NewReader(wemData))
 	if err != nil {
 		return nil, nil, fmt.Errorf("loading wwise stream: %w", err)
 	}
+	return decodeStereoPCM(wem, sampleRate, canceled)
+}
+
+// soundSource is a sound being decoded. Decode returns io.EOF at the end.
+type soundSource interface {
+	Channels() int
+	ChannelLayout() wwise.ChannelLayout
+	SampleRate() int
+	Decode() ([]float32, error)
+}
+
+func decodeStereoPCM(wem soundSource, sampleRate int, canceled func() bool) (pcmOut []byte, notes []string, err error) {
+	var pcm bytes.Buffer
 
 	chans := wem.Channels()
 	layout := wem.ChannelLayout()
@@ -436,6 +481,10 @@ func (pv *WwisePreview) Draw(name string) {
 						}
 					} else {
 						imutils.TextError(stream.err)
+					}
+				} else if stream.start != nil {
+					if imgui.Button(fnt.I.PlayArrow) {
+						stream.start()
 					}
 				} else {
 					imgui.ProgressBar(-float32(imgui.Time()))

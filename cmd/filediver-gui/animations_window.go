@@ -272,7 +272,7 @@ func (a *guiApp) drawAnimationsWindow() {
 			a.drawClipTable(w, "loose", info.LooseClips, false)
 		}
 	}
-	if w.unit != vs.Avatar && w.isBase(a.preview.Unit()) {
+	if !vs.IsAvatar(w.unit) && w.isBase(a.preview.Unit()) {
 		a.drawDiverClips(w, info)
 	}
 }
@@ -736,7 +736,7 @@ func (a *guiApp) playDiverClip(w *animationsWin, info *vs.Info, ci int) {
 		seat = c.Seats[0]
 	}
 	if w.noSeating || seat < 0 || upv == nil || !upv.AnimationReady() {
-		a.playOn(w, vs.Avatar, []stingray.Hash{c.Anim}, nil)
+		a.playOn(w, info.Avatar, []stingray.Hash{c.Anim}, nil)
 		return
 	}
 	s := info.Seats[seat]
@@ -747,19 +747,31 @@ func (a *guiApp) playDiverClip(w *animationsWin, info *vs.Info, ci int) {
 		w.playing = -1
 		a.playMounted(w, upv, vc)
 	}
-	if err := upv.AddRider(vs.Avatar, s.Node, s.Name); err != nil {
+	if err := upv.AddRider(info.Avatar, s.Node, s.Name); err != nil {
 		w.playErr = err
 		return
 	}
 	if err := upv.PlayRider(s.Node, c.Anim, true); err != nil {
 		w.playErr = err
 	}
+	slide := c.Slide
+	if s.Door.Value == 0 {
+		slide = 0
+	}
+	upv.SlideRider(s.Node, s.Door, slide)
 }
 
 // matchingUnitClip finds the unit's clip that goes with diver clip c on seat: the same name
 // (frv_enter_boot -> enter_boot), else the same action for the same seat
 // (frv_enter_front_left on the driver's seat -> enter_driver).
 func matchingUnitClip(info *vs.Info, c vs.Clip, seat int) (vs.Clip, bool) {
+	if info.Avatar != vs.Avatar { // Helldivers 1: known, not guessed
+		i := slices.IndexFunc(info.VehicleClips, func(vc vs.Clip) bool { return c.With.Value != 0 && vc.Anim == c.With })
+		if i < 0 {
+			return vs.Clip{}, false
+		}
+		return info.VehicleClips[i], true
+	}
 	suffix := strings.TrimPrefix(c.Event, info.Short+"_")
 	base := func(l string) string {
 		if i := strings.LastIndex(l, "/"); i >= 0 {

@@ -29,6 +29,7 @@ import (
 	extr_ah_bin "github.com/xypwn/filediver/extractor/ah_bin"
 	extr_animation "github.com/xypwn/filediver/extractor/animation"
 	extr_bik "github.com/xypwn/filediver/extractor/bink"
+	extr_bitmapfont "github.com/xypwn/filediver/extractor/bitmapfont"
 	extr_bones "github.com/xypwn/filediver/extractor/bones"
 	extr_entity "github.com/xypwn/filediver/extractor/entity"
 	extr_gamedata "github.com/xypwn/filediver/extractor/gamedata"
@@ -45,6 +46,7 @@ import (
 	extr_state_machine "github.com/xypwn/filediver/extractor/state_machine"
 	extr_strings "github.com/xypwn/filediver/extractor/strings"
 	extr_texture "github.com/xypwn/filediver/extractor/texture"
+	extr_timpani "github.com/xypwn/filediver/extractor/timpani"
 	extr_ttf "github.com/xypwn/filediver/extractor/ttf"
 	extr_unit "github.com/xypwn/filediver/extractor/unit"
 	extr_wwise "github.com/xypwn/filediver/extractor/wwise"
@@ -52,6 +54,7 @@ import (
 	"github.com/xypwn/filediver/steampath"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/ah_bin"
+	"github.com/xypwn/filediver/stingray/hd1"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
 	"github.com/xypwn/filediver/stingray/shading_environment"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
@@ -63,7 +66,14 @@ import (
 
 // Returns error if steam path couldn't be found.
 func DetectGameDir() (string, error) {
-	return steampath.GetAppPath("553850", "Helldivers 2")
+	dir, err := steampath.GetAppPath("553850", "Helldivers 2")
+	if err != nil {
+		// fork, FORK.md 127: Steam's list doesn't always have the game
+		if found, findErr := steampath.FindApp("553850", "Helldivers 2", VerifyGameDir); findErr == nil {
+			return found, nil
+		}
+	}
+	return dir, err
 }
 
 func VerifyGameDir(path string) error {
@@ -74,7 +84,7 @@ func VerifyGameDir(path string) error {
 		// We were given the "data" directory => go back
 		path = filepath.Dir(path)
 	}
-	if info, err := os.Stat(filepath.Join(path, "data", "settings.ini")); err != nil || !info.Mode().IsRegular() {
+	if info, err := os.Stat(filepath.Join(path, gameDataFolderName(path), "settings.ini")); err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("invalid game directory: %v: valid data directory not found", path)
 	}
 	return nil
@@ -84,8 +94,9 @@ type App struct {
 	Hashes             map[stingray.Hash]string
 	ThinHashes         map[stingray.ThinHash]string
 	ArmorSets          map[stingray.Hash]datalib.ArmorSet
-	ArmorSetsSource    string // where ArmorSets came from (this build's tables, or embedded live copy)
-	EntitySource       string // where mounts, units and visibility masks come from (see entity_data.go)
+	ArmorSetsSource    string         // where ArmorSets came from (this build's tables, or embedded live copy)
+	HD1Assemblies      []hd1.Assembly // fork (FORK.md 128): mounted parts of the first game
+	EntitySource       string         // where mounts, units and visibility masks come from (see entity_data.go)
 	SkinOverrideGroups []datalib.UnitSkinOverrideGroup
 	WeaponPaintSchemes []datalib.WeaponCustomizableItem
 	AttachmentSlots    map[stingray.Hash]enum.WeaponCustomizationSlot
@@ -409,7 +420,7 @@ func OpenGameDir(
 		}
 	}
 
-	dataPath := filepath.Join(gameDir, "data")
+	dataPath := filepath.Join(gameDir, gameDataFolderName(gameDir))
 	var dataDir *stingray.DataDir
 	if cacheData.Valid && cacheData.DataDir != nil {
 		dataDir = cacheData.DataDir
@@ -463,6 +474,9 @@ func OpenGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []
 func openGameData(dataDir *stingray.DataDir, hashStrings []string, thinhashes []string, language stingray.ThinHash, cache CacheData) (*App, error) {
 	var err error
 	trace("OpenDataDir done")
+	if dataDir.IsHD1 {
+		return openHD1GameData(dataDir, hashStrings, thinhashes, language, cache), nil
+	}
 	hashesMap := make(map[stingray.Hash]string)
 	for _, h := range hashStrings {
 		hashesMap[stingray.Sum(h)] = h
@@ -898,6 +912,8 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			} else {
 				extr = extr_wwise.ConvertBnk
 			}
+		case "timpani_bank": // fork (FORK.md 125): Helldivers 1
+			extr = extr_timpani.ExtractBank
 		case "material":
 			if extrFormat == "folder" {
 				extr = extr_material.ConvertToFolder
@@ -966,6 +982,9 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			extr = extr_physics.ExtractCollision(extrFormat != "json") // fork (FORK.md 211)
 		case "font": // fork (FORK.md 212)
 			extr = extr_gamedata.Font
+			if a.DataDir.IsHD1 { // fork (FORK.md 130)
+				extr = extr_bitmapfont.Extract
+			}
 		case "texture_atlas":
 			extr = extr_gamedata.Atlas
 		case "camera_shake": // fork (FORK.md 213)

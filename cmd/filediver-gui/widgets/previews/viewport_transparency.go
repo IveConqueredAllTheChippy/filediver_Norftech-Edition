@@ -14,6 +14,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/materials"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/hd1"
 	"github.com/xypwn/filediver/stingray/unit/material"
 )
 
@@ -57,6 +58,12 @@ const (
 	seeThroughSurface
 	// seeThroughDecal: decal boxes of levels and prefabs (FORK.md 155), drawn by drawDecals.
 	seeThroughDecal
+	// seeThroughHD1: see-through and glowing materials of the first Helldivers game
+	// (FORK.md 133), drawn by materials.HD1Material, which outputs premultiplied colour;
+	// always on, because it is how the game draws them.
+	seeThroughHD1
+	// seeThroughHD1Projector: decal boxes of that game (hd1_projectors.go, FORK.md 254).
+	seeThroughHD1Projector
 )
 
 func (k seeThroughKind) String() string {
@@ -77,6 +84,10 @@ func (k seeThroughKind) String() string {
 		return "surface"
 	case seeThroughDecal:
 		return "decal"
+	case seeThroughHD1:
+		return "hd1"
+	case seeThroughHD1Projector:
+		return "hd1 projector"
 	}
 	return "opaque"
 }
@@ -180,6 +191,15 @@ func seeThroughKindOf(slot, matName, baseName string) seeThroughKind {
 
 // materialSeeThroughKind classifies one loaded material group.
 func materialSeeThroughKind(slot string, materialName stingray.Hash, mat *material.Material, lookupHash func(stingray.Hash) string) seeThroughKind {
+	if materials.IsHD1Projector(mat) {
+		return seeThroughHD1Projector
+	}
+	if blend, ok := materials.HD1Blend(mat); ok {
+		if blend == hd1.BlendAlpha || blend == hd1.BlendGlow {
+			return seeThroughHD1
+		}
+		return seeThroughNone
+	}
 	if materials.IsShieldMaterial(mat) {
 		return seeThroughShield
 	}
@@ -217,6 +237,9 @@ func (pv *UnitPreviewState) loadedSeeThroughKind(slot string, materialName sting
 	kind := materialSeeThroughKind(slot, materialName, mat, pv.lookupHash)
 	if mat == nil || materials.IsPlanetMaterial(mat) {
 		return kind // planets are drawn solid by their own shader (FORK.md 222)
+	}
+	if _, ok := materials.HD1Blend(mat); ok || materials.IsHD1Projector(mat) {
+		return kind // the first game's materials say it themselves (FORK.md 133)
 	}
 	look, ok := pv.ml.BaseLook(mat.BaseMaterial)
 	if !ok {
@@ -263,7 +286,7 @@ func (k seeThroughKind) active() bool {
 		return viewportSeeThrough && viewportSeeThroughFX
 	case seeThroughShield:
 		return viewportShields
-	case seeThroughCritter, seeThroughGlowFX, seeThroughDecal:
+	case seeThroughCritter, seeThroughGlowFX, seeThroughDecal, seeThroughHD1, seeThroughHD1Projector:
 		return true
 	}
 	return false
@@ -278,7 +301,7 @@ func (k seeThroughKind) shownAtLoad(nameShown bool) bool {
 	if k == seeThroughShield {
 		return viewportShields
 	}
-	if k == seeThroughCritter || k == seeThroughGlowFX {
+	if k == seeThroughCritter || k == seeThroughGlowFX || k == seeThroughHD1 || k == seeThroughHD1Projector {
 		return true
 	}
 	return nameShown || k.active()
@@ -298,7 +321,7 @@ func (pv *UnitPreviewState) syncSeeThrough() {
 					if m == nil || i >= len(obj.seeThrough) || obj.seeThrough[i] == seeThroughNone {
 						continue
 					}
-					if k := obj.seeThrough[i]; k == seeThroughCritter || k == seeThroughGlowFX || k == seeThroughDecal {
+					if k := obj.seeThrough[i]; k == seeThroughCritter || k == seeThroughGlowFX || k == seeThroughDecal || k == seeThroughHD1 || k == seeThroughHD1Projector {
 						continue // always drawn by the pass
 					}
 					if obj.seeThrough[i] == seeThroughShield {
@@ -440,6 +463,7 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 	gl.DepthMask(false)
 	materials.SeeThroughPass, materials.GlassOpacityScale = true, viewportGlassOpacity/defaultGlassOpacity
 	defer func() { materials.SeeThroughPass = false }()
+	pv.drawHD1Projectors(items, model, view, projection, viewPosition)
 	for _, it := range items {
 		obj := pv.objects[it.fileID][it.mesh]
 		pv.updateBones(it.fileID, obj.matrix, obj.skinMap)
@@ -450,7 +474,7 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 				continue
 			}
 			kind := obj.seeThrough[group]
-			if !kind.active() || (kind == seeThroughAdditive) != it.additive {
+			if !kind.active() || kind == seeThroughHD1Projector || (kind == seeThroughAdditive) != it.additive {
 				continue
 			}
 			m := obj.materials[group]
@@ -464,8 +488,9 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 			case seeThroughTranslucent:
 				gl.BlendColor(0, 0, 0, translucentOpacity)
 				gl.BlendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
-			case seeThroughCritter, seeThroughGlowFX, seeThroughSurface:
-				// premultiplied colour from shaders/critter.frag (FORK.md 94) and glowfx.frag (114), surface.frag (163)
+			case seeThroughCritter, seeThroughGlowFX, seeThroughSurface, seeThroughHD1:
+				// premultiplied colour from shaders/critter.frag (FORK.md 94) and glowfx.frag (114),
+				// surface.frag (163) or hd1.frag (133)
 				gl.BlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 			case seeThroughShield:
 				// premultiplied glow from shaders/shield.frag

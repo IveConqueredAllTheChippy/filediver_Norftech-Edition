@@ -860,6 +860,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		}
 	}()
 
+	if isHD1Material(mat) {
+		// fork (FORK.md 125): the first game's materials have shaders of their own
+		toReturn, ok := existing.(*HD1Material)
+		if existing == nil || !ok || toReturn.look != hd1LookOf(mat) {
+			toReturn = NewHD1Material(id, name, shown, mat)
+			err = toReturn.Generate()
+		}
+
+		ml.updateHD1Material(toReturn, mat)
+		return toReturn
+	}
+
 	if IsShieldMaterial(mat) {
 		// fork (FORK.md 71): energy shields draw as a see-through glow
 		toReturn, ok := existing.(*ShieldMaterial)

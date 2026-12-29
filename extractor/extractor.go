@@ -15,7 +15,7 @@ import (
 type ExtractFunc func(ctx *Context) error
 
 func extractByType(ctx *Context, typ stingray.DataType, extension string) error {
-	r, err := ctx.Open(ctx.FileID(), typ)
+	r, err := ctx.OpenRaw(ctx.FileID(), typ)
 	if err != nil {
 		return err
 	}
@@ -55,7 +55,7 @@ func extractCombined(ctx *Context, extension string) error {
 	defer out.Close()
 
 	for _, typ := range [3]stingray.DataType{stingray.DataMain, stingray.DataStream, stingray.DataGPU} {
-		r, err := ctx.Open(ctx.FileID(), typ)
+		r, err := ctx.OpenRaw(ctx.FileID(), typ)
 		if err == stingray.ErrFileDataTypeNotExist {
 			continue
 		}
@@ -74,7 +74,7 @@ func extractCombined(ctx *Context, extension string) error {
 func ExtractFuncRaw(extension string) ExtractFunc {
 	return func(ctx *Context) error {
 		for _, typ := range [3]stingray.DataType{stingray.DataMain, stingray.DataStream, stingray.DataGPU} {
-			if ctx.Exists(ctx.FileID(), typ) {
+			if ctx.ExistsRaw(ctx.FileID(), typ) {
 				if err := extractByType(ctx, typ, extension); err != nil {
 					return err
 				}
