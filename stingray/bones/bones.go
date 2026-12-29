@@ -11,6 +11,7 @@ import (
 type Info struct {
 	NameMap map[stingray.ThinHash]string
 	Hashes  []stingray.ThinHash
+	Path    stingray.Hash // of the .bones file, when the loader knows it (fork)
 }
 
 /*func PlayerBones(ctx *extractor.Context) (*Info, error) {

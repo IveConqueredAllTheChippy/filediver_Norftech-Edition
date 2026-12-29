@@ -47,6 +47,9 @@ func LoadBoneMap(ctx *extractor.Context, unitInfo *unit.Info) (*bones.Info, erro
 	}
 
 	boneInfo, err := bones.LoadBones(bonesMainR)
+	if boneInfo != nil {
+		boneInfo.Path = unitInfo.BonesHash
+	}
 	return boneInfo, err
 }
 

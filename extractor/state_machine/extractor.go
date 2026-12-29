@@ -168,7 +168,7 @@ func addState(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, 
 			continue
 		}
 		if _, contains := animationMap[path]; !contains {
-			animationIdx, err := animation.AddAnimationOpts(ctx, doc, boneInfo, path, animation.Options{Parts: parts[path]})
+			animationIdx, err := animation.AddAnimationOpts(ctx, doc, boneInfo, path, animation.Options{Parts: parts[path], Additive: state.Additive})
 			if err != nil {
 				return nil, err
 			}

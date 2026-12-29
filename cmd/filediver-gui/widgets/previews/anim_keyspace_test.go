@@ -51,7 +51,7 @@ func TestKeySpaceAncestor(t *testing.T) {
 	// The Bile Titan's aoe case: the leg is keyed in root's space.
 	_, boss, legRest := keySpacePlayer(mgl32.Vec3{}, mgl32.QuatIdent())
 	inRoot := boss.Mul4(legRest)
-	a, _, _ := keySpacePlayer(inRoot.Col(3).Vec3(), rotationOf(inRoot))
+	a, _, _ := keySpacePlayer(inRoot.Col(3).Vec3(), animation.PoseOf(inRoot).Rotation)
 	a.findKeySpaces()
 	if len(a.keySpace) != 3 || a.keySpace[2] != 0 || a.keySpace[1] != -1 {
 		t.Fatalf("keySpace = %v, want [-1 -1 0]", a.keySpace)
@@ -66,7 +66,7 @@ func TestKeySpaceAncestor(t *testing.T) {
 func TestKeySpaceParent(t *testing.T) {
 	// An ordinary clip keys the leg under boss: nothing changes.
 	_, _, legRest := keySpacePlayer(mgl32.Vec3{}, mgl32.QuatIdent())
-	a, _, _ := keySpacePlayer(legRest.Col(3).Vec3(), rotationOf(legRest))
+	a, _, _ := keySpacePlayer(legRest.Col(3).Vec3(), animation.PoseOf(legRest).Rotation)
 	a.findKeySpaces()
 	if len(a.keySpace) != 0 {
 		t.Fatalf("keySpace = %v, want none", a.keySpace)

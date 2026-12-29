@@ -105,6 +105,9 @@ type Options struct {
 	// Parts is what the states that play the clip write to the pose. Channels the game
 	// ignores are left out (FORK.md 173).
 	Parts animation.WriteParts
+	// Additive says that a state adds the clip to a pose, for the rare clip that does not
+	// look additive itself (the bomb backpack's spin).
+	Additive bool
 }
 
 // AddAnimationScoped is AddAnimation restricted to the nodes in scope (nil: whole document),
@@ -185,7 +188,16 @@ func AddAnimationOpts(ctx *extractor.Context, doc *gltf.Document, boneInfo *bone
 	if err != nil {
 		return 0, fmt.Errorf("could not read the keys of animation %v: %v", path.String(), err)
 	}
-	additive := animInfo.IsAdditive()
+	additive := animInfo.IsAdditive() || opts.Additive
+	if len(tracks) != len(boneInfo.Hashes) {
+		// made for a sibling skeleton: use that one's bone order (FORK.md 119, 173)
+		if src := siblingBones(ctx, boneInfo, len(tracks)); src != nil {
+			boneInfo = src
+		}
+	}
+	if !additive {
+		poseInParentSpace(doc, boneInfo, tracks, animInfo.Header.AnimationLength, opts.Scope)
+	}
 
 	extras, ok := doc.Extras.(map[string]any)
 	if !ok {
@@ -205,7 +217,7 @@ func AddAnimationOpts(ctx *extractor.Context, doc *gltf.Document, boneInfo *bone
 	samplers := make([]*gltf.AnimationSampler, 0)
 	channels := make([]*gltf.Channel, 0)
 	gltfConvertQuat := mgl32.QuatRotate(mgl32.DegToRad(-90), mgl32.Vec3([3]float32{1, 0, 0}))
-	for boneIdx := uint32(0); boneIdx < animInfo.Header.BoneCount; boneIdx += 1 {
+	for boneIdx := range uint32(min(len(tracks), len(boneInfo.Hashes))) {
 		targetNode, err := getTargetNode(doc, boneInfo, boneIdx, opts.Scope)
 		if err != nil {
 			ctx.Warnf("writing gltf animation %v: %v", path.String(), err)

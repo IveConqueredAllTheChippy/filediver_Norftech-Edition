@@ -6,6 +6,8 @@ package previews
 
 import (
 	"github.com/go-gl/mathgl/mgl32"
+
+	"github.com/xypwn/filediver/stingray/animation"
 )
 
 // trackFor is the clip track that drives skeleton node idx (-1: none).
@@ -20,18 +22,8 @@ func (a *AnimationPreview) trackFor(idx int) int {
 	return target
 }
 
-// keySpaceMaxUp is how many ancestors above the parent findKeySpaces tries.
-const keySpaceMaxUp = 3
-
-// findKeySpaces finds the tracks a clip keys in an ancestor's space rather than the parent's.
-// Some clips do this for a few bones: the Bile Titan's aoe attacks key its four upper legs
-// against root, not boss, so the legs stay planted while the body rises. Played under
-// boss they fly about 9 m off and drag the mesh into streaks. The clip says nothing about
-// it, so the first key tells: it misses the rest pose under the parent by far, and fits
-// the rest pose moved into an ancestor's space almost exactly (the titan's legs: 9 m off
-// under boss, 5 mm under root). Only the position tells: the rotation is the clip's own
-// pose of the bone (the aoe legs turn up to 56° from rest). Ordinary clips (the walk, the
-// barrage attacks) fit under the parent and keep it.
+// findKeySpaces finds the tracks a clip keys in an ancestor's space rather than the
+// parent's, see [animation.KeySpace]. Ordinary clips have none.
 func (a *AnimationPreview) findKeySpaces() {
 	a.keySpaceDirty = false
 	a.keySpace = a.keySpace[:0]
@@ -70,32 +62,8 @@ func (a *AnimationPreview) ancestorFit(idx int, keyT mgl32.Vec3) (int, bool) {
 		}
 		return p
 	}
-	rest := a.skeleton[idx].RestLocal
-	dParent := keyT.Sub(rest.Col(3).Vec3()).Len()
-	if dParent < 0.1 {
-		return -1, false
-	}
-	// Two ways up: the ancestors at rest (the titan's legs), and the ancestors at their own
-	// first key (the destroyer's thruster shrouds, keyed with the hull 7 km away).
-	mRest, mKey := rest, rest
-	p := parentOf(idx)
-	for up := 0; up < keySpaceMaxUp && p >= 0; up++ {
-		gp := parentOf(p)
-		if gp < 0 {
-			break
-		}
-		mRest = a.skeleton[p].RestLocal.Mul4(mRest)
-		mKey = a.firstLocal(p).Mul4(mKey)
-		tol := max(0.01, 0.01*keyT.Len())
-		for _, m := range []mgl32.Mat4{mRest, mKey} {
-			d := keyT.Sub(m.Col(3).Vec3()).Len()
-			if d <= tol && dParent > 10*d {
-				return gp, true
-			}
-		}
-		p = gp
-	}
-	return -1, false
+	rest := func(i int) mgl32.Mat4 { return a.skeleton[i].RestLocal }
+	return animation.KeySpace(idx, keyT, parentOf, rest, a.firstLocal)
 }
 
 // firstLocal is node i's local transform at the clip's first key (its rest pose if the clip
@@ -105,21 +73,5 @@ func (a *AnimationPreview) firstLocal(i int) mgl32.Mat4 {
 	if t < 0 || t >= len(a.tracks) {
 		return a.skeleton[i].RestLocal
 	}
-	b := &a.tracks[t]
-	return mgl32.Translate3D(b.Position.Keys[0].Value.Vec3().Elem()).
-		Mul4(b.Rotation.QuatAt(0).Mat4()).
-		Mul4(mgl32.Scale3D(b.Scale.Keys[0].Value.Vec3().Elem()))
-}
-
-// rotationOf is the rotation of m with any scale taken out.
-func rotationOf(m mgl32.Mat4) mgl32.Quat {
-	r := mgl32.Mat3{}
-	for c := 0; c < 3; c++ {
-		col := m.Col(c).Vec3()
-		if l := col.Len(); l > 0 {
-			col = col.Mul(1 / l)
-		}
-		r.SetCol(c, col)
-	}
-	return mgl32.Mat4ToQuat(r.Mat4())
+	return a.tracks[t].At(0).Mat4()
 }
