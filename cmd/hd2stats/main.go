@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -30,7 +29,6 @@ import (
 	"github.com/ncruces/zenity"
 	"github.com/skratchdot/open-golang/open"
 	"github.com/xypwn/filediver/app"
-	"github.com/xypwn/filediver/appicons"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imgui_wrapper"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
@@ -334,11 +332,8 @@ func main() {
 		WindowMinSize: imgui.NewVec2(400, 250),
 		OnInitWindow:  s.onInitWindow,
 		OnDraw:        s.onDraw,
-		Icons: []image.Image{
-			appicons.Icon128Img(), appicons.Icon64Img(), appicons.Icon48Img(),
-			appicons.Icon32Img(), appicons.Icon24Img(), appicons.Icon16Img(),
-		},
-		IniFilename: filepath.Join(iniDir, "imgui.ini"),
+		Icons:         windowIcons(),
+		IniFilename:   filepath.Join(iniDir, "imgui.ini"),
 	}); err != nil {
 		onError(err)
 	}

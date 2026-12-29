@@ -175,6 +175,8 @@ turn_speed_vertical	+	"Vertical turn speed in degrees per second"
 horizontal_limit_max	=	turret arc
 horizontal_limit_min	=	turret arc
 vertical_limit_max	=	turret arc
+vertical_limit_min	=	turret arc
+stamina_cost_per_swing	-	stamina a melee swing costs
 ratio_exponent	=	turret movement shape
 hover_height	=	"The enemy aims to hover this far above ground"
 min_delay	=	decay timing
