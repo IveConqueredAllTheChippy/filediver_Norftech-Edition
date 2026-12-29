@@ -1,4 +1,6 @@
 #version 430 core
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
 // The glow of the air around the globe, added over what is behind it.
 in vec2 ndc;
 out vec4 color;
@@ -12,10 +14,7 @@ uniform vec3 sun;
 uniform vec3 atmosphere;
 uniform vec3 background; // linear
 
-vec3 toScreen(vec3 c) {
-	c = clamp(c, 0.0, 1.0);
-	return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308)));
-}
+#include "screencolor.glsl"
 
 void main() {
 	vec4 far = inverse_view_projection * vec4(ndc, 1.0, 1.0);

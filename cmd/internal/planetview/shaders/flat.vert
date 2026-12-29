@@ -1,4 +1,6 @@
 #version 430 core
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
 layout(location = 0) in vec2 place;
 layout(location = 1) in vec3 direction; // on the unturned globe
 uniform vec4 fit; // scale xy, offset xy

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
 // The Helldivers 2 ship hologram planet, drawn from the game's own textures and settings.
 // The surface follows the game's mission_planet_hologram shader (as read from the
 // 2024-02-08 build); lighting strength, line widths and city marks are this program's choice.
@@ -166,10 +168,6 @@ vec3 planetSurface(Spot q, vec3 view, vec3 sun, bool flat_map) {
 	return col + sat((fres - 0.05) * (ndg + 0.4663)) * atmosphere * sun_strength * 0.5;
 }
 
-vec3 toScreen(vec3 c) {
-	c = sat(c);
-	return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308)));
-}
 
 vec4 cellRow(int cell, int row) { return texelFetch(cells, ivec2(cell, row), 0); }
 

@@ -49,6 +49,7 @@ type Planet struct {
 	TableName string
 	Material  string // hologram material, without its folder
 	Layout    uint32
+	Ball      string // the small ball's look on the galaxy map, see ballMaterial
 	Cities    []City
 }
 
@@ -355,7 +356,7 @@ var LoadCatalog = sync.OnceValues(func() (*Catalog, error) {
 		return nil, fmt.Errorf("region layouts: %w", err)
 	}
 	c := &Catalog{Layouts: layouts}
-	rows, err := tsvRows(planetsTSV, 4)
+	rows, err := tsvRows(planetsTSV, 5)
 	if err != nil {
 		return nil, fmt.Errorf("planet list: %w", err)
 	}
@@ -367,7 +368,7 @@ var LoadCatalog = sync.OnceValues(func() (*Catalog, error) {
 		if layouts[uint32(id)] == nil {
 			return nil, fmt.Errorf("planet list: %v has an unknown layout %v", f[0], id)
 		}
-		c.Planets = append(c.Planets, &Planet{Name: f[0], TableName: f[1], Material: f[2], Layout: uint32(id)})
+		c.Planets = append(c.Planets, &Planet{Name: f[0], TableName: f[1], Material: f[2], Layout: uint32(id), Ball: f[4]})
 	}
 	rows, err = tsvRows(citiesTSV, 5)
 	if err != nil {

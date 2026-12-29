@@ -79,7 +79,9 @@ type Window struct {
 	icon     uint32
 	iconRef  imgui.TextureRef
 
-	flat bool // flat map instead of the globe
+	flat   bool // flat map instead of the globe
+	galaxy bool // galaxy map instead of a planet
+	gx     galaxyView
 
 	// Globe camera: the place under it, the distance in globe radii.
 	lat, lon, distance float64
@@ -135,7 +137,9 @@ func (w *Window) init() {
 	w.meshKey = [2]int{-1, 0}
 	w.look = surface{Sun: 2.2, Ambient: 0.12, Relief: 1, ShowRegions: true, ShowCities: true, MarkedCell: -1, PickedCity: -1, LineScale: 1}
 	w.showLabels = true
+	w.gx.init()
 	if w.planet == nil {
+		w.galaxy = true // the way in; a planet opens from there
 		w.SetPlanet(w.catalog.Find(favourites[0]))
 	}
 }
@@ -221,12 +225,15 @@ func (w *Window) load(src *Source) {
 
 // Loading reports whether the shown planet is still being read.
 func (w *Window) Loading() bool {
+	if w.galaxy {
+		return !w.gx.ready()
+	}
 	return w.planet == nil || (w.loadErr == nil && w.loadedOf != w.planet.Material)
 }
 
 // Err is the reason nothing can be shown, if any.
 func (w *Window) Err() error {
-	for _, err := range []error{w.catalogErr, w.rErr, w.loadErr} {
+	for _, err := range []error{w.catalogErr, w.rErr, w.loadErr, w.gx.err} {
 		if err != nil {
 			return err
 		}
@@ -410,7 +417,11 @@ func (w *Window) Draw(src *Source) {
 			imgui.TextWrapped("Open the game folder first: the planets are drawn from the game's own textures.")
 		} else {
 			w.load(src)
-			w.drawView(src)
+			if w.galaxy {
+				w.drawGalaxy(src)
+			} else {
+				w.drawView(src)
+			}
 		}
 	}
 	imgui.EndChild()
@@ -423,6 +434,9 @@ func (w *Window) drawList() {
 	row := func(p *Planet, id string) {
 		if imgui.SelectableBoolV(p.DisplayName()+"##"+id+p.TableName, p == w.planet, 0, imgui.NewVec2(0, 0)) {
 			w.SetPlanet(p)
+			if w.galaxy && !w.gx.goTo(p) {
+				w.galaxy = false // not on the map
+			}
 		}
 		if imgui.IsItemHovered() {
 			tip := p.TypeName()
@@ -464,14 +478,22 @@ func (w *Window) matches(p *Planet, q string) bool {
 }
 
 func (w *Window) drawToolbar() {
-	if imgui.RadioButtonBool("Globe", !w.flat) {
-		w.flat = false
+	if imgui.RadioButtonBool("Galaxy", w.galaxy) {
+		w.galaxy = true
 	}
 	imgui.SameLine()
-	if imgui.RadioButtonBool("Flat map", w.flat) {
-		w.flat = true
+	if imgui.RadioButtonBool("Globe", !w.galaxy && !w.flat) {
+		w.galaxy, w.flat = false, false
 	}
 	imgui.SameLine()
+	if imgui.RadioButtonBool("Flat map", !w.galaxy && w.flat) {
+		w.galaxy, w.flat = false, true
+	}
+	imgui.SameLine()
+	if w.galaxy {
+		w.gx.drawToolbar()
+		return
+	}
 	if imgui.Button(fnt.I.Visibility + " Show") {
 		imgui.OpenPopupStr("planet options")
 	}
@@ -816,6 +838,9 @@ type Shot struct {
 	Lat, Lon   float64 // degrees; NaN keeps the planet's own view
 	Distance   float64 // globe radii, 0 keeps the default
 	Parts      int     // wedges or turns, 0 keeps the default
+	Galaxy     bool    // the galaxy map, with Planet marked if given
+	Date       string  // day of the war on the galaxy map, YYYY-MM-DD
+	Zoom, Tilt float64 // galaxy map: 1 shows all of it; degrees; NaN keeps the default
 	Plain      bool    // no regions, cities or names
 	Graticule  bool
 	Still      bool // the mouse marks nothing
@@ -833,6 +858,12 @@ func (w *Window) Apply(s Shot) error {
 			return fmt.Errorf("no planet is called %q", s.Planet)
 		}
 		w.SetPlanet(p)
+	}
+	w.galaxy = s.Galaxy
+	if s.Galaxy {
+		if err := w.gx.apply(s, w.planet); err != nil {
+			return err
+		}
 	}
 	w.showTable, w.still = s.Table, s.Still
 	if w.flat = s.Projection != ""; w.flat {
@@ -869,6 +900,7 @@ func (w *Window) Picture() *image.NRGBA { return w.r.picture() }
 
 // Delete frees the GPU objects.
 func (w *Window) Delete() {
+	w.gx.delete()
 	if w.r != nil {
 		w.r.delete()
 		w.r = nil

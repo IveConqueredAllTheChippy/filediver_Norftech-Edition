@@ -31,10 +31,12 @@ var planetTextures = []string{
 	"continents_LUT", "emissive_planet", "hologram_pattern", "continents",
 }
 
-var planetSettings = []struct {
+type setting struct {
 	name string
 	size int
-}{
+}
+
+var planetSettings = []setting{
 	{"tile_factor", 1}, {"tile_factor_noise", 1}, {"displace_uvs", 1}, {"emissive_planet_tiling", 1},
 	{"color_variation_highland", 1}, {"color_variation_lowland", 1}, {"river_amount", 1}, {"river_smooth", 1},
 	{"civilization_amount", 1}, {"emissive_intensity", 1},

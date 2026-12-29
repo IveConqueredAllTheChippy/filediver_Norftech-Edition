@@ -1,4 +1,6 @@
 #version 430 core
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
 // The globe is not a mesh: each pixel's ray is met with an exact ball, so its edge is
 // round at any size.
 in vec2 ndc;
@@ -12,6 +14,7 @@ uniform float radius;
 uniform mat3 world_to_planet;
 uniform vec3 sun; // world
 
+#include "screencolor.glsl"
 #include "planet.glsl"
 
 void main() {
