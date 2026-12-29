@@ -196,6 +196,7 @@ func AddAnimationOpts(ctx *extractor.Context, doc *gltf.Document, boneInfo *bone
 		}
 	}
 	if !additive {
+		fromOldRig(doc, boneInfo, tracks, opts.Scope)
 		poseInParentSpace(doc, boneInfo, tracks, animInfo.Header.AnimationLength, opts.Scope)
 	}
 

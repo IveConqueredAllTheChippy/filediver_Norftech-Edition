@@ -25,6 +25,18 @@ func siblingBones(ctx *extractor.Context, own *bones.Info, tracks int) *bones.In
 	})
 }
 
+// fromOldRig converts the tracks of a clip made for an older skeleton of the unit, see
+// [animation.FromOldRig] (FORK.md 178).
+func fromOldRig(doc *gltf.Document, boneInfo *bones.Info, tracks []animation.BoneTracks, scope map[uint32]bool) {
+	rest := make([]mgl32.Vec3, len(boneInfo.Hashes))
+	for i := range rest {
+		if n, err := getTargetNode(doc, boneInfo, uint32(i), scope); err == nil {
+			rest[i] = doc.Nodes[n].Translation
+		}
+	}
+	animation.FromOldRig(tracks, boneInfo.Hashes, rest)
+}
+
 // keySpaceRate is how densely a bone keyed in an ancestor's space is written, per second.
 const keySpaceRate = 60
 

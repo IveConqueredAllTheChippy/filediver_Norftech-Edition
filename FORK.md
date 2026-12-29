@@ -902,7 +902,14 @@ Then upstream master was merged in, and on top of that:
 177. **The window draws on virtual screens**: Xvfb and some remote desktops report 0 Hz and the window
     stayed black.
     Left as they are: destroyer departure alt0 (the clip moves the hull 7 km from its thruster parts, a
-    cutscene trick) and the pre-release Illusionist's lift_throw_right (made for an older skeleton).
+    cutscene trick).
+178. **Clips made for an older skeleton play right**: 23 cut Helldiver clips (civilian car, cyborg truck,
+    hulk and turret, stratagem launcher, three sync deaths, the pathfinder rifle's reload; 13 of them are
+    still in the live files) and two of the pre-release Illusionist were made before their skeletons were
+    rebuilt with the same bones turned another way, and twisted the body into streaks. The clips carry
+    enough of the old skeleton to work out how every bone was turned
+    (`stingray/animation/oldrig.go`, table in `oldrig.txt`); preview and export convert them. The driver_turn
+    clip, moved over to the new skeleton without its hub bone, is mended too. No other clip is touched.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

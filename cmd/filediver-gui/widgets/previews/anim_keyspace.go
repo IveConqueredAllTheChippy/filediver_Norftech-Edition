@@ -7,6 +7,7 @@ package previews
 import (
 	"github.com/go-gl/mathgl/mgl32"
 
+	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
 )
 
@@ -27,6 +28,7 @@ func (a *AnimationPreview) trackFor(idx int) int {
 func (a *AnimationPreview) findKeySpaces() {
 	a.keySpaceDirty = false
 	a.keySpace = a.keySpace[:0]
+	a.convertOldRig()
 	if a.blend != nil || a.additive || len(a.skeleton) == 0 {
 		return
 	}
@@ -49,6 +51,33 @@ func (a *AnimationPreview) findKeySpaces() {
 	}
 	if found {
 		a.keySpace = space
+	}
+}
+
+// convertOldRig makes a clip that was made for an older skeleton fit the current one, see
+// [animation.FromOldRig]. It is no older clip any more afterwards.
+func (a *AnimationPreview) convertOldRig() {
+	if a.additive {
+		return
+	}
+	convert := func(tracks []animation.BoneTracks) {
+		names := make([]stingray.ThinHash, len(tracks))
+		rest := make([]mgl32.Vec3, len(tracks))
+		for idx := range a.skeleton {
+			if t := a.trackFor(idx); t >= 0 && t < len(names) {
+				names[t] = a.skeleton[idx].NameHash
+				rest[t] = a.skeleton[idx].RestLocal.Col(3).Vec3()
+			}
+		}
+		if animation.FromOldRig(tracks, names, rest) {
+			a.oldRig = true
+		}
+	}
+	convert(a.tracks)
+	if a.blend != nil {
+		for _, c := range a.blend.clips {
+			convert(c.tracks)
+		}
 	}
 }
 
