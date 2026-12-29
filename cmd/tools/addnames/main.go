@@ -54,7 +54,7 @@ import (
 const thinSection = "// Found by name guessing (IveConqueredAllTheChippy's HD2 tools fork), added with cmd/tools/addnames"
 
 var (
-	reName  = regexp.MustCompile(`^[A-Za-z0-9_./\-]+$`)
+	reName  = regexp.MustCompile(`^[A-Za-z0-9_./:\-]+$`)
 	reHex64 = regexp.MustCompile(`^(0x)?[0-9a-fA-F]{16}$`)
 	reHex32 = regexp.MustCompile(`^(0x)?[0-9a-fA-F]{8}$`)
 	reDec   = regexp.MustCompile(`^[0-9]{1,10}$`)
