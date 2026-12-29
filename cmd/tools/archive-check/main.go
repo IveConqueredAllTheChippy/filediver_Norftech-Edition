@@ -41,7 +41,25 @@ func main() {
 	list := flag.Bool("list", false, "list the archive's builds and exit")
 	compare := flag.String("compare", "", "with -build: compare it with this other build; reads a sample of the files whose content ID differs and reports how many really changed")
 	history := flag.Int("history", 0, "scan the version history of the first N builds (as the Filediver GUI does) and print statistics, then exit")
+	index := flag.String("index", "", "make the index of which builds hold a file (FORK.md 202), save it to this file, check it against the file tables of -verify builds and print statistics, then exit")
+	verify := flag.String("verify", "", "with -index: comma separated builds to check")
+	caches := flag.String("caches", "", "open the comma separated builds with and without their caches (FORK.md 201), kept in the folder given with -cachedir, and print the times, then exit")
+	cacheDir := flag.String("cachedir", "", "folder for -caches")
 	flag.Parse()
+	if *storeDir != "" && (*index != "" || *caches != "") {
+		var err error
+		if *index != "" {
+			err = makeIndex(*storeDir, *index, splitList(*verify))
+		}
+		if err == nil && *caches != "" {
+			err = timeCaches(*storeDir, *cacheDir, splitList(*caches))
+		}
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if *storeDir == "" {
 		flag.Usage()
 		os.Exit(2)

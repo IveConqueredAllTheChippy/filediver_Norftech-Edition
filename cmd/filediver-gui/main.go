@@ -195,7 +195,10 @@ type guiApp struct {
 	isCompanionOpen     bool
 	usedIn              usedInWindow // fork item 85 (used_in.go)
 	isUsedInOpen        bool
-	closeRequested      bool // close Filediver at the next frame
+	allBuilds           allBuildsWindow // FORK.md 202 (all_builds.go)
+	isAllBuildsOpen     bool
+	cachesPanel         cachesPanel // FORK.md 203 (caches_panel.go)
+	closeRequested      bool        // close Filediver at the next frame
 
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
@@ -447,6 +450,8 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 		if err := a.preferences.Load(a.preferencesPath); err != nil {
 			return fmt.Errorf("loading preferences: %w", err)
 		}
+		applyBuildCacheLimit(a.preferences.BuildCacheMB) // FORK.md 201
+		a.versions.cacheDir = a.cacheDir
 		// fork item 80: the table key file chosen in Game Stats (the environment variable wins)
 		if os.Getenv(tablekey.EnvVar) == "" && a.preferences.TableKeyFile != "" {
 			os.Setenv(tablekey.EnvVar, a.preferences.TableKeyFile)
@@ -733,6 +738,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawPatchExporterWindow()
 	a.drawCompanionWindow()
 	a.drawUsedInWindow()
+	a.drawAllBuildsWindow()
 	if a.closeRequested {
 		state.WindowShouldClose = true
 	}
@@ -870,6 +876,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(patchExporterWindowTitle, "", &a.isPatchExporterOpen, true)
 			imgui.MenuItemBoolPtrV(companionWindowTitle, "", &a.isCompanionOpen, true)
 			imgui.MenuItemBoolPtrV(usedInWindowTitle, "", &a.isUsedInOpen, true)
+			imgui.MenuItemBoolPtrV(allBuildsWindowTitle, "", &a.isAllBuildsOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {
@@ -1518,6 +1525,7 @@ func (a *guiApp) drawMetadataWindow() {
 				imgui.SetItemTooltip("Show the readable fields, names, text and hex of this file instead of its preview")
 			}
 			a.drawUsedInButton(a.preview.CanShowInspect())
+			a.drawAllBuildsButton()
 			widgets.FileMetadata(a.gameData.Metadata[a.preview.ActiveID()], a.gameData.LookupHash, a.gameData.LookupThinHash)
 		} else {
 			imgui.PushTextWrapPos()
@@ -1799,9 +1807,12 @@ resolutions may cause low frame rates and poor responsiveness.`)
 		}
 		imgui.SetItemTooltip(fnt.I.Warning + " FFmpeg produces video artifacts (right-click for more info)")
 
+		a.drawCachesPanel()
+
 		imgui.BeginDisabledV(a.preferences == a.defaultPreferences)
 		if imgui.ButtonV(fnt.I.Undo+" Reset all preferences", imgui.NewVec2(imgui.ContentRegionAvail().X, 0)) {
 			a.preferences = a.defaultPreferences
+			applyBuildCacheLimit(a.preferences.BuildCacheMB)
 			previews.SetViewportLook(a.preferences.ViewportLighting)
 			previews.SetViewportSeeThrough(a.preferences.ViewportSeeThrough)
 			previews.SetViewportSeeThroughEffects(!a.preferences.ViewportSeeThroughNoFX)

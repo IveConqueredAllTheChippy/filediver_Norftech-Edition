@@ -23,6 +23,10 @@ type Query struct {
 	includes []string
 	excludes []string
 	isAscii  bool
+
+	// fork (FORK.md 200): lower-case copies for MatchesAnyLower
+	lowerIncludes []string
+	lowerExcludes []string
 }
 
 func NewQuery(query string) Query {
@@ -43,7 +47,52 @@ func NewQuery(query string) Query {
 		}
 		q.isAscii = q.isAscii && isAscii(s)
 	}
+	for _, s := range q.includes {
+		q.lowerIncludes = append(q.lowerIncludes, strings.ToLower(s))
+	}
+	for _, s := range q.excludes {
+		q.lowerExcludes = append(q.lowerExcludes, strings.ToLower(s))
+	}
 	return q
+}
+
+// Empty returns whether the query matches everything.
+func (q *Query) Empty() bool {
+	return len(q.includes) == 0 && len(q.excludes) == 0
+}
+
+// IsASCII returns whether all strs hold only ASCII characters.
+func IsASCII(strs ...string) bool {
+	return isAscii(strs...)
+}
+
+// MatchesAnyLower is [Query.MatchesAny] for targetWords that are already
+// lower-case; targetsASCII is [IsASCII] of them, worked out beforehand.
+// It gives the same answer, several times faster.
+func (q *Query) MatchesAnyLower(targetsASCII bool, targetWords ...string) bool {
+	if q.Empty() {
+		return true
+	}
+	if !q.isAscii || !targetsASCII {
+		return q.MatchesAny(targetWords...)
+	}
+	for _, word := range targetWords {
+		for _, queryWord := range q.lowerExcludes {
+			if strings.Contains(word, queryWord) {
+				return false
+			}
+		}
+	}
+nextWord:
+	for _, word := range targetWords {
+		for _, queryWord := range q.lowerIncludes {
+			if !strings.Contains(word, queryWord) {
+				continue nextWord
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func (q *Query) matchesAnyAscii(targetWords ...string) bool {

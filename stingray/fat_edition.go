@@ -25,27 +25,23 @@ func openDataDirFat(ctx context.Context, fsys fs.FS, dirPath string, onProgress 
 		Files:    make(map[FileID][]FileInfo),
 	}
 
-	for i, ent := range ents {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if onProgress != nil {
-			onProgress(i, len(ents))
-		}
-		if !ent.Type().IsRegular() {
-			continue
-		}
-		if path.Ext(ent.Name()) != "" {
-			continue
+	if err := inOrder(ctx, len(ents), tableReaders(), func(i int) (*Archive, error) {
+		ent := ents[i]
+		if !ent.Type().IsRegular() || path.Ext(ent.Name()) != "" {
+			return nil, nil
 		}
 		f, err := fsys.Open(ent.Name())
 		if err != nil {
 			return nil, err
 		}
-		ar, err := LoadArchive(ent.Name(), f)
-		f.Close()
-		if err != nil {
-			return nil, err
+		defer f.Close()
+		return LoadArchive(ent.Name(), f)
+	}, func(i int, ar *Archive) error {
+		if onProgress != nil {
+			onProgress(i, len(ents))
+		}
+		if ar == nil {
+			return nil
 		}
 		for _, fileData := range ar.Files {
 			var file FileInfo
@@ -59,6 +55,9 @@ func openDataDirFat(ctx context.Context, fsys fs.FS, dirPath string, onProgress 
 			dd.Files[fileData.ID] = append(dd.Files[fileData.ID], file)
 			dd.Archives[ar.ID] = append(dd.Archives[ar.ID], fileData.ID)
 		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 
 	return dd, nil

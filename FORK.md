@@ -877,6 +877,26 @@ Then upstream master was merged in, and on top of that:
     and pieces that share a mesh name keep the same file names on every bake. The shared armour detail
     texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
     not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
+200. **Faster file search**: the Browser's list is made from an index held in memory, so typing in the search
+    box no longer rebuilds everything for each letter. With 300,000 files a search takes about 10 ms instead of
+    300, an empty search box 2 ms instead of a second. The results and their order are the same. Search by
+    metadata skips files without the fields first.
+201. **Smaller caches of archived builds**: the caches of FORK 118 are compressed, split in file lists and search
+    data, and capped by size instead of number (300 MB, least recently used goes first; Preferences changes
+    it or turns them off). The versions slider uses the same ones. Nothing is written when the drive has less
+    than 2 GB left, and saved Used in indexes are capped at 200 MB.
+202. **All builds** (Tools menu, or the Builds button above a file's metadata): one list of every file of every
+    archived build, with the first and last build that has it. Search it by name or hash, filter by type, or
+    show only files that are not in the Browser's build, are gone from or new in the newest build, went
+    missing and came back, changed size, or are in one build only. A bar shows the builds that hold the
+    selected file; click one to preview the file from it. It works with the normal game folder open too, using
+    the archive opened last. The index is made once and later only new builds are read. On the command line:
+    `filediver -g ARCHIVE --find-builds PATTERN` (`-T` limits the types), tab separated.
+    `archive-check -index` and `-caches` time and check both against a real archive.
+203. **Caches on disk** (Preferences): the size of each kind of cache with a Clear button.
+204. **Builds open faster**: the file tables of a build's archives are read several at a time, and of the slim
+    edition (all builds since December 2025) only the start of each archive is unpacked instead of the
+    whole first part. This counts for the game folder as well.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

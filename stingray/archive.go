@@ -190,6 +190,14 @@ func (a *Archive) AddFile(fileId FileID, size, alignment uint32) {
 	a.Files[fileIdx] = fileData
 }
 
+// TableSize is how many bytes the header, type and file tables take up at the start
+// of the archive's main file.
+func (a *Archive) TableSize() int {
+	return binary.Size(HeaderData{}) +
+		binary.Size(TypeData{})*len(a.Types) +
+		binary.Size(FileData{})*len(a.Files)
+}
+
 // Gets the archive size (excluding main data; meaning size of header, type info and file info)
 // by reading only the header.
 func LoadArchiveSize(mainR io.Reader) (int, error) {

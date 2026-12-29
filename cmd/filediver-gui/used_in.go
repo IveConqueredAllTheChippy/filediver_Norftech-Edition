@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
+	"github.com/xypwn/filediver/app"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/stingray"
@@ -77,6 +78,9 @@ type usedInScanned struct {
 	hits []usedin.ScanHit
 	err  error
 }
+
+// usedInCacheLimit is how much the saved indexes may take up together; the oldest go first.
+const usedInCacheLimit = 200 << 20
 
 func usedInCachePath(fp uint64) string {
 	d, err := os.UserCacheDir()
@@ -136,6 +140,8 @@ func (a *guiApp) startUsedInIndex(rebuild bool) {
 					f.Close()
 					if serr == nil {
 						os.Rename(path+".tmp", path)
+						// fork (FORK.md 201): one index per build adds up
+						app.PruneFiles(filepath.Dir(path), ".gob", usedInCacheLimit, filepath.Base(path))
 					} else {
 						os.Remove(path + ".tmp")
 					}
