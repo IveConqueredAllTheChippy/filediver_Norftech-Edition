@@ -55,10 +55,10 @@ type loaded struct {
 	err      error
 }
 
-// Window is the Planets window's state. Its zero value is ready to use.
 // The signs of cities and of the Automatons' megafactories.
 var cityIcons = [2]string{"content/ui/ship/hologram/misc/city_operation", "content/ui/ship/hologram/misc/factory_city_operation"}
 
+// Window is the Planets window's state. Its zero value is ready to use.
 type Window struct {
 	catalog    *Catalog
 	catalogErr error
