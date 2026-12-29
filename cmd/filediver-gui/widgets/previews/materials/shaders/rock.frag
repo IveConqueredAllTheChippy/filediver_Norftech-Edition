@@ -303,7 +303,8 @@ void main() {
     }
     weathering_height_val = weathering_height_val * weathering_coverage_amount;
 
-    float heightmap_up_amount = clamp(heightmap_normal.z, -0.05, 1.0) + 0.05;
+    // fork: up is y here (the scene is turned for GL), z in the game's own shader
+    float heightmap_up_amount = clamp(heightmap_normal.y, -0.05, 1.0) + 0.05;
     float weathering_amount = clamp((2.5 * (heightmap_up_amount / 1.05 - (1.0 - pow(weathering_height_val, 0.7))) - 0.1) / 1.1, 0.0, 1.0);
     weathering_amount = clamp((1.0 - clamp(dirt_mix * weathering_on_dirt_amount + weathering_amount, 0.0, 1.0)) * weathering_thickness - weathering_thickness + 1.0, 0.0, 1.0);
     combined_normal = normalize(mixed_vertex_normal + combined_normal);

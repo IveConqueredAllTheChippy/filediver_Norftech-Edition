@@ -920,7 +920,7 @@ Then upstream master was merged in, and on top of that:
     levels) draw as concrete with tile seams, laid on in world space (`surface.frag`, mode kit); base shaders of
     the building family used directly as a material draw like the rest of the family. Plants: leaf normals are
     unpacked the right way, hollows are darker, light shines through leaves. The colours of plants stay as they
-    were: treating them as linear values, as the shader text suggests, washes them out.
+    were: treating them as linear values, as the shader text suggests, washes them out. Rocks: the ground-facing blend under moss and snow looked at the wrong axis.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
