@@ -97,6 +97,29 @@ func Convert(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 	if err != nil {
 		return err
 	}
+	name := ctx.LookupHash(ctx.FileID().Name)
+	if ctx.FileID().Type != typeLevel {
+		pf, err := prefab.Load(bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+		return convert(ctx, gltfDoc, name, nil, nil, pf, level.Choice{})
+	}
+	lv, err := level.LoadLevel(bytes.NewReader(data), ctx.EntityVarMapping())
+	if err != nil {
+		return err
+	}
+	return convert(ctx, gltfDoc, name, lv, level.LightChanges(data), nil, chooseLayers(ctx, lv))
+}
+
+// ConvertLevel exports a level that is not a file (fork, FORK.md 260). lights are its
+// changes to the lights of its units.
+func ConvertLevel(ctx *extractor.Context, gltfDoc *gltf.Document, name string, lv *level.Level, lights map[int][]unit.Light, choice level.Choice) error {
+	return convert(ctx, gltfDoc, name, lv, lights, nil, choice)
+}
+
+// convert exports either a level or a prefab.
+func convert(ctx *extractor.Context, gltfDoc *gltf.Document, name string, lv *level.Level, lights map[int][]unit.Light, pf *prefab.Prefab, choice level.Choice) (err error) {
 	b := &builder{
 		doc:    extractor.GetDocument(ctx, gltfDoc),
 		models: map[string]*model{}, units: map[stingray.Hash]*unit.Info{}, missing: map[stingray.FileID]bool{},
@@ -104,24 +127,15 @@ func Convert(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 	if b.opts, err = extr_material.GetImageOpts(ctx); err != nil {
 		return err
 	}
-	name := ctx.LookupHash(ctx.FileID().Name)
-	isLevel := ctx.FileID().Type == typeLevel
+	isLevel := lv != nil
 	cfg := ctx.Config()
 	b.ctx = ctx
 
-	var lv *level.Level
-	var pf *prefab.Prefab
 	if isLevel {
-		if lv, err = level.LoadLevel(bytes.NewReader(data), ctx.EntityVarMapping()); err != nil {
-			return err
-		}
-		b.choice = chooseLayers(ctx, lv)
+		b.choice = choice
 		b.total = len(lv.Units) + len(lv.Prefabs) + len(lv.EmbeddedPrefabs) + len(lv.Speedtrees) + len(lv.NestedLevels)
 		cfg.Model.NoBones = true
 	} else {
-		if pf, err = prefab.Load(bytes.NewReader(data)); err != nil {
-			return err
-		}
 		b.total = len(pf.Units) + len(pf.NestedPrefabs) + len(pf.Trees)
 	}
 	b.ground.Scene = planet_look.Scene{Path: name, Enemy: b.choice.Faction}
@@ -148,7 +162,7 @@ func Convert(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 	}
 	root := b.node(path.Base(name), nil, nil, extras)
 	if isLevel {
-		err = b.level(data, lv, root)
+		err = b.level(lights, lv, root)
 	} else {
 		err = b.prefab(pf, root, 0)
 	}
@@ -301,7 +315,7 @@ func (b *builder) stand(in place, p pose, g level.Grounding) pose {
 }
 
 // level places everything of a level under a node.
-func (b *builder) level(data []byte, lv *level.Level, in place) error {
+func (b *builder) level(lights map[int][]unit.Light, lv *level.Level, in place) error {
 	if b.depth >= maxDepth {
 		return nil
 	}
@@ -351,7 +365,6 @@ func (b *builder) level(data []byte, lv *level.Level, in place) error {
 		}
 	}
 
-	lights := level.LightChanges(data)
 	for i := range lv.Units {
 		u := &lv.Units[i]
 		if err := b.step(b.ctx.LookupHash(u.Hash) + ".unit"); err != nil {
@@ -437,7 +450,7 @@ func (b *builder) level(data []byte, lv *level.Level, in place) error {
 		at := poseOf(n.Transform)
 		name := b.ctx.LookupHash(n.Path)
 		b.depth++
-		err = b.level(data, nested, b.node(path.Base(name), &in, &at, map[string]any{"level": name}))
+		err = b.level(level.LightChanges(data), nested, b.node(path.Base(name), &in, &at, map[string]any{"level": name}))
 		b.depth--
 		if err != nil {
 			return err

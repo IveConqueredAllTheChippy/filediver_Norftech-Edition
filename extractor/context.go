@@ -60,6 +60,8 @@ type Context struct {
 	materialOverrides map[stingray.ThinHash]stingray.Hash
 	assetOverrides    map[stingray.FileID]stingray.FileID
 	colorGrading      stingray.Hash
+
+	madeFiles map[stingray.FileID]map[stingray.DataType][]byte // fork: WithMadeFiles
 }
 
 // NewContext creates a new [Context].
@@ -151,6 +153,7 @@ func copyContext(c *Context) *Context {
 		materialOverrides: c.materialOverrides,
 		assetOverrides:    c.assetOverrides,
 		colorGrading:      c.colorGrading,
+		madeFiles:         c.madeFiles,
 
 		fileID:     c.fileID,
 		rootFileID: c.rootFileID,
@@ -184,6 +187,14 @@ func (c *Context) WithMaterialOverrides(newOverrides map[stingray.ThinHash]sting
 func (c *Context) WithAssetOverrides(newOverrides map[stingray.FileID]stingray.FileID) *Context {
 	newCtx := copyContext(c)
 	newCtx.assetOverrides = newOverrides
+	return newCtx
+}
+
+// WithMadeFiles returns a copy of the context that also has files the game does not: the
+// ground of a sample mission (fork, FORK.md 260).
+func (c *Context) WithMadeFiles(files map[stingray.FileID]map[stingray.DataType][]byte) *Context {
+	newCtx := copyContext(c)
+	newCtx.madeFiles = files
 	return newCtx
 }
 
@@ -246,6 +257,9 @@ func (c *Context) Open(id stingray.FileID, typ stingray.DataType) (io.ReadSeeker
 // NOTE THAT THIS WILL PREALLOCATE ALL FILE DATA; use Exists()
 // to check if a file exists.
 func (c *Context) Read(id stingray.FileID, typ stingray.DataType) ([]byte, error) {
+	if b, ok := c.madeFiles[id][typ]; ok {
+		return b, nil
+	}
 	b, err := c.dataDir.Read(id, typ)
 	if err != nil {
 		return nil, err
@@ -255,6 +269,9 @@ func (c *Context) Read(id stingray.FileID, typ stingray.DataType) ([]byte, error
 
 // Exists checks if the given file exists.
 func (c *Context) Exists(id stingray.FileID, typ stingray.DataType) bool {
+	if made, ok := c.madeFiles[id]; ok {
+		return made[typ] != nil
+	}
 	files := c.dataDir.Files[id]
 	return len(files) > 0 && files[0].Exists(typ)
 }

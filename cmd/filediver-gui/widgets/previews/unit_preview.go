@@ -279,6 +279,7 @@ type UnitPreviewState struct {
 	look            atomic.Pointer[planet_look.Look] // the planet the scene is shown on, nil: none
 	getStored       common.GetResourceFunc           // getResource without the look
 	enemyGround     bool                             // the terrain shows ground that depends on the enemy
+	mission         atomic.Pointer[shownMission]     // fork (FORK.md 260): the sample mission shown, nil: none
 	sceneBefore     *scene                           // while reloading: the scene whose choices to keep
 
 	terrainOf       map[stingray.FileID][]unit.TerrainInfo // fork: the terrains of loaded units
@@ -746,6 +747,7 @@ func (pv *UnitPreviewState) Clear() {
 	pv.capeOwn, pv.capeUnits = nil, nil // fork (FORK.md 98)
 	pv.scene, pv.terrainOf = nil, nil   // fork (FORK.md 152)
 	pv.dropPlanet()                     // fork (FORK.md 153)
+	pv.mission.Store(nil)               // fork (FORK.md 260)
 	pv.riderAlias = nil
 	pv.unitMasks = nil
 	pv.unitUdims = nil

@@ -180,6 +180,8 @@ type guiApp struct {
 
 	animations          animationsWin
 	isAnimationsOpen    bool
+	isSampleMissionOpen bool
+	sampleMission       sampleMissionWin
 	kitAssembler        kitAssemblerWindow
 	dirEntities         dirEntityCache // fork: entity data of builds previews read from (preview_entity_data.go)
 	gridTabs            gridTabsState  // Model Grid tabs (grid_tabs.go)
@@ -748,6 +750,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawPreviewWindow(state)
 	a.drawModelGridWindow()
 	a.drawAnimationsWindow()
+	a.drawSampleMissionWindow()
 	a.drawKitAssemblerWindow()
 	a.drawGameStatsWindow()
 	a.drawPlanetsWindow()
@@ -887,6 +890,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(fnt.I.TableConvert+" Hash Converter", "", &a.isToolsHashConverterOpen, true)
 			imgui.MenuItemBoolPtrV(modelGridWindowName, "", &a.isModelGridOpen, true)
 			imgui.MenuItemBoolPtrV(animationsWindowName, "", &a.isAnimationsOpen, true)
+			imgui.MenuItemBoolPtrV(sampleMissionWindowName, "", &a.isSampleMissionOpen, true)
 			imgui.MenuItemBoolPtrV(kitAssemblerWindowName, "", &a.isKitAssemblerOpen, true)
 			imgui.MenuItemBoolPtrV(gameStatsWindowName, "", &a.isGameStatsOpen, true)
 			imgui.MenuItemBoolPtrV(planetsWindowName, "", &a.isPlanetsOpen, true)

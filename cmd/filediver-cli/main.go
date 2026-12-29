@@ -33,6 +33,7 @@ import (
 	"github.com/xypwn/filediver/app/appconfig"
 	"github.com/xypwn/filediver/exec"
 	"github.com/xypwn/filediver/extractor/blend_helper"
+	"github.com/xypwn/filediver/extractor/mission"
 	"github.com/xypwn/filediver/extractor/single_glb_helper"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
@@ -82,6 +83,7 @@ func main() {
 	var optHelpMetadata *bool
 	var optListBuilds *bool
 	var optFindBuilds *string
+	var optSampleMission *string
 	// Config common to CLI and GUI
 	cfg := appconfig.Config{}
 
@@ -153,6 +155,9 @@ func main() {
 		optFindBuilds = argp.String("", "find-builds", &argparse.Option{
 			Help: "with a game version archive as game directory: list the builds that hold each matching file (name or hash; glob syntax, or a part of the name), then exit",
 		})
+		optSampleMission = argp.String("", "sample-mission", &argparse.Option{
+			Help: "make a map from the game's own recipe and export it: SEED or SEED:SIZE, e.g. 7:256 (size in metres); see also --planet-name, --level-enemy, --level-difficulty",
+		})
 	}); err != nil {
 		log.Fatal(err)
 	} else if !dontExit {
@@ -185,7 +190,7 @@ Options:`)
 		}
 		tabw.Flush()
 		os.Exit(0)
-	} else if !*optListBuilds && *optFindBuilds == "" && *optInclGlob == "" && *optInclArchives == "" && *optInclTriads == "" && *optMetadataFilter == "" {
+	} else if !*optListBuilds && *optFindBuilds == "" && *optInclGlob == "" && *optInclArchives == "" && *optInclTriads == "" && *optSampleMission == "" && *optMetadataFilter == "" {
 		fmt.Println("\nExpected some specifier of which files to extract/list/search (--include, --archives or --filter-metadata).\nIf you wish to select all files, just pass -i \"*\".\nSee --help for help page")
 		os.Exit(1)
 	}
@@ -356,6 +361,25 @@ Options:`)
 	files, err := a.MatchingFiles(*optInclGlob, *optExclGlob, inclOnlyTypes, inclArchiveIDs, *optMetadataFilter, prt.Infof)
 	if err != nil {
 		prt.Fatalf("%v", err)
+	}
+
+	if *optSampleMission != "" { // fork (FORK.md 260)
+		o := mission.Options{Size: 256, Places: -1}
+		seed, size, sized := strings.Cut(*optSampleMission, ":")
+		o.Seed, err = strconv.ParseUint(seed, 10, 64)
+		if err == nil && sized {
+			o.Size, err = strconv.Atoi(size)
+		}
+		if err != nil {
+			prt.Fatalf("--sample-mission: %q is not SEED or SEED:SIZE", *optSampleMission)
+		}
+		made, err := a.ExtractSampleMission(ctx, o, *optOutDir, cfg, runner, prt, func(format string, args ...any) { prt.Statusf(format, args...) })
+		prt.NoStatus()
+		if err != nil {
+			prt.Fatalf("%v", err)
+		}
+		prt.Infof("Made %v", strings.Join(made, ", "))
+		return
 	}
 
 	getFileName := func(id stingray.FileID) string {

@@ -91,6 +91,7 @@ func main() {
 	sceneInfo := flag.Bool("sceneinfo", false, "with -files level,prefab: print each scene's layers and what was left out")
 	helpers := flag.Bool("markers", false, "with -files level,prefab: also draw the helper units (FORK.md 156)")
 	focus := flag.String("focus", "", "with -files level,prefab: text[:n[:metres:yaw:pitch]]: look at the nth thing whose unit or material name holds the text")
+	missionFlag := flag.String("mission", "", "draw a sample mission instead: planet:seed:size, e.g. planet_forest_moor_base:1:256 (FORK.md 260)")
 	flag.Parse()
 	previews.SetSceneDefaults(*biome, *destroyed)
 	previews.SetSceneHelpers(*helpers)
@@ -430,6 +431,13 @@ func main() {
 						img := &image.RGBA{Pix: pix, Stride: size * 4, Rect: image.Rect(0, 0, size, size)}
 						mustWritePNG(filepath.Join(*out, strings.ReplaceAll(*riderOn, "/", "_")+"-"+name+".png"), img)
 					}
+				}
+				os.Exit(0)
+			}
+			if *missionFlag != "" {
+				if err := renderMission(th, a, *missionFlag, *out, *sceneInfo); err != nil {
+					fmt.Fprintln(os.Stderr, err)
+					os.Exit(1)
 				}
 				os.Exit(0)
 			}

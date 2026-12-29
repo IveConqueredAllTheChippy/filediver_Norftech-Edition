@@ -78,6 +78,10 @@ func (pv *UnitPreviewState) drawLevelView() {
 		}
 		imgui.SetItemTooltip("Shows the boxes that mark where enemies, samples and weapons appear,\nand the areas for sound, damage and fog. The game never draws them")
 	}
+	if pv.mission.Load() != nil {
+		imgui.TextDisabled("Planet, enemy and difficulty are set in the Sample Mission window")
+		return
+	}
 	pv.drawPlanetChoice()
 	if len(s.layers) > 0 {
 		pv.drawLayerChoice(s)

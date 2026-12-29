@@ -353,6 +353,10 @@ func (a *guiApp) drawVersionsBar() {
 		return
 	}
 
+	if active.Type == previews.MissionTypeHash {
+		return
+	}
+
 	h := v.historyOf(v.store)
 	v.scanMu.Lock()
 	scanning, scanDone, scanErr := v.scanning, v.scanDone, v.scanErr
