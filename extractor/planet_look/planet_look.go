@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	datalib "github.com/xypwn/filediver/datalibrary"
+	"github.com/xypwn/filediver/datalibrary/enum"
 	"github.com/xypwn/filediver/dds"
 	extr_entity "github.com/xypwn/filediver/extractor/entity"
 	"github.com/xypwn/filediver/stingray"
@@ -101,6 +102,30 @@ func (c *Catalog) defaultGround(p *datalib.PlanetData) uint8 {
 		}
 	}
 	return uint8(best)
+}
+
+// RegionVariant is one of the ways the map generator can build a planet.
+type RegionVariant struct {
+	Weight  float32
+	Regions []datalib.SubRegionSettings
+}
+
+// RegionVariants are the recipes the map generator picks from for a planet.
+func (c *Catalog) RegionVariants(p *datalib.PlanetData) (variants []RegionVariant) {
+	for _, v := range c.regions[p.RegionHighland.Id].Variants {
+		if i := int(v.Type) - 1; i >= 0 && i < len(c.settings) && len(c.settings[i].SubregionSettings) != 0 {
+			variants = append(variants, RegionVariant{v.Weight, c.settings[i].SubregionSettings})
+		}
+	}
+	return variants
+}
+
+// Zone is the recipe of a zone, nil if there is none.
+func (c *Catalog) Zone(id enum.ZoneId) *datalib.ZoneSettings {
+	if i := int(id) - 1; i >= 0 && i < len(c.zones) {
+		return &c.zones[i]
+	}
+	return nil
 }
 
 // Look is a planet as a level sees it.
@@ -298,15 +323,19 @@ func (l *Look) loadGround(name stingray.Hash, size int) (*Ground, error) {
 	return &Ground{name, w, color, nar}, nil
 }
 
-// pixels decodes a square texture, halved until it is at most size wide.
 func (l *Look) pixels(name stingray.Hash, size int) ([]uint8, int, error) {
+	return Pixels(l.load, name, size)
+}
+
+// Pixels decodes a square texture, halved until it is at most size wide.
+func Pixels(read Read, name stingray.Hash, size int) ([]uint8, int, error) {
 	id := stingray.NewFileID(name, stingray.Sum("texture"))
-	main, ok, err := l.load(id, stingray.DataMain)
+	main, ok, err := read(id, stingray.DataMain)
 	if err != nil || !ok {
 		return nil, 0, fmt.Errorf("texture %v not found: %w", name, err)
 	}
-	stream, _, _ := l.load(id, stingray.DataStream)
-	gpu, _, _ := l.load(id, stingray.DataGPU)
+	stream, _, _ := read(id, stingray.DataStream)
+	gpu, _, _ := read(id, stingray.DataGPU)
 	r := io.MultiReader(bytes.NewReader(main), bytes.NewReader(stream), bytes.NewReader(gpu))
 	if _, err := texture.DecodeInfo(r); err != nil {
 		return nil, 0, err

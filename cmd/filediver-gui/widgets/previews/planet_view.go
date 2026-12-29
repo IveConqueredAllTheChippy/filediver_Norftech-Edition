@@ -43,7 +43,7 @@ func (pv *UnitPreviewState) chosenPlanet() *datalib.PlanetData {
 func (pv *UnitPreviewState) withPlanet(override func(stingray.FileID) stingray.FileID, read common.GetResourceFunc) (func(stingray.FileID) stingray.FileID, common.GetResourceFunc) {
 	pv.getStored = read
 	withLook := func(id stingray.FileID) stingray.FileID {
-		if o := override(id); o != id {
+		if o := override(id); o != id && pv.mission.Load() == nil {
 			return o
 		}
 		if look := pv.look.Load(); look != nil {
@@ -52,6 +52,12 @@ func (pv *UnitPreviewState) withPlanet(override func(stingray.FileID) stingray.F
 		return id
 	}
 	return withLook, func(id stingray.FileID, typ stingray.DataType) ([]byte, bool, error) {
+		if m := pv.mission.Load(); m != nil && m.Has(id) { // fork (FORK.md 260)
+			data, ok := m.File(id, typ)
+			return data, ok, nil
+		} else if m != nil {
+			return m.read(withLook(id), typ)
+		}
 		if override(id) == id {
 			id = withLook(id)
 		}
@@ -66,6 +72,9 @@ func (pv *UnitPreviewState) planetFor(biome, file string) (*planet_look.Catalog,
 		fmt.Printf("[warning] planets: %v\n", err)
 		return nil, nil
 	}
+	if m := pv.mission.Load(); m != nil {
+		return catalog, m.planet
+	}
 	if p := pv.chosenPlanet(); p != nil {
 		return catalog, p
 	}
@@ -79,8 +88,12 @@ func (pv *UnitPreviewState) usePlanet(biome, file string) {
 	if planet == nil {
 		return
 	}
+	read := pv.getStored
+	if m := pv.mission.Load(); m != nil {
+		read = m.read
+	}
 	city := pv.planets.UseCity != nil && *pv.planets.UseCity
-	look := catalog.Look(planet, city, planet_look.Read(pv.getStored), pv.planets.EntityVars)
+	look := catalog.Look(planet, city, planet_look.Read(read), pv.planets.EntityVars)
 	pv.ml.ClearTextureData() // it is kept by the names of the stand-ins
 	pv.look.Store(look)
 	pv.ml.SetEntity(look.GradingEntity)
@@ -144,6 +157,9 @@ func (pv *UnitPreviewState) followPlanet(enemyChanged bool) {
 // reload loads the file on screen again, keeping the camera and the Level view choices.
 func (pv *UnitPreviewState) reload() {
 	id, old := pv.rootHash, pv.scene
+	if pv.mission.Load() != nil {
+		return // it brings its own planet
+	}
 	main, ok, err := pv.getStored(id, stingray.DataMain)
 	if err != nil || !ok {
 		return

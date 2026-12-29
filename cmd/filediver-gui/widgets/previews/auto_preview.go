@@ -582,7 +582,8 @@ func (pv *AutoPreview) loadInspect(fileID stingray.FileID) {
 
 // CanShowInspect tells whether ShowInspect would switch to the inspect view.
 func (pv *AutoPreview) CanShowInspect() bool {
-	return pv.activeID != (stingray.FileID{}) && pv.activeType != AutoPreviewInspect && pv.activeID.Type != ArmorSetTypeHash && pv.err == nil
+	return pv.activeID != (stingray.FileID{}) && pv.activeType != AutoPreviewInspect && pv.activeID.Type != ArmorSetTypeHash &&
+		pv.activeID.Type != MissionTypeHash && pv.err == nil
 }
 
 // ShowInspect shows the bytes, names and text of the current file instead of

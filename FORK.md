@@ -1163,6 +1163,15 @@ Then upstream master was merged in, and on top of that:
     far they can be heard, how long they last and whether they loop (package `soundinfo`, from the build's
     `wwise_metadata`). Single `.wwise_stream` files do not have it: the link is in the bank. The
     `.wwise_metadata.tsv` export had the longest and shortest duration swapped; its columns are named now.
+260. **Sample Mission window** (`extractor/mission`, `extractor/scene/mission.go`, `app/sample_mission.go`,
+    `cmd/filediver-gui/sample_mission_window.go`; CLI `--sample-mission SEED[:SIZE]`): makes a map the way
+    the game does, from its own recipe and building blocks, to look at or export as one model. The files
+    hold which zones a planet has, how their ground is shaped and painted (the generator shaders' formulas
+    and noise picture), and which blocks stand on it how densely; that is followed. The shapes of the zones,
+    the paths, where places of interest go and the order of things are not in the files and are guesses,
+    marked "guess" in the code. The map of a mission somebody played cannot be made: it comes from the server.
+    Not in it: water surfaces, fog, objectives, enemies, cities. `levelsurvey -missions all -pictures dir`
+    makes one map for every kind of planet; `gridharness -mission planet:seed:size` draws one.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

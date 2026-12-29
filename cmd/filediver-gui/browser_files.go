@@ -11,6 +11,7 @@ import (
 	"github.com/AllenDang/cimgui-go/imgui"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -38,6 +39,10 @@ type browserSelection struct {
 // and browserSel (which other windows follow).
 func (a *guiApp) selectBrowserFile(id stingray.FileID, pushHistory bool) {
 	if a.preview == nil {
+		return
+	}
+	if id.Type == previews.MissionTypeHash { // not a file (fork, FORK.md 260)
+		a.missionAgain(id)
 		return
 	}
 	if pushHistory {

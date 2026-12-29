@@ -47,3 +47,34 @@ func ReadTerrainPaint(gpu []byte) []TerrainPaint {
 	}
 	return paint
 }
+
+// WriteTerrainPaint is the opposite of ReadTerrainPaint (fork, FORK.md 260).
+func WriteTerrainPaint(paint []TerrainPaint) []byte {
+	gpu := make([]byte, 0, 4*len(paint))
+	for _, p := range paint {
+		gpu = binary.LittleEndian.AppendUint32(gpu, uint32(p.A&31)<<26|uint32(p.B&31)<<21|uint32(p.Share)<<8)
+	}
+	return gpu
+}
+
+// WithTerrain is a unit's main file with one terrain instead of those it has (fork, FORK.md
+// 260). The old ones stay in the file, unused.
+func WithTerrain(main []byte, t TerrainInfo) []byte {
+	out := append([]byte(nil), main...)
+	for len(out)%16 != 0 {
+		out = append(out, 0)
+	}
+	const listOffset = 0x68 // Header.TerrainInfoListOffset
+	binary.LittleEndian.PutUint32(out[listOffset:], uint32(len(out)))
+	raw := rawTerrainInfo{
+		AABB: t.AABB, UnkFloat: t.UnkFloat, SomeCount: t.SomeCount, UnkInt: t.UnkInt, ParentBone: t.ParentBone, Name: t.Name,
+		QuadtreeNodeCount: uint32(len(t.QuadtreeNodes)), HeightmapBytes: uint32(len(t.HeightmapData)), TexturesCount: uint32(len(t.Textures)),
+	}
+	raw.QuadtreeOffset = uint32(binary.Size(raw))
+	raw.TexturesOffset = raw.QuadtreeOffset + uint32(binary.Size(t.QuadtreeNodes))
+	raw.HeightmapOffset = raw.TexturesOffset + uint32(binary.Size(t.Textures))
+	for _, part := range []any{uint32(1), uint32(8), raw, t.QuadtreeNodes, t.Textures, t.HeightmapData} {
+		out, _ = binary.Append(out, binary.LittleEndian, part)
+	}
+	return out
+}
