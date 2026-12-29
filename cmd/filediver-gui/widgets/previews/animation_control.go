@@ -51,16 +51,17 @@ func (a *AnimationPreview) sampleBone(bone int32) (translation mgl32.Vec3, rotat
 	scale = mgl32.Vec3{1, 1, 1}
 	rotation = mgl32.QuatIdent()
 	if a.blend == nil {
-		if channel, ok := a.translations[uint32(bone)]; ok && (a.rootMotion || bone != 0) {
-			translation = channel.Sample(a.sampleTime)
+		if int(bone) >= len(a.tracks) {
+			return
 		}
-		if channel, ok := a.scales[uint32(bone)]; ok {
-			scale = channel.Sample(a.sampleTime)
+		b := &a.tracks[bone]
+		if a.rootMotion || bone != 0 {
+			translation = b.Position.Vec3At(a.sampleTime)
 		}
-		if channel, ok := a.rotations[uint32(bone)]; ok {
-			rotation = channel.Sample(a.sampleTime)
+		if bone != 0 || a.additive { // the engine keeps the root bone at scale 1
+			scale = b.Scale.Vec3At(a.sampleTime)
 		}
-		return
+		return translation, b.Rotation.QuatAt(a.sampleTime), scale
 	}
 	phase := float32(0)
 	if a.duration > 0 {
@@ -69,26 +70,23 @@ func (a *AnimationPreview) sampleBone(bone int32) (translation mgl32.Vec3, rotat
 	var total float32
 	var tr, sc mgl32.Vec3
 	var q mgl32.Quat
-	haveT, haveS, haveR := false, false, false
 	for i, c := range a.blend.clips {
 		w := a.blend.weights[i]
-		if w <= 0 {
+		if w <= 0 || int(bone) >= len(c.tracks) {
 			continue
 		}
 		total += w
 		t := phase * c.duration
-		ct, cs, cr := mgl32.Vec3{0, 0, 0}, mgl32.Vec3{1, 1, 1}, mgl32.QuatIdent()
-		if channel, ok := c.translations[uint32(bone)]; ok && (a.rootMotion || bone != 0) {
-			ct, haveT = channel.Sample(t), true
+		b := &c.tracks[bone]
+		if a.rootMotion || bone != 0 {
+			tr = tr.Add(b.Position.Vec3At(t).Mul(w))
 		}
-		if channel, ok := c.scales[uint32(bone)]; ok {
-			cs, haveS = channel.Sample(t), true
+		if bone != 0 || a.additive {
+			sc = sc.Add(b.Scale.Vec3At(t).Mul(w))
+		} else {
+			sc = sc.Add(mgl32.Vec3{1, 1, 1}.Mul(w))
 		}
-		if channel, ok := c.rotations[uint32(bone)]; ok {
-			cr, haveR = channel.Sample(t), true
-		}
-		tr = tr.Add(ct.Mul(w))
-		sc = sc.Add(cs.Mul(w))
+		cr := b.Rotation.QuatAt(t)
 		if q.Dot(cr) < 0 {
 			cr = cr.Scale(-1)
 		}
@@ -97,13 +95,9 @@ func (a *AnimationPreview) sampleBone(bone int32) (translation mgl32.Vec3, rotat
 	if total <= 0 {
 		return
 	}
-	if haveT {
-		translation = tr.Mul(1 / total)
-	}
-	if haveS {
-		scale = sc.Mul(1 / total)
-	}
-	if haveR && q.Len() > 1e-6 {
+	translation = tr.Mul(1 / total)
+	scale = sc.Mul(1 / total)
+	if q.Len() > 1e-6 {
 		rotation = q.Normalize()
 	}
 	return
@@ -128,6 +122,17 @@ func (pv *UnitPreviewState) readAnimation(h stingray.Hash) (*animation.Animation
 	return animation.LoadAnimation(bytes.NewReader(data))
 }
 
+// setClipParts tells the player what the unit's states write to the pose when they play clip
+// h. A clip the state machine does not list plays in full.
+func (pv *UnitPreviewState) setClipParts(h stingray.Hash) {
+	if pv.stateMachine == nil || pv.stateMachine.StateMachine == nil {
+		return
+	}
+	if parts, ok := pv.stateMachine.StateMachine.ClipParts()[h]; ok {
+		pv.animation.SetWriteParts(parts)
+	}
+}
+
 // PlayAnimation plays clip h on the unit in the preview from the start. It works for clips
 // the unit's state machine does not link too, and for units without a state machine.
 func (pv *UnitPreviewState) PlayAnimation(h stingray.Hash) error {
@@ -141,6 +146,7 @@ func (pv *UnitPreviewState) PlayAnimation(h stingray.Hash) error {
 	pv.animation.blend = nil
 	pv.animation.Load(info, stingray.NewFileID(h, ANIMATION))
 	pv.retargetSiblingClip(int(info.Header.BoneCount))
+	pv.setClipParts(h)
 	pv.animation.sampleTime = 0
 	pv.animation.play = true
 	pv.animation.restPose = false
@@ -172,6 +178,7 @@ func (pv *UnitPreviewState) PlayBlend(hs []stingray.Hash, weights []float32) err
 		b.clips = append(b.clips, c)
 	}
 	pv.animation.Load(first, stingray.NewFileID(hs[0], ANIMATION))
+	pv.setClipParts(hs[0])
 	pv.animation.blend = b
 	pv.animation.sampleTime = 0
 	pv.animation.play = true

@@ -10,6 +10,7 @@ import (
 	"github.com/xypwn/filediver/extractor"
 	"github.com/xypwn/filediver/extractor/animation"
 	"github.com/xypwn/filediver/stingray"
+	stingray_animation "github.com/xypwn/filediver/stingray/animation"
 	"github.com/xypwn/filediver/stingray/bones"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	"github.com/xypwn/filediver/stingray/unit"
@@ -27,6 +28,25 @@ func resolveTransitions(ctx *extractor.Context, state state_machine.State) map[s
 		toReturn[ctx.LookupThinHash(eventNameHash)] = transitionLink
 	}
 	return toReturn
+}
+
+// resolveConditional names the state's transitions that pick their target by a value (fork,
+// FORK.md 171).
+func resolveConditional(ctx *extractor.Context, state state_machine.State) map[string]state_machine.ConditionalLink {
+	if len(state.ConditionalTransitions) == 0 {
+		return nil
+	}
+	out := make(map[string]state_machine.ConditionalLink)
+	for event, i := range state.ConditionalTransitions {
+		c := state.ConditionalLinks[i]
+		for j := range c.Ranges {
+			if beat := c.Ranges[j].Link.Beat; beat.Value != 0 {
+				c.Ranges[j].Link.ResolvedBeat = ctx.LookupThinHash(beat)
+			}
+		}
+		out[ctx.LookupThinHash(event)] = c
+	}
+	return out
 }
 
 func ExtractStateMachineJson(ctx *extractor.Context) error {
@@ -53,6 +73,10 @@ func ExtractStateMachineJson(ctx *extractor.Context) error {
 		})
 	}
 
+	for i, t := range stateMachine.Targets {
+		stateMachine.Targets[i].ResolvedName = ctx.LookupThinHash(t.Name)
+	}
+
 	for layerIdx, layer := range stateMachine.Layers {
 		for stateIdx, state := range layer.States {
 			stateMachine.Layers[layerIdx].States[stateIdx].ResolvedName = ctx.LookupHash(state.Name)
@@ -68,6 +92,10 @@ func ExtractStateMachineJson(ctx *extractor.Context) error {
 			}
 			stateMachine.Layers[layerIdx].States[stateIdx].ResolvedAnimationHashes = resolvedAnimationHashes
 			stateMachine.Layers[layerIdx].States[stateIdx].ResolvedStateTransitions = resolveTransitions(ctx, state)
+			stateMachine.Layers[layerIdx].States[stateIdx].ResolvedConditionalTransitions = resolveConditional(ctx, state)
+			for i, m := range state.Markers {
+				state.Markers[i].ResolvedName = ctx.LookupThinHash(m.Name)
+			}
 			stateMachine.Layers[layerIdx].States[stateIdx].ResolvedGroupID = ctx.LookupThinHash(stateMachine.Layers[layerIdx].States[stateIdx].GroupID)
 		}
 	}
@@ -130,7 +158,7 @@ type gltfStateMachine struct {
 	AllBones           []string                `json:"all_bones,omitempty"`
 }
 
-func addState(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, state state_machine.State, animationMap map[stingray.Hash]uint32, animationVariables []gltfAnimationVariable, animationGlob glob.Glob) (*gltfState, error) {
+func addState(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, state state_machine.State, animationMap map[stingray.Hash]uint32, parts map[stingray.Hash]stingray_animation.WriteParts, animationVariables []gltfAnimationVariable, animationGlob glob.Glob) (*gltfState, error) {
 	cfg := ctx.Config()
 	stateAnimations := make([]gltfStateAnimation, 0)
 	for _, path := range state.AnimationHashes {
@@ -140,7 +168,7 @@ func addState(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, 
 			continue
 		}
 		if _, contains := animationMap[path]; !contains {
-			animationIdx, err := animation.AddAnimation(ctx, doc, boneInfo, path)
+			animationIdx, err := animation.AddAnimationOpts(ctx, doc, boneInfo, path, animation.Options{Parts: parts[path]})
 			if err != nil {
 				return nil, err
 			}
@@ -254,6 +282,8 @@ func AddStateMachine(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.
 
 	layers := make([]gltfLayer, 0)
 	animationMap := make(map[stingray.Hash]uint32)
+	// what the states that play each clip write to the pose (fork, FORK.md 173)
+	parts := stateMachine.ClipParts()
 	for _, layer := range stateMachine.Layers {
 		var outLayer gltfLayer
 		outLayer.DefaultState = layer.DefaultState
@@ -268,7 +298,7 @@ func AddStateMachine(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.
 			if cfg.Model.EnableAnimationController {
 				state.ResolvedStateTransitions = resolveTransitions(ctx, state)
 			}
-			gltfState, err := addState(ctx, doc, boneInfo, state, animationMap, variableList, animationGlob)
+			gltfState, err := addState(ctx, doc, boneInfo, state, animationMap, parts, variableList, animationGlob)
 			if err != nil {
 				ctx.Warnf("add state machine: %v", err)
 				continue

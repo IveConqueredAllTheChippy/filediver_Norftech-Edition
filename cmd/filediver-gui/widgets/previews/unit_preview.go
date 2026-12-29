@@ -4159,6 +4159,7 @@ func (pv *UnitPreviewState) loadAnimation(fileName stingray.Hash) error {
 	}
 	pv.animation.Load(info, stingray.NewFileID(fileName, ANIMATION))
 	pv.retargetSiblingClip(int(info.Header.BoneCount))
+	pv.setClipParts(fileName)
 	return nil
 }
 

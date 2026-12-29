@@ -154,17 +154,44 @@ func stateNode(idx int, s state_machine.State, l state_machine.Layer, vars []str
 		slices.SortFunc(trs, func(a, b tr) int { return strings.Compare(a.event, b.event) })
 		tn := N("Transitions", fmt.Sprint(len(trs)))
 		for _, t := range trs {
-			target := fmt.Sprintf("state %v", t.link.Index)
-			if int(t.link.Index) < len(l.States) {
-				target = lk.HashName(l.States[t.link.Index].Name)
-			}
-			v := fmt.Sprintf("go to %v, blend %vs, %v", target, FormatFloat(t.link.BlendTime), linkText(t.link.Type))
-			if t.link.Beat.Value != 0 {
-				v += ", beat " + lk.ThinName(t.link.Beat)
-			}
+			v := linkNodeText(t.link, l, lk)
 			tn.Add(N("on "+t.event, v))
 		}
 		n.Add(tn)
+	}
+	if len(s.ConditionalTransitions) > 0 {
+		cn := N("Transitions by value", fmt.Sprint(len(s.ConditionalTransitions)))
+		for ev, i := range s.ConditionalTransitions {
+			c := s.ConditionalLinks[i]
+			value := exprText(c.Value, vars)
+			on := N("on "+lk.ThinName(ev), "by "+value)
+			for _, r := range c.Ranges {
+				on.Add(N(rangeText(r), linkNodeText(r.Link, l, lk)))
+			}
+			cn.Add(on)
+		}
+		slices.SortFunc(cn.Children, func(a, b *Node) int { return strings.Compare(a.Label, b.Label) })
+		n.Add(cn)
+	}
+	if len(s.Markers) > 0 {
+		mn := N("Triggers", fmt.Sprint(len(s.Markers)))
+		for _, m := range s.Markers {
+			v := m.Kind.String()
+			if m.Kind == state_machine.MarkerGame || m.Kind == state_machine.MarkerEvent {
+				v = "at " + FormatFloat(m.Time) + "s, " + v
+			}
+			mn.Add(N(lk.ThinName(m.Name), v))
+		}
+		n.Add(mn)
+	}
+	if len(s.AnimationHashes) > 1 && s.Type == state_machine.StateType_Clip {
+		n.Add(N("Picking a clip", s.PickMode.String()))
+	}
+	if len(s.AnimationHashes) > 0 {
+		n.Add(N("Writes to the pose", s.BoneParts.String()))
+		if s.RootParts != 0 {
+			n.Add(N("Moves the root by", s.RootParts.String()))
+		}
 	}
 	if s.EmitEndEvent.Value != 0 {
 		n.Add(N("At the end, sends", lk.ThinName(s.EmitEndEvent)))
@@ -197,16 +224,6 @@ func stateNode(idx int, s state_machine.State, l state_machine.Layer, vars []str
 	if s.RagdollName.Value != 0 {
 		n.Add(N("Ragdoll", lk.ThinName(s.RagdollName)))
 	}
-	for i, v := range s.VectorList {
-		if len(v.Items) == 0 {
-			continue
-		}
-		vn := N(fmt.Sprintf("Vectors %v", i), fmt.Sprint(len(v.Items)))
-		for _, it := range v.Items {
-			vn.Add(N(fmt.Sprintf("#%v", it.Index), fmt.Sprintf("%v, %v, %v", FormatFloat(it.X), FormatFloat(it.Y), FormatFloat(it.Z))))
-		}
-		n.Add(vn)
-	}
 	return n
 }
 
@@ -224,6 +241,46 @@ func linkText(t state_machine.LinkType) string {
 		return "at once, keeps clip position"
 	case state_machine.LinkType_SyncInversePercentageImmediate:
 		return "at once, keeps clip position mirrored"
+	case state_machine.LinkType_RandomStart:
+		return "at once, starts at a random time"
 	}
 	return t.String()
+}
+
+func linkNodeText(link state_machine.Link, l state_machine.Layer, lk Lookup) string {
+	if link.Index == 0xFFFFFFFF {
+		return "nowhere"
+	}
+	target := fmt.Sprintf("state %v", link.Index)
+	if int(link.Index) < len(l.States) {
+		target = lk.HashName(l.States[link.Index].Name)
+	}
+	v := fmt.Sprintf("go to %v, blend %vs, %v", target, FormatFloat(link.BlendTime), linkText(link.Type))
+	if link.Beat.Value != 0 {
+		v += ", beat " + lk.ThinName(link.Beat)
+	}
+	return v
+}
+
+func exprText(f state_machine.CustomBlendFunction, vars []string) string {
+	if len(f.Postfix) == 0 {
+		return "?"
+	}
+	d, err := f.ToDriver(vars)
+	if err != nil {
+		return "? (" + err.Error() + ")"
+	}
+	return d.Expression
+}
+
+func rangeText(r state_machine.LinkRange) string {
+	switch {
+	case r.OpenMin && r.OpenMax:
+		return "any value"
+	case r.OpenMin:
+		return "up to " + FormatFloat(r.Max)
+	case r.OpenMax:
+		return "from " + FormatFloat(r.Min)
+	}
+	return FormatFloat(r.Min) + " to " + FormatFloat(r.Max)
 }

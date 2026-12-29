@@ -8,7 +8,6 @@ import (
 	"math"
 
 	"github.com/go-gl/mathgl/mgl32"
-	"github.com/x448/float16"
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
 )
@@ -93,26 +92,15 @@ func (p PackedQuaternion) MarshalJSON() ([]byte, error) {
 	return json.Marshal(data)
 }
 
-func decompressPosition(compressed [3]uint16) mgl32.Vec3 {
-	pos := mgl32.Vec3{}
+// decompressVec3 unpacks a packed position or scale: each part is a u16 that runs from -10
+// to 10. fork (FORK.md 170): scale uses the same packing as position. It was read as
+// 1 + half-float, which gives 0.9997 for the usual 1.0 (0x8CCB) and nonsense for the rest.
+func decompressVec3(compressed [3]uint16) mgl32.Vec3 {
+	v := mgl32.Vec3{}
 	for i, val := range compressed {
-		pos[i] = (float32(val) - 32767.0) * (10.0 / 32767.0)
+		v[i] = (float32(val) - 32767.0) * (10.0 / 32767.0)
 	}
-	return pos
-	//return gltfConversionMatrix.Mul4x1(pos.Vec4(1)).Vec3()
-}
-
-func decompressScale(compressed [3]float16.Float16) mgl32.Vec3 {
-	scale := mgl32.Vec3{}
-	for i, val := range compressed {
-		if val.IsNaN() {
-			scale[i] = 1.0
-		} else {
-			scale[i] = 1.0 + val.Float32()
-		}
-	}
-	return scale
-	//return gltfConversionMatrix.Mul4x1(scale.Vec4(1)).Vec3()
+	return v
 }
 
 type InitialCompression struct {
@@ -126,7 +114,7 @@ type BoneInitialState struct {
 	decPos [3]float32
 	cmpRot PackedQuaternion
 	decRot [4]float32
-	cmpScl [3]float16.Float16
+	cmpScl [3]uint16
 	decScl [3]float32
 	InitialCompression
 }
@@ -142,7 +130,7 @@ type jsonBoneInitialState struct {
 
 func (b *BoneInitialState) Position() mgl32.Vec3 {
 	if b.InitialCompression.Position {
-		return decompressPosition(b.cmpPos)
+		return decompressVec3(b.cmpPos)
 	}
 	return mgl32.Vec3(b.decPos)
 }
@@ -154,45 +142,34 @@ func (b *BoneInitialState) Rotation() mgl32.Quat {
 	return mgl32.Vec4(b.decRot).Quat()
 }
 
-func (b *BoneInitialState) Scale(allowNan bool) mgl32.Vec3 {
+// Scale returns the bone's first scale as stored. In an additive clip it is a difference
+// from the base pose, so 0 means "unchanged" there (see [Animation.IsAdditive]).
+func (b *BoneInitialState) Scale() mgl32.Vec3 {
 	if b.InitialCompression.Scale {
-		scale := mgl32.Vec3{}
-		for i, val := range b.cmpScl {
-			if val.IsNaN() && !allowNan {
-				scale[i] = 1.0
-			} else {
-				scale[i] = 1.0 + val.Float32()
-			}
-		}
-		return scale
+		return decompressVec3(b.cmpScl)
 	}
-	scale := b.decScl
-	for i, val := range scale {
-		if math.IsNaN(float64(val)) && !allowNan {
-			scale[i] = 1.0
-		}
-	}
-	return mgl32.Vec3(scale)
+	return mgl32.Vec3(b.decScl)
 }
 
-func (b *BoneInitialState) IsAdditive() bool {
-	if b.InitialCompression.Scale {
-		return b.cmpScl[0].IsNaN() || b.cmpScl[1].IsNaN() || b.cmpScl[2].IsNaN()
-	} else {
-		return math.IsNaN(float64(b.decScl[0])) || math.IsNaN(float64(b.decScl[1])) || math.IsNaN(float64(b.decScl[2]))
+// zeroScale reports whether the bone starts at scale 0 on all axes.
+func (b *BoneInitialState) zeroScale() bool {
+	s := b.Scale()
+	const eps = 1e-3
+	return abs(s[0]) < eps && abs(s[1]) < eps && abs(s[2]) < eps
+}
+
+func abs(f float32) float32 {
+	if f < 0 {
+		return -f
 	}
+	return f
 }
 
 func (b BoneInitialState) MarshalJSON() ([]byte, error) {
-	scale := [3]uint16{
-		b.cmpScl[0].Bits(),
-		b.cmpScl[1].Bits(),
-		b.cmpScl[2].Bits(),
-	}
 	pos := b.Position()
 	rot := b.Rotation()
 	rotVec := rot.V.Vec4(rot.W)
-	scl := b.Scale(true)
+	scl := b.Scale()
 	return json.Marshal(jsonBoneInitialState{
 		Position: [3]datalib.JsonFloat{
 			datalib.JsonFloat(pos.X()),
@@ -212,7 +189,7 @@ func (b BoneInitialState) MarshalJSON() ([]byte, error) {
 			datalib.JsonFloat(scl.Y()),
 			datalib.JsonFloat(scl.Z()),
 		},
-		RawScale: scale,
+		RawScale: b.cmpScl,
 	})
 }
 
@@ -274,6 +251,7 @@ func (t EntryType) MarshalText() ([]byte, error) {
 type EntrySubtype uint16
 
 const (
+	// EntrySubtypeTimestamp is a trigger: the uint32 field is its name.
 	EntrySubtypeTimestamp  EntrySubtype = 0x0002
 	EntrySubtypeTerminator EntrySubtype = 0x0003
 	EntrySubtypePosition   EntrySubtype = 0x0004
@@ -301,9 +279,13 @@ func (e *EntryHeaderType) TimeMS(bottom16 uint16) uint32 {
 
 type jsonEntryHeader struct {
 	Type EntryType `json:"type"`
-	Bone uint16    `json:"bone"`
+	Bone uint32    `json:"bone"`
 	Time float32   `json:"time"`
 }
+
+// bigBone in a key's 10-bit bone field says that the bone number does not fit: a u32
+// follows the time, and the bone is bigBone plus that (fork, FORK.md 170).
+const bigBone = 0x3ff
 
 type EntryHeader struct {
 	Kind                  EntryHeaderType
@@ -316,13 +298,16 @@ func (e *EntryHeader) Type() EntryType {
 	return e.Kind.Type()
 }
 
-func (e *EntryHeader) Bone() uint16 {
+func (e *EntryHeader) Bone() uint32 {
 	if e.Kind.Type() != EntryTypeExtended {
-		return e.Kind.Bone()
+		if e.Kind.Bone() == bigBone {
+			return bigBone + e.UncompressedBone
+		}
+		return uint32(e.Kind.Bone())
 	}
 	switch EntrySubtype(e.Kind) {
 	case EntrySubtypePosition, EntrySubtypeRotation, EntrySubtypeScale:
-		return uint16(e.UncompressedBone)
+		return e.UncompressedBone
 	default:
 		return 0
 	}
@@ -333,6 +318,14 @@ func (e *EntryHeader) TimeMS() uint32 {
 		return e.Kind.TimeMS(e.CompressedTimestamp)
 	}
 	return uint32(1000 * e.UncompressedTimestamp)
+}
+
+// Time returns the key's time in seconds.
+func (e *EntryHeader) Time() float32 {
+	if e.Kind.Type() != EntryTypeExtended {
+		return float32(e.Kind.TimeMS(e.CompressedTimestamp)) / 1000
+	}
+	return e.UncompressedTimestamp
 }
 
 func (e *EntryHeader) Subtype() EntrySubtype {
@@ -346,7 +339,7 @@ func (e EntryHeader) MarshalJSON() ([]byte, error) {
 	return json.Marshal(jsonEntryHeader{
 		Type: e.Type(),
 		Bone: e.Bone(),
-		Time: float32(e.TimeMS()) / 1000.0,
+		Time: e.Time(),
 	})
 }
 
@@ -374,6 +367,11 @@ func ReadEntryHeader(r io.Reader) (*EntryHeader, error) {
 	default:
 		if err := binary.Read(r, binary.LittleEndian, &header.CompressedTimestamp); err != nil {
 			return nil, err
+		}
+		if kind.Bone() == bigBone {
+			if err := binary.Read(r, binary.LittleEndian, &header.UncompressedBone); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return header, nil
@@ -417,7 +415,7 @@ func (e *Entry) Position() (mgl32.Vec3, error) {
 		return mgl32.Vec3{}, fmt.Errorf("not a position entry")
 	}
 	raw := e.Data.([3]uint16)
-	return decompressPosition(raw), nil
+	return decompressVec3(raw), nil
 }
 
 func (e *Entry) Rotation() (mgl32.Quat, error) {
@@ -448,8 +446,8 @@ func (e *Entry) Scale() (mgl32.Vec3, error) {
 	if e.Header.Type() != EntryTypeScale {
 		return mgl32.Vec3{}, fmt.Errorf("not a scale entry")
 	}
-	raw := e.Data.([3]float16.Float16)
-	return decompressScale(raw), nil
+	raw := e.Data.([3]uint16)
+	return decompressVec3(raw), nil
 }
 
 func (e *Entry) MarshalJSON() ([]byte, error) {
@@ -458,7 +456,7 @@ func (e *Entry) MarshalJSON() ([]byte, error) {
 		raw := e.Data.([3]uint16)
 		return json.Marshal(jsonPositionEntry{
 			Header: e.Header,
-			Data:   decompressPosition(raw),
+			Data:   decompressVec3(raw),
 		})
 	case EntryTypeRotation:
 		raw := e.Data.(PackedQuaternion)
@@ -468,10 +466,10 @@ func (e *Entry) MarshalJSON() ([]byte, error) {
 			Data:   quat.V.Vec4(quat.W),
 		})
 	case EntryTypeScale:
-		raw := e.Data.([3]float16.Float16)
+		raw := e.Data.([3]uint16)
 		return json.Marshal(jsonScaleEntry{
 			Header: e.Header,
-			Data:   decompressScale(raw),
+			Data:   decompressVec3(raw),
 		})
 	case EntryTypeExtended:
 		switch EntrySubtype(e.Header.Kind) {
@@ -535,6 +533,21 @@ type Animation struct {
 	Size    uint32          `json:"-"`
 }
 
+// IsAdditive reports whether the clip holds differences to put on top of another pose
+// instead of a pose: then every bone starts at scale 0. A single bone at scale 0 does not
+// count, since ordinary clips hide parts that way.
+func (a *Animation) IsAdditive() bool {
+	if len(a.Header.InitialTransforms) == 0 {
+		return false
+	}
+	for i := range a.Header.InitialTransforms {
+		if !a.Header.InitialTransforms[i].zeroScale() {
+			return false
+		}
+	}
+	return true
+}
+
 func loadAnimationHeader(r io.ReadSeeker) (*AnimationHeader, error) {
 	var unk00, boneCount, size, hashesCount, beatCount uint32
 	var animationLength float32
@@ -564,13 +577,14 @@ func loadAnimationHeader(r io.ReadSeeker) (*AnimationHeader, error) {
 		return nil, err
 	}
 
-	hashes := make([]stingray.Hash, hashesCount)
-	if err := binary.Read(r, binary.LittleEndian, &hashes); err != nil {
+	// fork (FORK.md 170): the beats come before the float track names
+	beats := make([]rawBeat, beatCount)
+	if err := binary.Read(r, binary.LittleEndian, &beats); err != nil {
 		return nil, err
 	}
 
-	beats := make([]rawBeat, beatCount)
-	if err := binary.Read(r, binary.LittleEndian, &beats); err != nil {
+	hashes := make([]stingray.Hash, hashesCount)
+	if err := binary.Read(r, binary.LittleEndian, &hashes); err != nil {
 		return nil, err
 	}
 
@@ -688,7 +702,7 @@ func LoadAnimation(r io.ReadSeeker) (*Animation, error) {
 			}
 			entry.Data = data
 		case EntryTypeScale:
-			var data [3]float16.Float16
+			var data [3]uint16
 			if err := binary.Read(r, binary.LittleEndian, &data); err != nil {
 				return nil, err
 			}

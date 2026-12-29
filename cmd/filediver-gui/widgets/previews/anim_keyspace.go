@@ -46,11 +46,10 @@ func (a *AnimationPreview) findKeySpaces() {
 		if t < 0 {
 			continue
 		}
-		tc, okT := a.translations[uint32(t)]
-		if !okT || len(tc.translation) == 0 {
+		if t >= len(a.tracks) {
 			continue
 		}
-		keyT := tc.translation[0].(*unitPreviewTranslationKeyframe).value
+		keyT := a.tracks[t].Position.Keys[0].Value.Vec3()
 		if up, ok := a.ancestorFit(idx, keyT); ok {
 			space[idx] = up
 			found = true
@@ -103,19 +102,13 @@ func (a *AnimationPreview) ancestorFit(idx int, keyT mgl32.Vec3) (int, bool) {
 // does not key it).
 func (a *AnimationPreview) firstLocal(i int) mgl32.Mat4 {
 	t := a.trackFor(i)
-	if t < 0 {
+	if t < 0 || t >= len(a.tracks) {
 		return a.skeleton[i].RestLocal
 	}
-	tc, okT := a.translations[uint32(t)]
-	rc, okR := a.rotations[uint32(t)]
-	if !okT || !okR || len(tc.translation) == 0 || len(rc.rotation) == 0 {
-		return a.skeleton[i].RestLocal
-	}
-	m := mgl32.Translate3D(tc.translation[0].(*unitPreviewTranslationKeyframe).value.Elem()).Mul4(rc.rotation[0].(*unitPreviewRotationKeyframe).value.Mat4())
-	if sc, ok := a.scales[uint32(t)]; ok && len(sc.scale) > 0 {
-		m = m.Mul4(mgl32.Scale3D(sc.scale[0].(*unitPreviewScaleKeyframe).value.Elem()))
-	}
-	return m
+	b := &a.tracks[t]
+	return mgl32.Translate3D(b.Position.Keys[0].Value.Vec3().Elem()).
+		Mul4(b.Rotation.QuatAt(0).Mat4()).
+		Mul4(mgl32.Scale3D(b.Scale.Keys[0].Value.Vec3().Elem()))
 }
 
 // rotationOf is the rotation of m with any scale taken out.

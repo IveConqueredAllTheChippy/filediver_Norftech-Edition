@@ -14,15 +14,17 @@ func _() {
 	_ = x[LinkType_WaitUntilBeat-3]
 	_ = x[LinkType_SyncPercentageImmediate-4]
 	_ = x[LinkType_SyncInversePercentageImmediate-5]
+	_ = x[LinkType_RandomStart-6]
 }
 
-const _LinkType_name = "LinkType_ImmediateLinkType_WaitEndLinkType_SyncBeatClosestImmediateLinkType_WaitUntilBeatLinkType_SyncPercentageImmediateLinkType_SyncInversePercentageImmediate"
+const _LinkType_name = "LinkType_ImmediateLinkType_WaitEndLinkType_SyncBeatClosestImmediateLinkType_WaitUntilBeatLinkType_SyncPercentageImmediateLinkType_SyncInversePercentageImmediateLinkType_RandomStart"
 
-var _LinkType_index = [...]uint8{0, 18, 34, 67, 89, 121, 160}
+var _LinkType_index = [...]uint8{0, 18, 34, 67, 89, 121, 160, 180}
 
 func (i LinkType) String() string {
-	if i >= LinkType(len(_LinkType_index)-1) {
+	if i < 0 || i > 6 {
 		return "LinkType(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
-	return _LinkType_name[_LinkType_index[i]:_LinkType_index[i+1]]
+	idx := uint64(i) - 0
+	return _LinkType_name[_LinkType_index[idx]:_LinkType_index[idx+1]]
 }
