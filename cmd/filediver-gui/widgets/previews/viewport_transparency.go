@@ -52,6 +52,9 @@ const (
 	// seeThroughGlowFX: glow effects (FORK.md 114), drawn by materials.GlowFXMaterial, which
 	// outputs a premultiplied glow; always on like the critters.
 	seeThroughGlowFX
+	// seeThroughSurface: glass, lenses and sprites drawn by materials.SurfaceMaterial
+	// (FORK.md 163), which outputs premultiplied colour with an opacity of its own.
+	seeThroughSurface
 )
 
 func (k seeThroughKind) String() string {
@@ -68,6 +71,8 @@ func (k seeThroughKind) String() string {
 		return "critter"
 	case seeThroughGlowFX:
 		return "glowfx"
+	case seeThroughSurface:
+		return "surface"
 	}
 	return "opaque"
 }
@@ -195,10 +200,60 @@ func materialSeeThroughKind(slot string, materialName stingray.Hash, mat *materi
 	return seeThroughKindOf(slot, matName, baseName)
 }
 
+// loadedSeeThroughKind classifies a material group after it is loaded. What the base shader's
+// render states say wins over the names (FORK.md 161); names decide only when the shader file
+// can't be read, or for holograms, which the game draws solid into a picture of their own.
+func (pv *UnitPreviewState) loadedSeeThroughKind(slot string, materialName stingray.Hash, mat *material.Material, loaded materials.Material) seeThroughKind {
+	if s, ok := loaded.(*materials.SurfaceMaterial); ok {
+		if s.Recipe().Blend == materials.SurfaceSolid {
+			return seeThroughNone
+		}
+		return seeThroughSurface
+	}
+	kind := materialSeeThroughKind(slot, materialName, mat, pv.lookupHash)
+	if mat == nil {
+		return kind
+	}
+	look, ok := pv.ml.BaseLook(mat.BaseMaterial)
+	if !ok {
+		return kind
+	}
+	return lookSeeThroughKind(kind, look, pv.lookupHash != nil && (materials.IsHologramName(pv.lookupHash(materialName)) || materials.IsHologramName(pv.lookupHash(mat.BaseMaterial))))
+}
+
+var seeThroughLayers = []stingray.ThinHash{
+	stingray.Sum("hdr_transparent").Thin(), stingray.Sum("hdr_transparent_pre").Thin(),
+	stingray.Sum("hdr_transparent_post").Thin(), stingray.Sum("transparent").Thin(),
+}
+
+// lookSeeThroughKind corrects a kind guessed from names by the shader's look.
+func lookSeeThroughKind(guess seeThroughKind, look material.Look, hologram bool) seeThroughKind {
+	switch guess {
+	case seeThroughShield, seeThroughCritter, seeThroughGlowFX:
+		return guess // these have a preview shader of their own
+	}
+	if hologram {
+		return guess
+	}
+	switch look.Blend {
+	case material.BlendOpaque, material.BlendMultiply:
+		return seeThroughNone
+	case material.BlendAdditive:
+		return seeThroughAdditive
+	}
+	if guess != seeThroughNone {
+		return guess
+	}
+	if slices.Contains(seeThroughLayers, look.Layer) {
+		return seeThroughTranslucent
+	}
+	return seeThroughNone // terrain and decals: blended into the ground, solid on their own
+}
+
 // active says whether drawSeeThrough (rather than drawLists) draws this kind right now.
 func (k seeThroughKind) active() bool {
 	switch k {
-	case seeThroughGlass:
+	case seeThroughGlass, seeThroughSurface:
 		return viewportSeeThrough
 	case seeThroughTranslucent, seeThroughAdditive:
 		return viewportSeeThrough && viewportSeeThroughFX
@@ -379,6 +434,8 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 	gl.Enable(gl.DEPTH_TEST)
 	gl.Enable(gl.BLEND)
 	gl.DepthMask(false)
+	materials.SeeThroughPass, materials.GlassOpacityScale = true, viewportGlassOpacity/defaultGlassOpacity
+	defer func() { materials.SeeThroughPass = false }()
 	for _, it := range items {
 		obj := pv.objects[it.fileID][it.mesh]
 		pv.updateBones(it.fileID, obj.matrix, obj.skinMap)
@@ -403,8 +460,8 @@ func (pv *UnitPreviewState) drawSeeThrough(model, view, projection mgl32.Mat4, v
 			case seeThroughTranslucent:
 				gl.BlendColor(0, 0, 0, translucentOpacity)
 				gl.BlendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA)
-			case seeThroughCritter, seeThroughGlowFX:
-				// premultiplied colour from shaders/critter.frag (FORK.md 94) and glowfx.frag (114)
+			case seeThroughCritter, seeThroughGlowFX, seeThroughSurface:
+				// premultiplied colour from shaders/critter.frag (FORK.md 94) and glowfx.frag (114), surface.frag (163)
 				gl.BlendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 			case seeThroughShield:
 				// premultiplied glow from shaders/shield.frag

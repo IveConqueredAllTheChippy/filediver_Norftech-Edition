@@ -58,3 +58,10 @@ Add checked names from name guesser result files to `hashes/` (64-bit names to `
 `hashes.txt`, thin names to `thinhashes.txt`). Names with a hash on their line are only added if the hash matches.
 
 - `go run ./cmd/tools/addnames -n <files>` for a dry run, without `-n` to write
+
+## shaderinspect
+Prints what is in loose shader files: `<hash>.gpu` (gpu part of a base material) and `<hash>.lib` (gpu part of a shader_library).
+- `go run ./cmd/tools/shaderinspect FILE...` prints shader names, contexts, inputs and passes
+- `-looks` prints one line per file: blending, sides, depth, glow
+- `-glsl gbuffer_opaque FILE` prints the pixel shader of that layer as readable text
+- `-unnamed [-try NAMES.txt] FILE...` lists hashed names no list knows, and tries your guesses on them

@@ -28,6 +28,14 @@ type MaterialPreview struct {
 	settingsVisible  bool
 	baseMaterial     stingray.Hash
 	baseMaterialName string
+
+	// fork (FORK.md 166): the material's shaders, read when their window is first opened
+	shaders        *ShaderPreview
+	shadersVisible bool
+	shadersLoaded  bool
+	shadersFrom    stingray.FileID
+	shadersErr     error
+	loadShaders    func() error
 }
 
 func NewMaterialPreview() *MaterialPreview {
@@ -36,6 +44,27 @@ func NewMaterialPreview() *MaterialPreview {
 		settings:        make(map[string][]float32),
 		settingsVisible: true,
 	}
+}
+
+// materialPart is one material of the previewed file: the file's only one, or one of a set.
+type materialPart struct {
+	prefix string // "" or "name: "
+	*material.Material
+}
+
+func materialParts(mat *material.Material, thinhashes map[stingray.ThinHash]string) []materialPart {
+	if len(mat.Set) == 0 {
+		return []materialPart{{Material: mat}}
+	}
+	parts := make([]materialPart, len(mat.Set))
+	for i := range mat.Set {
+		name, ok := thinhashes[mat.Set[i].Name]
+		if !ok {
+			name = mat.Set[i].Name.String()
+		}
+		parts[i] = materialPart{name + ": ", &mat.Set[i].Material}
+	}
+	return parts
 }
 
 func (pv *MaterialPreview) Draw(name string) {
@@ -55,9 +84,18 @@ func (pv *MaterialPreview) Draw(name string) {
 		imgui.SetItemTooltip("Material has no settings")
 	}
 	imgui.EndDisabled()
+	imgui.SameLine()
+	shaderLabel := "Show Shaders"
+	if pv.shadersVisible {
+		shaderLabel = "Hide Shaders"
+	}
+	if imgui.Button(shaderLabel) {
+		pv.shadersVisible = !pv.shadersVisible
+	}
+	imgui.SetItemTooltip("Inputs, passes and readable text of the shaders that draw this material")
 }
 
-func (pv *MaterialPreview) LoadMaterial(mat *material.Material, getResource common.GetResourceFunc, hashes map[stingray.Hash]string, thinhashes map[stingray.ThinHash]string) error {
+func (pv *MaterialPreview) LoadMaterial(fileID stingray.FileID, mat *material.Material, getResource common.GetResourceFunc, hashes map[stingray.Hash]string, thinhashes map[stingray.ThinHash]string) error {
 	if mat == nil {
 		return fmt.Errorf("attempted to load nil material")
 	}
@@ -65,13 +103,50 @@ func (pv *MaterialPreview) LoadMaterial(mat *material.Material, getResource comm
 	clear(pv.settings)
 	pv.settingKeys = nil
 	pv.baseMaterial = stingray.Hash{}
+	pv.shaders, pv.shadersLoaded, pv.shadersErr = nil, false, nil
+	thin := func(h stingray.ThinHash) string {
+		if n, ok := thinhashes[h]; ok {
+			return n
+		}
+		return h.String()
+	}
+	pv.loadShaders = func() error {
+		hash := func(h stingray.Hash) string {
+			if n, ok := hashes[h]; ok {
+				return n
+			}
+			return h.String()
+		}
+		from, gpu, err := findShaders(fileID, mat, getResource, thin)
+		pv.shadersFrom = from
+		if err != nil {
+			return err
+		}
+		pv.shaders = NewShaderPreview(hash, thin)
+		if from.Type == stingray.Sum("shader_library") {
+			return pv.shaders.LoadLibrary(gpu)
+		}
+		return pv.shaders.LoadMaterial(gpu)
+	}
+
+	parts := materialParts(mat, thinhashes)
+	type slot struct {
+		part materialPart
+		key  stingray.ThinHash
+	}
+	var slots []slot
+	for _, part := range parts {
+		for _, key := range slices.SortedFunc(maps.Keys(part.Textures), stingray.ThinHash.Cmp) {
+			slots = append(slots, slot{part, key})
+		}
+	}
 
 	var imgsToLoad []image.Image
 	var imgInfoTexts []string
 
-	sortedTextureUsages := slices.SortedFunc(maps.Keys(mat.Textures), stingray.ThinHash.Cmp)
-	for i, key := range sortedTextureUsages {
-		path := mat.Textures[key]
+	for i, slot := range slots {
+		key := slot.key
+		path := slot.part.Textures[key]
 		var imageName, pathName string
 		var ok bool
 		imageName, ok = thinhashes[key]
@@ -117,7 +192,7 @@ func (pv *MaterialPreview) LoadMaterial(mat *material.Material, getResource comm
 		}
 
 		var infoB strings.Builder
-		fmt.Fprintf(&infoB, "Usage=%v (%v/%v)\n", imageName, i+1, len(sortedTextureUsages))
+		fmt.Fprintf(&infoB, "Usage=%v%v (%v/%v)\n", slot.part.prefix, imageName, i+1, len(slots))
 		if path.Value != 0 {
 			fmt.Fprintf(&infoB, "Size=(%v,%v)\nFormat=%v\nPath=%v\n", img.Bounds().Dx(), img.Bounds().Dy(), img.Info.DXT10Header.DXGIFormat, path)
 		} else {
@@ -131,13 +206,16 @@ func (pv *MaterialPreview) LoadMaterial(mat *material.Material, getResource comm
 		imgInfoTexts = append(imgInfoTexts, infoB.String())
 	}
 
-	for key, value := range mat.Settings {
-		keyName, ok := thinhashes[key]
-		if !ok {
-			keyName = "unknown setting: " + key.String()
+	for _, part := range parts {
+		for key, value := range part.Settings {
+			keyName, ok := thinhashes[key]
+			if !ok {
+				keyName = "unknown setting: " + key.String()
+			}
+			keyName = part.prefix + keyName
+			pv.settings[keyName] = value
+			pv.settingKeys = append(pv.settingKeys, keyName)
 		}
-		pv.settings[keyName] = value
-		pv.settingKeys = append(pv.settingKeys, keyName)
 	}
 	slices.Sort(pv.settingKeys)
 
@@ -152,8 +230,29 @@ func (pv *MaterialPreview) LoadMaterial(mat *material.Material, getResource comm
 	pv.LoadImages(imgsToLoad)
 	pv.Alt = "<material has no textures>"
 	infoText := fmt.Sprintf("Num Settings=%v\n", len(pv.settings))
+	if len(mat.Set) > 0 {
+		infoText = fmt.Sprintf("Material set with %v materials\n", len(mat.Set)) + infoText
+	}
+	libraryShader := ""
+	var libraryFile stingray.FileID
+	if mat.LibraryShader.Value != 0 {
+		libraryShader = thin(mat.LibraryShader)
+		if file, ok := material.LibraryFile(mat.LibraryShader, thin); ok {
+			libraryFile = stingray.NewFileID(file, stingray.Sum("shader_library"))
+		}
+	}
 	pv.DrawInfo = func() {
 		imgui.TextUnformatted(infoText)
+		if libraryShader != "" {
+			imgui.TextUnformatted("Library shader:")
+			imgui.SameLine()
+			if libraryFile.Name.Value != 0 {
+				widgets.GamefileLinkTextF(libraryFile, "%v", libraryShader)
+			} else {
+				imgui.TextUnformatted(libraryShader)
+			}
+			return
+		}
 		imgui.TextUnformatted("Base material:")
 		imgui.SameLine()
 		if (pv.baseMaterial == stingray.Hash{}) {
@@ -186,7 +285,36 @@ func (pv *MaterialPreview) SetSettingsVisible(visible bool) {
 	pv.settingsVisible = visible
 }
 
+func (pv *MaterialPreview) drawShaders() {
+	if !pv.shadersVisible {
+		return
+	}
+	imgui.SetNextWindowSizeV(imutils.SVec2(800, 500), imgui.CondFirstUseEver)
+	if imgui.BeginV("Material Shaders", &pv.shadersVisible, imgui.WindowFlagsNoFocusOnAppearing) {
+		if !pv.shadersLoaded && pv.loadShaders != nil {
+			pv.shadersLoaded = true
+			pv.shadersErr = pv.loadShaders()
+		}
+		if pv.shadersFrom.Name.Value != 0 {
+			name := pv.shadersFrom.Name.String()
+			if pv.shaders != nil {
+				name = pv.shaders.lookupHash(pv.shadersFrom.Name)
+			}
+			imgui.TextUnformatted("Shaders of")
+			imgui.SameLine()
+			widgets.GamefileLinkTextF(pv.shadersFrom, "%v", name)
+		}
+		if pv.shadersErr != nil {
+			imgui.TextWrapped(pv.shadersErr.Error())
+		} else if pv.shaders != nil {
+			pv.shaders.Draw("material shaders")
+		}
+	}
+	imgui.End()
+}
+
 func (pv *MaterialPreview) DrawSettings() {
+	pv.drawShaders()
 	if pv.SettingsEmpty() || !pv.settingsVisible {
 		return
 	}
@@ -222,4 +350,9 @@ func (pv *MaterialPreview) DrawSettings() {
 		}
 	}
 	imgui.End()
+}
+
+// SetShadersVisible opens or closes the shader window.
+func (pv *MaterialPreview) SetShadersVisible(visible bool) {
+	pv.shadersVisible = visible
 }

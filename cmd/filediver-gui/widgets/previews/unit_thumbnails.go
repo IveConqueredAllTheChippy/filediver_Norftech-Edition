@@ -15,6 +15,7 @@ import (
 	"image"
 	"math"
 	"path"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 
@@ -216,6 +217,10 @@ func (t *UnitThumbnails) renderWith(id stingray.Hash, load func(pv *UnitPreviewS
 		if r := recover(); r != nil {
 			fmt.Printf("[model grid] panic rendering %v: %v\n%s\n", t.lookupHash(id), r, debug.Stack())
 			th.err = fmt.Errorf("crashed while loading: %v", r)
+		}
+		if th.err == nil && HarnessBakeDir != "" { // fork: gridharness -bake
+			n, err := t.pv.harnessBake(filepath.Join(HarnessBakeDir, id.String()))
+			fmt.Printf("BAKE\t%v\t%d parts\t%v\n", id, n, err)
 		}
 		t.pv.Clear()
 	}()

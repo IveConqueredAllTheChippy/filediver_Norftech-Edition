@@ -88,6 +88,7 @@ type MaterialManager struct {
 	lookupThinHash func(stingray.ThinHash) string
 	lookupHash     func(stingray.Hash) string
 	getResource    common.GetResourceFunc
+	baseLooks      map[stingray.Hash]baseLook // fork (FORK.md 161)
 	getOverride    func(stingray.FileID) stingray.FileID
 }
 
@@ -790,10 +791,16 @@ func (ml *MaterialManager) setupMaterialCommon(textureNames []string, previewMat
 
 	ml.loadMaterialTexturesAsync(mat, textureNames)
 
+	// fork: named by the caller's own list, so a sampler that is no game texture slot
+	// (glow_noise, surf_color) is found too; the names list does not know those
+	names := make(map[stingray.ThinHash]string, len(textureNames))
+	for _, slot := range textureNames {
+		names[stingray.Sum(slot).Thin()] = slot
+	}
 	sortedSlots := slices.SortedFunc(maps.Keys(mat.Textures), stingray.ThinHash.Cmp)
 	for _, slotHash := range sortedSlots {
-		slot := ml.lookupThinHash(slotHash)
-		if !slices.Contains(textureNames, slot) {
+		slot, ok := names[slotHash]
+		if !ok {
 			continue
 		}
 		textureHash := mat.Textures[slotHash]
@@ -1098,6 +1105,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		}
 
 		ml.updatePackedMaterial(toReturn, mat)
+		return toReturn
+	}
+
+	if recipe, ok := ml.surfaceRecipe(mat); ok {
+		// fork (FORK.md 163): surfaces, glass, lenses and effect sprites
+		toReturn, ok := existing.(*SurfaceMaterial)
+		if existing == nil || !ok {
+			toReturn = NewSurfaceMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateSurfaceMaterial(toReturn, mat, recipe)
 		return toReturn
 	}
 
