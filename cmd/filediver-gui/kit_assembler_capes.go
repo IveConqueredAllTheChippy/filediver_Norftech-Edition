@@ -213,6 +213,7 @@ func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
 	}
 	a.drawCapePicker(gd, w)
 	kits := m.kits(gd)
+	a.drawSkinTonePicker(w, kits)
 	a.drawCapeToggle(w) // usable before any kit is picked
 	imgui.SameLine()
 	imgui.BeginDisabledV(len(kits) == 0)

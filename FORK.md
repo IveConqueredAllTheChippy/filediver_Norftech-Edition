@@ -861,6 +861,15 @@ Then upstream master was merged in, and on top of that:
     a material is freed and follows texture overrides. Collars and water collectors are no longer hidden
     as "collision" meshes. `gridharness -bake DIR` (and `-bakeflip`) bakes kits offline. Known limit:
     values changed by hand in Material Settings are not in the bake.
+138. **Bare skin on armour**: the arms of PH-9 Predator, PH-56 Jaguar, IE-57 Hell-Bent, PH-202 Twigsnapper
+    and RS-40 Beast of Prey drew solid black, because the preview took a black dummy texture for the
+    skin's colour. Skin (base shader `skin_human_simple`) now takes it from the game's own table
+    (`color_roughness_lut`, one layer per skin tone) with normal map, gloss and occlusion. Previews and
+    tiles show the files' default, the first tone; the Kit Assembler has a **Skin tone** picker for these
+    armours, in the set and the Mix and match tabs. Skin is also in the texture bake now.
+    `gridharness -skintone N` draws a tone offline. The game's shader darkens the table's colour as well;
+    that step is off here (tick `game_under_skin_mix` in Material Settings), as it pulls the tones together.
+    The table is read as display colours, like the armour and cape tables (judged by eye, not proven).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

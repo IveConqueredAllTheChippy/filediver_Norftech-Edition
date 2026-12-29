@@ -418,3 +418,6 @@ func (t *UnitThumbnails) HarnessRenderArmorSet(kitID uint32, only string) (pix [
 	pix, size, err = t.harnessPixels(th)
 	return
 }
+
+// HarnessSetSkinTone picks the skin tone of the pictures (gridharness -skintone).
+func (t *UnitThumbnails) HarnessSetSkinTone(tone int) { t.pv.SetSkinTone(tone) }

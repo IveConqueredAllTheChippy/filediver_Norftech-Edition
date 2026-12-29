@@ -48,7 +48,7 @@ type textureData struct {
 
 func getTarget(slot string) uint32 {
 	switch slot {
-	case "customization_camo_tiler_array", "pattern_masks_array", "id_masks_array", "customization_material_detail_tiler_array", "surface_data_array", "snow_pnrb_array", "triplanar_detail_albedo", "triplanar_detail_data", "lut_color", "albedo_array", "normal_array":
+	case "customization_camo_tiler_array", "pattern_masks_array", "id_masks_array", "customization_material_detail_tiler_array", "surface_data_array", "snow_pnrb_array", "triplanar_detail_albedo", "triplanar_detail_data", "lut_color", "albedo_array", "normal_array", "color_roughness_lut":
 		return gl.TEXTURE_2D_ARRAY
 	}
 	return gl.TEXTURE_2D
@@ -71,6 +71,8 @@ type MaterialManager struct {
 	textureDataMutex sync.Mutex
 	textureWaitGroup sync.WaitGroup
 	globalBlocks     map[string]*UniformBlock
+
+	skinTone int // fork (FORK.md 138): see SetSkinTone
 
 	entityInfo             *entity.Entity
 	assetGradingLut        []extr_entity.Vec4F16
@@ -878,6 +880,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		}
 
 		ml.updateGlowFXMaterial(toReturn, mat)
+		return toReturn
+	}
+
+	if isSkinMaterial(mat) {
+		// fork (FORK.md 138): bare skin on armour, coloured by the skin tone table
+		toReturn, ok := existing.(*SkinMaterial)
+		if existing == nil || !ok {
+			toReturn = NewSkinMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateSkinMaterial(toReturn, mat)
 		return toReturn
 	}
 

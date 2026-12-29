@@ -83,6 +83,7 @@ func main() {
 	matSurvey := flag.Bool("matsurvey", false, "no rendering: list the material families (base shaders) the preview draws with its plain fallback, by how many units use them (FORK.md 95 sweep)")
 	flag.StringVar(&previews.HarnessBakeDir, "bake", "", "with -kits: also bake each kit's textures (colour, normal, AO/roughness/metal) into <dir>/<kit id>")
 	flag.BoolVar(&previews.HarnessBakeFlip, "bakeflip", false, "with -bake: bake the back of the faces (capes: the outside)")
+	skinTone := flag.Int("skintone", 0, "skin tone of armour with bare skin, 0 = the default (FORK.md 138)")
 	flag.Parse()
 	if *out != "" {
 		if err := os.MkdirAll(*out, 0o777); err != nil {
@@ -325,6 +326,7 @@ func main() {
 				if err != nil {
 					return err
 				}
+				th.HarnessSetSkinTone(*skinTone)
 			}
 			if *armorSet != 0 {
 				pix, size, err := th.HarnessRenderArmorSet(uint32(*armorSet), *match)
