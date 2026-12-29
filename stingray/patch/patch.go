@@ -10,8 +10,10 @@ package patch
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"cmp"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
@@ -104,28 +106,66 @@ func Build(files []File) (parts [stingray.NumDataType][]byte, err error) {
 	return parts, nil
 }
 
-// WriteZip writes a mod that mod managers can install: the three files of the patch, and a
-// text that says what it is.
-func WriteZip(w io.Writer, files []File, readme string) error {
-	parts, err := Build(files)
-	if err != nil {
-		return err
-	}
+// Option is a part of a mod that the mod manager can turn on by itself.
+type Option struct {
+	Name, Description string
+	Files             []File
+}
+
+type manifest struct {
+	Version     int
+	Guid        string
+	Name        string
+	Description string
+	Options     []manifestOption
+}
+
+type manifestOption struct {
+	Name        string
+	Description string   `json:",omitempty"`
+	Include     []string // folders in the zip
+}
+
+// WriteZip writes a mod that mod managers can install: manifest.json, a folder with the
+// three files of a patch for every option, and a text that says what it is.
+func WriteZip(w io.Writer, name, description string, options []Option, readme string) error {
+	m := manifest{Version: 1, Name: name, Description: description}
+	id := sha256.New()
+	io.WriteString(id, name)
 	z := zip.NewWriter(w)
-	for t := range parts {
-		f, err := z.Create(fmt.Sprintf("%016x.patch_0%v", Archive.Value, stingray.DataType(t).ArchiveFileExtension()))
+	write := func(name string, b []byte) error {
+		f, err := z.Create(name)
 		if err != nil {
 			return err
 		}
-		if _, err := f.Write(parts[t]); err != nil {
+		_, err = f.Write(b)
+		return err
+	}
+	for i, o := range options {
+		parts, err := Build(o.Files)
+		if err != nil {
 			return err
 		}
+		dir := fmt.Sprintf("Mods/Option%v", i+1)
+		m.Options = append(m.Options, manifestOption{o.Name, o.Description, []string{dir}})
+		for t := range parts {
+			id.Write(parts[t])
+			if err := write(fmt.Sprintf("%v/%016x.patch_0%v", dir, Archive.Value, stingray.DataType(t).ArchiveFileExtension()), parts[t]); err != nil {
+				return err
+			}
+		}
 	}
-	f, err := z.Create("README.txt")
+	g := id.Sum(nil)[:16] // the same mod gets the same id
+	g[6], g[8] = g[6]&0x0f|0x80, g[8]&0x3f|0x80
+	m.Guid = fmt.Sprintf("%x-%x-%x-%x-%x", g[:4], g[4:6], g[6:8], g[8:10], g[10:])
+	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	if _, err := io.WriteString(f, readme); err != nil {
+	if err := write("manifest.json", b); err != nil {
+		return err
+	}
+	if err := write("README.txt", []byte(readme)); err != nil {
 		return err
 	}
 	return z.Close()

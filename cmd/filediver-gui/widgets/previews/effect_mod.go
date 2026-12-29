@@ -180,7 +180,9 @@ func (pv *ParticlesPreview) saveMod() (string, error) {
 			return "", err
 		}
 	}
-	err := patch.WriteZip(f, files, readme.String())
+	title := strings.TrimSuffix(filepath.Base(f.Name()), ".zip")
+	err := patch.WriteZip(f, title, "Made with Filediver. Changes the effect "+m.lookupHash(m.id.Name)+": "+m.change.Text()+".",
+		[]patch.Option{{Name: title, Files: files}}, readme.String())
 	if err2 := f.Close(); err == nil {
 		err = err2
 	}
