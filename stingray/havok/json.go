@@ -6,6 +6,7 @@ package havok
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -200,4 +201,17 @@ func (j *jsonWriter) number(k Kind, t int, b []byte) string {
 		return strconv.FormatInt(int64(u<<shift)>>shift, 10)
 	}
 	return strconv.FormatUint(u, 10)
+}
+
+// Text gives a value as short text: strings and numbers plain, everything else as JSON.
+func (r Ref) Text() string {
+	var b bytes.Buffer
+	j := jsonWriter{f: r.F, w: bufio.NewWriter(&b)}
+	j.value(r, 0)
+	j.w.Flush()
+	var s string
+	if json.Unmarshal(b.Bytes(), &s) == nil {
+		return s
+	}
+	return b.String()
 }
