@@ -151,8 +151,12 @@ func (ns *Names) Apply(tl *Typelib) (guessed map[uint32]map[int]bool, exact, car
 			}
 			return a.Value == b.Value
 		}
+		taken := map[string]bool{}
+		for _, v := range e.Values {
+			taken[v.Name] = true
+		}
 		for _, p := range lcs(len(e.Values), len(src.Values), match) {
-			if e.Values[p[0]].Name == "" {
+			if e.Values[p[0]].Name == "" && !taken[src.Values[p[1]].Name] {
 				e.Values[p[0]].Name = src.Values[p[1]].Name
 				e.Values[p[0]].Comment = src.Values[p[1]].Comment
 			}

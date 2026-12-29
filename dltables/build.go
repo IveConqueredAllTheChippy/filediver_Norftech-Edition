@@ -60,6 +60,7 @@ func OpenBuild(fsys fs.FS, keys Opener, names *Names, typeNames map[uint32]strin
 	b := &Build{FS: fsys, Keys: keys, TL: tl, cache: map[string][]Instance{}}
 	b.Decoder = &Decoder{TL: tl, Res: res}
 	if names != nil && !tl.HasNames {
+		applyMenuEnums(tl, names)
 		g, e, c, u := names.Apply(tl)
 		w := names.applyRuns(tl, g)
 		x := applyExtraNames(tl, g)

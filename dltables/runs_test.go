@@ -79,3 +79,40 @@ func TestExtraNamesOtherLayout(t *testing.T) {
 		t.Errorf("ambiguous fields named: %q, %q", m[0].Name, m[1].Name)
 	}
 }
+
+// The menu files' names find their place in an older build, which lacks some of the values,
+// and a 2024 name is not put on a newer value of the same length.
+func TestMenuEnums(t *testing.T) {
+	all := ParsePDBEnums(menuEnums)["StratagemType"]
+	if len(all) != 169 {
+		t.Fatalf("%d stratagem names", len(all))
+	}
+	ns, err := EmbeddedNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Hash("StratagemType")
+	for _, every := range []int{0, 7} { // the list's own build, and one without every 7th value
+		e := &Enum{Hash: h}
+		var want []string
+		for i, n := range all {
+			if every > 0 && i%every == 3 {
+				continue
+			}
+			e.Values = append(e.Values, EnumValue{Value: uint64(len(e.Values)), NameLen: len(n)})
+			want = append(want, n)
+		}
+		tl := &Typelib{Enums: map[uint32]*Enum{h: e}}
+		applyMenuEnums(tl, ns)
+		ns.Apply(tl)
+		wrong := 0
+		for i, v := range e.Values {
+			if v.Name != want[i] {
+				wrong++
+			}
+		}
+		if every == 0 && wrong > 0 || wrong > len(want)/20 {
+			t.Errorf("without every %d: %d of %d names wrong", every, wrong, len(want))
+		}
+	}
+}
