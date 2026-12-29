@@ -10,13 +10,14 @@ package patch
 import (
 	"archive/zip"
 	"bytes"
-	"crypto/sha256"
 	"cmp"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
 	"slices"
+	"time"
 
 	"github.com/xypwn/filediver/stingray"
 )
@@ -134,26 +135,23 @@ func WriteZip(w io.Writer, name, description string, options []Option, readme st
 	io.WriteString(id, name)
 	z := zip.NewWriter(w)
 	write := func(name string, b []byte) error {
-		f, err := z.Create(name)
+		f, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: time.Now()})
 		if err != nil {
 			return err
 		}
 		_, err = f.Write(b)
 		return err
 	}
+	built := make([][stingray.NumDataType][]byte, len(options))
 	for i, o := range options {
-		parts, err := Build(o.Files)
-		if err != nil {
+		var err error
+		if built[i], err = Build(o.Files); err != nil {
 			return err
 		}
-		dir := fmt.Sprintf("Mods/Option%v", i+1)
-		m.Options = append(m.Options, manifestOption{o.Name, o.Description, []string{dir}})
-		for t := range parts {
-			id.Write(parts[t])
-			if err := write(fmt.Sprintf("%v/%016x.patch_0%v", dir, Archive.Value, stingray.DataType(t).ArchiveFileExtension()), parts[t]); err != nil {
-				return err
-			}
+		for _, part := range built[i] {
+			id.Write(part)
 		}
+		m.Options = append(m.Options, manifestOption{o.Name, o.Description, []string{optionDir(i)}})
 	}
 	g := id.Sum(nil)[:16] // the same mod gets the same id
 	g[6], g[8] = g[6]&0x0f|0x80, g[8]&0x3f|0x80
@@ -165,8 +163,17 @@ func WriteZip(w io.Writer, name, description string, options []Option, readme st
 	if err := write("manifest.json", b); err != nil {
 		return err
 	}
+	for i, parts := range built {
+		for t, part := range parts {
+			if err := write(fmt.Sprintf("%v/%016x.patch_0%v", optionDir(i), Archive.Value, stingray.DataType(t).ArchiveFileExtension()), part); err != nil {
+				return err
+			}
+		}
+	}
 	if err := write("README.txt", []byte(readme)); err != nil {
 		return err
 	}
 	return z.Close()
 }
+
+func optionDir(i int) string { return fmt.Sprintf("Mods/Option%v", i+1) }
