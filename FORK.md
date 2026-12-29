@@ -834,6 +834,24 @@ Then upstream master was merged in, and on top of that:
     three levels up) within 1% is posed under that ancestor for the whole clip. The aoe clips scan
     at 16 streaks, like the titan's other clips. legacyanim `-detail` prints these fits, `-dump`
     writes the raw clip and .bones.
+134. **Planets window and hd2planets** (Tools > Planets, or `hd2planets` on its own; both are
+    `cmd/internal/planetview`): the game's planets as the ship's hologram table draws them, as a globe
+    to turn, with the holotable itself under it if wanted (`previews/embed_scene.go` draws a unit into
+    another window's scene). A port of the `mission_planet_hologram` material's own steps: 26 planet
+    types, read from the opened game files, for all 438 entries of the planet table, not only the
+    ones the live game offers. Region borders (512 regions a layout, 11 layouts), 212 cities, names,
+    latitude and longitude lines.
+    - *Flat maps* of the same surface: Euler spiral, orange wedges, Mercator, central cylinder,
+      azimuthal equidistant and nine more, each around any place (drag, or "Go to city"). Most
+      formulas are the flatsphere library's (MIT, `LICENSES/MIT-flatsphere.txt`); its Mollweide
+      (0.2.1) is wrong and its Robinson mixes units, so the first is our own and the second left out.
+      `planetview_test.go` checks round trips and areas.
+    - *Where the data comes from*: planet names, region layouts and city names and sizes are bundled
+      (`data/`, from the 2026-12-10 build's settings tables). City spots: Super Earth's are checked
+      against known places, Cyberstan's are stored in the game files, all others are worked out with
+      the game's own placement steps and not compared in game; the window says which.
+    - `hd2planets -game DIR -planet NAME -picture out.png` saves a view and quits (see `-h`);
+      `HD2_GAME_DATA=DIR go test ./cmd/internal/planetview` reads all planet types.
 135. **Upstream's newer names**: names from upstream Filediver that this fork did not have yet: 1,484
     file and other 64-bit names, 3,229 numbered sound files and 1,073 thin names. 1,094 of them name
     files of the 2026-12-08 build that had none; the rest came without the hash they were found for
@@ -952,6 +970,31 @@ Then upstream master was merged in, and on top of that:
 217. **Views for the types above** (`data_views.go`): type with a game font, browse an atlas by picture, see a camera
     shake as curves and played on a drawn wall, search and sort every table. They are tabs in front of the
     readable tree, which now also reads all these types.
+220. **Galaxy map** (Tools > Planets, "Galaxy"; `hd2planets -galaxy`): the war table's galaxy in the planets
+    window, with the game's own pictures and settings read from the opened game files. The disc (shape,
+    dust, star field, light from the middle, planet shadows), the 55 sectors in their holders' colours and
+    the planets' small balls follow the game's shaders (`hologram_galaxy`, `hologram_sectors`,
+    `hologram_campaign_unit_standard`), as does the way balls grow slower than the map. Black holes,
+    planets destroyed by the death laser, torn planets and rifts use that shader's own effects. Our own
+    additions: rings (holder, and Super Earth's share of a fight), names, line colours, free camera.
+    `galaxy.go` draws, `galaxyview.go` is the page. Double click opens a planet's globe.
+221. **The war day by day**: a time line from 2024-03-02 on with who held which planet, supply lines,
+    attacks, defences, planets that moved (Meridia) and what became of others, with a jump to each such
+    moment. Bundled facts (`data/war.tsv.gz`, one line of changes a day, 35 KB) from the community's
+    public archive github.com/sebsebmc/helldivers-history; `data/fates.tsv` is our own list from the
+    game's news. The program itself asks no server for anything.
+222. **Planet previews**: planets were drawn as blue or yellow-green balls, because their colours are in
+    no texture: the shader works them out from a height map, data maps, noise and a strip of colours.
+    `materials/planet_material.go` draws all three kinds, the hologram planets (with their glow; their
+    planet mesh has no known name, so only the glow was picked), the planets seen from the ship and
+    the galaxy map's balls. The recipes (`shaders/planet_surface.glsl`, `planet_ball.glsl`) are
+    shared with the Planets window. Seen from the ship is the hologram's recipe without lines, with
+    lights at night only (a guess) and no clouds.
+223. **Save pictures of planets and the galaxy**: the view, a whole flat map with a transparent background,
+    or the ground for wrapping around a ball, up to 16384 pixels wide, with names if wanted. Drawn in
+    tiles (`export.go`). `hd2planets -export FILE -width N`.
+224. **Planet as a ball for Blender**: a `.glb` with colours, bumps and lights as pictures. Checked in
+    Blender 5.3. `hd2planets -export FILE.glb`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

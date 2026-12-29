@@ -177,8 +177,11 @@ func materialSeeThroughKind(slot string, materialName stingray.Hash, mat *materi
 	if materials.IsCritterMaterial(mat) {
 		return seeThroughCritter
 	}
-	if materials.IsGlowFXMaterial(mat) {
+	if materials.IsGlowFXMaterial(mat) || materials.IsPlanetGlow(mat) {
 		return seeThroughGlowFX
+	}
+	if materials.IsPlanetMaterial(mat) {
+		return seeThroughNone // some have "hologram" in their name
 	}
 	var matName, baseName string
 	if lookupHash != nil {

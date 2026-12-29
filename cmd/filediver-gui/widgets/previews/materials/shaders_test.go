@@ -417,3 +417,16 @@ func TestGlowFX(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanet(t *testing.T) {
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, planetShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create planet sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate planet %v shader: %v", shader.stage, err)
+		}
+	}
+}
