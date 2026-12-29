@@ -85,6 +85,7 @@ type SurfaceRecipe struct {
 	Unlit, Display       bool
 	Grey                 int32 // surfaceRGB, surfaceGrey or surfaceTintOnly
 	EmissiveMap          bool
+	OneSided             bool
 	Channel              [4]float32
 	AlphaFrom            int32
 	AlphaExp             float32
@@ -189,7 +190,7 @@ func SurfaceRecipeOf(mat *material.Material, look material.Look, known bool, loo
 	r = SurfaceRecipe{
 		Channel: [4]float32{1, 0, 0, 0}, AlphaExp: 1, Tint: [4]float32{1, 1, 1, 1},
 		Rough: [4]float32{0.6, 0, 0.6, 0}, Tile: [2]float32{1, 1}, Flipbook: [4]float32{1, 1, 0, 0},
-		Blend: surfaceBlend(look, known, mat),
+		Blend: surfaceBlend(look, known, mat), OneSided: known && !look.TwoSided,
 	}
 	r.Rough[0] = s.num(0.6, "roughness", "roughness_base", "roughness_val")
 	r.Rough[1] = s.num(0, "metallic", "metalness", "Metallic", "metalic")
@@ -204,7 +205,7 @@ func SurfaceRecipeOf(mat *material.Material, look material.Look, known bool, loo
 		r.Params[0] = r.Rough[0]
 		// the game tiles by metres; a trim sheet's own layout is a few metres across
 		t := max(s.num(0.25, "concrete_tiling")*8, 1)
-		r.Tile, r.Light, r.Blend = [2]float32{t, t}, [3]float32{}, SurfaceSolid
+		r.Tile, r.Light, r.Blend = [2]float32{t, t}, s.rgb([3]float32{}, "color"), SurfaceSolid
 		return r, true
 	}
 	if s.has("reticle_texture", "normals") {
@@ -328,6 +329,9 @@ func SurfaceRecipeOf(mat *material.Material, look material.Look, known bool, loo
 func surfaceEffect(s surfaceSettings, r SurfaceRecipe, lookupThin func(stingray.ThinHash) string) (SurfaceRecipe, bool) {
 	r.Unlit = r.Blend == SurfaceAdded
 	tint := s.rgb(white3, surfaceColourNames...)
+	if max(tint[0], tint[1], tint[2]) < 0.001 {
+		tint = white3 // black: the game's code sets the colour
+	}
 	opacity := s.num(1, "alpha_mult", "alpha_multiplier", "opacity_mult", "global_opacity", "base_opacity", "opacity")
 	r.Tint = rgba(tint, min(max(opacity, 0), 1))
 	r.AlphaExp = min(max(s.num(1, "alpha_exp", "opacity_exp"), 0.05), 8)
@@ -519,6 +523,7 @@ func (mat *SurfaceMaterial) Use() bool {
 	vec4("surfEdge", r.Edge)
 	gl.Uniform3f(loc("surfEmissive"), r.Light[0], r.Light[1], r.Light[2])
 	flag("surfEmissiveMap", r.EmissiveMap)
+	flag("surfOneSided", r.OneSided)
 	vec4("surfRough", r.Rough)
 	vec4("surfParams", r.Params)
 	if r.Mode == SurfaceGlass || r.Mode == SurfaceLens {

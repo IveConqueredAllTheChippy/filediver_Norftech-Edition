@@ -54,6 +54,7 @@ uniform vec2 surfTile;
 uniform vec2 surfScroll;
 uniform vec4 surfFlipbook;   // columns, rows, frames per second (0 = one still frame), still frame 0-1
 uniform float time;
+uniform bool surfOneSided;
 uniform int surfBlend;       // 0 solid, 1 see-through, 2 added light
 
 vec3 toDisplay(vec3 c) { return sqrt(max(c, vec3(0.0))); }
@@ -81,14 +82,15 @@ vec3 unpackNormal(vec4 t, int kind) {
 }
 
 void main() {
+    // gl_FrontFacing is true on the back faces here: the game's winding is the other way
+    if (surfOneSided && surfBlend != 0 && gl_FrontFacing) {
+        discard; // as the game does; else glass draws twice, front and back wall
+    }
     vec2 uv = fragUV0 * surfTile + surfScroll * time;
     vec2 cuv = frameUV(uv);
     vec4 data = texture(surf_data, uv);
     vec3 view = normalize(fragTangentViewPosition - fragTangentFragmentPosition);
     vec3 n = surfDataKind == 1 ? unpackNormal(data, NORMAL_XY) : unpackNormal(texture(surf_normal, cuv), surfNormalKind);
-    if (!gl_FrontFacing) {
-        n = -n;
-    }
     float roughness = surfRough.x, metallic = surfRough.y, ao = 1.0, alpha = 1.0;
     vec3 colour = surfTint.rgb; // linear
     vec3 light = surfEmissive;
@@ -155,13 +157,16 @@ void main() {
         alpha = clamp((mix(edge, 1.0, op) * 0.5 + grime) * surfParams2.x, 0.0, 1.0);
         colour = clamp(colour + grime * surfEdge.rgb, 0.0, 1.0);
     } else if (surfMode == MODE_CONCRETE) {
-        // params: roughness; edge = the second concrete colour; params2 = worn edge colour
-        vec4 trim = texture(surf_normal, fragUV0); // rg normal, b hollows and edges, a paint
-        vec4 grain = texture(surf_data, uv);
-        float worn = clamp(clamp(trim.b, 0.0, 1.0) * 2.0 - grain.a * 0.5, 0.0, 1.0);
-        colour = mix(colour, surfParams2.rgb, worn);
-        colour = mix(surfEdge.rgb, colour, grain.a);
-        roughness = clamp(surfParams.x + (grain.a * 2.0 - 1.0) * 0.25, 0.05, 1.0);
+        // params: roughness; edge = the second concrete colour; params2 = worn edge colour;
+        // light = the colour that settles in hollows (dirt or paint)
+        vec4 trim = texture(surf_normal, fragUV0); // rg normal, b hollows, a edges
+        vec4 grain = texture(surf_data, uv);       // rg normal, b grain, a roughness
+        float worn = clamp(clamp(trim.a - 0.45, 0.0, 1.0) * 2.0 - grain.b * 0.5, 0.0, 1.0);
+        colour = mix(surfEdge.rgb, mix(colour, surfParams2.rgb, worn), grain.b);
+        float settled = 0.5 * (clamp(0.65 - trim.b, 0.0, 1.0) + clamp(0.5 - grain.b, 0.0, 1.0));
+        colour = mix(colour, light, settled);
+        light = vec3(0.0);
+        roughness = clamp(surfParams.x + (grain.a * 2.0 - 1.0) * 0.25 + settled, 0.05, 1.0);
         vec3 a = unpackNormal(trim, NORMAL_XY), b = unpackNormal(grain, NORMAL_XY);
         n = normalize(vec3(a.xy + b.xy, a.z));
     } else if (surfMode == MODE_GLOW) {
@@ -188,6 +193,9 @@ void main() {
         alpha = clamp(pow(1.0 - abs(view.z), surfParams.x) + surfParams.y, 0.0, 1.0) * surfTint.a;
     }
 
+    if (gl_FrontFacing) {
+        n = -n;
+    }
     if (surfBlend == 0 && surfAlphaFrom != 0 && alpha < 0.5) {
         discard;
     }

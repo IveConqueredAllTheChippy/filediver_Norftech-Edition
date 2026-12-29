@@ -328,8 +328,7 @@ func geoUnitMeshInfos(info *unit.Info, geoInfo geometrygroup.MeshInfo) []unit.Me
 }
 
 // geoMeshPlacement returns the box and bones of a geometry-group mesh. Most units also
-// list the mesh in their own mesh table, which holds its box (and the mesh is drawn as
-// before). fork (FORK.md 69): some units list no meshes at all (hellpod_delivery_system,
+// list the mesh in their own mesh table, which holds its box and its node. fork (FORK.md 69): some units list no meshes at all (hellpod_delivery_system,
 // robotics_module_hellpods): the mesh had a zero box, so the camera framed a point and
 // could not move, and it was drawn without its bone, so robotics_module_hellpods' g_ref
 // (a bone scaled 100x) came out 2 cm wide. Those meshes are now placed by the bone named
@@ -338,7 +337,12 @@ func geoUnitMeshInfos(info *unit.Info, geoInfo geometrygroup.MeshInfo) []unit.Me
 func geoMeshPlacement(info *unit.Info, meshName stingray.ThinHash) (aabb unit.AABB, aabbIdx, transformIdx uint32) {
 	for _, mi := range info.MeshInfos {
 		if mi.Header.MeshName == meshName {
-			return mi.Header.AABB, mi.Header.AABBTransformIndex, 0
+			// fork (FORK.md 164): with the node the unit's table names. It was node 0,
+			// so the ship's walls, ceilings and belts lay on their side outside the frame.
+			if int(mi.Header.TransformIdx) < len(info.Bones) {
+				transformIdx = mi.Header.TransformIdx
+			}
+			return mi.Header.AABB, mi.Header.AABBTransformIndex, transformIdx
 		}
 	}
 	if b := meshNameBone(info, meshName); b >= 0 {

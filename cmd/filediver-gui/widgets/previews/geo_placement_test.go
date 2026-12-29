@@ -28,11 +28,11 @@ func TestGeoMeshPlacementByBone(t *testing.T) {
 	if aabbIdx != 3 || trIdx != 3 || aabb.Min != aabb.Max {
 		t.Fatalf("got box %v bones %d/%d, want no box and bone 3", aabb, aabbIdx, trIdx)
 	}
-	// listed in the unit's own table: box and AABB bone from there, drawn as before (bone 0)
-	info.MeshInfos = []unit.MeshInfo{{Header: unit.MeshHeader{MeshName: thin("g_ref"), AABBTransformIndex: 1,
+	// listed in the unit's own table: box and both bones from there (FORK.md 164)
+	info.MeshInfos = []unit.MeshInfo{{Header: unit.MeshHeader{MeshName: thin("g_ref"), AABBTransformIndex: 1, TransformIdx: 2,
 		AABB: unit.AABB{Min: [3]float32{-1, -1, -1}, Max: [3]float32{1, 1, 1}}}}}
 	aabb, aabbIdx, trIdx = geoMeshPlacement(info, thin("g_ref"))
-	if aabbIdx != 1 || trIdx != 0 || aabb.Max[0] != 1 {
+	if aabbIdx != 1 || trIdx != 2 || aabb.Max[0] != 1 {
 		t.Fatalf("listed mesh: got box %v bones %d/%d", aabb, aabbIdx, trIdx)
 	}
 	if _, a, tr := geoMeshPlacement(&unit.Info{}, thin("nothing")); a != 0 || tr != 0 {

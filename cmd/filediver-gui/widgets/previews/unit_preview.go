@@ -2505,7 +2505,7 @@ func (pv *UnitPreviewState) computeMVP(aspectRatio float32, animate bool) (
 		pv.vfov,
 		aspectRatio,
 		max(0.001, 0.001*viewDistance),
-		32768,
+		max(32768, 4*viewDistance), // fork: 40 km vistas lay behind the fixed far plane
 	)
 	return
 }
