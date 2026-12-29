@@ -77,6 +77,25 @@ func partMatrix(node mgl32.Mat4, p AssemblyPart) mgl32.Mat4 {
 	return node.Mul4(mgl32.Translate3D(p.Offset[0], p.Offset[1], p.Offset[2])).Mul4(rot)
 }
 
+// opticMount returns the matrix that puts a sight's own mount point, its attach_offset node,
+// on the weapon's node it sits on: a sight's origin is in the middle of its lens, not at its
+// foot. Only sights work like this (nodes attach_optic, attach_optics); every other part, and
+// a sight without the node, sits with its origin on the weapon's node.
+func opticMount(node stingray.ThinHash, part map[stingray.ThinHash]mgl32.Mat4) mgl32.Mat4 {
+	if node == attachOptic || node == attachOptics {
+		if m, ok := part[attachOffset]; ok && m.Det() != 0 {
+			return m.Inv()
+		}
+	}
+	return mgl32.Ident4()
+}
+
+var (
+	attachOptic  = stingray.Sum("attach_optic").Thin()
+	attachOptics = stingray.Sum("attach_optics").Thin()
+	attachOffset = stingray.Sum("attach_offset").Thin()
+)
+
 func assemblyPartNode(id stingray.Hash, i int) stingray.Hash {
 	return stingray.Sum(fmt.Sprintf("kit_assembly/%v/part/%d", id.String(), i))
 }
@@ -116,7 +135,7 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 	// the base plays on the preview's own player, every other part on one of its own
 	pv.enableAnimation = true
 	pv.asm = &assemblyAnim{parts: parts, units: make([]stingray.FileID, len(parts)), nodes: make([]stingray.Hash, len(parts)),
-		offsets: make([][2]mgl32.Vec3, len(parts)), players: map[stingray.FileID]*AnimationPreview{}, forced: map[stingray.FileID]bool{}}
+		offsets: make([][2]mgl32.Vec3, len(parts)), mounts: make([]mgl32.Mat4, len(parts)), players: map[stingray.FileID]*AnimationPreview{}, forced: map[stingray.FileID]bool{}}
 	res := AssemblyResult{Loaded: make([]bool, len(parts)), NodeFound: make([]bool, len(parts)),
 		Hidden: make([]bool, len(parts)), GuessedNode: make([]string, len(parts))}
 	bones := make([]map[stingray.ThinHash]mgl32.Mat4, len(parts))
@@ -154,16 +173,16 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 		} else {
 			res.Loaded[i] = true
 		}
-		node := mgl32.Ident4()
+		node, sitsOn := mgl32.Ident4(), stingray.ThinHash{}
 		res.NodeFound[i] = p.Parent < 0 || (p.AttachNode.Value == 0 && p.NodeHints == nil)
 		if p.Parent >= 0 && p.Parent < i && p.AttachNode.Value != 0 {
 			if m, ok := bones[p.Parent][p.AttachNode]; ok {
-				node = m
+				node, sitsOn = m, p.AttachNode
 				res.NodeFound[i] = true
 			}
 		} else if p.Parent >= 0 && p.Parent < i && p.NodeHints != nil {
 			if h, name, ok := hintNode(bones[p.Parent], p.NodeHints, pv.lookupThinHash); ok {
-				node = bones[p.Parent][h]
+				node, sitsOn = bones[p.Parent][h], h
 				res.NodeFound[i] = true
 				res.GuessedNode[i] = name
 			}
@@ -171,7 +190,8 @@ func (pv *UnitPreviewState) LoadAssembly(id stingray.Hash, name string, parts []
 		shown := res.NodeFound[i] || p.KeepUnplaced
 		res.Hidden[i] = !shown
 		pv.assemblyNodeBase[i] = node
-		matrix := partMatrix(node, p)
+		pv.asm.mounts[i] = opticMount(sitsOn, bones[i])
+		matrix := partMatrix(node, p).Mul4(pv.asm.mounts[i])
 		children := []stingray.FileID{}
 		if res.Loaded[i] {
 			children = append(children, fileID)
@@ -323,10 +343,11 @@ func (pv *UnitPreviewState) SetAssemblyPartOffset(i int, offset, rotation mgl32.
 		return
 	}
 	n.matrix = partMatrix(pv.assemblyNodeBase[i], AssemblyPart{Offset: offset, RotationOffset: rotation})
-	pv.nodes[key] = n
 	if pv.asm != nil && i < len(pv.asm.offsets) {
+		n.matrix = n.matrix.Mul4(pv.asm.mounts[i])
 		pv.asm.offsets[i] = [2]mgl32.Vec3{offset, rotation}
 	}
+	pv.nodes[key] = n
 }
 
 // SetAssemblyPartOffset moves a part of the assembly shown in Preview.

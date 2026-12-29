@@ -72,3 +72,26 @@ func TestBuildVisibilityMask(t *testing.T) {
 		t.Fatal("unknown unit: want no masks")
 	}
 }
+
+// A sight's own mount point (attach_offset) must land on the weapon's rail node, also when the
+// sight is turned; other parts and sights without the node keep their origin on it.
+func TestOpticMount(t *testing.T) {
+	rail := mgl32.Translate3D(0, 0.068, 0.192).Mul4(mgl32.HomogRotate3DX(0.3))
+	foot := mgl32.Translate3D(0, 0.031, -0.034).Mul4(mgl32.HomogRotate3DZ(0.2))
+	sight := map[stingray.ThinHash]mgl32.Mat4{attachOffset: foot}
+	for _, node := range []string{"attach_optic", "attach_optics"} {
+		placed := partMatrix(rail, AssemblyPart{}).Mul4(opticMount(stingray.Sum(node).Thin(), sight))
+		for i, v := range placed.Mul4(foot).Sub(rail) {
+			if v > 1e-5 || v < -1e-5 {
+				t.Errorf("%v: the sight's foot is at\n%v, want\n%v (value %v)", node, placed.Mul4(foot), rail, i)
+				break
+			}
+		}
+	}
+	if m := opticMount(stingray.Sum("attach_muzzle").Thin(), sight); m != mgl32.Ident4() {
+		t.Errorf("a muzzle was moved: %v", m)
+	}
+	if m := opticMount(attachOptic, nil); m != mgl32.Ident4() {
+		t.Errorf("a sight without attach_offset was moved: %v", m)
+	}
+}

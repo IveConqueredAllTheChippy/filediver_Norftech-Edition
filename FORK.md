@@ -1073,6 +1073,10 @@ Then upstream master was merged in, and on top of that:
     right, under its in-game name. The list and default attachments are the live game's, from the bundled
     history and entity tables; a weapon whose model the opened build lacks is left out. Clicking a tile
     shows the weapon in the Preview from the same side.
+194. **Sights on the rail**: in assembled weapons (Weapons tab and Preview) a sight stands on the weapon's
+    rail. A sight model's origin is in the middle of its lens; its own node `attach_offset` marks the foot,
+    and that node is what goes on the weapon's `attach_optic` (or `attach_optics`). Before, the lens sat on
+    the rail node, so sights were 3 to 14 cm too low. Same rule as in the maintainer's Blender add-on.
 200. **Faster file search**: the Browser's list is made from an index held in memory, so typing in the search
     box no longer rebuilds everything for each letter. With 300,000 files a search takes about 10 ms instead of
     300, an empty search box 2 ms instead of a second. The results and their order are the same. Search by

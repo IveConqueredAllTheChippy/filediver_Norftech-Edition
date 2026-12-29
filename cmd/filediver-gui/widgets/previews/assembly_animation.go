@@ -27,6 +27,7 @@ type assemblyAnim struct {
 	units   []stingray.FileID                     // per part: its unit
 	nodes   []stingray.Hash                       // per part: its key in pv.nodes
 	offsets [][2]mgl32.Vec3                       // per part: offset and rotation offset in use
+	mounts  []mgl32.Mat4                          // per part: see opticMount
 	players map[stingray.FileID]*AnimationPreview // parts but the base, with a skeleton
 	forced  map[stingray.FileID]bool              // a clip was played on it
 	leader  map[stingray.FileID]partLeader        // parts playing along with another unit
@@ -140,7 +141,7 @@ func (pv *UnitPreviewState) updateAssembly() {
 		if !ok {
 			continue
 		}
-		n.matrix = partMatrix(m, AssemblyPart{Offset: a.offsets[i][0], RotationOffset: a.offsets[i][1]})
+		n.matrix = partMatrix(m, AssemblyPart{Offset: a.offsets[i][0], RotationOffset: a.offsets[i][1]}).Mul4(a.mounts[i])
 		pv.nodes[a.nodes[i]] = n
 	}
 }
