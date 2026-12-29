@@ -28,6 +28,7 @@ import (
 
 // scene is what the preview knows about the level or prefab on screen, besides its nodes.
 type scene struct {
+	path     string
 	layers   []sceneLayer
 	choice   level.Choice
 	biomes   []string // the biomes and enemies the level has layers for
@@ -89,7 +90,7 @@ func layerNodeID(scope stingray.Hash, layer stingray.ThinHash, name string) stin
 	return stingray.NewFileID(hash, stingray.Sum("collection"))
 }
 
-func (pv *UnitPreviewState) startScene(entityInfo *entity.Entity) {
+func (pv *UnitPreviewState) startScene(id stingray.Hash, entityInfo *entity.Entity) {
 	if pv.nodes == nil {
 		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
 	}
@@ -97,6 +98,7 @@ func (pv *UnitPreviewState) startScene(entityInfo *entity.Entity) {
 	pv.enableAnimation = false
 	pv.maxViewDistance = 0.001
 	pv.scene = &scene{
+		path:       pv.lookupHash(id),
 		showing:    defaultSceneMeshes,
 		missingSet: map[stingray.FileID]bool{},
 		roles:      map[stingray.FileID]map[string]unit.MeshRole{},
@@ -112,6 +114,15 @@ func (pv *UnitPreviewState) finishScene(id stingray.FileID, children []stingray.
 		children: children,
 	}
 	pv.rootHash = id
+	if old := pv.sceneBefore; old != nil {
+		s := pv.scene
+		s.showing, s.variant, s.allVariants = old.showing, old.variant, old.allVariants
+		for i := range s.layers {
+			if i < len(old.layers) {
+				s.layers[i].forced = old.layers[i].forced
+			}
+		}
+	}
 	pv.applySceneMeshes()
 	pv.applyVariants()
 	pv.applyLayers()
@@ -125,14 +136,18 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 	if err != nil {
 		return err
 	}
-	pv.startScene(entityInfo)
+	pv.startScene(fileID, entityInfo)
 
 	counts := levelInfo.LayerCounts()
 	choice := level.DefaultChoice(levelInfo.Layers, func(l *level.Layer) int { return counts[l.Name] })
 	if wantedBiome != "" {
 		choice.Biome = wantedBiome
 	}
+	if pv.sceneBefore != nil {
+		choice = pv.sceneBefore.choice
+	}
 	pv.scene.choice = choice
+	pv.usePlanet(choice.Biome, pv.scene.path)
 	children := pv.loadLevelInfo(fileID, stingray.Hash{}, levelInfo)
 	if len(pv.objects) == 0 && len(pv.scene.missing) != 0 {
 		return fmt.Errorf("nothing in %v.level can be shown: %v", pv.lookupHash(fileID), pv.scene.missing[0])
@@ -308,7 +323,8 @@ func (pv *UnitPreviewState) loadLevelInfo(fileID, scope stingray.Hash, info *lev
 }
 
 func (pv *UnitPreviewState) LoadPrefab(fileID stingray.Hash, mainData []byte, entityInfo *entity.Entity) error {
-	pv.startScene(entityInfo)
+	pv.startScene(fileID, entityInfo)
+	pv.usePlanet("", pv.scene.path)
 	info, err := prefab.Load(bytes.NewReader(mainData))
 	if err != nil {
 		return err

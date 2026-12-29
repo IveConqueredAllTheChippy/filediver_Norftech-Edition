@@ -99,6 +99,8 @@ type ExtractorPlanetParameters struct {
 	Name                 *string
 	UseCity              *bool
 	UpdateAssetOverrides func(string, bool)
+	Planets              map[string]datalib.PlanetData // fork (FORK.md 153): by lower case name
+	EntityVars           shading_environment.ShadingEnvironmentEntityToShaderMapping
 }
 
 func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate int, hashes map[stingray.Hash]string, thinhashes map[stingray.ThinHash]string, getResourceGenerator common.GetResourceGeneratorFunc, getOverride func(stingray.FileID) stingray.FileID, runner *exec.Runner, planetParams ExtractorPlanetParameters, armorParams common.ExtractorArmorParameters, outDir *string) (*AutoPreview, error) {
@@ -132,6 +134,7 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 	if err != nil {
 		return nil, err
 	}
+	pv.previews.unit.SetPlanets(planetParams)
 	pv.previews.audio = NewWwisePreview(otoCtx, audioSampleRate)
 	pv.previews.video = NewBinkPreview(runner, otoCtx, audioSampleRate)
 	pv.previews.texture = NewImagePreview()

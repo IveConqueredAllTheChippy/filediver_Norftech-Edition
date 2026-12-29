@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
@@ -32,6 +33,7 @@ import (
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/datalibrary/enum"
 	"github.com/xypwn/filediver/dds"
+	"github.com/xypwn/filediver/extractor/planet_look"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
 	"github.com/xypwn/filediver/stingray/bones"
@@ -269,8 +271,14 @@ type UnitPreviewState struct {
 	skyUnits        map[stingray.FileID]skyUnitKind
 	skyUnitsVersion int
 	skyCamScene     mgl32.Vec3
-	scene           *scene                                 // fork (FORK.md 152): the level or prefab shown, nil for units
-	sceneViewShown  bool                                   // fork: the Level view window is open
+	scene           *scene                           // fork (FORK.md 152): the level or prefab shown, nil for units
+	sceneViewShown  bool                             // fork: the Level view window is open
+	planets         ExtractorPlanetParameters        // fork (FORK.md 153): see planet_view.go
+	look            atomic.Pointer[planet_look.Look] // the planet the scene is shown on, nil: none
+	getStored       common.GetResourceFunc           // getResource without the look
+	enemyGround     bool                             // the terrain shows ground that depends on the enemy
+	sceneBefore     *scene                           // while reloading: the scene whose choices to keep
+
 	terrainOf       map[stingray.FileID][]unit.TerrainInfo // fork: the terrains of loaded units
 	skyAllowed      bool                                   // fork: the interactive viewport, not Model Grid tiles
 	seeThroughDraws int                                    // fork: see-through draw calls in the last frame (they write no depth)
@@ -329,6 +337,7 @@ func NewUnitPreview(
 	var err error
 
 	pv := &UnitPreviewState{}
+	getOverride, getResource = pv.withPlanet(getOverride, getResource) // fork (FORK.md 153)
 
 	pv.fb, err = widgets.NewGLView()
 	if err != nil {
@@ -411,6 +420,10 @@ func (pv *UnitPreviewState) Delete() {
 }
 
 func (pv *UnitPreviewState) UpdateAssetOverrides(entityInfo *entity.Entity) {
+	if pv.look.Load() != nil { // fork (FORK.md 153): levels, prefabs and terrain load again
+		pv.followPlanet(false)
+		return
+	}
 	pv.ml.SetEntity(entityInfo)
 	pv.ml.ClearTextureData()
 	for fileID := range pv.objects {
@@ -740,6 +753,7 @@ func (pv *UnitPreviewState) removeRenderedObject(nodeId stingray.Hash) {
 func (pv *UnitPreviewState) Clear() {
 	pv.capeOwn, pv.capeUnits = nil, nil // fork (FORK.md 98)
 	pv.scene, pv.terrainOf = nil, nil   // fork (FORK.md 152)
+	pv.dropPlanet()                     // fork (FORK.md 153)
 	pv.riderAlias = nil
 	pv.unitMasks = nil
 	pv.unitUdims = nil
@@ -1105,6 +1119,13 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				matID := mesh.Info.Materials[idx]
 				matFileName, ok := info.Materials[matID]
 				name := pv.lookupThinHash(matID)
+				if len(pv.terrainOf[fileID]) != 0 { // fork (FORK.md 153): the painted ground
+					if mat := pv.terrainMaterial(fileID, name, &pv.terrainOf[fileID][0]); mat != nil {
+						object.materials = append(object.materials, mat)
+						object.seeThrough = append(object.seeThrough, seeThroughNone)
+						continue
+					}
+				}
 				if !ok {
 					if unitMapsNoMaterial(info) {
 						// fork: a unit that maps none of its mesh materials (cut content such as

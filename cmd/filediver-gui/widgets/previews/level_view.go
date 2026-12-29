@@ -72,8 +72,12 @@ func (pv *UnitPreviewState) drawLevelView() {
 			pv.applyVariants()
 		}
 	}
+	pv.drawPlanetChoice()
 	if len(s.layers) > 0 {
 		pv.drawLayerChoice(s)
+	}
+	if pv.scene != s {
+		return // loaded again on another planet
 	}
 	if n := len(s.missing); n > 0 && imgui.CollapsingHeaderTreeNodeFlagsV(fmt.Sprintf("Left out (%v)###missing", n), 0) {
 		imgui.PushTextWrapPos()
@@ -85,7 +89,7 @@ func (pv *UnitPreviewState) drawLevelView() {
 }
 
 func (pv *UnitPreviewState) drawLayerChoice(s *scene) {
-	changed := false
+	changed, enemy := false, s.choice.Faction
 	combo := func(label string, value *string, options []string) {
 		if len(options) == 0 {
 			return
@@ -151,6 +155,7 @@ func (pv *UnitPreviewState) drawLayerChoice(s *scene) {
 	}
 	if changed {
 		pv.applyLayers()
+		pv.followPlanet(enemy != s.choice.Faction)
 	}
 }
 
@@ -161,6 +166,9 @@ func (pv *UnitPreviewState) SceneInfo() string {
 		return ""
 	}
 	var b strings.Builder
+	if look := pv.look.Load(); look != nil {
+		fmt.Fprintf(&b, "PLANET\t%v\tground %v\t%v overrides\n", look.Planet.Setup(), look.DefaultGround, len(look.Overrides))
+	}
 	fmt.Fprintf(&b, "SCENE\t%v\tbiome=%v\tenemy=%v\tdifficulty=%v\tgrounded=%v\tterrains=%v\n", pv.root.name,
 		s.choice.Biome, s.choice.Faction, s.choice.Difficulty, len(s.grounded), len(s.grounds))
 	for i := range s.layers {

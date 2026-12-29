@@ -331,6 +331,11 @@ func main() {
 					return err
 				}
 				th.HarnessSetSkinTone(*skinTone)
+				vars := a.EntityVarMapping
+				if vars == nil {
+					vars = app.LoadEntityVariableMappings(a.DataDir)
+				}
+				th.SetPlanets(previews.ExtractorPlanetParameters{EntityVars: vars})
 			}
 			if *armorSet != 0 {
 				pix, size, err := th.HarnessRenderArmorSet(uint32(*armorSet), *match)
