@@ -96,9 +96,9 @@ func classifySkyUnit(unitName string, meshNames, materialNames []string) skyUnit
 		}
 	}
 	unitName = strings.ToLower(unitName)
-	if unitName == level.HD1DecalBox || unitName == level.HD1EffectBox {
-		// Helldivers 1 levels (FORK.md 125) place boxes that show what is drawn inside them:
-		// a decal on the ground (2,998 of them) and an effect. As solid boxes they hide the level.
+	if unitName == level.HD1EffectBox {
+		// Helldivers 1 levels (FORK.md 125) place boxes that stand for an effect. As solid
+		// boxes they hide the level.
 		return skyUnitDome
 	}
 	if strings.Contains(unitName, editorSkydomeFolder) {

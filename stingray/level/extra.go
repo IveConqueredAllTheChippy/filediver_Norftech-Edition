@@ -87,18 +87,15 @@ var (
 )
 
 // IsHidden says whether a unit of the first game (by its name) is one that the exporter
-// hides: a helper, a box that stands for a decal or an effect, or the editor's sky.
+// hides: a helper, a box that stands for an effect, or the editor's sky.
 func IsHidden(unitName string) bool {
-	return IsHelper(unitName) || unitName == HD1DecalBox || unitName == HD1EffectBox ||
+	return IsHelper(unitName) || unitName == HD1EffectBox ||
 		strings.HasPrefix(unitName, "core/editor_slave/units/skydome/")
 }
 
-// Units of the first game without a known name: boxes that show what is drawn inside them,
-// a decal on the ground and an effect.
-const (
-	HD1DecalBox  = "0xc73a286bb9bbe78f"
-	HD1EffectBox = "0x60c3b1a2aa00d8bf"
-)
+// HD1EffectBox is a unit of the first game without a known name: a box that stands for an
+// effect.
+const HD1EffectBox = "0x60c3b1a2aa00d8bf"
 
 // Default returns the names of the sets that are shown first ("" for none): the day's, and
 // the first of the others that has anything in it.

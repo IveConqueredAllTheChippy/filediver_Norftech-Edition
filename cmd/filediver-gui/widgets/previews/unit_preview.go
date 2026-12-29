@@ -84,6 +84,7 @@ type unitPreviewObject struct {
 
 	// fork: per group, glass drawn by drawSeeThrough (viewport_transparency.go)
 	seeThrough []seeThroughKind
+	box        [2]mgl32.Vec3 // fork: around the vertices, for decal boxes (hd1_projectors.go)
 }
 
 // uploadInstances sends the instance matrices to the GPU when they changed. fork: they were
@@ -284,6 +285,7 @@ type UnitPreviewState struct {
 	bakeNormal       uint32
 	bakeORM          uint32
 	bakeFBO          uint32
+	sceneDepth       uint32 // fork: texture, 0 until needed (hd1_projectors.go)
 	bakeRBO          uint32
 	bakeIdx          int
 	bakeJobs         int32
@@ -397,6 +399,7 @@ func (pv *UnitPreviewState) Delete() {
 	gl.DeleteTextures(1, &pv.bakeNormal)
 	gl.DeleteTextures(1, &pv.bakeORM)
 	gl.DeleteFramebuffers(1, &pv.bakeFBO)
+	gl.DeleteTextures(1, &pv.sceneDepth) // fork
 	gl.DeleteRenderbuffers(1, &pv.bakeRBO)
 
 	pv.fb.Delete()
@@ -1433,6 +1436,11 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		}
 
 		object := unitPreviewObject{}
+		var around boxAcc
+		for _, p := range mesh.Positions {
+			around.addPoint(p)
+		}
+		object.box = around.box()
 		object.matrix = info.Bones[mesh.Info.Header.TransformIdx].Matrix
 		object.name = fileID.Name
 		object.skinMap = int(mesh.Info.Header.SkeletonMapIdx)

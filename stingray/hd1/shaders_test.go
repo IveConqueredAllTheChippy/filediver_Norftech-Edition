@@ -39,10 +39,13 @@ func TestShaders(t *testing.T) {
 func TestMaterialTraits(t *testing.T) {
 	seen := make(map[Traits]int)
 	for _, s := range shaders().byFile {
-		for bit := TraitTint; bit <= TraitMoveLight && bit != 0; bit <<= 1 {
+		for bit := TraitTint; bit <= TraitProjector && bit != 0; bit <<= 1 {
 			if s.traits&bit != 0 {
 				seen[bit]++
 			}
+		}
+		if s.traits&TraitProjector != 0 && s.blend != BlendAlpha {
+			t.Errorf("projector %v isn't see-through", s.file)
 		}
 		if s.traits&TraitWater != 0 && s.blend != BlendAlpha {
 			t.Errorf("water %v isn't see-through", s.file)

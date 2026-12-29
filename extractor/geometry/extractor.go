@@ -1288,6 +1288,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 			}
 
 			attributes := hd1Colors(doc, groupAttr, material, hd1ColorsDone)
+			attributes = hd1ProjectorBox(doc, attributes, material, transformMatrix)
 			var mappings []map[string]any = nil
 			if len(materialIndices) > 1 {
 				mappings = make([]map[string]any, 0)
@@ -1355,6 +1356,14 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 				} else {
 					maps.Copy(extras, visibilityMasks[uint16(udim)])
 				}
+				doc.Nodes[node].Extras = extras
+			}
+			if hd1Special(unitInfo, bones[i]) {
+				extras, ok := doc.Nodes[node].Extras.(map[string]any)
+				if !ok {
+					extras = make(map[string]any)
+				}
+				extras["hd1_hidden"] = 1
 				doc.Nodes[node].Extras = extras
 			}
 			doc.Nodes[meshParent].Children = append(doc.Nodes[meshParent].Children, node)

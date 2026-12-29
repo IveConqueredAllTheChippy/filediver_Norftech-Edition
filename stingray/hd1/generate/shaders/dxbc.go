@@ -297,10 +297,13 @@ func passOn(marked map[lane]bool, vs, ps *program) map[lane]bool {
 }
 
 // traits says what a shader file does beyond drawing its maps: "tint" if vertex colours
-// tint it, "water", and move_* for the maps that uv_speed or uv_rotation_speed move.
+// tint it, "water", "projector", and move_* for the maps that uv_speed or uv_rotation_speed move.
 func traits(b []byte) (res []string) {
 	if isWater(b) {
 		return []string{"water"}
+	}
+	if isProjector(b) {
+		return []string{"projector"}
 	}
 	var vs, bestVS, bestPS *program
 	best := -1

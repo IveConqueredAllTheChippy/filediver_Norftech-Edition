@@ -1,6 +1,7 @@
 // Shaders of the first Helldivers game: the number its materials use, the shader file,
 // how it is drawn (opaque, cutout, alpha, glow), and what else it does: tint (by vertex
-// colours), water, and move_* (maps that move). See generate/shaders.
+// colours), water, projector (a box that lays its map on what is inside), and move_*
+// (maps that move). See generate/shaders.
 00296cc1 809696d776536af9 cutout
 00a8b17a dec04f74bdc22b4f opaque
 00d0676c f742b3f09fd73e53 opaque
@@ -208,7 +209,7 @@
 4376151f cbd3c8fb90cfb131 cutout
 43da0ac4 b25907b228fd2bd9 opaque tint
 442ff5fd 6873ac23f6b5c994 glow
-4488096a 23c4bebb2ccc6f7f alpha
+4488096a 23c4bebb2ccc6f7f alpha projector
 44cc126e c43f2a93bc038975 alpha tint
 4578c719 ef8d4b99e2f29979 glow tint
 45aef74d 045d02f48f7634b1 opaque tint
@@ -232,7 +233,7 @@
 4a6e63d8 a3e1688244da735b glow tint
 4a71796f 83324804664ae304 cutout
 4ae5f46a 648bcde4144b8c94 alpha tint
-4b35eb06 628a2ded9bcbd1f5 alpha
+4b35eb06 628a2ded9bcbd1f5 alpha projector
 4b50e7ba e3709aff0233788f opaque
 4b583a7b 5b648ddf9bd403ec glow tint
 4c48f3f9 61d62dc1efef249d opaque
@@ -334,7 +335,7 @@
 6e9912b4 697a14cf413d500b alpha
 6eb56e0b 56e304585cf7188b alpha tint
 6ee4f414 38fed66192f6ace0 opaque
-6ef2f489 8c7b3860038368e4 alpha
+6ef2f489 8c7b3860038368e4 alpha projector
 6ef7fb26 dead09feda2d8f00 opaque
 70274c45 aeb78e240a433053 alpha tint
 703ca2ef cef0cba804d831bf opaque
@@ -448,9 +449,9 @@
 9808ebda 2e84f151252bf646 cutout
 9849a750 13c139e87b832aeb alpha tint
 9905a86d dc23a9386773e64a opaque
-9933b00f 77b73df8fc0ad7af alpha
+9933b00f 77b73df8fc0ad7af alpha projector
 998c6812 1b1de90df81f6925 glow
-99dae0ca 73e2ad8b7eb7c157 alpha
+99dae0ca 73e2ad8b7eb7c157 alpha projector
 99fc9a53 d8c3f0bfb8fb0d3e glow tint
 9a5d2776 0f212cd82f45958f opaque
 9a6772de 7682a2d899103ba9 glow tint
@@ -675,7 +676,7 @@ e10426b0 9e84ec02974767cd alpha tint
 e126fc82 29eff27d61c314c0 alpha tint
 e158134d a0e4361498e5a659 glow tint
 e188d4ff 357bec596d7cea09 alpha tint
-e29c35a8 5890829294a84622 alpha
+e29c35a8 5890829294a84622 alpha projector
 e2d0db49 0f59e6a97451e998 opaque
 e3164091 325283d01aa77302 opaque
 e34e299b 4cb66f5bd8481528 opaque tint

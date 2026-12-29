@@ -26,6 +26,8 @@ from copy import deepcopy
 import math
 import re
 
+import numpy as np
+
 from resources.filediver_animation_controller_ui import filediver_animation_state, filediver_state_transition, filediver_animation_variable, register as register_ui
 from resources.filediver_drivers import register as register_drivers
 
@@ -861,6 +863,88 @@ def add_level_groups(gltf: Dict, nodes_to_objects: Dict[int, Object]):
         if "level_outlines" in object:
             del object["level_outlines"]
 
+def add_hd1_decals(gltf: Dict):
+    """Helldivers 1: decals are boxes that lay a picture on what is inside of them. Blender can't
+    draw that, so each box gets a piece of ground in its place that follows what is below."""
+    def is_decal(object: Object) -> bool:
+        return object.type == "MESH" and any(m is not None and m.get("hd1_shader") == "projector" for m in object.data.materials)
+
+    boxes = [object for object in bpy.data.objects if is_decal(object)]
+    if not boxes:
+        return
+    print(f"Laying {len(boxes)} decals on the ground...")
+    bpy.context.view_layer.update()
+    for box in boxes:
+        box.hide_viewport = True
+    # Water, light and leaves don't catch decals.
+    leaves = {m["name"] for m in gltf["materials"] if m.get("alphaMode") == "MASK"}
+    clear = [o for o in bpy.data.objects if o.type == "MESH" and not o.hide_viewport
+             and any(m is not None and (m.get("hd1_shader") in ("water", "glow") or re.sub(r"\.\d{3,}$", "", m.name) in leaves) for m in o.data.materials)]
+    for object in clear:
+        object.hide_viewport = True
+    bpy.context.view_layer.update()
+    scene, depsgraph = bpy.context.scene, bpy.context.evaluated_depsgraph_get()
+    laid = []
+    for box in boxes:
+        attribute = box.data.attributes.get("_HD1_BOX")
+        if box.hide_render or attribute is None:
+            box.hide_render = True  # on a vehicle: burn marks that only show when it is destroyed
+            continue
+        # from the box's own 0 to 1 to the world
+        inside = np.array([(*v.vector, 1.0) for v in attribute.data])
+        corners = np.array([box.matrix_world @ v.co for v in box.data.vertices])
+        solved, _, rank, _ = np.linalg.lstsq(inside, corners, rcond=None)
+        if rank < 4:
+            box.hide_render = True
+            continue
+        x, y, z, start = (Vector(row) for row in solved)
+        if y.z < 0.0:  # from above
+            start, y = start + y, -y
+        material = next(m for m in box.data.materials if m is not None and m.get("hd1_shader") == "projector")
+        scale, offset = material.get("uv_scale", (1.0, 1.0)), material.get("uv_offset", (0.0, 0.0))
+        columns, rows = (max(4, min(64, math.ceil(side.length / 0.15))) for side in (x, z))
+        down, lift = -y.normalized(), y.normalized() * 0.03
+        to_local = box.matrix_world.inverted()
+        points, heights, uvs, index = [], [], [], {}
+        for j in range(rows + 1):
+            for i in range(columns + 1):
+                a, b = i / columns, j / rows
+                top = start + x * a + z * b + y
+                hit, where, *_ = scene.ray_cast(depsgraph, top, down, distance=y.length)
+                if not hit:
+                    continue
+                index[i, j] = len(points)
+                points.append(to_local @ (where + lift))
+                heights.append((where - top).length)
+                uvs.append((a * scale[0] + offset[0], 1.0 - ((1.0 - b) * scale[1] + offset[1])))
+        steep = 3.0 * max(x.length / columns, z.length / rows)
+        faces = []
+        for j in range(rows):
+            for i in range(columns):
+                face = [index.get(k) for k in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                if None in face:
+                    continue
+                height = [heights[k] for k in face]
+                if max(height) - min(height) < steep:
+                    faces.append(face)
+        if faces and (points[faces[0][1]] - points[faces[0][0]]).cross(points[faces[0][3]] - points[faces[0][0]]).dot(to_local.to_3x3() @ y) < 0.0:
+            faces = [face[::-1] for face in faces]
+        laid.append((box, material, points, faces, uvs))
+    for box, material, points, faces, uvs in laid:
+        if not faces:
+            box.hide_render = True
+            continue
+        mesh = bpy.data.meshes.new("decal")
+        mesh.from_pydata(points, [], faces)
+        layer = mesh.uv_layers.new(name="UVMap")
+        for loop in mesh.loops:
+            layer.data[loop.index].uv = uvs[loop.vertex_index]
+        mesh.materials.append(material)
+        box.data = mesh
+        box.hide_viewport = False
+    for object in clear:
+        object.hide_viewport = False
+
 def main():
     parser = ArgumentParser("hd2_accurate_blender_importer")
     parser.add_argument("input_model", type=Path, help="Path to filediver-exported .glb to import into a .blend file")
@@ -942,6 +1026,11 @@ def main():
         if object.get("node") is not None:
             nodes_to_objects[object.get("node")] = object
 
+
+    for object in bpy.data.objects:
+        if object.get("hd1_hidden") == 1:
+            object.hide_render = True
+            object.hide_set(True)
 
     add_level_groups(gltf, nodes_to_objects)
 
@@ -1027,6 +1116,10 @@ def main():
                 new_nested_child.rotation_quaternion = child.rotation_quaternion
                 new_nested_child.scale = child.scale
                 parent.users_collection[0].objects.link(new_nested_child)
+                new_nested_child.hide_render = child.hide_render
+                new_nested_child.hide_set(child.hide_get())
+
+    add_hd1_decals(gltf)
 
     upgrade_collections: Dict[str, List[Collection]] = {}
     # sort into ship level collections

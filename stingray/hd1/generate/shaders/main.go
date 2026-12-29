@@ -25,7 +25,8 @@ import (
 
 const header = `// Shaders of the first Helldivers game: the number its materials use, the shader file,
 // how it is drawn (opaque, cutout, alpha, glow), and what else it does: tint (by vertex
-// colours), water, and move_* (maps that move). See generate/shaders.
+// colours), water, projector (a box that lays its map on what is inside), and move_*
+// (maps that move). See generate/shaders.
 `
 
 var le = binary.LittleEndian
@@ -111,6 +112,12 @@ func kind(b []byte) string {
 
 // isWater says whether a shader file draws a water surface.
 func isWater(b []byte) bool { return bytes.Contains(b, []byte("color_extinction\x00")) }
+
+// isProjector says whether a shader file lays a decal on what is inside of a box.
+func isProjector(b []byte) bool {
+	return bytes.Contains(b, []byte("bounding_volume\x00")) && bytes.Contains(b, []byte("inv_world\x00")) &&
+		bytes.Contains(b, []byte("__tex_depth\x00"))
+}
 
 // renderStates returns the first list of render states.
 func renderStates(b []byte) map[uint32]uint32 {

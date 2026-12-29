@@ -31,10 +31,11 @@ const (
 // The kinds of shader that glTF can't describe, in the extras as "hd1_shader". The Blender
 // importer builds those (scripts/material_loaders/hd1_material_loader.py).
 const (
-	hd1ShaderGround  = "ground"  // up to four materials mixed by the vertex colours
-	hd1ShaderWater   = "water"   //
-	hd1ShaderGlow    = "glow"    // adds light to what is behind
-	hd1ShaderSurface = "surface" // a second material on top, fine detail, or movement
+	hd1ShaderGround    = "ground"    // up to four materials mixed by the vertex colours
+	hd1ShaderWater     = "water"     //
+	hd1ShaderGlow      = "glow"      // adds light to what is behind
+	hd1ShaderProjector = "projector" // a box that lays its map on what is inside
+	hd1ShaderSurface   = "surface"   // a second material on top, fine detail, or movement
 )
 
 var (
@@ -64,6 +65,8 @@ func hd1ShaderKind(mat *material.Material) string {
 	switch {
 	case has(hd1GroundLayers):
 		return hd1ShaderGround
+	case traits&hd1.TraitProjector != 0:
+		return hd1ShaderProjector
 	case traits&hd1.TraitWater != 0:
 		return hd1ShaderWater
 	case hd1.MaterialBlend(mat) == hd1.BlendGlow:
@@ -72,6 +75,12 @@ func hd1ShaderKind(mat *material.Material) string {
 		return hd1ShaderSurface
 	}
 	return ""
+}
+
+// IsHD1Projector says whether a material in a document lays a decal on what is inside of its box.
+func IsHD1Projector(mat *gltf.Material) bool {
+	extras, _ := mat.Extras.(map[string]any)
+	return extras["hd1_shader"] == hd1ShaderProjector
 }
 
 // addHD1Material adds a material of the first Helldivers game (FORK.md 125, 133).

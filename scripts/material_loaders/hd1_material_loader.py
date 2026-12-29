@@ -196,7 +196,7 @@ class HD1MaterialLoader(FilediverMaterialLoaderInterface):
             "Base Color": color,
             "Roughness": n.math("SUBTRACT", 1.0, glossiness, clamp=True),
             "Specular IOR Level": specular,
-            "Normal": normal,
+            **({} if normal is None else {"Normal": normal}),
             **more,
         })
 
@@ -272,6 +272,13 @@ class HD1MaterialLoader(FilediverMaterialLoaderInterface):
             n.mix(self.setting("depth_color", (0.0, 0.0, 0.0)), self.setting("surface_albedo", (0.0, 0.0, 0.0)), amount),
             normal, 0.85, min(self.setting("specular_mask", 1.0), 1.0),
             Alpha=n.math("MULTIPLY_ADD", amount, 0.25, 0.75, clamp=True))
+
+    def projector(self, material, config):
+        """A decal. The importer lays the box's mesh on the ground (add_hd1_decals)."""
+        color, alpha = self.image("diffuse_map", self.n.uv(), True) if self.has("diffuse_map") else (1.0, 0.0)
+        self.see_through(material)
+        return self.principled(color, None, 0.1, 0.1,
+                               Alpha=self.n.math("MULTIPLY", alpha, self.setting("alpha", 1.0), clamp=True))
 
     def glow(self, material, config):
         """Light that is added to what is behind: a clear surface that shines."""

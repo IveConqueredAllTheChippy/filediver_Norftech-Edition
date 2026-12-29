@@ -7,15 +7,29 @@ package geometry
 import (
 	"maps"
 
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
 
 	extr_material "github.com/xypwn/filediver/extractor/material"
+	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/unit"
 )
 
 // Name of the vertex colours of the first Helldivers game where they aren't a colour to
 // see. A leading _ is glTF's sign for data that programs don't draw by themselves.
 const hd1ColorAttribute = "_HD1_COLOR"
+
+// hd1Special says whether a mesh of the first game is one that a whole unit doesn't show: a
+// destroyed version of it, or its burn marks. The Blender importer hides those.
+func hd1Special(info *unit.Info, mesh stingray.ThinHash) bool {
+	special, drawn := false, false
+	for _, m := range info.MeshInfos {
+		special = special || m.Header.MeshName == mesh && m.Header.MeshType == unit.MeshTypeHD1Special
+		drawn = drawn || m.Header.MeshType == unit.MeshTypeHD1Drawn
+	}
+	return special && drawn
+}
 
 type hd1ColorKey struct {
 	accessor uint32
@@ -69,5 +83,40 @@ func hd1Colors(doc *gltf.Document, attributes map[string]uint32, material *uint3
 	idx := modeler.WriteAccessor(doc, gltf.TargetArrayBuffer, res)
 	done[key] = idx
 	attributes[name] = idx
+	return attributes
+}
+
+// hd1ProjectorBox adds where each vertex of a decal box is in the box, from 0 to 1, as
+// _HD1_BOX. The picture lies on the box's x and z axes, which the converted positions no
+// longer tell. transform is what the positions were converted with.
+func hd1ProjectorBox(doc *gltf.Document, attributes map[string]uint32, material *uint32, transform mgl32.Mat4) map[string]uint32 {
+	if material == nil || !extr_material.IsHD1Projector(doc.Materials[*material]) {
+		return attributes
+	}
+	positions, err := modeler.ReadPosition(doc, doc.Accessors[attributes[gltf.POSITION]], nil)
+	if err != nil || len(positions) == 0 {
+		return attributes
+	}
+	back := transform.Inv()
+	var lo, hi mgl32.Vec3
+	for i, p := range positions {
+		v := back.Mul4x1(mgl32.Vec3(p).Vec4(1)).Vec3()
+		positions[i] = v
+		for j := range v {
+			if i == 0 || v[j] < lo[j] {
+				lo[j] = v[j]
+			}
+			if i == 0 || v[j] > hi[j] {
+				hi[j] = v[j]
+			}
+		}
+	}
+	for i := range positions {
+		for j := range lo {
+			positions[i][j] = (positions[i][j] - lo[j]) / max(hi[j]-lo[j], 1e-6)
+		}
+	}
+	attributes = maps.Clone(attributes)
+	attributes["_HD1_BOX"] = modeler.WriteAccessor(doc, gltf.TargetArrayBuffer, positions)
 	return attributes
 }

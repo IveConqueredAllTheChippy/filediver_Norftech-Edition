@@ -41,6 +41,7 @@ const (
 	TraitMoveNormal                      // ... the normal map
 	TraitMoveMaterial                    // ... the material map
 	TraitMoveLight                       // ... the self illumination map
+	TraitProjector                       // a box that lays its map on what is inside, along its y axis
 )
 
 var traitNames = map[string]Traits{
@@ -50,6 +51,7 @@ var traitNames = map[string]Traits{
 	"move_normal":            TraitMoveNormal,
 	"move_material":          TraitMoveMaterial,
 	"move_self_illumination": TraitMoveLight,
+	"projector":              TraitProjector,
 }
 
 type shader struct {

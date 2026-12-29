@@ -967,6 +967,11 @@ Then upstream master was merged in, and on top of that:
 253. **Helldivers 1 divers climb in and out**: with an enter or exit clip the diver moves between the
     vehicle's door and the seat, as the game's scripts do it (in the preview, and in the export as
     channels of a node between seat and diver). `extractor/vehicle_scene/slide.go`.
+254. **Helldivers 1 ground decals**: the dirt, scorch marks and shadows that the first game lays on the
+    ground from boxes (about 3,000 in its levels) are drawn in the preview (`previews/hd1_projectors.go`,
+    `hd1_projector.frag`), and exported levels get them in Blender as thin pieces of ground that follow
+    what is below. Burn marks and destroyed versions of a unit are in the export too, but hidden. For
+    both games, parts that start out hidden now stay hidden on every copy of a unit in a level.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

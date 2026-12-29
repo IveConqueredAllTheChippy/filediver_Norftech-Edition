@@ -119,8 +119,28 @@ var hd1Ground = hd1Look{
 	},
 }
 
+// hd1Projector is for boxes that lay a decal on what is inside of them. The pass that
+// draws them (previews/hd1_projectors.go) sets the box and the scene's depth.
+var hd1Projector = hd1Look{
+	sources: []string{"shaders/object.vert", "shaders/object.geom", "shaders/hd1_projector.frag"},
+	maps:    []string{"diffuse_map"},
+	settings: []hd1Setting{
+		{"uv_offset", []float32{0, 0}},
+		{"uv_scale", []float32{1, 1}},
+		{"alpha", []float32{1}},
+	},
+}
+
+// IsHD1Projector says whether a material lays a decal on what is inside of its box.
+func IsHD1Projector(mat *material.Material) bool {
+	return isHD1Material(mat) && hd1.MaterialTraits(mat)&hd1.TraitProjector != 0
+}
+
 // hd1LookOf picks the shader for a material.
 func hd1LookOf(mat *material.Material) *hd1Look {
+	if IsHD1Projector(mat) {
+		return &hd1Projector
+	}
 	for _, layer := range hd1Ground.maps[3:] {
 		if mat.Textures[stingray.Sum(layer).Thin()].Value != 0 {
 			return &hd1Ground
@@ -198,7 +218,9 @@ func (mat *HD1Material) Use() bool {
 			gl.Uniform1i(location, int32(i))
 		}
 	}
-	gl.Uniform1iv(mat.uniforms.locations["hd1Maps[0]"], int32(len(mat.has)), &mat.has[0])
+	if location, ok := mat.uniforms.locations["hd1Maps[0]"]; ok {
+		gl.Uniform1iv(location, int32(len(mat.has)), &mat.has[0])
+	}
 	set := func(name string, v int32) {
 		if location, ok := mat.uniforms.locations[name]; ok {
 			gl.Uniform1i(location, v)
