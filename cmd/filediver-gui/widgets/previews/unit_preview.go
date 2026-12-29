@@ -1358,7 +1358,11 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		pv.udimNames[i] = ""
 	}
 	pv.numUdims = 1
-	visibilityMask, ok, err := pv.visibilityMaskOf(fileID.Name)
+	maskUnit := fileID
+	if src, ok := pv.riderAlias[fileID]; ok && !pv.enableAnimation { // fork (FORK.md 152, 251): a copy with other materials in a level
+		maskUnit = src
+	}
+	visibilityMask, ok, err := pv.visibilityMaskOf(maskUnit.Name)
 	if err != nil {
 		return err
 	}

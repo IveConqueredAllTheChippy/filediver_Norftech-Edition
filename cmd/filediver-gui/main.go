@@ -621,8 +621,6 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 	return nil
 }
 
-// newGridThumbnails makes a Model Grid renderer reading the browsed build
-// (or a removed unit's older build while a.gridReadOld is set).
 // planetParameters are the planets and the extractor config's choice, for the previews.
 func (a *guiApp) planetParameters() previews.ExtractorPlanetParameters {
 	return previews.ExtractorPlanetParameters{
@@ -664,6 +662,8 @@ func ddReader(dd *stingray.DataDir) func(id stingray.FileID, typ stingray.DataTy
 	}
 }
 
+// newGridThumbnails makes a Model Grid renderer reading the browsed build
+// (or a removed unit's older build while a.gridReadOld is set).
 func (a *guiApp) newGridThumbnails() (*previews.UnitThumbnails, error) {
 	getOverride := a.assetOverride
 	return previews.NewUnitThumbnails(
