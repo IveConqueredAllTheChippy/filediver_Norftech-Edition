@@ -288,6 +288,7 @@ type UnitPreviewState struct {
 	bakeJobs         int32
 	bakeJobsMax      int32
 	bakeError        error
+	bakeSaveError    error // fork: first file of this bake that could not be saved (bakeMutex)
 	bakedObjects     []bakeInfo
 	bakeNames        map[string]bool // fork: file names used in this bake
 	bakeResolution   uint32
@@ -744,8 +745,8 @@ func (pv *UnitPreviewState) Clear() {
 	pv.capeOwn, pv.capeUnits = nil, nil // fork (FORK.md 98)
 	pv.unitMasks = nil
 	pv.unitUdims = nil
-	pv.bakedObjects, pv.bakeIdx = nil, -1 // fork: a running bake would look for meshes that are gone
-	pv.skyUnits = nil                     // fork: FORK.md 93
+	pv.bakedObjects, pv.bakeIdx, pv.bakeError = nil, -1, nil // fork: a running bake would look for meshes that are gone
+	pv.skyUnits = nil                                        // fork: FORK.md 93
 	pv.materialSwaps = nil
 	pv.skin = nil
 	for hash := range pv.nodes {
@@ -3525,6 +3526,9 @@ func (pv *UnitPreviewState) StartBake() {
 	}
 	pv.bakeIdx = 0
 	pv.bakeError = nil // fork: an error stopped every later bake too
+	pv.bakeMutex.Lock()
+	pv.bakeSaveError = nil
+	pv.bakeMutex.Unlock()
 	pv.bakeNames = make(map[string]bool)
 }
 
@@ -3543,8 +3547,16 @@ func (pv *UnitPreviewState) bakeName(info bakeInfo) string {
 	return name
 }
 
+// bakeState is how many files are still being saved, and the first one that failed.
+func (pv *UnitPreviewState) bakeState() (jobs int32, saveErr error) {
+	pv.bakeMutex.Lock()
+	defer pv.bakeMutex.Unlock()
+	return pv.bakeJobs, pv.bakeSaveError
+}
+
 func (pv *UnitPreviewState) Bake() error {
-	if pv.bakeIdx == -1 || pv.bakeIdx >= len(pv.bakedObjects) || pv.bakeJobs >= pv.bakeJobsMax {
+	jobs, _ := pv.bakeState()
+	if pv.bakeIdx == -1 || pv.bakeIdx >= len(pv.bakedObjects) || jobs >= pv.bakeJobsMax {
 		return nil
 	}
 	info := pv.bakedObjects[pv.bakeIdx]
@@ -3628,7 +3640,15 @@ func (pv *UnitPreviewState) Bake() error {
 	pv.bakedObjects[pv.bakeIdx].drawn = true
 
 	statusf := func(s string, a ...any) {}
-	warnf := func(s string, a ...any) { fmt.Printf("[error] bake: "+s, a...) } // fork: was silent
+	warnf := func(s string, a ...any) { // fork: was silent
+		err := fmt.Errorf(s, a...)
+		fmt.Printf("[error] bake: %v\n", err)
+		pv.bakeMutex.Lock()
+		defer pv.bakeMutex.Unlock()
+		if pv.bakeSaveError == nil {
+			pv.bakeSaveError = err
+		}
+	}
 	done := func() {
 		pv.bakeMutex.Lock()
 		pv.bakeJobs -= 1
@@ -3694,38 +3714,36 @@ func (pv *UnitPreviewState) harnessBake(dir string) (int, error) {
 	pv.StartBake()
 	pv.bakeResolution = 9
 	pv.bakeFlipFaces = HarnessBakeFlip
-	running := func() bool {
-		pv.bakeMutex.Lock()
-		defer pv.bakeMutex.Unlock()
-		return pv.bakeJobs > 0
-	}
 	for pv.bakeIdx < len(pv.bakedObjects) {
 		if err := pv.Bake(); err != nil {
 			return pv.bakeIdx, err
 		}
 	}
-	for running() {
+	for {
+		jobs, err := pv.bakeState()
+		if jobs == 0 {
+			return len(pv.bakedObjects), err
+		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	return len(pv.bakedObjects), nil
 }
 
 func createBakeFile(path string, buf bytes.Buffer, statusf, warnf func(string, ...any)) {
 	if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
-		warnf("failed to create directory %q", filepath.Dir(path))
+		warnf("creating directory: %w", err)
 		return
 	}
 
 	statusf("Create file: %v\n", path)
 	out, err := os.Create(path)
 	if err != nil {
-		warnf("Opening bake output: %v\n", err)
+		warnf("opening bake output: %w", err)
 		return
 	}
 	defer out.Close()
 	_, err = out.Write(buf.Bytes())
 	if err != nil {
-		warnf("Writing bake output: %v\n", err)
+		warnf("writing bake output: %w", err)
 	}
 }
 
@@ -3734,7 +3752,7 @@ func saveBakes(imgColor, imgNormal, imgORM *image.NRGBA, dir, name string, statu
 	var buf bytes.Buffer
 	err := png.Encode(&buf, imgColor)
 	if err != nil {
-		warnf("Encoding color png: %v\n", err)
+		warnf("encoding color png: %w", err)
 		return
 	}
 
@@ -3744,7 +3762,7 @@ func saveBakes(imgColor, imgNormal, imgORM *image.NRGBA, dir, name string, statu
 
 	err = png.Encode(&buf, imgNormal)
 	if err != nil {
-		warnf("Encoding normal png: %v\n", err)
+		warnf("encoding normal png: %w", err)
 		return
 	}
 
@@ -3754,7 +3772,7 @@ func saveBakes(imgColor, imgNormal, imgORM *image.NRGBA, dir, name string, statu
 
 	err = png.Encode(&buf, imgORM)
 	if err != nil {
-		warnf("Encoding orm png: %v\n", err)
+		warnf("encoding orm png: %w", err)
 		return
 	}
 
@@ -3782,7 +3800,10 @@ func (pv *UnitPreviewState) drawBakeControls() {
 	if imgui.BeginV(fnt.I.OvenGen+" Texture Baking", &pv.drawBakery, imgui.WindowFlagsAlwaysAutoResize) {
 		buttonSize := imgui.FrameHeight()
 
-		imgui.BeginDisabledV(pv.bakeIdx != -1 && pv.bakeIdx < len(pv.bakedObjects) || pv.bakeJobs > 0)
+		jobs, saveErr := pv.bakeState()
+		// fork: a failed bake is over: keep the settings usable (a smaller resolution may work)
+		baking := pv.bakeIdx != -1 && pv.bakeIdx < len(pv.bakedObjects) && pv.bakeError == nil || jobs > 0
+		imgui.BeginDisabledV(baking)
 		imgui.BeginDisabledV(pv.outDir == *pv.currentExportDir)
 		if imgui.Button(fnt.I.Undo) {
 			pv.outDir = *pv.currentExportDir
@@ -3818,18 +3839,23 @@ func (pv *UnitPreviewState) drawBakeControls() {
 		imgui.Separator()
 		if pv.bakeIdx != -1 {
 			objectName := "Bake complete!"
-			progress := float32(pv.bakeIdx) / float32(len(pv.bakedObjects))
+			progress := float32(1)
 			if pv.bakeIdx < len(pv.bakedObjects) {
+				progress = float32(pv.bakeIdx) / float32(len(pv.bakedObjects))
 				objectName = fmt.Sprintf("Baking %v.%v", filepath.Base(pv.lookupHash(pv.bakedObjects[pv.bakeIdx].file.Name)), pv.lookupHash(pv.bakedObjects[pv.bakeIdx].file.Type))
-			} else if pv.bakeJobs > 0 {
-				objectName = fmt.Sprintf("Saving...")
-				progress = float32(pv.bakeJobsMax-pv.bakeJobs) / float32(pv.bakeJobsMax)
+			} else if jobs > 0 {
+				objectName = "Saving..."
+				progress = float32(pv.bakeJobsMax-jobs) / float32(pv.bakeJobsMax)
+			} else if len(pv.bakedObjects) == 0 {
+				objectName = "Nothing here can be baked"
 			}
 			label := fmt.Sprintf("(%v/%v) %v", min(pv.bakeIdx+1, len(pv.bakedObjects)), len(pv.bakedObjects), objectName)
 			imgui.ProgressBarV(progress, imgui.NewVec2(-math.SmallestNonzeroFloat32, 0.0), label)
 		}
 		if pv.bakeError != nil {
 			imutils.TextError(pv.bakeError)
+		} else if saveErr != nil {
+			imutils.TextError(saveErr)
 		}
 		if imgui.Button("Bake") {
 			pv.StartBake()

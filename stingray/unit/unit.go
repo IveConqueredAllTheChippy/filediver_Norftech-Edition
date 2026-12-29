@@ -888,7 +888,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 }
 
 // GuessUnmappedSkins turns guessUnmappedSkin on (default). The animation scanner's
-// -nofix run turns it off to score the old drawing.
+// -nofix run turns it off to score the old drawing; legacyanim needs the raw indices.
 var GuessUnmappedSkins = true
 
 // guessUnmappedSkin gives the raw bone indices of a skinned mesh without a skeleton map of

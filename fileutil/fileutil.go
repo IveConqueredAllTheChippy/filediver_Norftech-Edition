@@ -15,7 +15,7 @@ import (
 	"github.com/xypwn/filediver/util"
 )
 
-func Download(ctx util.ProgressContext, dest, url string, perms int, progressStatus bool) error {
+func Download(ctx util.ProgressContext, dest, url string, perms int, progressStatus bool) (err error) {
 	ctx.SetProgress(-1, "fetching")
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -27,20 +27,24 @@ func Download(ctx util.ProgressContext, dest, url string, perms int, progressSta
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("get %v: %v", url, resp.Status)
+	}
+
 	f, err := os.OpenFile(dest, os.O_RDWR|os.O_CREATE|os.O_TRUNC, os.FileMode(perms))
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	// fork: closed before the removal (Windows cannot remove an open file), and err is the
+	// function's result, so a failed or cancelled download leaves no partial file behind
 	defer func() {
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
 		if err != nil {
 			os.Remove(dest)
 		}
 	}()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("get %v: %v", url, resp.Status)
-	}
 
 	ctx.SetProgress(0, "downloading")
 	currentBytes := 0
@@ -50,17 +54,17 @@ func Download(ctx util.ProgressContext, dest, url string, perms int, progressSta
 			return err
 		}
 
-		n, err := resp.Body.Read(buf[:])
-		if err != nil {
-			if err == io.EOF {
-				break
-			}
+		// fork: a read can return the last bytes together with io.EOF; they were dropped
+		n, readErr := resp.Body.Read(buf[:])
+		if _, err := f.Write(buf[:n]); err != nil {
 			return err
 		}
-
-		_, err = f.Write(buf[:n])
-		if err != nil {
-			return err
+		currentBytes += n
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return readErr
 		}
 
 		if resp.ContentLength > 0 {
@@ -71,12 +75,8 @@ func Download(ctx util.ProgressContext, dest, url string, perms int, progressSta
 			}
 			ctx.SetProgress(float64(currentBytes)/float64(resp.ContentLength), "downloading"+statusSfx)
 		}
-		currentBytes += n
 	}
-	if err := f.Sync(); err != nil {
-		return err
-	}
-	return nil
+	return f.Sync()
 }
 
 func Unarchive(ctx util.ProgressContext, arPath string, dest string, stripFirstDir bool) (files []string, err error) {
@@ -128,10 +128,10 @@ func Unarchive(ctx util.ProgressContext, arPath string, dest string, stripFirstD
 				nameInArchive = nameInArchive[i+1:]
 			}
 		}
-		path := filepath.Clean(filepath.Join(dest, nameInArchive))
-		if !strings.HasPrefix(path, dest) {
-			return nil
+		if !filepath.IsLocal(nameInArchive) {
+			return nil // fork: would land outside dest (a plain prefix check let "../<dest>x" through)
 		}
+		path := filepath.Join(dest, nameInArchive)
 		if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
 			return err
 		}

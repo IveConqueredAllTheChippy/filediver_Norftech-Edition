@@ -635,7 +635,7 @@ Then upstream master was merged in, and on top of that:
 
 97. **Kit Assembler: cape on/off**: an armour kit lists its cape mesh (`medium_cape`, or `shock_trooper_cape`
     for a few sets) as a cape-slot piece. Assembled kits now put cape-slot pieces in a "Cape" group of their own
-    (Tree View: Any / Stocky / Slim / Cape), and the Kit Assembler's "Show cape" checkbox hides or shows it at
+    (Object Hierarchy: Any / Stocky / Slim / Cape), and the Kit Assembler's "Show cape" checkbox hides or shows it at
     once; the choice holds for later assemblies. Only one kit's cape is loaded per assembly (the armour's
     first; two helmet kits list a cape too, which could put two capes on top of each other).
 

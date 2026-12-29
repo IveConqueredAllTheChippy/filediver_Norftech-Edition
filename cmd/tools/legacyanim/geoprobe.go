@@ -135,72 +135,7 @@ func (e *env) geoProbe(u stingray.Hash, info *unit.Info) {
 	}
 }
 
-// guessNodes guesses, for each raw vertex bone index, the node it skins to: the node
-// with a .bones entry whose bone segment (node to its nearest child) lies closest, on
-// average, to the vertices that index mainly weights. positions must be in unit space.
-func guessNodes(info *unit.Info, boneMap map[stingray.ThinHash]uint8, pos []mgl32.Vec3, idx [][4]uint8, wts [][4]float32) map[int]int {
-	world := make([]mgl32.Vec3, len(info.Bones))
-	for i, b := range info.Bones {
-		world[i] = b.Matrix.Col(3).Vec3()
-	}
-	children := make([][]int, len(info.Bones))
-	for i, b := range info.Bones {
-		if p := int(b.ParentIndex); i > 0 && p >= 0 && p < len(info.Bones) && p != i {
-			children[p] = append(children[p], i)
-		}
-	}
-	var cands []int
-	for i, b := range info.Bones {
-		if _, ok := boneMap[b.NameHash]; ok {
-			cands = append(cands, i)
-		}
-	}
-	segDist := func(p, a, b mgl32.Vec3) float32 {
-		ab := b.Sub(a)
-		l := ab.Dot(ab)
-		if l < 1e-10 {
-			return p.Sub(a).Len()
-		}
-		t := max(0, min(1, p.Sub(a).Dot(ab)/l))
-		return p.Sub(a.Add(ab.Mul(t))).Len()
-	}
-	nodeDist := func(n int, p mgl32.Vec3) float32 {
-		d := p.Sub(world[n]).Len()
-		for _, c := range children[n] {
-			d = min(d, segDist(p, world[n], world[c]))
-		}
-		return d
-	}
-	verts := map[int][]int{}
-	for v, bi := range idx {
-		j := 0
-		if v < len(wts) {
-			for c := 1; c < 4; c++ {
-				if wts[v][c] > wts[v][j] {
-					j = c
-				}
-			}
-		}
-		verts[int(bi[j])] = append(verts[int(bi[j])], v)
-	}
-	out := map[int]int{}
-	for raw, vs := range verts {
-		best, bd := -1, float32(math.MaxFloat32)
-		for _, n := range cands {
-			var s float32
-			for _, v := range vs {
-				s += nodeDist(n, pos[v])
-			}
-			if s < bd {
-				best, bd = n, s
-			}
-		}
-		out[raw] = best
-	}
-	return out
-}
-
-// guessCheck tries guessNodes on a unit that has its own skeleton maps and counts how
+// guessCheck tries unit.GuessSkinNodes on a unit that has its own skeleton maps and counts how
 // often the guess matches the real map, per mesh.
 func (e *env) guessCheck(u stingray.Hash, l *loaded) {
 	info := l.info
@@ -357,9 +292,13 @@ func (e *env) borrowCheck(u stingray.Hash, l *loaded) {
 			}
 			return s / float64(n), miss
 		}
-		g := guessNodes(info, l.boneMap, pos, m.BoneIndices[0], m.BoneWeights)
+		p3 := make([][3]float32, len(pos))
+		for i := range pos {
+			p3[i] = pos[i]
+		}
+		g := unit.GuessSkinNodes(info, l.boneMap, p3, m.BoneIndices[0], m.BoneWeights)
 		gs, _ := score(func(r int) int {
-			if n, ok := g[r]; ok {
+			if n, ok := g[uint8(r)]; ok {
 				return n
 			}
 			return -1

@@ -376,6 +376,7 @@ func main() {
 	boneF := flag.String("bone", "", "units whose .bones names a bone containing this, and whether their clips move it")
 	findF := flag.String("find", "", "clips whose name contains this (or tracks=N): track count, which tracks move")
 	flag.Parse()
+	unit.GuessUnmappedSkins = false // the probes compare the raw vertex bone indices
 	if *src == "" {
 		fmt.Fprintln(os.Stderr, "legacyanim: -src is required (game data folder or archive store)")
 		os.Exit(2)

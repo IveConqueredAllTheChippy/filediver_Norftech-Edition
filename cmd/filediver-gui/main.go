@@ -133,7 +133,8 @@ func selfUpdateTask(ctx util.ProgressContext, url, oldExeInfoPath string) (resEx
 		return "", err
 	}
 	if err := os.Rename(tempPath, exePath); err != nil {
-		return "", err
+		// fork: put the running version back, or there is no program left to start
+		return "", errors.Join(err, os.Rename(oldPath, exePath))
 	}
 	if err := os.WriteFile(oldExeInfoPath, []byte(oldPath), 0666); err != nil {
 		return "", err
