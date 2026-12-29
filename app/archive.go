@@ -6,14 +6,8 @@ package app
 
 import (
 	"context"
-	"fmt"
-	"hash/fnv"
-	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"sync"
-	"time"
 
 	"github.com/xypwn/filediver/buildarchive"
 	"github.com/xypwn/filediver/stingray"
@@ -48,6 +42,12 @@ func OpenArchiveStore(dir string) (*buildarchive.Store, error) {
 // version archive, reading straight from the chunk store.
 // build "" or [NewestBuild] selects the newest build.
 func OpenArchivedDataDir(ctx context.Context, storeDir, build string, onProgress func(curr, total int)) (*stingray.DataDir, *buildarchive.Build, error) {
+	return OpenArchivedDataDirCached(ctx, storeDir, build, "", onProgress)
+}
+
+// OpenArchivedDataDirCached is [OpenArchivedDataDir] using the build caches in cacheDir
+// ("" for none), which it shares with [OpenGameSource].
+func OpenArchivedDataDirCached(ctx context.Context, storeDir, build, cacheDir string, onProgress func(curr, total int)) (*stingray.DataDir, *buildarchive.Build, error) {
 	s, err := OpenArchiveStore(storeDir)
 	if err != nil {
 		return nil, nil, err
@@ -63,9 +63,21 @@ func OpenArchivedDataDir(ctx context.Context, storeDir, build string, onProgress
 	if err != nil {
 		return nil, nil, err
 	}
-	dd, err := stingray.OpenDataDirFS(ctx, fsys, filepath.Join(storeDir, b.Label()), onProgress)
+	dataPath := filepath.Join(storeDir, b.Label())
+	var bc *buildCache
+	if cacheDir != "" {
+		bc = openBuildCache(cacheDir, b)
+		if dd := bc.readTables(fsys, dataPath); dd != nil {
+			bc.used(false)
+			return dd, b, nil
+		}
+	}
+	dd, err := stingray.OpenDataDirFS(ctx, fsys, dataPath, onProgress)
 	if err != nil {
 		return nil, nil, err
+	}
+	if bc != nil {
+		bc.used(bc.writeTables(dd) == nil)
 	}
 	return dd, b, nil
 }
@@ -74,8 +86,8 @@ func OpenArchivedDataDir(ctx context.Context, storeDir, build string, onProgress
 // archive; then build selects which archived build is opened ("" or
 // [NewestBuild] for the newest), and the opened build is returned.
 // With useCache, an archived build's file list and metadata are kept in their own
-// cache folder under cacheDir (fork, FORK.md 118), so opening it again is as quick as
-// the game folder; the [MaxBuildCaches] most recently opened builds are kept.
+// cache folder under cacheDir (fork, FORK.md 118 and 201), so opening it again is as
+// quick as the game folder; see [BuildCacheLimit].
 func OpenGameSource(ctx context.Context, gameDir, build string, hashStrings []string, thinhashes []string, language stingray.ThinHash, onProgress func(task string, curr, total int), useCache bool, cacheDir string) (*App, *buildarchive.Build, error) {
 	if !buildarchive.IsStore(gameDir) {
 		a, err := OpenGameDir(ctx, gameDir, hashStrings, thinhashes, language, onProgress, useCache, cacheDir)
@@ -98,28 +110,22 @@ func OpenGameSource(ctx context.Context, gameDir, build string, hashStrings []st
 	}
 	dataPath := filepath.Join(gameDir, b.Label())
 
-	var key CacheKey
+	var bc *buildCache
 	var cached CacheData
-	buildDir := ""
+	var dd *stingray.DataDir
 	if useCache && cacheDir != "" {
 		onProgress("reading cache", 0, 0)
-		buildDir = buildCacheDir(cacheDir, b)
-		key, cached, err = readCacheKeyed(buildDir, CacheKey{
-			CacheDataStructHash: CacheDataStructHash,
-			Build:               filepath.Clean(gameDir) + "|" + b.Label(),
-			BuildIndexSize:      b.IndexSize(),
-		})
-		if err != nil {
-			cached.Valid, buildDir = false, "" // an unusable cache folder: open without
+		bc = openBuildCache(cacheDir, b)
+		var meta buildCacheMeta
+		metaRead := make(chan bool, 1)
+		go func() { metaRead <- bc.read(buildCacheMetaFile, &meta) }()
+		dd = bc.readTables(fsys, dataPath)
+		if <-metaRead && dd != nil {
+			cached = CacheData{Valid: true, Metadata: meta.Metadata, SkinOverrideGroups: meta.SkinOverrideGroups}
 		}
 	}
-	var dd *stingray.DataDir
-	if cached.Valid && cached.DataDir != nil {
-		dd = cached.DataDir
-		dd.FS, dd.Path = fsys, dataPath // the file system is not part of the cache
-		touchBuildCache(buildDir)
-	} else {
-		cached.Valid = false
+	tablesCached := dd != nil
+	if dd == nil {
 		dd, err = stingray.OpenDataDirFS(ctx, fsys, dataPath, func(curr, total int) {
 			onProgress("reading archived build", curr, total)
 		})
@@ -132,85 +138,19 @@ func OpenGameSource(ctx context.Context, gameDir, build string, hashStrings []st
 	if err != nil {
 		return nil, nil, err
 	}
-	if buildDir != "" && !cached.Valid && !Load.Quick {
-		onProgress("writing cache", 0, 0)
-		d := *dd
-		d.FS = nil
+	if bc != nil {
 		// a cache that cannot be written only costs speed next time
-		if writeCache(buildDir, key, CacheData{Valid: true, Metadata: a.Metadata, DataDir: &d, SkinOverrideGroups: a.SkinOverrideGroups}) == nil {
-			pruneBuildCaches(filepath.Dir(buildDir), MaxBuildCaches)
+		wrote := false
+		if !tablesCached {
+			onProgress("writing cache", 0, 0)
+			wrote = bc.writeTables(dd) == nil
 		}
+		if !cached.Valid && !Load.Quick {
+			onProgress("writing cache", 0, 0)
+			wrote = bc.write(buildCacheMetaFile, buildCacheMeta{Metadata: a.Metadata, SkinOverrideGroups: a.SkinOverrideGroups}) == nil || wrote
+		}
+		bc.used(wrote)
 		onProgress("done", 0, 0)
 	}
 	return a, b, nil
-}
-
-// MaxBuildCaches is how many archived builds keep a cache folder.
-const MaxBuildCaches = 12
-
-// buildCacheDir is the cache folder of an archived build: cacheDir/builds/<label>_<store>.
-func buildCacheDir(cacheDir string, b *buildarchive.Build) string {
-	h := fnv.New32a()
-	h.Write([]byte(filepath.Clean(b.Store().Dir)))
-	name := strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
-			return r
-		}
-		return '_'
-	}, b.Label())
-	return filepath.Join(cacheDir, "builds", fmt.Sprintf("%s_%08x", name, h.Sum32()))
-}
-
-// touchBuildCache marks a build cache as just used (pruning keeps the newest).
-func touchBuildCache(dir string) {
-	now := time.Now()
-	_ = os.Chtimes(dir, now, now)
-}
-
-// pruneBuildCaches removes all but the keep most recently used build cache folders in dir.
-func pruneBuildCaches(dir string, keep int) {
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	type entry struct {
-		path string
-		used time.Time
-	}
-	var list []entry
-	for _, e := range ents {
-		if !e.IsDir() {
-			continue
-		}
-		if info, err := e.Info(); err == nil {
-			list = append(list, entry{filepath.Join(dir, e.Name()), info.ModTime()})
-		}
-	}
-	if len(list) <= keep {
-		return
-	}
-	slices.SortFunc(list, func(a, b entry) int { return b.used.Compare(a.used) })
-	for _, e := range list[keep:] {
-		// only folders that are build caches (hold a cache file and nothing else)
-		if isBuildCacheFolder(e.path) {
-			_ = os.RemoveAll(e.path)
-		}
-	}
-}
-
-// isBuildCacheFolder says whether dir holds only cache files (so removing it removes
-// nothing else).
-func isBuildCacheFolder(dir string) bool {
-	ents, err := os.ReadDir(dir)
-	if err != nil || len(ents) == 0 {
-		return false
-	}
-	for _, e := range ents {
-		switch e.Name() {
-		case cacheKeyFilename, cacheDataFilename, ".tmp." + cacheKeyFilename:
-		default:
-			return false
-		}
-	}
-	return true
 }
