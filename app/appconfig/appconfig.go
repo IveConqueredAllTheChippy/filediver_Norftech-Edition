@@ -74,7 +74,7 @@ type Config struct {
 		JpegQuality           int    `cfg:"tags=advanced depends=Unit.ImageFormat=jpeg range=1...100 default=90"`
 		AllTextures           bool   `cfg:"tags=advanced help='include all referenced textures, including wounds, marks etc. and unknown ones'"`
 		AccurateOnly          bool   `cfg:"tags=advanced"`
-		SampleAnimations      bool   `cfg:"help='more accurate for now, as spline interpolation conversion isn\\'t implemented yet'"`
+		SampleAnimations      bool   `cfg:"help='write evenly spaced keys instead of the game\\'s own curves; for programs that do not read cubic glTF curves'"`
 		AnimationSampleRate   int    `cfg:"depends=Unit.SampleAnimations range=12...144 default=30"`
 		EntityName            string `cfg:"tags=advanced help='Defaults to unit name when not provided, can be used to override what entity is used to source skins'"`
 		EntityOverrideDefault bool   `cfg:"tags=advanced help='Use the first material swap material slot value as the default material, otherwise use it as a variant'"`
@@ -129,7 +129,7 @@ type Config struct {
 	} `cfg:"tags=t:font,t:texture_atlas help='Fonts and the icon sheets of the interface'"`
 	Data struct {
 		Format string `cfg:"options=readable,raw help='readable: .txt, .tsv or .json, whichever fits the type'"`
-	} `cfg:"tags=t:camera_shake,t:hash_lookup,t:geleta,t:wwise_properties,t:network_config,t:havok_physics_properties,t:havok_ai_properties,t:ragdoll_profile,t:ik_skeleton,t:cloth,t:vector_field,t:renderable help='Camera shakes, lookup tables, level tags, sound event settings, surface materials, ragdolls, cloth'"`
+	} `cfg:"tags=t:camera_shake,t:hash_lookup,t:geleta,t:wwise_properties,t:network_config,t:havok_physics_properties,t:havok_ai_properties,t:ik_skeleton,t:cloth,t:vector_field,t:renderable help='Camera shakes, lookup tables, level tags, sound event settings, surface materials, ragdolls, cloth'"`
 	Raw struct {
 		Format string `cfg:"options=separate,combined,main,stream,gpu help='how to handle the different file sub-types (each file may have a main, stream and GPU file)'"`
 	} `cfg:"help='applies to any file without an available extractor or \"raw\" as the selected format'"`
@@ -205,6 +205,7 @@ var Extractable = map[string]bool{
 	"wwise_metadata":              true,
 	"lua":                         true,
 	"physics":                     true,
+	"ragdoll_profile":             true,
 	"entity":                      true,
 	"ah_bin":                      true,
 	"shading_environment":         true,
@@ -219,7 +220,6 @@ var Extractable = map[string]bool{
 	"network_config":           true,
 	"havok_physics_properties": true,
 	"havok_ai_properties":      true,
-	"ragdoll_profile":          true,
 	"ik_skeleton":              true,
 	"cloth":                    true,
 	"vector_field":             true,

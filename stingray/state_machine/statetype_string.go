@@ -12,17 +12,18 @@ func _() {
 	_ = x[StateType_Empty-1]
 	_ = x[StateType_Blend-2]
 	_ = x[StateType_Time-3]
-	_ = x[StateType_Unknown-4]
+	_ = x[StateType_StartRagdoll-4]
 	_ = x[StateType_Ragdoll-5]
 }
 
-const _StateType_name = "StateType_ClipStateType_EmptyStateType_BlendStateType_TimeStateType_UnknownStateType_Ragdoll"
+const _StateType_name = "StateType_ClipStateType_EmptyStateType_BlendStateType_TimeStateType_StartRagdollStateType_Ragdoll"
 
-var _StateType_index = [...]uint8{0, 14, 29, 44, 58, 75, 92}
+var _StateType_index = [...]uint8{0, 14, 29, 44, 58, 80, 97}
 
 func (i StateType) String() string {
-	if i >= StateType(len(_StateType_index)-1) {
+	if i < 0 || i > 5 {
 		return "StateType(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
-	return _StateType_name[_StateType_index[i]:_StateType_index[i+1]]
+	idx := uint64(i) - 0
+	return _StateType_name[_StateType_index[idx]:_StateType_index[idx+1]]
 }

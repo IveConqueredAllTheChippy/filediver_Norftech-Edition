@@ -1,6 +1,7 @@
 package state_machine
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/animation"
 )
 
 // If a variable name would be invalid (starts with a number), then prepend this prefix
@@ -25,8 +27,8 @@ const (
 	StateType_Empty
 	StateType_Blend
 	StateType_Time
-	StateType_Unknown
-	StateType_Ragdoll
+	StateType_StartRagdoll // fork (FORK.md 171): was Unknown
+	StateType_Ragdoll      // stops the ragdoll or switches its profile
 )
 
 func (s StateType) MarshalText() ([]byte, error) {
@@ -44,6 +46,7 @@ const (
 	LinkType_WaitUntilBeat
 	LinkType_SyncPercentageImmediate
 	LinkType_SyncInversePercentageImmediate
+	LinkType_RandomStart // fork (FORK.md 171): the new clip starts at a random time
 )
 
 func (s LinkType) MarshalText() ([]byte, error) {
@@ -144,22 +147,9 @@ type Link struct {
 	ResolvedBeat string            `json:"beat"`
 }
 
-type IndexedVector struct {
-	Index uint32  `json:"index"`
-	X     float32 `json:"x"`
-	Y     float32 `json:"y"`
-	Z     float32 `json:"z"`
-}
-
 type IntFloatPair struct {
 	Index uint32  `json:"index"`
 	Value float32 `json:"value"`
-}
-
-type Vectors struct {
-	Unk00 uint32          `json:"-"`
-	Count uint32          `json:"-"`
-	Items []IndexedVector `json:"items,omitempty"`
 }
 
 type CustomBlendToken uint32
@@ -783,21 +773,30 @@ type State struct {
 	StateTransitions          map[stingray.ThinHash]Link `json:"-"`
 	ResolvedStateTransitions  map[string]Link            `json:"state_transitions,omitempty"`
 	CustomBlendFuncDefinition []CustomBlendFunction      `json:"custom_blend_function,omitempty"`
-	VectorList                []Vectors                  `json:"vectors,omitempty"`
-	EmitEndEvent              stingray.ThinHash          `json:"-"`
-	ResolvedEmitEndEvent      string                     `json:"emit_end_event,omitempty"`
-	EndTransitionTime         float32                    `json:"end_transition_time,omitzero"`
-	BlendSetMaskIndex         int32                      `json:"blend_set_mask_index"`
-	BlendVariableIndex        uint32                     `json:"blend_variable_index"`
-	Unk04                     [2]uint32                  `json:"unk04"`
-	Unk05                     uint32                     `json:"unk05"`
-	GroupID                   stingray.ThinHash          `json:"-"`
-	ResolvedGroupID           string                     `json:"group_id"`
-	Unk07                     int32                      `json:"unk07"`
-	RagdollName               stingray.ThinHash          `json:"-"`
-	ResolvedRagdollName       string                     `json:"ragdoll_name,omitempty"`
-	UnkInts                   []uint32                   `json:"unkInts,omitempty"`
-	UnkIntFloatMap            []IntFloatPair             `json:"unkIntFloatPairs,omitempty"`
+	// fork (FORK.md 171): see state_machine_extra.go
+	ConditionalLinks               []ConditionalLink          `json:"-"`
+	ConditionalTransitions         map[stingray.ThinHash]int  `json:"-"` // event -> index into ConditionalLinks
+	ResolvedConditionalTransitions map[string]ConditionalLink `json:"conditional_transitions,omitempty"`
+	Markers                        []Marker                   `json:"triggers,omitempty"`
+	PickMode                       PickMode                   `json:"-"`
+	RootParts                      animation.WriteParts       `json:"writes_root"`
+	BoneParts                      animation.WriteParts       `json:"writes_bones"`
+	WeightFunctions                []CustomBlendFunction      `json:"-"` // one per clip; empty Postfix: none
+	SpeedFunction                  *CustomBlendFunction       `json:"-"` // playback speed
+	EmitEndEvent                   stingray.ThinHash          `json:"-"`
+	ResolvedEmitEndEvent           string                     `json:"emit_end_event,omitempty"`
+	EndTransitionTime              float32                    `json:"end_transition_time,omitzero"`
+	BlendSetMaskIndex              int32                      `json:"blend_set_mask_index"`
+	BlendVariableIndex             uint32                     `json:"blend_variable_index"`
+	Unk04                          [2]uint32                  `json:"unk04"`
+	Unk05                          uint32                     `json:"unk05"`
+	GroupID                        stingray.ThinHash          `json:"-"`
+	ResolvedGroupID                string                     `json:"group_id"`
+	Unk07                          int32                      `json:"unk07"`
+	RagdollName                    stingray.ThinHash          `json:"-"`
+	ResolvedRagdollName            string                     `json:"ragdoll_name,omitempty"`
+	UnkInts                        []uint32                   `json:"unkInts,omitempty"`
+	UnkIntFloatMap                 []IntFloatPair             `json:"unkIntFloatPairs,omitempty"`
 }
 
 type Layer struct {
@@ -823,6 +822,12 @@ type StateMachine struct {
 	UnkData00                    []uint8                     `json:"unkData00,omitempty"`
 	UnkData01                    []uint8                     `json:"unkData01,omitempty"`
 	UnkData02                    []uint8                     `json:"unkData02,omitempty"`
+	// fork (FORK.md 171): see state_machine_extra.go
+	Targets           []Target     `json:"constraint_targets,omitempty"`
+	SpringBones       []SpringBone `json:"spring_bones,omitempty"`
+	ConstraintCount   int          `json:"constraint_count"`
+	IKSetupCount      int          `json:"ik_setup_count"`
+	RagdollSetupCount int          `json:"ragdoll_setup_count"`
 }
 
 func loadOffsetList(r io.Reader) ([]uint32, error) {
@@ -837,7 +842,13 @@ func loadOffsetList(r io.Reader) ([]uint32, error) {
 	return offsets, nil
 }
 
-func LoadStateMachine(r io.ReadSeeker) (*StateMachine, error) {
+func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
+	// fork (FORK.md 171): the whole file is needed for the parts read in state_machine_extra.go
+	file, err := io.ReadAll(in)
+	if err != nil {
+		return nil, err
+	}
+	r := bytes.NewReader(file)
 	var rawSM rawStateMachine
 	if err := binary.Read(r, binary.LittleEndian, &rawSM); err != nil {
 		return nil, err
@@ -1006,36 +1017,9 @@ func LoadStateMachine(r io.ReadSeeker) (*StateMachine, error) {
 				}
 				state.CustomBlendFuncDefinition = blendFunctions
 
-				if rawAnim.VectorListOffset != 0 {
-					if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.VectorListOffset), io.SeekStart); err != nil {
-						return nil, fmt.Errorf("seek animation vector list %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.VectorListOffset, err)
-					}
-					vectorOffsets, err := loadOffsetList(r)
-					if err != nil {
-						return nil, fmt.Errorf("load animation vector list offsets %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.VectorListOffset, err)
-					}
-					state.VectorList = make([]Vectors, 0)
-					for _, vectorOffset := range vectorOffsets {
-						if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.VectorListOffset+vectorOffset), io.SeekStart); err != nil {
-							return nil, fmt.Errorf("seek animation vectors %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.VectorListOffset+vectorOffset, err)
-						}
-						var unk, vectorCount uint32
-						if err := binary.Read(r, binary.LittleEndian, &unk); err != nil {
-							return nil, fmt.Errorf("read animation vectors unk00 %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.VectorListOffset+vectorOffset, err)
-						}
-						if err := binary.Read(r, binary.LittleEndian, &vectorCount); err != nil {
-							return nil, fmt.Errorf("read animation vectors count %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.VectorListOffset+vectorOffset, err)
-						}
-						items := make([]IndexedVector, vectorCount)
-						if err := binary.Read(r, binary.LittleEndian, &items); err != nil {
-							return nil, fmt.Errorf("read animation vectors %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.VectorListOffset+vectorOffset, err)
-						}
-						state.VectorList = append(state.VectorList, Vectors{
-							Unk00: unk,
-							Count: vectorCount,
-							Items: items,
-						})
-					}
+				if err := loadStateExtra(&fileReader{b: file}, rawSM.AnimationGroupsOffset+groupOffset+animationOffset,
+					&rawAnim, rawAnimationEvents, rawStateTransitionLinks, rawBlendFunctions, &state); err != nil {
+					return nil, fmt.Errorf("state %v: %w", state.Name, err)
 				}
 				layer.States = append(layer.States, state)
 			}
@@ -1125,7 +1109,7 @@ func LoadStateMachine(r io.ReadSeeker) (*StateMachine, error) {
 		}
 	}
 
-	return &StateMachine{
+	toReturn := &StateMachine{
 		Unk00:                   rawSM.Unk00,
 		Layers:                  layers,
 		AnimationEventHashes:    animationEventHashes,
@@ -1135,5 +1119,9 @@ func LoadStateMachine(r io.ReadSeeker) (*StateMachine, error) {
 		UnkData00:               unkData00,
 		UnkData01:               unkData01,
 		UnkData02:               unkData02,
-	}, nil
+	}
+	if err := loadExtra(file, toReturn); err != nil {
+		return nil, fmt.Errorf("state machine header: %w", err)
+	}
+	return toReturn, nil
 }

@@ -39,6 +39,7 @@ import (
 	extr_package "github.com/xypwn/filediver/extractor/package"
 	extr_physics "github.com/xypwn/filediver/extractor/physics"
 	extr_prefab "github.com/xypwn/filediver/extractor/prefab"
+	extr_ragdoll "github.com/xypwn/filediver/extractor/ragdoll"
 	extr_shading_environment "github.com/xypwn/filediver/extractor/shading_environment"
 	extr_speedtree "github.com/xypwn/filediver/extractor/speedtree"
 	extr_state_machine "github.com/xypwn/filediver/extractor/state_machine"
@@ -970,6 +971,8 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			extr = extr_ttf.ExtractOTF
 		case "lua":
 			extr = extr_inspect.ExtractLua
+		case "ragdoll_profile": // fork (FORK.md 174)
+			extr = extr_ragdoll.Extract
 		case "physics":
 			extr = extr_physics.ExtractCollision(extrFormat != "json") // fork (FORK.md 211)
 		case "font": // fork (FORK.md 212)
@@ -985,7 +988,7 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 		case "havok_physics_properties": // fork (FORK.md 215)
 			extr = extr_gamedata.Both(extr_gamedata.Tables(typ, getSourceExtractFunc(extrCfg, typ), false),
 				extr_gamedata.Havok(typ, getSourceExtractFunc(extrCfg, typ)))
-		case "havok_ai_properties", "ragdoll_profile", "ik_skeleton", "cloth":
+		case "havok_ai_properties", "ik_skeleton", "cloth":
 			extr = extr_gamedata.Havok(typ, getSourceExtractFunc(extrCfg, typ))
 		case "config", "render_config": // fork (FORK.md 102)
 			extr = extr_inspect.ExtractConfigJSON(typ)

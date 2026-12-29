@@ -10,6 +10,7 @@ import (
 	"github.com/go-gl/mathgl/mgl32"
 
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/animation"
 )
 
 // keySpacePlayer is root -> boss (raised 9 m, turned 90°) -> leg, with one key per track.
@@ -17,11 +18,7 @@ func keySpacePlayer(legT mgl32.Vec3, legR mgl32.Quat) (*AnimationPreview, mgl32.
 	bossR := mgl32.QuatRotate(mgl32.DegToRad(90), mgl32.Vec3{0, 0, 1})
 	boss := mgl32.Translate3D(0, 0, 9).Mul4(bossR.Mat4())
 	legRest := mgl32.Translate3D(1, -1, -1.5).Mul4(mgl32.QuatRotate(0.6, mgl32.Vec3{1, 0, 0}).Mat4())
-	a := &AnimationPreview{
-		translations: map[uint32]translationChannel{},
-		rotations:    map[uint32]rotationChannel{},
-		scales:       map[uint32]scaleChannel{},
-	}
+	a := &AnimationPreview{parts: animation.WriteAll}
 	a.skeleton = make([]Bone, 3)
 	rest := []mgl32.Mat4{mgl32.Ident4(), boss, legRest}
 	for i := range a.skeleton {
@@ -38,10 +35,12 @@ func keySpacePlayer(legT mgl32.Vec3, legR mgl32.Quat) (*AnimationPreview, mgl32.
 		t mgl32.Vec3
 		r mgl32.Quat
 	}{{mgl32.Vec3{}, mgl32.QuatIdent()}, {mgl32.Vec3{0, 0, 9}, bossR}, {legT, legR}}
-	for i, k := range keys {
-		a.translations[uint32(i)] = translationChannel{translation: []Keyframe{&unitPreviewTranslationKeyframe{value: k.t}}}
-		a.rotations[uint32(i)] = rotationChannel{rotation: []Keyframe{&unitPreviewRotationKeyframe{value: k.r}}}
-		a.scales[uint32(i)] = scaleChannel{scale: []Keyframe{&unitPreviewScaleKeyframe{value: mgl32.Vec3{1, 1, 1}}}}
+	for _, k := range keys {
+		a.tracks = append(a.tracks, animation.BoneTracks{
+			Position: animation.Track{Keys: []animation.Key{{Value: k.t.Vec4(0)}}},
+			Rotation: animation.Track{Keys: []animation.Key{{Value: k.r.V.Vec4(k.r.W)}}, Rotation: true},
+			Scale:    animation.Track{Keys: []animation.Key{{Value: mgl32.Vec4{1, 1, 1}}}},
+		})
 	}
 	a.boneCount = 3
 	a.keySpaceDirty = true
@@ -52,7 +51,7 @@ func TestKeySpaceAncestor(t *testing.T) {
 	// The Bile Titan's aoe case: the leg is keyed in root's space.
 	_, boss, legRest := keySpacePlayer(mgl32.Vec3{}, mgl32.QuatIdent())
 	inRoot := boss.Mul4(legRest)
-	a, _, _ := keySpacePlayer(inRoot.Col(3).Vec3(), rotationOf(inRoot))
+	a, _, _ := keySpacePlayer(inRoot.Col(3).Vec3(), animation.PoseOf(inRoot).Rotation)
 	a.findKeySpaces()
 	if len(a.keySpace) != 3 || a.keySpace[2] != 0 || a.keySpace[1] != -1 {
 		t.Fatalf("keySpace = %v, want [-1 -1 0]", a.keySpace)
@@ -67,7 +66,7 @@ func TestKeySpaceAncestor(t *testing.T) {
 func TestKeySpaceParent(t *testing.T) {
 	// An ordinary clip keys the leg under boss: nothing changes.
 	_, _, legRest := keySpacePlayer(mgl32.Vec3{}, mgl32.QuatIdent())
-	a, _, _ := keySpacePlayer(legRest.Col(3).Vec3(), rotationOf(legRest))
+	a, _, _ := keySpacePlayer(legRest.Col(3).Vec3(), animation.PoseOf(legRest).Rotation)
 	a.findKeySpaces()
 	if len(a.keySpace) != 0 {
 		t.Fatalf("keySpace = %v, want none", a.keySpace)

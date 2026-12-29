@@ -17,12 +17,10 @@ package vehicle_scene
 //   - match_2d(v1, c1, v2, c2) = match(v1, c1) * match(v2, c2);
 //     match_range_2d(v1, t0, t1, t2, v2, s0, s1, s2) likewise.
 //   - +, -, *, /, unary -, unary +, sin, cos, abs.
-// Two functions the docs do not name are guessed: 0x7f80000d "rand(a, b)" (evaluated as the
-// middle of the range, so the preview is steady) and 0x7f800012 "clamp(x, lo, hi)".
+// The evaluation itself is state_machine.CustomBlendFunction.Eval.
 
 import (
 	"errors"
-	"fmt"
 	"math"
 
 	"github.com/xypwn/filediver/stingray/state_machine"
@@ -64,91 +62,9 @@ func isFunc(tok uint32) bool {
 	return state_machine.CustomBlendToken(tok)&state_machine.Token_Mask == state_machine.Token_Function
 }
 
-func match(v, c float32) float32 { return max(0, 1-float32(math.Abs(float64(v-c)))) }
-
-func matchRange(v, t0, t1, t2 float32) float32 {
-	switch {
-	case v == t1:
-		return 1
-	case v < t1:
-		if t1 <= t0 {
-			return 0
-		}
-		return max(0, (v-t0)/(t1-t0))
-	default:
-		if t2 <= t1 {
-			return 0
-		}
-		return max(0, (t2-v)/(t2-t1))
-	}
-}
-
 // EvalBlend evaluates one postfix expression with the given variable values.
 func EvalBlend(post []uint32, vars []float32) (float32, error) {
-	var st []float32
-	for _, tok := range post {
-		if i, ok := isVar(tok); ok {
-			if i >= len(vars) {
-				return 0, fmt.Errorf("variable %d of %d", i, len(vars))
-			}
-			st = append(st, vars[i])
-			continue
-		}
-		if !isFunc(tok) {
-			st = append(st, math.Float32frombits(tok))
-			continue
-		}
-		n := arity(tok)
-		if n < 0 {
-			return 0, fmt.Errorf("unknown blend function %08x", tok)
-		}
-		if len(st) < n {
-			return 0, fmt.Errorf("blend function %08x: %d operands, needs %d", tok, len(st), n)
-		}
-		a := st[len(st)-n:]
-		st = st[:len(st)-n]
-		var r float32
-		switch state_machine.CustomBlendFunctionType(tok) {
-		case state_machine.CustomBlendFunctionType_Add:
-			r = a[0] + a[1]
-		case state_machine.CustomBlendFunctionType_Sub:
-			r = a[0] - a[1]
-		case state_machine.CustomBlendFunctionType_Mult:
-			r = a[0] * a[1]
-		case state_machine.CustomBlendFunctionType_Divide:
-			if a[1] != 0 {
-				r = a[0] / a[1]
-			}
-		case state_machine.CustomBlendFunctionType_Negate:
-			r = -a[0]
-		case state_machine.CustomBlendFunctionType_UnaryPlus:
-			r = a[0]
-		case state_machine.CustomBlendFunctionType_Sin:
-			r = float32(math.Sin(float64(a[0])))
-		case state_machine.CustomBlendFunctionType_Cos:
-			r = float32(math.Cos(float64(a[0])))
-		case state_machine.CustomBlendFunctionType_Abs:
-			r = float32(math.Abs(float64(a[0])))
-		case state_machine.CustomBlendFunctionType_Match:
-			r = match(a[0], a[1])
-		case state_machine.CustomBlendFunctionType_MatchRange:
-			r = matchRange(a[0], a[1], a[2], a[3])
-		case state_machine.CustomBlendFunctionType_Match2d:
-			r = match(a[0], a[1]) * match(a[2], a[3])
-		case state_machine.CustomBlendFunctionType_MatchRange2d:
-			r = matchRange(a[0], a[1], a[2], a[3]) * matchRange(a[4], a[5], a[6], a[7])
-		case state_machine.CustomBlendFunctionType_Rand:
-			r = (a[0] + a[1]) / 2
-		case state_machine.CustomBlendFunctionType_Clamp:
-			lo, hi := min(a[1], a[2]), max(a[1], a[2])
-			r = min(max(a[0], lo), hi)
-		}
-		st = append(st, r)
-	}
-	if len(st) != 1 {
-		return 0, fmt.Errorf("blend expression leaves %d values", len(st))
-	}
-	return st[0], nil
+	return state_machine.CustomBlendFunction{Postfix: post}.Eval(vars)
 }
 
 // splitBlendFuncs cuts a state's raw custom blend function data into expressions.

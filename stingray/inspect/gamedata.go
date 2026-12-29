@@ -24,7 +24,7 @@ func init() {
 			register(typ, "table file", func(main []byte, lk Lookup) ([]*Node, error) { return decodeTables(typ, main, lk) })
 		}
 	}
-	for _, typ := range []string{"havok_physics_properties", "havok_ai_properties", "ragdoll_profile", "ik_skeleton", "cloth"} {
+	for _, typ := range []string{"havok_physics_properties", "havok_ai_properties", "ik_skeleton", "cloth"} {
 		register(typ, "Havok data", decodeHavok)
 	}
 }

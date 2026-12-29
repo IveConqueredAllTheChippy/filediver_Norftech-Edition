@@ -93,13 +93,82 @@ func NameAnimation(ctx *extractor.Context, path stingray.Hash) string {
 }
 
 func AddAnimation(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, path stingray.Hash) (uint32, error) {
-	return AddAnimationScoped(ctx, doc, boneInfo, path, nil, "")
+	return AddAnimationOpts(ctx, doc, boneInfo, path, Options{Parts: animation.WriteAll})
+}
+
+// Options change what AddAnimationOpts writes.
+type Options struct {
+	// Scope restricts the clip to these nodes (nil: whole document).
+	Scope map[uint32]bool
+	// Name overrides the animation's name when not empty.
+	Name string
+	// Parts is what the states that play the clip write to the pose. Channels the game
+	// ignores are left out (FORK.md 173).
+	Parts animation.WriteParts
+	// Additive says that a state adds the clip to a pose, for the rare clip that does not
+	// look additive itself (the bomb backpack's spin).
+	Additive bool
 }
 
 // AddAnimationScoped is AddAnimation restricted to the nodes in scope (nil: whole document),
 // so several skeletons with the same bone names can live in one document. name overrides
 // the animation's name when not empty.
 func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, path stingray.Hash, scope map[uint32]bool, name string) (uint32, error) {
+	return AddAnimationOpts(ctx, doc, boneInfo, path, Options{Scope: scope, Name: name, Parts: animation.WriteAll})
+}
+
+// writeTrack writes one channel: resampled at rate as straight lines, or with rate 0 the
+// clip's own keys as a cubic curve, which is the curve the engine plays (FORK.md 172). A
+// track without a move is written as its value at the start and the end.
+func writeTrack(doc *gltf.Document, track *animation.Track, path gltf.TRSProperty, rate int, duration float32, value, slope func(mgl32.Vec4) mgl32.Vec4) *gltf.AnimationSampler {
+	if len(track.Keys) == 0 {
+		return nil
+	}
+	var times []float32
+	var values []mgl32.Vec4
+	interpolation := gltf.InterpolationLinear
+	keys, slopes := track.CurveKeys()
+	switch {
+	case len(keys) == 1:
+		times, values = []float32{0}, []mgl32.Vec4{value(keys[0].Value)}
+		if duration > 0 {
+			times, values = append(times, duration), append(values, values[0])
+		}
+	case rate > 0:
+		for _, k := range track.Resample(rate, duration) {
+			times = append(times, k.Time)
+			values = append(values, value(k.Value))
+		}
+	default:
+		interpolation = gltf.InterpolationCubicSpline
+		for i, k := range keys {
+			d := slope(slopes[i])
+			times = append(times, k.Time)
+			values = append(values, d, value(k.Value), d)
+		}
+	}
+	input := modeler.WriteAccessor(doc, gltf.TargetNone, times)
+	doc.Accessors[input].Min = []float32{times[0]}
+	doc.Accessors[input].Max = []float32{times[len(times)-1]}
+	var output uint32
+	if path == gltf.TRSRotation {
+		data := make([][4]float32, len(values))
+		for i, v := range values {
+			data[i] = v
+		}
+		output = modeler.WriteAccessor(doc, gltf.TargetNone, data)
+	} else {
+		data := make([][3]float32, len(values))
+		for i, v := range values {
+			data[i] = v.Vec3()
+		}
+		output = modeler.WriteAccessor(doc, gltf.TargetNone, data)
+	}
+	return &gltf.AnimationSampler{Input: input, Output: output, Interpolation: interpolation}
+}
+
+// AddAnimationOpts adds the clip at path to the document.
+func AddAnimationOpts(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, path stingray.Hash, opts Options) (uint32, error) {
 	cfg := ctx.Config()
 
 	mainR, err := ctx.Open(stingray.NewFileID(path, stingray.Sum("animation")), stingray.DataMain)
@@ -115,100 +184,19 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 		return 0, fmt.Errorf("could not parse animation file %v: %v", path.String(), err)
 	}
 
-	bonePositions := make([]VectorCurve, animInfo.Header.BoneCount)
-	boneRotations := make([]QuaternionCurve, animInfo.Header.BoneCount)
-	boneScales := make([]VectorCurve, animInfo.Header.BoneCount)
-	additive := make([]bool, animInfo.Header.BoneCount)
-
-	for i, initialTransform := range animInfo.Header.InitialTransforms {
-		bonePositions[i].Duration = animInfo.Header.AnimationLength
-		bonePositions[i].Keyframes = make([]VectorKeyframe, 0)
-		bonePositions[i].Keyframes = append(bonePositions[i].Keyframes, VectorKeyframe{
-			Time:   0.0,
-			Vector: initialTransform.Position(),
-		})
-
-		boneRotations[i].Duration = animInfo.Header.AnimationLength
-		boneRotations[i].Keyframes = make([]QuaternionKeyframe, 0)
-		boneRotations[i].Keyframes = append(boneRotations[i].Keyframes, QuaternionKeyframe{
-			Time:       0.0,
-			Quaternion: initialTransform.Rotation(),
-		})
-
-		boneScales[i].Duration = animInfo.Header.AnimationLength
-		boneScales[i].Keyframes = make([]VectorKeyframe, 0)
-		boneScales[i].Keyframes = append(boneScales[i].Keyframes, VectorKeyframe{
-			Time:   0.0,
-			Vector: initialTransform.Scale(false),
-		})
-
-		additive[i] = initialTransform.IsAdditive()
+	tracks, err := animInfo.Tracks()
+	if err != nil {
+		return 0, fmt.Errorf("could not read the keys of animation %v: %v", path.String(), err)
 	}
-
-	for i, entry := range animInfo.Entries {
-		if uint32(entry.Header.Bone()) >= animInfo.Header.BoneCount {
-			return 0, fmt.Errorf("entry %v in animation %v had bone index %v exceeding bone count %v", i, path.String(), entry.Header.Bone(), animInfo.Header.BoneCount)
+	additive := animInfo.IsAdditive() || opts.Additive
+	if len(tracks) != len(boneInfo.Hashes) {
+		// made for a sibling skeleton: use that one's bone order (FORK.md 119, 173)
+		if src := siblingBones(ctx, boneInfo, len(tracks)); src != nil {
+			boneInfo = src
 		}
-		switch entry.Header.Type() {
-		case animation.EntryTypePosition:
-			value, err := entry.Position()
-			if err != nil {
-				return 0, fmt.Errorf("adding entry %v to animation %v: %v", i, path.String(), err)
-			}
-			bonePositions[entry.Header.Bone()].Keyframes = append(bonePositions[entry.Header.Bone()].Keyframes, VectorKeyframe{
-				Time:   float32(entry.Header.TimeMS()) / 1000.0,
-				Vector: value,
-			})
-		case animation.EntryTypeRotation:
-			value, err := entry.Rotation()
-			if err != nil {
-				return 0, fmt.Errorf("adding entry %v to animation %v: %v", i, path.String(), err)
-			}
-			boneRotations[entry.Header.Bone()].Keyframes = append(boneRotations[entry.Header.Bone()].Keyframes, QuaternionKeyframe{
-				Time:       float32(entry.Header.TimeMS()) / 1000.0,
-				Quaternion: value,
-			})
-		case animation.EntryTypeScale:
-			value, err := entry.Scale()
-			if err != nil {
-				return 0, fmt.Errorf("adding entry %v to animation %v: %v", i, path.String(), err)
-			}
-			boneScales[entry.Header.Bone()].Keyframes = append(boneScales[entry.Header.Bone()].Keyframes, VectorKeyframe{
-				Time:   float32(entry.Header.TimeMS()) / 1000.0,
-				Vector: value,
-			})
-		case animation.EntryTypeExtended:
-			if entry.Header.Subtype() == animation.EntrySubtypePosition {
-				value, err := entry.Position()
-				if err != nil {
-					return 0, fmt.Errorf("adding entry %v to animation %v: %v", i, path.String(), err)
-				}
-				bonePositions[entry.Header.Bone()].Keyframes = append(bonePositions[entry.Header.Bone()].Keyframes, VectorKeyframe{
-					Time:   float32(entry.Header.TimeMS()) / 1000.0,
-					Vector: value,
-				})
-			} else if entry.Header.Subtype() == animation.EntrySubtypeRotation {
-				value, err := entry.Rotation()
-				if err != nil {
-					return 0, fmt.Errorf("adding entry %v to animation %v: %v", i, path.String(), err)
-				}
-				boneRotations[entry.Header.Bone()].Keyframes = append(boneRotations[entry.Header.Bone()].Keyframes, QuaternionKeyframe{
-					Time:       float32(entry.Header.TimeMS()) / 1000.0,
-					Quaternion: value,
-				})
-			} else if entry.Header.Subtype() == animation.EntrySubtypeScale {
-				value, err := entry.Scale()
-				if err != nil {
-					return 0, fmt.Errorf("adding entry %v to animation %v: %v", i, path.String(), err)
-				}
-				boneScales[entry.Header.Bone()].Keyframes = append(boneScales[entry.Header.Bone()].Keyframes, VectorKeyframe{
-					Time:   float32(entry.Header.TimeMS()) / 1000.0,
-					Vector: value,
-				})
-			}
-		default:
-			return 0, fmt.Errorf("adding entry %v to animation %v: unimplemented entry type %v", i, path.String(), entry.Header.Type().String())
-		}
+	}
+	if !additive {
+		poseInParentSpace(doc, boneInfo, tracks, animInfo.Header.AnimationLength, opts.Scope)
 	}
 
 	extras, ok := doc.Extras.(map[string]any)
@@ -221,138 +209,74 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 		extras["frameRate"] = 30
 	}
 	doc.Extras = extras
+	sampleRate := 0
+	if cfg.Unit.SampleAnimations {
+		sampleRate = cfg.Unit.AnimationSampleRate
+	}
 
 	samplers := make([]*gltf.AnimationSampler, 0)
 	channels := make([]*gltf.Channel, 0)
 	gltfConvertQuat := mgl32.QuatRotate(mgl32.DegToRad(-90), mgl32.Vec3([3]float32{1, 0, 0}))
-	for boneIdx := uint32(0); boneIdx < animInfo.Header.BoneCount; boneIdx += 1 {
-		targetNode, err := getTargetNode(doc, boneInfo, boneIdx, scope)
+	for boneIdx := range uint32(min(len(tracks), len(boneInfo.Hashes))) {
+		targetNode, err := getTargetNode(doc, boneInfo, boneIdx, opts.Scope)
 		if err != nil {
 			ctx.Warnf("writing gltf animation %v: %v", path.String(), err)
 			continue
 		}
 
-		var posKeyframes, scaleKeyframes []VectorKeyframe
-		var rotKeyframes []QuaternionKeyframe
-		if cfg.Unit.SampleAnimations {
-			posKeyframes = bonePositions[boneIdx].Sample(cfg.Unit.AnimationSampleRate)
-			rotKeyframes = boneRotations[boneIdx].Sample(cfg.Unit.AnimationSampleRate)
-			scaleKeyframes = boneScales[boneIdx].Sample(cfg.Unit.AnimationSampleRate)
-		} else {
-			posKeyframes = bonePositions[boneIdx].Keyframes
-			rotKeyframes = boneRotations[boneIdx].Keyframes
-			scaleKeyframes = boneScales[boneIdx].Keyframes
+		node := doc.Nodes[targetNode]
+		isRoot := node.Name == "StingrayEntityRoot"
+		add := func(track *animation.Track, path gltf.TRSProperty, value, slope func(mgl32.Vec4) mgl32.Vec4) {
+			if sampler := writeTrack(doc, track, path, sampleRate, animInfo.Header.AnimationLength, value, slope); sampler != nil {
+				channels = append(channels, &gltf.Channel{
+					Sampler: gltf.Index(uint32(len(samplers))),
+					Target:  gltf.ChannelTarget{Node: gltf.Index(targetNode), Path: path},
+				})
+				samplers = append(samplers, sampler)
+			}
 		}
-
-		times := make([]float32, 0)
-		positions := make([][3]float32, 0)
-		for _, position := range posKeyframes {
-			times = append(times, position.Time)
-			translation := position.Vector
-			if additive[boneIdx] {
-				// This doesn't *really* work unfortunately - diver/the .cast blender plugin modifies the
-				// basis matrix of the bone rather than modifying the translation, but I don't know if that's
-				// feasible with GLTF - maybe theres an extension for additive animations?
-				translation = translation.Add(doc.Nodes[targetNode].Translation)
-			} else if doc.Nodes[targetNode].Name == "StingrayEntityRoot" {
-				translation = gltfConvertQuat.Rotate(translation)
-			}
-			positions = append(positions, translation)
+		bone := &tracks[boneIdx]
+		written := opts.Parts
+		if boneIdx == 0 {
+			written &^= animation.WriteScale // the engine keeps the root bone at scale 1
 		}
-
-		// A bone with no position keys gets no channel: a zero-length accessor
-		// is not valid glTF.
-		if len(times) > 0 {
-			positionTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
-			doc.Accessors[positionTimesAccessor].Min = []float32{slices.Min(times)}
-			doc.Accessors[positionTimesAccessor].Max = []float32{slices.Max(times)}
-			positionsAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, positions)
-
-			positionSampler := &gltf.AnimationSampler{
-				Input:  positionTimesAccessor,
-				Output: positionsAccessor,
+		// Slopes go through the same turn as the values, but not through what is added to them.
+		if written&animation.WritePosition != 0 {
+			turn := func(v mgl32.Vec4) mgl32.Vec4 {
+				if isRoot && !additive {
+					return gltfConvertQuat.Rotate(v.Vec3()).Vec4(0)
+				}
+				return v
 			}
-			positionChannel := &gltf.Channel{
-				Sampler: gltf.Index(uint32(len(samplers))),
-				Target: gltf.ChannelTarget{
-					Node: gltf.Index(targetNode),
-					Path: gltf.TRSTranslation,
-				},
-			}
-			samplers = append(samplers, positionSampler)
-			channels = append(channels, positionChannel)
+			base := mgl32.Vec3(node.Translation).Vec4(0)
+			add(&bone.Position, gltf.TRSTranslation, func(v mgl32.Vec4) mgl32.Vec4 {
+				if additive {
+					return v.Add(base)
+				}
+				return turn(v)
+			}, turn)
 		}
-
-		times = make([]float32, 0)
-		rotations := make([][4]float32, 0)
-		for _, rotation := range rotKeyframes {
-			times = append(times, rotation.Time)
-			data := rotation.Quaternion.V.Vec4(rotation.Quaternion.W)
-			if additive[boneIdx] {
-				// Same comment as for translation above - this doesn't seem to quite work, though the animation
-				// at least looks sensible rather than just a pile of body parts writhing around, so I'll take
-				// the wins where I can get them lol
-				vec := mgl32.Vec4(doc.Nodes[targetNode].Rotation)
-				addRot := vec.Quat().Mul(rotation.Quaternion)
-				data = addRot.V.Vec4(addRot.W)
-			} else if doc.Nodes[targetNode].Name == "StingrayEntityRoot" {
-				gltfConvertedRot := gltfConvertQuat.Mul(rotation.Quaternion)
-				data = gltfConvertedRot.V.Vec4(gltfConvertedRot.W)
+		if written&animation.WriteRotation != 0 {
+			base := mgl32.QuatIdent()
+			if additive {
+				base = mgl32.Vec4(node.RotationOrDefault()).Quat()
+			} else if isRoot {
+				base = gltfConvertQuat
 			}
-			rotations = append(rotations, data)
+			turn := func(v mgl32.Vec4) mgl32.Vec4 {
+				q := base.Mul(v.Quat())
+				return q.V.Vec4(q.W)
+			}
+			add(&bone.Rotation, gltf.TRSRotation, turn, turn)
 		}
-
-		// A bone with no rotation keys gets no channel: a zero-length accessor
-		// is not valid glTF.
-		if len(times) > 0 {
-			rotationTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
-			doc.Accessors[rotationTimesAccessor].Min = []float32{slices.Min(times)}
-			doc.Accessors[rotationTimesAccessor].Max = []float32{slices.Max(times)}
-			rotationsAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, rotations)
-
-			rotationSampler := &gltf.AnimationSampler{
-				Input:  rotationTimesAccessor,
-				Output: rotationsAccessor,
+		if written&animation.WriteScale != 0 {
+			base := mgl32.Vec4{}
+			if additive {
+				base = mgl32.Vec3(node.ScaleOrDefault()).Vec4(0)
 			}
-			rotationChannel := &gltf.Channel{
-				Sampler: gltf.Index(uint32(len(samplers))),
-				Target: gltf.ChannelTarget{
-					Path: gltf.TRSRotation,
-					Node: gltf.Index(targetNode),
-				},
-			}
-			samplers = append(samplers, rotationSampler)
-			channels = append(channels, rotationChannel)
-		}
-
-		times = make([]float32, 0)
-		scales := make([][3]float32, 0)
-		for _, scale := range scaleKeyframes {
-			times = append(times, scale.Time)
-			scales = append(scales, scale.Vector)
-		}
-
-		// A bone with no scale keys gets no channel: a zero-length accessor
-		// is not valid glTF.
-		if len(times) > 0 {
-			scaleTimesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, times)
-			doc.Accessors[scaleTimesAccessor].Min = []float32{slices.Min(times)}
-			doc.Accessors[scaleTimesAccessor].Max = []float32{slices.Max(times)}
-			scalesAccessor := modeler.WriteAccessor(doc, gltf.TargetNone, scales)
-
-			scaleSampler := &gltf.AnimationSampler{
-				Input:  scaleTimesAccessor,
-				Output: scalesAccessor,
-			}
-			scaleChannel := &gltf.Channel{
-				Sampler: gltf.Index(uint32(len(samplers))),
-				Target: gltf.ChannelTarget{
-					Path: gltf.TRSScale,
-					Node: gltf.Index(targetNode),
-				},
-			}
-			samplers = append(samplers, scaleSampler)
-			channels = append(channels, scaleChannel)
+			add(&bone.Scale, gltf.TRSScale,
+				func(v mgl32.Vec4) mgl32.Vec4 { return v.Add(base) },
+				func(v mgl32.Vec4) mgl32.Vec4 { return v })
 		}
 	}
 
@@ -365,8 +289,8 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 	}
 
 	animationName := NameAnimation(ctx, path)
-	if name != "" {
-		animationName = name
+	if opts.Name != "" {
+		animationName = opts.Name
 	}
 	animationIdx := uint32(len(doc.Animations))
 	doc.Animations = append(doc.Animations, &gltf.Animation{

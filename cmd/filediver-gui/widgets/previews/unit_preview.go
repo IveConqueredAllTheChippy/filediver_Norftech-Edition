@@ -255,7 +255,8 @@ type UnitPreviewState struct {
 	collision                 collisionState // fork (FORK.md 216)
 	skeletonColor             mgl32.Vec4
 	visualizeNormals          bool
-	visualizeTangentBitangent int32 // 1 or 0
+	ragdoll                   ragdollOverlay // fork: FORK.md 174
+	visualizeTangentBitangent int32          // 1 or 0
 	autoZoomEnabled           bool
 	doAutoZoomNextFrame       bool
 
@@ -759,6 +760,7 @@ func (pv *UnitPreviewState) Clear() {
 	pv.bonesHash = stingray.Hash{}
 	pv.forceAnimateRoot = false
 	pv.riders = nil
+	pv.ragdoll.loaded = stingray.FileID{}
 	pv.asm = nil
 	pv.stateMachine.Clear()
 	pv.animation.Clear()
@@ -3148,6 +3150,8 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 				dl.AddLineArgs(origin, y, imgui.ColorConvertFloat4ToU32(green), 1.5)
 			}
 
+			pv.drawRagdoll(dl, pos, size, projection.Mul4(view).Mul4(pv.model).Mul4(translation))
+
 			// Show hovered vertex info
 			if pv.visualizeNormals {
 				igRelMousePos := imgui.MousePos().Sub(pos)
@@ -3269,6 +3273,9 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		imgui.SetItemTooltip("Bounding boxes are known to sometimes be wrong")
 		imgui.SameLineV(imutils.S(170), -1)
 		imgui.ColorEdit4V("Bounding box color", (*[4]float32)(&pv.aabbColor), colorPickerFlags)
+
+		imgui.Checkbox("Ragdoll bodies", &pv.ragdoll.show)
+		imgui.SetItemTooltip("The pieces the unit falls apart into when it dies. Point at one for its name and weight")
 
 		imgui.Checkbox("Vertex normals", &pv.visualizeNormals)
 		imgui.SetItemTooltip("Normal is blue")
@@ -4169,6 +4176,7 @@ func (pv *UnitPreviewState) loadAnimation(fileName stingray.Hash) error {
 	}
 	pv.animation.Load(info, stingray.NewFileID(fileName, ANIMATION))
 	pv.retargetSiblingClip(int(info.Header.BoneCount))
+	pv.setClipParts(fileName)
 	return nil
 }
 
@@ -4192,43 +4200,27 @@ func siblingTrackRemap(getResource common.GetResourceFunc, lookupHash func(sting
 	if boneMap == nil || tracks == len(boneMap) || bonesHash.Value == 0 || getResource == nil || lookupHash == nil {
 		return nil
 	}
-	name := lookupHash(bonesHash)
-	if !strings.Contains(name, "/") {
+	src := bones.Sibling(lookupHash(bonesHash), tracks, func(id stingray.FileID) ([]byte, error) {
+		data, _, err := getResource(id, stingray.DataMain)
+		return data, err
+	})
+	if src == nil {
 		return nil
 	}
-	var cands []string
-	if base, ok := strings.CutSuffix(name, "_female"); ok {
-		cands = append(cands, base, base+"_male")
-	} else if base, ok := strings.CutSuffix(name, "_male"); ok {
-		cands = append(cands, base, base+"_female")
-	} else {
-		cands = append(cands, name+"_female", name+"_male")
+	srcIdx := make(map[stingray.ThinHash]int, len(src.Hashes))
+	for j, h := range src.Hashes {
+		srcIdx[h] = j
 	}
-	for _, c := range cands {
-		data, exists, err := getResource(stingray.NewFileID(stingray.Sum(c), stingray.Sum("bones")), stingray.DataMain)
-		if err != nil || !exists {
-			continue
-		}
-		src, err := bones.LoadBones(bytes.NewReader(data))
-		if err != nil || len(src.Hashes) != tracks {
-			continue
-		}
-		srcIdx := make(map[stingray.ThinHash]int, len(src.Hashes))
-		for j, h := range src.Hashes {
-			srcIdx[h] = j
-		}
-		trackOf := make([]int, len(boneMap))
-		for i := range trackOf {
-			trackOf[i] = -1
-		}
-		for h, i := range boneMap {
-			if j, ok := srcIdx[h]; ok && int(i) < len(trackOf) {
-				trackOf[i] = j
-			}
-		}
-		return trackOf
+	trackOf := make([]int, len(boneMap))
+	for i := range trackOf {
+		trackOf[i] = -1
 	}
-	return nil
+	for h, i := range boneMap {
+		if j, ok := srcIdx[h]; ok && int(i) < len(trackOf) {
+			trackOf[i] = j
+		}
+	}
+	return trackOf
 }
 
 // visibilityMaskOf finds the visibility masks of a unit: from the build the preview reads

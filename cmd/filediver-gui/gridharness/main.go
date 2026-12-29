@@ -76,6 +76,7 @@ func main() {
 	openTime := flag.Bool("opentime", false, "only open the game data, print how long it took (OPEN line) and exit")
 	animScan := flag.Bool("animscan", false, "no rendering: play every unit's state machine clips on its meshes on the CPU and print how far mesh edges stretch (ANIMUNIT / ANIM lines, FORK.md 121)")
 	animNoFix := flag.Bool("nofix", false, "with -animscan: score the drawing without the FORK 119 fixes (no guessed skins, no sibling retarget), to calibrate")
+	flag.BoolVar(&previews.AnimScanWhy, "why", false, "with -animscan: say between which bones each clip tears (WHY lines)")
 	animUsers := flag.Int("users", 2, "with -animscan: play each clip on at most this many of the units that play it (state machine users, else the unit of its folder, as the Animations window's Play on list)")
 	animSamples := flag.Int("samples", 9, "with -animscan: sample times per clip")
 	smCheckFlag := flag.Bool("smcheck", false, "no rendering: export every state machine to JSON and Blender drivers, print the failures")
@@ -255,7 +256,10 @@ func main() {
 				if c.Torn() {
 					broken++
 				}
-				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\t%d\t%v\t%v\t%d\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err, c.Streaks, c.Extra, c.Verdict(), c.KeySpaced)
+				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\t%d\t%v\t%v\t%d\t%d\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err, c.Streaks, c.Extra, c.Verdict(), c.KeySpaced, c.Long)
+				for _, w := range c.Why {
+					fmt.Printf("WHY\t%v\t%v\t%v\n", a.LookupHash(id), a.LookupHash(c.Clip), w)
+				}
 			}
 			if broken > 0 {
 				bad++

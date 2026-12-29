@@ -111,7 +111,7 @@ func (curr *Bone) setTransforms(matrix mgl32.Mat4) {
 	curr.Transform.Translation = matrix.Col(3).Vec3()
 	mat3 := matrix.Mat3()
 	curr.Transform.Scale = mgl32.Vec3{mat3.Row(0).Len(), mat3.Row(1).Len(), mat3.Row(2).Len()}
-	invScale := mgl32.Vec3{1 / curr.Transform.Scale[0], 1 / curr.Transform.Scale[1], 1 / curr.Transform.Scale[1]}
+	invScale := mgl32.Vec3{1 / curr.Transform.Scale[0], 1 / curr.Transform.Scale[1], 1 / curr.Transform.Scale[2]}
 	curr.Transform.Rotation = mat3.Mul3(mgl32.Diag3(invScale))
 }
 
@@ -807,7 +807,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 					default:
 						return Mesh{}, fmt.Errorf("expected bone weight item to have format float32, [4]float16, [2]float16, or packed32, but got: %v", item.Format.String())
 					}
-					mesh.BoneWeights = append(mesh.BoneWeights, val)
+					mesh.BoneWeights = append(mesh.BoneWeights, fullWeights(val))
 				case ItemBoneIdx:
 					var val [4]uint8
 					switch item.Format {

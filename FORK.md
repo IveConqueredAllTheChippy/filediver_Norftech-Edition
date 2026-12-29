@@ -878,6 +878,32 @@ Then upstream master was merged in, and on top of that:
     texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
     not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
 
+170. **Clip decoding follows the engine**: a compressed scale is read like a position
+    (`(v-32767)*10/32767`), not as 1 plus a half float; beats are read before the float track names; bone
+    numbers go past 0x3FF; a clip is additive when more than half of its bones start at scale 0. The
+    Magus's death_suck_1 (pre-release) blew up to 55,000 times its size and now shrinks away as meant.
+    Checked on every live clip (11,286) and state machine (470): no errors.
+171. **Every part of a state machine is read**: transitions chosen by a value, random starts, event
+    markers, ragdoll setups, constraints, IK, springy bones, per bone "what is written" flags. All of it
+    is in the readable tree and the JSON export.
+172. **The preview and the export use the engine's own curve** between keys, and State simulation plays a
+    machine for real: drag its variables, see the blend shares change, send events (also the ones that
+    lead somewhere by value), let a clip end. A line says which layer an event moved.
+173. **Animation export**: a state's flags say whether position, rotation and scale count; bones keyed in an
+    ancestor's space (FORK 123) and clips made for a sibling skeleton (FORK 119) export as they preview.
+    3,859 exported clips compared with the game's keys: 0.5 mm off at worst.
+174. **Ragdolls**: `.ragdoll_profile` has a readable list (bodies, weights, joint limits), an export (a model
+    of the bodies plus a JSON list) and an overlay in the unit preview (Debug info > Display > Ragdoll
+    bodies; point at one for its name and weight). Built on FORK 210 and 211 (Havok reader, shapes).
+175. **Animation scanner tells folded joints from torn meshes**: torn now also needs streaks longer than a
+    fifth of the unit (last ANIM column), and `-why` names the mesh and bones where a clip tears.
+176. **Bone weights add up to 1**: they are stored rounded, which tore anything far from the origin: the
+    cyborg dropship that flies by 15 km out (12,800 streaks, now 245), the shuttle's takeoff. A node with
+    a different scale along Z also got a slightly wrong rest rotation.
+177. **The window draws on virtual screens**: Xvfb and some remote desktops report 0 Hz and the window
+    stayed black.
+    Left as they are: destroyer departure alt0 (the clip moves the hull 7 km from its thruster parts, a
+    cutscene trick) and the pre-release Illusionist's lift_throw_right (made for an older skeleton).
 200. **Faster file search**: the Browser's list is made from an index held in memory, so typing in the search
     box no longer rebuilds everything for each letter. With 300,000 files a search takes about 10 ms instead of
     300, an empty search box 2 ms instead of a second. The results and their order are the same. Search by

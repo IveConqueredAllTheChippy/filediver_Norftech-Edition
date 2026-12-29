@@ -97,7 +97,7 @@ func Check(b []byte) (checks, details []string) {
 	}
 	nan := 0
 	for _, t := range h.InitialTransforms {
-		if t.IsAdditive() {
+		if t.Scale().Len() < 1e-3 {
 			nan++
 		}
 	}
@@ -105,7 +105,7 @@ func Check(b []byte) (checks, details []string) {
 		fail("mixed-additive", fmt.Sprintf("%d of %d bones additive", nan, h.BoneCount))
 	}
 	type key struct {
-		bone uint16
+		bone uint32
 		typ  animation.EntryType
 		sub  uint16
 	}
@@ -130,7 +130,7 @@ func Check(b []byte) (checks, details []string) {
 		if k.typ == animation.EntryTypeExtended {
 			k.sub = uint16(en.Header.Subtype())
 			if en.Header.Subtype() == animation.EntrySubtypeHashFloat {
-				k.bone = uint16(en.Header.UncompressedBone) // track index
+				k.bone = uint32(en.Header.UncompressedBone) // track index
 			}
 		}
 		if p, ok := last[k]; ok && t < p {
@@ -153,10 +153,7 @@ func Check(b []byte) (checks, details []string) {
 				notFinite++
 			}
 		case typ == animation.EntryTypeScale || sub == animation.EntrySubtypeScale:
-			// an additive bone's scale may be NaN (see the initial transforms above); a clip
-			// without initial transforms has no additive bones
-			additive := len(h.InitialTransforms) > 0 && h.InitialTransforms[min(int(bone), len(h.InitialTransforms)-1)].IsAdditive()
-			if v, err := en.Scale(); err == nil && !finite(v[:]) && !additive {
+			if v, err := en.Scale(); err == nil && !finite(v[:]) {
 				notFinite++
 			}
 		}

@@ -6,7 +6,6 @@ import (
 	"math"
 	"slices"
 	"time"
-	"unsafe"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/AllenDang/cimgui-go/implot"
@@ -17,237 +16,6 @@ import (
 	"github.com/xypwn/filediver/stingray/animation"
 	"github.com/xypwn/filediver/stingray/unit"
 )
-
-type unitPreviewTranslationKeyframe struct {
-	time  float32
-	value mgl32.Vec3
-}
-
-func (k *unitPreviewTranslationKeyframe) Time() float32 {
-	return k.time
-}
-
-func (k *unitPreviewTranslationKeyframe) Kind() KeyframeKind {
-	return KeyframeTranslation
-}
-
-type unitPreviewRotationKeyframe struct {
-	time  float32
-	value mgl32.Quat
-}
-
-func (k *unitPreviewRotationKeyframe) Time() float32 {
-	return k.time
-}
-
-func (k *unitPreviewRotationKeyframe) Kind() KeyframeKind {
-	return KeyframeRotation
-}
-
-type unitPreviewScaleKeyframe struct {
-	time  float32
-	value mgl32.Vec3
-}
-
-func (k *unitPreviewScaleKeyframe) Time() float32 {
-	return k.time
-}
-
-func (k *unitPreviewScaleKeyframe) Kind() KeyframeKind {
-	return KeyframeScale
-}
-
-type KeyframeKind uint8
-
-const (
-	KeyframeTranslation KeyframeKind = iota
-	KeyframeRotation
-	KeyframeScale
-)
-
-type Keyframe interface {
-	Time() float32
-	Kind() KeyframeKind
-}
-
-var _ Keyframe = &unitPreviewTranslationKeyframe{}
-var _ Keyframe = &unitPreviewRotationKeyframe{}
-var _ Keyframe = &unitPreviewScaleKeyframe{}
-
-func binarySearch(idx uint32, time float32, keyframes []Keyframe) uint32 {
-	// Binary search to find current time
-	start := uint32(0)
-	end := uint32(len(keyframes) - 1)
-	for time < keyframes[idx].Time() || time > keyframes[idx+1].Time() {
-		pivot := idx
-		if time < keyframes[idx].Time() {
-			idx = (start + pivot) / 2
-			end = pivot
-		} else {
-			idx = (pivot + end) / 2
-			start = pivot
-		}
-	}
-	return idx
-}
-
-type translationChannel struct {
-	idx         uint32
-	translation []Keyframe
-}
-
-func (t *translationChannel) Sample(time float32) mgl32.Vec3 {
-	if time < 0.0 {
-		t.idx = 0
-	} else if time > t.translation[len(t.translation)-1].Time() {
-		t.idx = uint32(len(t.translation) - 1)
-	} else if int(t.idx+2) < len(t.translation) && time > t.translation[t.idx+1].Time() && time < t.translation[t.idx+2].Time() {
-		// Fast common case for when we're playing the animation
-		t.idx = t.idx + 1
-	} else if time < t.translation[t.idx].Time() || (int(t.idx+1) < len(t.translation) && time > t.translation[t.idx+1].Time()) {
-		// General case when we're jumping around in the animation
-		t.idx = binarySearch(t.idx, time, t.translation)
-	}
-	if int(t.idx+1) >= len(t.translation) {
-		if int(t.idx) < len(t.translation) {
-			translation, _ := t.translation[t.idx].(*unitPreviewTranslationKeyframe)
-			return translation.value
-		}
-		return mgl32.Vec3{0.0, 0.0, 0.0}
-	}
-
-	translation, _ := t.translation[t.idx].(*unitPreviewTranslationKeyframe)
-	nextTranslation, _ := t.translation[t.idx+1].(*unitPreviewTranslationKeyframe)
-
-	// lerp
-	factor := min(1.0, max(0.0, (time-translation.time)/(nextTranslation.time-translation.time)))
-	return translation.value.Mul(1.0 - factor).Add(nextTranslation.value.Mul(factor))
-}
-
-func (t *translationChannel) Plot(idx int32, user_data unsafe.Pointer) implot.PlotPoint {
-	if idx >= int32(len(t.translation)) {
-		idx = int32(len(t.translation)) - 1
-	}
-	if idx < 0 {
-		idx = 0
-	}
-	keyframe, _ := t.translation[idx].(*unitPreviewTranslationKeyframe)
-	channel := (*uint32)(user_data)
-	switch *channel {
-	case 0:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.X()))
-	case 1:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.Y()))
-	case 2:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.Z()))
-	}
-	return implot.NewPlotPoint(float64(keyframe.time), 0.0)
-}
-
-type rotationChannel struct {
-	idx      uint32
-	rotation []Keyframe
-}
-
-func (t *rotationChannel) Sample(time float32) mgl32.Quat {
-	if time < 0.0 {
-		t.idx = 0
-	} else if time > t.rotation[len(t.rotation)-1].Time() {
-		t.idx = uint32(len(t.rotation) - 1)
-	} else if int(t.idx+2) < len(t.rotation) && time > t.rotation[t.idx+1].Time() && time < t.rotation[t.idx+2].Time() {
-		// Fast common case for when we're playing the animation
-		t.idx = t.idx + 1
-	} else if time < t.rotation[t.idx].Time() || (int(t.idx+1) < len(t.rotation) && time > t.rotation[t.idx+1].Time()) {
-		t.idx = binarySearch(t.idx, time, t.rotation)
-	}
-	if int(t.idx+1) >= len(t.rotation) {
-		if int(t.idx) < len(t.rotation) {
-			rotation, _ := t.rotation[t.idx].(*unitPreviewRotationKeyframe)
-			return rotation.value
-		}
-		return mgl32.QuatIdent()
-	}
-	rotation, _ := t.rotation[t.idx].(*unitPreviewRotationKeyframe)
-	nextRotation, _ := t.rotation[t.idx+1].(*unitPreviewRotationKeyframe)
-
-	// lerp
-	factor := min(1.0, max(0.0, (time-rotation.time)/(nextRotation.time-rotation.time)))
-	return mgl32.QuatSlerp(rotation.value, nextRotation.value, factor)
-}
-
-func (t *rotationChannel) Plot(idx int32, user_data unsafe.Pointer) implot.PlotPoint {
-	if idx >= int32(len(t.rotation)) {
-		idx = int32(len(t.rotation)) - 1
-	}
-	if idx < 0 {
-		idx = 0
-	}
-	keyframe, _ := t.rotation[idx].(*unitPreviewRotationKeyframe)
-	channel := (*uint32)(user_data)
-	switch *channel {
-	case 0:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.X()))
-	case 1:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.Y()))
-	case 2:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.Z()))
-	case 3:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.W))
-	}
-	return implot.NewPlotPoint(float64(keyframe.time), 0.0)
-}
-
-type scaleChannel struct {
-	idx   uint32
-	scale []Keyframe
-}
-
-func (t *scaleChannel) Sample(time float32) mgl32.Vec3 {
-	if time < 0.0 {
-		t.idx = 0
-	} else if time > t.scale[len(t.scale)-1].Time() {
-		t.idx = uint32(len(t.scale) - 1)
-	} else if int(t.idx+2) < len(t.scale) && time > t.scale[t.idx+1].Time() && time < t.scale[t.idx+2].Time() {
-		// Fast common case for when we're playing the animation
-		t.idx = t.idx + 1
-	} else if time < t.scale[t.idx].Time() || (int(t.idx+1) < len(t.scale) && time > t.scale[t.idx+1].Time()) {
-		t.idx = binarySearch(t.idx, time, t.scale)
-	}
-	if int(t.idx+1) >= len(t.scale) {
-		if int(t.idx) < len(t.scale) {
-			scale, _ := t.scale[t.idx].(*unitPreviewScaleKeyframe)
-			return scale.value
-		}
-		return mgl32.Vec3{1.0, 1.0, 1.0}
-	}
-
-	scale, _ := t.scale[t.idx].(*unitPreviewScaleKeyframe)
-	nextScale, _ := t.scale[t.idx+1].(*unitPreviewScaleKeyframe)
-
-	// lerp
-	factor := min(1.0, max(0.0, (time-scale.time)/(nextScale.time-scale.time)))
-	return scale.value.Mul(1.0 - factor).Add(nextScale.value.Mul(factor))
-}
-
-func (t *scaleChannel) Plot(idx int32, user_data unsafe.Pointer) implot.PlotPoint {
-	if idx >= int32(len(t.scale)) {
-		idx = int32(len(t.scale)) - 1
-	}
-	if idx < 0 {
-		idx = 0
-	}
-	keyframe, _ := t.scale[idx].(*unitPreviewScaleKeyframe)
-	channel := (*uint32)(user_data)
-	switch *channel {
-	case 0:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.X()))
-	case 1:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.Y()))
-	case 2:
-		return implot.NewPlotPoint(float64(keyframe.time), float64(keyframe.value.Z()))
-	}
-	return implot.NewPlotPoint(float64(keyframe.time), 0.0)
-}
 
 type Bone struct {
 	unit.Bone
@@ -293,10 +61,12 @@ type AnimationPreview struct {
 	duration      float32
 	sampleTime    float32
 	names         map[uint32]stingray.ThinHash
-	translations  map[uint32]translationChannel
-	rotations     map[uint32]rotationChannel
-	scales        map[uint32]scaleChannel
+	tracks        []animation.BoneTracks // fork (FORK.md 172): nil: no clip loaded
 	additive      bool
+	// fork (FORK.md 173): parts is what the game's states write to the pose when they play
+	// the clip; the rest of the clip shows only with allParts
+	parts         animation.WriteParts
+	allParts      bool
 	animationName stingray.Hash
 
 	skeleton     []Bone
@@ -338,16 +108,26 @@ func (a *AnimationPreview) updateBone(hash stingray.Hash, skeletonIdx, bone int3
 		return
 	}
 	translation, rotation, scale := a.sampleBone(bone)
-
+	rot := rotation.Mat4()
+	rest := &a.skeleton[skeletonIdx].Transform
 	if a.additive {
-		a.skeleton[skeletonIdx].LocalTransform = mgl32.Translate3D(
-			translation.Add(a.skeleton[skeletonIdx].Transform.Translation).Elem(),
-		).Mul4(
-			a.skeleton[skeletonIdx].Transform.Rotation.Mat4().Mul4(rotation.Mat4()),
-		).Mul4(mgl32.Scale3D(scale.Elem()))
-	} else {
-		a.skeleton[skeletonIdx].LocalTransform = mgl32.Translate3D(translation.Elem()).Mul4(rotation.Mat4()).Mul4(mgl32.Scale3D(scale.Elem()))
+		// differences on top of the rest pose, scale too (fork, FORK.md 170)
+		translation = translation.Add(rest.Translation)
+		rot = rest.Rotation.Mat4().Mul4(rot)
+		scale = scale.Add(rest.Scale)
 	}
+	if !a.allParts {
+		if a.parts&animation.WritePosition == 0 {
+			translation = rest.Translation
+		}
+		if a.parts&animation.WriteRotation == 0 {
+			rot = rest.Rotation.Mat4()
+		}
+		if a.parts&animation.WriteScale == 0 {
+			scale = rest.Scale
+		}
+	}
+	a.skeleton[skeletonIdx].LocalTransform = mgl32.Translate3D(translation.Elem()).Mul4(rot).Mul4(mgl32.Scale3D(scale.Elem()))
 }
 
 func (a *AnimationPreview) getBoneName(idx uint32) string {
@@ -388,7 +168,7 @@ func (a *AnimationPreview) Duration() float32 {
 }
 
 func (a *AnimationPreview) Loaded() bool {
-	return a.translations != nil
+	return a.tracks != nil
 }
 
 func (a *AnimationPreview) UseRestPose() bool {
@@ -401,9 +181,7 @@ func (a *AnimationPreview) Clear() {
 	a.duration = 0
 	a.sampleTime = 0.0
 	a.names = nil
-	a.translations = nil
-	a.rotations = nil
-	a.scales = nil
+	a.tracks = nil
 	a.additive = false
 	a.play = false
 	a.blend = nil
@@ -536,9 +314,14 @@ func (a *AnimationPreview) Load(info *animation.Animation, name stingray.FileID)
 	a.trackOf = nil
 	a.keySpaceDirty = true
 	a.animationName = name.Name
-	a.translations = make(map[uint32]translationChannel)
-	a.rotations = make(map[uint32]rotationChannel)
-	a.scales = make(map[uint32]scaleChannel)
+	a.parts = animation.WriteAll
+	tracks, err := info.Tracks()
+	if err != nil {
+		// a key for a bone the clip does not have: LoadAnimation's callers have no way to
+		// say so, and the first pose is still good
+		tracks, _ = (&animation.Animation{Header: info.Header}).Tracks()
+	}
+	a.tracks = tracks
 	a.boneCount = info.Header.BoneCount
 	a.frameCount = uint32(len(info.Entries))
 	a.resetMatrices()
@@ -547,58 +330,20 @@ func (a *AnimationPreview) Load(info *animation.Animation, name stingray.FileID)
 	if math.IsNaN(float64(a.sampleTime)) || !a.loop {
 		a.sampleTime = 0.0
 	}
-	a.additive = false
-	for idx, keyframe := range info.Header.InitialTransforms {
-		a.translations[uint32(idx)] = translationChannel{
-			idx: 0,
-			translation: []Keyframe{&unitPreviewTranslationKeyframe{
-				time:  0.0,
-				value: keyframe.Position(),
-			}},
-		}
-		a.rotations[uint32(idx)] = rotationChannel{
-			idx: 0,
-			rotation: []Keyframe{&unitPreviewRotationKeyframe{
-				time:  0.0,
-				value: keyframe.Rotation(),
-			}},
-		}
-		a.scales[uint32(idx)] = scaleChannel{
-			idx: 0,
-			scale: []Keyframe{&unitPreviewScaleKeyframe{
-				time:  0.0,
-				value: keyframe.Scale(false),
-			}},
-		}
-		if keyframe.IsAdditive() {
-			a.additive = true
-		}
-	}
+	a.additive = info.IsAdditive()
+}
 
-	for _, keyframe := range info.Entries {
-		translationChannel, _ := a.translations[uint32(keyframe.Header.Bone())]
-		rotationChannel, _ := a.rotations[uint32(keyframe.Header.Bone())]
-		scaleChannel, _ := a.scales[uint32(keyframe.Header.Bone())]
-		if position, err := keyframe.Position(); err == nil {
-			translationChannel.translation = append(translationChannel.translation, &unitPreviewTranslationKeyframe{
-				time:  float32(keyframe.Header.TimeMS()) / 1000.0,
-				value: position,
-			})
-			a.translations[uint32(keyframe.Header.Bone())] = translationChannel
-		} else if rotation, err := keyframe.Rotation(); err == nil {
-			rotationChannel.rotation = append(rotationChannel.rotation, &unitPreviewRotationKeyframe{
-				time:  float32(keyframe.Header.TimeMS()) / 1000.0,
-				value: rotation,
-			})
-			a.rotations[uint32(keyframe.Header.Bone())] = rotationChannel
-		} else if scale, err := keyframe.Scale(); err == nil {
-			scaleChannel.scale = append(scaleChannel.scale, &unitPreviewScaleKeyframe{
-				time:  float32(keyframe.Header.TimeMS()) / 1000.0,
-				value: scale,
-			})
-			a.scales[uint32(keyframe.Header.Bone())] = scaleChannel
-		}
+// SetWriteParts says which channels the game's states write when they play the loaded clip.
+// Load resets it to all of them.
+func (a *AnimationPreview) SetWriteParts(p animation.WriteParts) { a.parts = p }
+
+// plotTrack returns the plot points of part i (x, y, z, w) of a track's keys.
+func plotTrack(t *animation.Track, i int) []implot.PlotPoint {
+	points := make([]implot.PlotPoint, len(t.Keys))
+	for k, key := range t.Keys {
+		points[k] = implot.NewPlotPoint(float64(key.Time), float64(key.Value[i]))
 	}
+	return points
 }
 
 const frameStep float32 = 0.033
@@ -772,14 +517,11 @@ func (a *AnimationPreview) Draw(name string) {
 		specW := implot.NewSpec()
 		specW.SetLineColor(imgui.NewVec4(1.0, 1.0, 1.0, 0.5))
 		specW.SetStride(int32(binary.Size(implot.PlotPoint{})))
-		var x, y, z, w uint32 = 0, 1, 2, 3
 		for targetIdx := range a.boneCount {
 			if !a.Loaded() {
 				break
 			}
-			translation := a.translations[targetIdx]
-			rotation := a.rotations[targetIdx]
-			scale := a.scales[targetIdx]
+			bone := &a.tracks[targetIdx]
 			boneName := a.getBoneName(targetIdx)
 			if boneName == "attach_cam_1" {
 				// Attach cam 1 has an extreme outlying scale of 50 which skews the entire animation
@@ -787,34 +529,16 @@ func (a *AnimationPreview) Draw(name string) {
 				continue
 			}
 
-			var plotPointsTranslationX []implot.PlotPoint
-			var plotPointsTranslationY []implot.PlotPoint
-			var plotPointsTranslationZ []implot.PlotPoint
-			for i := range int32(len(translation.translation)) {
-				plotPointsTranslationX = append(plotPointsTranslationX, translation.Plot(i, unsafe.Pointer(&x)))
-				plotPointsTranslationY = append(plotPointsTranslationY, translation.Plot(i, unsafe.Pointer(&y)))
-				plotPointsTranslationZ = append(plotPointsTranslationZ, translation.Plot(i, unsafe.Pointer(&z)))
-			}
-
-			var plotPointsRotationX []implot.PlotPoint
-			var plotPointsRotationY []implot.PlotPoint
-			var plotPointsRotationZ []implot.PlotPoint
-			var plotPointsRotationW []implot.PlotPoint
-			for i := range int32(len(rotation.rotation)) {
-				plotPointsRotationX = append(plotPointsRotationX, rotation.Plot(i, unsafe.Pointer(&x)))
-				plotPointsRotationY = append(plotPointsRotationY, rotation.Plot(i, unsafe.Pointer(&y)))
-				plotPointsRotationZ = append(plotPointsRotationZ, rotation.Plot(i, unsafe.Pointer(&z)))
-				plotPointsRotationW = append(plotPointsRotationW, rotation.Plot(i, unsafe.Pointer(&w)))
-			}
-
-			var plotPointsScaleX []implot.PlotPoint
-			var plotPointsScaleY []implot.PlotPoint
-			var plotPointsScaleZ []implot.PlotPoint
-			for i := range int32(len(scale.scale)) {
-				plotPointsScaleX = append(plotPointsScaleX, scale.Plot(i, unsafe.Pointer(&x)))
-				plotPointsScaleY = append(plotPointsScaleY, scale.Plot(i, unsafe.Pointer(&y)))
-				plotPointsScaleZ = append(plotPointsScaleZ, scale.Plot(i, unsafe.Pointer(&z)))
-			}
+			plotPointsTranslationX := plotTrack(&bone.Position, 0)
+			plotPointsTranslationY := plotTrack(&bone.Position, 1)
+			plotPointsTranslationZ := plotTrack(&bone.Position, 2)
+			plotPointsRotationX := plotTrack(&bone.Rotation, 0)
+			plotPointsRotationY := plotTrack(&bone.Rotation, 1)
+			plotPointsRotationZ := plotTrack(&bone.Rotation, 2)
+			plotPointsRotationW := plotTrack(&bone.Rotation, 3)
+			plotPointsScaleX := plotTrack(&bone.Scale, 0)
+			plotPointsScaleY := plotTrack(&bone.Scale, 1)
+			plotPointsScaleZ := plotTrack(&bone.Scale, 2)
 
 			specX.SetMarker(implot.MarkerCircle)
 			specY.SetMarker(implot.MarkerCircle)
@@ -858,9 +582,6 @@ func (a *AnimationPreview) Draw(name string) {
 			plot := implot.GetCurrentContext().CurrentPlot()
 			items := plot.Items()
 
-			translationChannel := a.translations[0]
-			rotationChannel := a.rotations[0]
-			scaleChannel := a.scales[0]
 			var nearestTranslation mgl32.Vec3 = mgl32.Vec3{
 				math.MaxFloat32,
 				math.MaxFloat32,
@@ -891,13 +612,13 @@ func (a *AnimationPreview) Draw(name string) {
 			var currRotation mgl32.Vec4
 			for i := range items.LegendCount() {
 				if i%10 == 0 {
-					translationChannel = a.translations[uint32(i/10)]
-					rotationChannel = a.rotations[uint32(i/10)]
-					scaleChannel = a.scales[uint32(i/10)]
-					currTranslation = translationChannel.Sample(float32(mouse.X))
-					currRotationQ := rotationChannel.Sample(float32(mouse.X))
-					currRotation = currRotationQ.V.Vec4(currRotationQ.W)
-					currScale = scaleChannel.Sample(float32(mouse.X))
+					if int(i/10) >= len(a.tracks) {
+						break
+					}
+					bone := &a.tracks[i/10]
+					currTranslation = bone.Position.Vec3At(float32(mouse.X))
+					currRotation = bone.Rotation.At(float32(mouse.X))
+					currScale = bone.Scale.Vec3At(float32(mouse.X))
 				}
 				if !items.LegendItem(i).Show() {
 					continue
@@ -981,5 +702,14 @@ func (a *AnimationPreview) Draw(name string) {
 		}
 		imgui.SameLine()
 		imgui.Checkbox("Loop", &a.loop)
+		if a.parts != animation.WriteAll {
+			imgui.SameLine()
+			imgui.Checkbox("Unused Channels "+fnt.I.Info, &a.allParts)
+			if imgui.IsItemHovered() {
+				imgui.BeginTooltip()
+				imutils.Textf("The game only uses this clip's %v.\nTick to also play what it ignores.", a.parts)
+				imgui.EndTooltip()
+			}
+		}
 	}
 }
