@@ -53,7 +53,7 @@ folder) adds the stats of the installed build. It shares Filediver's added build
 
 ### Planets on its own (hd2planets, optional)
 `hd2planets.exe` is the Planets window as a small program of its own: Helldivers 2's planets as an
-interactive globe (with the ship's holotable, if you like) and as flat maps. It reads the planets from
+interactive globe (with the ship's holotable, if you like), as flat maps and on the galaxy map. It reads the planets from
 your own game folder.
 
 ### Filediver CLI (command-line interface)
@@ -223,11 +223,18 @@ anti-cheat.
   `cmd/tools/legacyanim` checks a build's units for the two causes.
 
 ### Planets (Tools menu)
+- Galaxy: the war table's map with sectors, supply lines, planets and black holes, on any day since March 2024.
+  Drag to move, wheel to zoom, right drag to tilt, hover for details, double click to open a planet. Play the
+  time line or jump to a moment. The history is bundled, from the community's
+  [helldivers-history](https://github.com/sebsebmc/helldivers-history) archive; no server is asked.
 - Every planet in the game's files as the ship's hologram table draws it, on or off the current war map.
 - Drag to turn, wheel to zoom, right drag to walk around the holotable, click a city to pick it.
 - Flat map: 14 projections of the same surface, among them the Euler spiral, orange wedges, Mercator and
   the circle around a place of your choice. Drag turns the globe under the map, right drag moves the map.
 - City spots of most planets are worked out from the game's placement steps and marked as unconfirmed.
+- Save: large pictures of any view, whole flat maps, a ground picture to wrap around a ball, or the planet as a
+  ready ball for Blender (.glb).
+- Planet models also show their real colours in the normal preview.
 
 ### Game Stats (Tools menu)
 - The game's settings tables as a catalogue: stratagems, weapons, throwables, backpacks and other gear,

@@ -227,6 +227,14 @@ func (w *Window) load(src *Source) {
 	}
 }
 
+// viewErr is what keeps the chosen view from showing.
+func (w *Window) viewErr() error {
+	if w.galaxy {
+		return w.gx.err
+	}
+	return w.loadErr
+}
+
 // Loading reports whether the shown planet is still being read.
 func (w *Window) Loading() bool {
 	if w.galaxy {
@@ -237,7 +245,7 @@ func (w *Window) Loading() bool {
 
 // Err is the reason nothing can be shown, if any.
 func (w *Window) Err() error {
-	for _, err := range []error{w.catalogErr, w.rErr, w.loadErr, w.gx.err} {
+	for _, err := range []error{w.catalogErr, w.rErr, w.viewErr()} {
 		if err != nil {
 			return err
 		}
