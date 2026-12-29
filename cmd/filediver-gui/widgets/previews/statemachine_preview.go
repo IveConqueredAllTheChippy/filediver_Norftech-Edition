@@ -31,7 +31,6 @@ const (
 //go:generate go run golang.org/x/tools/cmd/stringer -type=DisplayMode
 
 type layerStateEntry struct {
-	idx             uint32
 	triggeringEvent stingray.ThinHash
 	// How long should the highlight last when visible (in seconds)
 	highlight float32
@@ -39,6 +38,9 @@ type layerStateEntry struct {
 
 type StateMachinePreview struct {
 	*state_machine.StateMachine
+	sim             *state_machine.Sim // the walk through the states (FORK.md 172)
+	lastSteps       []state_machine.Step
+	allVariables    bool // list every variable, not just those the current states read
 	queryBuf        string
 	shownFiles      []stingray.Hash
 	allFiles        []stingray.Hash
@@ -100,7 +102,7 @@ func (pv *StateMachinePreview) updateAnimationGlob() {
 	pv.cfg.Animation.InternalGlob = globBuilder.String()
 }
 
-func (pv *StateMachinePreview) drawAnimationsTable(idx int, state state_machine.State) {
+func (pv *StateMachinePreview) drawAnimationsTable(idx int, state state_machine.State, blend []float32) {
 	const tableFlags = imgui.TableFlagsResizable | imgui.TableFlagsBorders | imgui.TableFlagsRowBg
 	imgui.PushStyleColorVec4(imgui.ColTableRowBg, *imgui.StyleColorVec4(imgui.ColWindowBg))
 	altBg := imgui.NewVec4(0.1, 0.1, 0.1, 0.75)
@@ -125,6 +127,9 @@ func (pv *StateMachinePreview) drawAnimationsTable(idx int, state state_machine.
 				}
 			}
 			animationWeight /= maxWeight
+			if idx < len(blend) {
+				animationWeight = blend[idx]
+			}
 			imgui.TableNextColumn()
 			imutils.Textf("%4.1f", 100*animationWeight)
 			imgui.TableNextColumn()
@@ -165,7 +170,11 @@ func toImgui(a mgl32.Vec4) imgui.Vec4 {
 }
 
 func (pv *StateMachinePreview) drawLayer(idx int, layer state_machine.Layer) {
-	state := layer.States[pv.layerStates[idx].idx]
+	current := pv.sim.State(idx)
+	if current == nil {
+		return
+	}
+	state := *current
 	var childFlags = imgui.ChildFlagsFrameStyle | imgui.ChildFlagsAutoResizeY
 
 	colorActive := fromImgui(*imgui.StyleColorVec4(imgui.ColFrameBgActive))
@@ -198,12 +207,17 @@ func (pv *StateMachinePreview) drawLayer(idx int, layer state_machine.Layer) {
 		imgui.EndDisabled()
 
 		imgui.Text("Animations")
-		pv.drawAnimationsTable(idx, state)
+		blend, _ := pv.sim.Weights(current)
+		pv.drawAnimationsTable(idx, state, blend)
 
 		imgui.Text("End Event")
 		imgui.SameLine()
 		if state.EmitEndEvent.Value != 0x0 {
 			imutils.CopyableTextf("%v", pv.lookupThinHash(state.EmitEndEvent))
+			imgui.SameLine()
+			if imgui.SmallButton(fmt.Sprintf("Let it end##end%v", idx)) {
+				pv.sendEvent(state.EmitEndEvent)
+			}
 		} else {
 			imgui.Text("<none>")
 		}
@@ -231,17 +245,78 @@ func (pv *StateMachinePreview) drawStates() {
 	imgui.SameLine()
 	if imgui.BeginCombo("Send Animation Event", "Choose event...") {
 		for _, event := range pv.availableEvents {
-			if imgui.SelectableBool(pv.lookupThinHash(event)) {
+			if imgui.SelectableBoolV(pv.eventText(event), false, imgui.SelectableFlagsNone, imgui.NewVec2(0, 0)) {
 				pv.sendEvent(event)
-				pv.updateAvailableEvents()
 				break
 			}
 		}
 		imgui.EndCombo()
 	}
+	pv.drawVariables()
 	if imgui.BeginChildStr("##Layers Child") {
+		for _, st := range pv.lastSteps {
+			if st.Conditional {
+				imutils.Textf("Layer %v chose its state by value %.3g.", st.Layer, st.Value)
+			}
+		}
 		for idx, layer := range pv.Layers {
 			pv.drawLayer(idx, layer)
+		}
+	}
+	imgui.EndChild()
+}
+
+// eventText is the event's name and, for one that goes by value, where it leads right now.
+func (pv *StateMachinePreview) eventText(event stingray.ThinHash) string {
+	text := pv.lookupThinHash(event)
+	for i := range pv.Layers {
+		st := pv.sim.State(i)
+		if st == nil {
+			continue
+		}
+		if _, ok := st.ConditionalTransitions[event]; !ok {
+			continue
+		}
+		step, ok := pv.sim.Peek(i, event)
+		if !ok {
+			return text + "  (by value: nowhere now)"
+		}
+		return text + "  (by value: " + pv.lookupHash(pv.Layers[i].States[step.Link.Index].Name) + ")"
+	}
+	return text
+}
+
+// drawVariables shows the variables as numbers to drag: they steer blends and the
+// transitions by value.
+func (pv *StateMachinePreview) drawVariables() {
+	if len(pv.sim.Vars) == 0 || !imgui.CollapsingHeaderTreeNodeFlagsV("Variables###smvars", imgui.TreeNodeFlagsDefaultOpen) {
+		return
+	}
+	imgui.Checkbox("Show all", &pv.allVariables)
+	imgui.SetItemTooltip("Off: only the variables that the current states use.")
+	used := pv.sim.VariablesInUse()
+	height := imgui.FrameHeightWithSpacing()
+	rows := 0
+	for i := range used {
+		if used[i] || pv.allVariables {
+			rows++
+		}
+	}
+	if rows == 0 {
+		imgui.TextUnformatted("The current states use no variables.")
+		return
+	}
+	if imgui.BeginChildStrV("##smvars", imgui.NewVec2(0, height*float32(min(rows, 8))), imgui.ChildFlagsNone, imgui.WindowFlagsNone) {
+		for i := range pv.sim.Vars {
+			if !used[i] && !pv.allVariables {
+				continue
+			}
+			name := fmt.Sprint("variable ", i)
+			if i < len(pv.AnimationVariableNames) {
+				name = pv.lookupThinHash(pv.AnimationVariableNames[i])
+			}
+			imgui.SetNextItemWidth(imgui.ContentRegionAvail().X * 0.4)
+			imgui.DragFloatV(fmt.Sprintf("%v##smvar%v", name, i), &pv.sim.Vars[i], 0.02, 0, 0, "%.2f", 0)
 		}
 	}
 	imgui.EndChild()
@@ -374,41 +449,30 @@ func (pv *StateMachinePreview) Draw(name string) {
 }
 
 func (pv *StateMachinePreview) sendEvent(event stingray.ThinHash) {
-	for idx, layer := range pv.Layers {
-		state := layer.States[pv.layerStates[idx].idx]
-		if link, contains := state.StateTransitions[event]; contains {
-			pv.layerStates[idx].idx = link.Index
-			pv.layerStates[idx].triggeringEvent = event
-			pv.layerStates[idx].highlight = highlightDuration
-		}
+	pv.lastSteps = pv.sim.Send(event)
+	for _, st := range pv.lastSteps {
+		pv.layerStates[st.Layer] = layerStateEntry{triggeringEvent: event, highlight: highlightDuration}
 	}
+	pv.updateAvailableEvents()
 }
 
 func (pv *StateMachinePreview) updateAvailableEvents() {
-	pv.availableEvents = pv.availableEvents[:0]
-	for idx, layer := range pv.Layers {
-		for event := range layer.States[pv.layerStates[idx].idx].StateTransitions {
-			pv.availableEvents = append(pv.availableEvents, event)
-		}
-	}
-
-	pv.availableEvents = slices.Compact(slices.SortedFunc(slices.Values(pv.availableEvents), func(a, b stingray.ThinHash) int {
+	pv.availableEvents = pv.sim.Events()
+	slices.SortStableFunc(pv.availableEvents, func(a, b stingray.ThinHash) int {
 		return strings.Compare(pv.lookupThinHash(a), pv.lookupThinHash(b))
-	}))
+	})
 }
 
 func (pv *StateMachinePreview) Reset() {
-	for idx, layer := range pv.Layers {
-		pv.layerStates[idx] = layerStateEntry{
-			idx:             layer.DefaultState,
-			triggeringEvent: stingray.ThinHash{Value: 0x0},
-		}
-	}
+	pv.sim.Reset()
+	pv.lastSteps = nil
+	clear(pv.layerStates)
 	pv.updateAvailableEvents()
 }
 
 func (pv *StateMachinePreview) Clear() {
 	pv.StateMachine = nil
+	pv.sim = nil
 	pv.tree = nil
 	pv.allFiles = make([]stingray.Hash, 0)
 	pv.shownFiles = make([]stingray.Hash, 0)
@@ -420,6 +484,7 @@ func (pv *StateMachinePreview) Clear() {
 func (pv *StateMachinePreview) Load(data *state_machine.StateMachine, name stingray.FileID) {
 	pv.Clear()
 	pv.StateMachine = data
+	pv.sim = state_machine.NewSim(data)
 	pv.layerStates = make([]layerStateEntry, len(pv.Layers))
 	pv.Reset()
 	for _, layer := range pv.Layers {
