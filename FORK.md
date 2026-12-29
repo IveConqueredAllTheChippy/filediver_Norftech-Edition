@@ -927,6 +927,38 @@ Then upstream master was merged in, and on top of that:
     Clips are now written as the game's own keys plus extra keys where the curve bends, at most about
     0.2 mm off, for about the same file size. The cubic curves are still there as a setting
     (Unit > Cubic animations) for programs that read them fully.
+180. **Helldivers 2 particle effects can be read**: every `.particles` file of the live game (3,061) and of
+    the August 2023 build (1,870), byte for byte, with all their instructions, and a player that runs them:
+    where particles start, how they move, turn, grow and fade, trails, particles that emit others, beams,
+    lights, and the values and triggers the game sets. Package `stingray/particles`, which still reads
+    Helldivers 1's.
+181. **Helldivers 2 effects play in the preview**: smoke, explosions, fire, liquids, sparks, tracers, arcs,
+    beams, shields, thrusters, decals, debris models and the lights they throw on the ground, with
+    exposure, glow, wind, the parts one by one, and buttons for what the game triggers (`effect_look.go`
+    picks a look from the material's base shader and settings, `effect_render.go` draws). An imitation of
+    the game's shaders, not a copy: colours and motion come from the files, the light is a guess. A part
+    that can't be drawn says why. `cmd/filediver-gui/gridharness/effects` draws effects to pictures.
+
+182. **"Used in" and Inspect for Helldivers 2 effects**: a material, model or effect lists the effects that
+    use it ("model in effect", "simpler version of"); the index is rebuilt once. Inspect sums an effect up:
+    how long it lasts, how far it shows, and for every system its number of particles, material, model,
+    light, colours over life and operations in words (`stingray/inspect/hd2_particles.go`).
+183. **Effects can be changed and saved as an asset mod**: under the effect preview, "Change it" sets one
+    colour, hue, saturation, brightness, size, opacity and amount for all or some parts, with the result
+    playing at once. "Save as mod" writes a normal patch zip into the export folder. The effect keeps its
+    size, only numbers change (`stingray/particles/edit.go`). Where the colour is in the material or its
+    ramp texture, those are copied under new names, so other effects keep theirs
+    (`extractor/effectmod`, `stingray/patch`). Not tried in the game yet. Coloured pictures are only
+    tinted, and only the current version's effects (0x73) can be changed.
+184. **Effect models in their real colours**: thrusters, chips, shells, leaves and the like are grey as units
+    because their material is in the effect. The unit preview gets "As in the effect", with a list of
+    the effects that use the model; it shows the model still and close up, or moving
+    (`effect_models.go`). The list of all effects is read in the background the first time it's needed.
+
+185. **Fewer empty effects, fuller explosions**: timed emission reads its times as seconds and its last number
+    as the upper limit of the velocity kept (it was taken for a chance), so parts that never came now do.
+    Particles that live less than a frame still emit. The preview skips an empty start, retries what only
+    shows by chance, lets trails fly ("Flying"), and says so when every part of an effect is switched off.
 190. **Interface skins** (Settings > Preferences > Interface skin; stats viewer: View menu): besides Filediver's
     own look, which stays the default and is unchanged, there are Field Console (dark olive, signal orange) and
     Night Watch (blue-black, sea green). Both are original designs drawn from numbers in

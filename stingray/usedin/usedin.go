@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/gob"
+	"errors"
 	"fmt"
 	"io"
 	"runtime"
@@ -28,6 +29,7 @@ import (
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/level"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
+	"github.com/xypwn/filediver/stingray/particles"
 	"github.com/xypwn/filediver/stingray/prefab"
 	"github.com/xypwn/filediver/stingray/speedtree"
 	"github.com/xypwn/filediver/stingray/state_machine"
@@ -72,6 +74,8 @@ const (
 	KindMaterialOverride      // level -> material put on a placed unit
 	KindPlantMaterial         // SpeedTree plant -> material
 	KindPackage               // package -> any file it loads
+	KindEffectModel           // particle effect -> unit
+	KindSimplerEffect         // particle effect -> the effect that takes its place far away
 	numKinds
 )
 
@@ -94,6 +98,8 @@ var kindText = [numKinds]string{
 	KindMaterialOverride: "material override in",
 	KindPlantMaterial:    "material of plant",
 	KindPackage:          "loaded by package",
+	KindEffectModel:      "model in effect",
+	KindSimplerEffect:    "simpler version of",
 }
 
 // String is how the use reads before the user's name ("texture of" material x).
@@ -129,7 +135,7 @@ type ReadMain func(id stingray.FileID) ([]byte, error)
 // Indexed reports whether Build reads files of a type.
 func Indexed(typ stingray.Hash) bool {
 	switch typ {
-	case typeUnit, typeMaterial, typeStateMachine, typeLevel, typePrefab, typeSpeedtree, typePackage:
+	case typeUnit, typeMaterial, typeStateMachine, typeLevel, typePrefab, typeSpeedtree, typePackage, typeParticles:
 		return true
 	}
 	return false
@@ -165,7 +171,7 @@ func Fingerprint(dir *stingray.DataDir) uint64 {
 
 // indexVersion is mixed into Fingerprint: raise it whenever the readers (refs) or Use
 // change, so indexes saved by an older Filediver are not loaded.
-const indexVersion = 2
+const indexVersion = 4
 
 // edge is one reference found while reading a file.
 type edge struct {
@@ -289,6 +295,36 @@ func refs(main []byte, id stingray.FileID) (out []edge, err error) {
 		}
 		for _, m := range st.StingrayMaterials {
 			add(m.Path, typeMaterial, KindPlantMaterial, 0)
+		}
+	case typeParticles: // fork (FORK.md 131, 182)
+		e, err := particles.Load(main)
+		if errors.Is(err, particles.ErrVersion) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if e.Replacement.Value != 0 {
+			add(e.Replacement, typeParticles, KindSimplerEffect, 0)
+		}
+		for _, s := range e.Systems {
+			for _, v := range s.Visualizers {
+				if e.HD2 {
+					if v.Type == particles.Mesh {
+						add(v.Unit, typeUnit, KindEffectModel, 0)
+					}
+					if v.UnitMaterial.Value != 0 {
+						add(v.UnitMaterial, typeMaterial, KindMaterial, 0)
+					}
+					continue
+				}
+				switch v.Type {
+				case particles.Billboard:
+					add(id.Name, typeMaterial, KindMaterial, uint64(v.Material.Value))
+				case particles.Mesh:
+					add(v.Unit, typeUnit, KindPlacedUnit, 0)
+				}
+			}
 		}
 	}
 	return out, nil

@@ -27,6 +27,7 @@ import (
 	"github.com/xypwn/filediver/stingray/entity"
 	"github.com/xypwn/filediver/stingray/inspect"
 	stingray_package "github.com/xypwn/filediver/stingray/package"
+	"github.com/xypwn/filediver/stingray/particles"
 	"github.com/xypwn/filediver/stingray/shading_environment"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
@@ -49,6 +50,7 @@ const (
 	AutoPreviewMaterial
 	AutoPreviewXAML
 	AutoPreviewFont
+	AutoPreviewParticles
 	AutoPreviewPackage
 	AutoPreviewStateMachine
 	AutoPreviewAnimation
@@ -73,6 +75,7 @@ type AutoPreview struct {
 		material     *MaterialPreview
 		xaml         *XamlPreview
 		font         *FontPreview
+		particles    *ParticlesPreview
 		stateMachine *StateMachinePreview
 		animation    *AnimationPreview
 		inspect      *InspectPreview
@@ -81,6 +84,8 @@ type AutoPreview struct {
 	// inspectBack is the preview type to return to when the inspect view was
 	// opened by hand (ShowInspect) for a file that has its own preview.
 	inspectBack AutoPreviewType
+
+	effectModels effectModels // fork (FORK.md 184)
 
 	hashes               map[stingray.Hash]string
 	lookupHash           func(h stingray.Hash) string
@@ -141,6 +146,10 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 	pv.previews.material = NewMaterialPreview()
 	pv.previews.xaml = NewXamlPreview()
 	pv.previews.font = NewFontPreview()
+	if pv.previews.particles, err = NewParticlesPreview(); err != nil {
+		return nil, err
+	}
+	pv.previews.particles.outDir = outDir
 	pv.previews.stateMachine = NewStateMachinePreview(cfg, pv.lookupHash, pv.lookupThinHash)
 	pv.previews.stateMachine.SetMode(ReadableTree)
 	pv.previews.animation = NewAnimationPreview(pv.lookupHash, pv.lookupThinHash, AnimationPreviewOnly)
@@ -150,6 +159,7 @@ func NewAutoPreview(otoCtx *oto.Context, cfg *appconfig.Config, audioSampleRate 
 
 func (pv *AutoPreview) Delete() {
 	pv.previews.unit.Delete()
+	pv.previews.particles.Delete()
 	pv.previews.audio.Delete()
 	pv.previews.video.Delete()
 	pv.previews.texture.Delete()
@@ -186,6 +196,7 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 	pv.activeID = fileID
 	pv.err = nil
 	pv.inspectBack = AutoPreviewEmpty
+	pv.effectModels.showing, pv.effectModels.loaded, pv.effectModels.picked = false, false, 0
 	pv.previews.inspect.Clear()
 	defer func() {
 		// Never just an error: whatever a failed preview could not show,
@@ -494,6 +505,21 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			pv.err = fmt.Errorf("loading ttf/otf into preview: %w", err)
 			return
 		}
+	case stingray.Sum("particles"): // fork (FORK.md 131, 181)
+		if err := loadFiles(stingray.DataMain); err != nil {
+			pv.err = err
+			return
+		}
+		effect, err := particles.Load(data[stingray.DataMain])
+		pv.activeType = AutoPreviewParticles
+		if err != nil {
+			pv.err = fmt.Errorf("loading particle effect: %w", err)
+			return
+		}
+		// only the first game's effects name materials by slot
+		materialOf := func(stingray.ThinHash) stingray.Hash { return fileID.Name }
+		pv.previews.particles.Load(effect, materialOf, pv.getResourceGenerator(false), pv.lookupHash, pv.lookupThinHash)
+		pv.previews.particles.SetSource(fileID, data[stingray.DataMain])
 	default:
 		pv.activeType = AutoPreviewInspect
 		pv.loadInspect(fileID)
@@ -596,7 +622,9 @@ func (pv *AutoPreview) Draw(name string) bool {
 	case AutoPreviewEmpty:
 		return false
 	case AutoPreviewUnit:
-		pv.previews.unit.Draw(name)
+		if !pv.drawEffectModel(name) {
+			pv.previews.unit.Draw(name)
+		}
 	case AutoPreviewAudio:
 		pv.previews.audio.Draw(name)
 	case AutoPreviewVideo:
@@ -613,6 +641,8 @@ func (pv *AutoPreview) Draw(name string) bool {
 		pv.previews.xaml.Draw(name)
 	case AutoPreviewFont:
 		pv.previews.font.Draw(name)
+	case AutoPreviewParticles:
+		pv.previews.particles.Draw(name)
 	case AutoPreviewStateMachine:
 		pv.previews.stateMachine.Draw(name)
 	case AutoPreviewAnimation:
