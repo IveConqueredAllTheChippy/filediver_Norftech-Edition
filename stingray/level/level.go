@@ -208,7 +208,7 @@ type RawLevel struct {
 	Magic                          uint32
 	UnitCount                      uint32
 	DataCount                      uint32
-	UnkOffsets00                   [1]uint32
+	BackgroundUnitCount            uint32 // fork (FORK.md 150): the last units of the list
 	MetadataOffset                 uint32
 	UnkOffsets01                   [13]uint32
 	ParticleCount                  uint32
@@ -231,7 +231,7 @@ type RawLevel struct {
 	EntityOffset                   uint32
 	UnkOffsets06                   [1]uint32
 	MaterialOffset                 uint32
-	UnkThinHashesOffset            uint32
+	LayerTableOffset               uint32 // fork (FORK.md 150): the layer table, see layers.go
 	SpeedtreesOffset               uint32
 	UnkOffsets04                   [2]uint32
 	UnkIntListOffset               uint32
@@ -257,6 +257,8 @@ type Level struct {
 	PrefabHashIndexRange         []HashIndexRange
 	EmbeddedPrefabHashIndexRange []HashIndexRange
 	UnkHashIndexRange5           []HashIndexRange
+	Layers                       []Layer // fork (FORK.md 150)
+	BackgroundUnits              int     // fork (FORK.md 150): how many of the last units are background
 }
 
 func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (*Level, error) {
@@ -519,6 +521,11 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		})
 	}
 
+	layers, err := readLayers(r, raw.LayerTableOffset)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Level{
 		Name:                         raw.Name,
 		Metadata:                     metadata,
@@ -536,5 +543,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		PrefabHashIndexRange:         prefabHashIndexRangeList,
 		EmbeddedPrefabHashIndexRange: unkHashIndexRangeList3,
 		UnkHashIndexRange5:           unkHashIndexRangeList4,
+		Layers:                       layers,
+		BackgroundUnits:              int(raw.BackgroundUnitCount),
 	}, nil
 }
