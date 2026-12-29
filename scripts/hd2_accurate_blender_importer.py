@@ -157,6 +157,16 @@ def add_to_armor_set(node: Dict):
         other.objects.unlink(obj)
     collection.objects.link(obj)
 
+def allow_unused_images():
+    """Blender 5.3's own importer forgets an argument for pictures that no material shows."""
+    try:
+        from io_scene_gltf2.blender.imp.image import BlenderImage
+        create = BlenderImage.create
+        if "use_ktx_loader" in create.__code__.co_varnames[:create.__code__.co_argcount] and not create.__defaults__:
+            create.__defaults__ = (False,)
+    except (ImportError, AttributeError):
+        pass  # another version, nothing to mend
+
 def convert_materials(gltf: Dict, node: Dict, variants: List[Dict], hasVariants: bool, materialTextures: Dict[int, Dict[str, Image]], packall: bool):
     global material_loaders
     mesh = gltf["meshes"][node["mesh"]]
@@ -842,6 +852,7 @@ def main():
         if "extras" in gltf and "frameRate" in gltf["extras"]:
             print(f"Setting FPS to {gltf['extras']['frameRate']}")
             bpy.context.scene.render.fps = gltf["extras"]["frameRate"]
+        allow_unused_images()
         bpy.ops.import_scene.gltf(filepath=str(path), bone_heuristic="TEMPERANCE", import_unused_materials=True)
     finally:
         if tmp_file:
@@ -863,6 +874,11 @@ def main():
         variants = [{
             "name": "default"
         }]
+
+    # Plain materials (lamps, baked ground, FORK.md 158-159) have no settings of the game's: no loader
+    # takes them and Blender's own import stays.
+    for material in gltf.get("materials", []):
+        material.setdefault("extras", {})
 
     print("Applying helldivers customizations...")
     for node in gltf["nodes"]:
@@ -891,7 +907,7 @@ def main():
         unitHash = object.get("hash")
         if unitHash is None:
             continue
-        unitMetadata: Optional[Dict] = gltf["extras"].get(unitHash)
+        unitMetadata: Optional[Dict] = gltf.get("extras", {}).get(unitHash)
         if unitMetadata is None:
             continue
         instances: Optional[List[Dict]] = unitMetadata.get("filediver_instances")
