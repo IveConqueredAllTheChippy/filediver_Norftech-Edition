@@ -99,6 +99,9 @@ var _ Material = &RockMaterial{}
 func (ml *MaterialManager) updateRockMaterial(material *RockMaterial, mat *material.Material) {
 	ml.addAssetGradingLut(material.BaseMaterial)
 	rockType := RockType(slices.Index(rockMaterials, mat.BaseMaterial))
+	if rockType == Snow && !ml.snowOnRocks() { // fork (FORK.md 157)
+		rockType = Default
+	}
 	snowSettings := make(map[string][]float32)
 	if rockType == Snow {
 		snowPNRBHash := stingray.Sum("content/env_shared_arctic/assets/textures/snow_pnrb_array")
@@ -173,3 +176,5 @@ func (ml *MaterialManager) updateRockMaterial(material *RockMaterial, mat *mater
 		break
 	}
 }
+
+func (ml *MaterialManager) snowOnRocks() bool { return material.SnowOnRocks(ml.getOverride) }
