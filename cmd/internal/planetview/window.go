@@ -657,7 +657,7 @@ func (w *Window) drawView(src *Source) {
 
 	var hover vec3
 	var onPlanet bool
-	place := func(p vec3, lift float32) (imgui.Vec2, bool) { return imgui.Vec2{}, false }
+	var place func(p vec3, lift float32) (imgui.Vec2, bool)
 	if w.flat {
 		hover, onPlanet, place = w.flatView(size, mouse, drag, wheel, hovered)
 	} else {

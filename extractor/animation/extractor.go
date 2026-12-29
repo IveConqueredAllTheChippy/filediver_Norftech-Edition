@@ -92,10 +92,6 @@ func NameAnimation(ctx *extractor.Context, path stingray.Hash) string {
 	return animationName
 }
 
-func AddAnimation(ctx *extractor.Context, doc *gltf.Document, boneInfo *bones.Info, path stingray.Hash) (uint32, error) {
-	return AddAnimationOpts(ctx, doc, boneInfo, path, Options{Parts: animation.WriteAll})
-}
-
 // Options change what AddAnimationOpts writes.
 type Options struct {
 	// Scope restricts the clip to these nodes (nil: whole document).

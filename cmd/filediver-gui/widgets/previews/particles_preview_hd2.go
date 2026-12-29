@@ -22,7 +22,6 @@ import (
 type effectSummary struct {
 	sprites, models, lights, decals int
 	most                            uint32 // particles at once
-	colors                          []mgl32.Vec3
 }
 
 // loadHD2 makes the layers of pv.effect.

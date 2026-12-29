@@ -255,7 +255,7 @@ func (m *Mod) add(name stingray.Hash, typ string, main []byte) *patch.File {
 
 // newName names a changed copy, so that the same change always gives the same name.
 func (b *builder) newName(of stingray.Hash) stingray.Hash {
-	return stingray.Sum(fmt.Sprintf("filediver/effectmod/%016x/%v", of.Value, b.change.Text()))
+	return stingray.Sum(fmt.Sprintf("filediver/effectmod/%016x/%v", of.Value, b.change)) // not Text, which rounds
 }
 
 func (b *builder) material(id stingray.Hash) error {

@@ -923,7 +923,7 @@ Then upstream master was merged in, and on top of that:
     Exported files no longer carry geometry nothing uses. An internal planet name (planet_forest_swamp_base)
     works as planet name too. Units exported without their skeleton no longer lie on their side.
     The planet region and subregion settings are gone: they picked a random ground, the painted one is known now.
-    Both also open as .blend: the importer stopped at the first plain material (lamps, baked ground) and at
+    Levels and prefabs open as .blend too: the importer stopped at the first plain material (lamps, baked ground) and at
     pictures no material shows (Blender 5.3).
 158. **Painted ground baked into pictures**: colour, normal and roughness, 40 pixels a metre, so any
     program shows the ground.

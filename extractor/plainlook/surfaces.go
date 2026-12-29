@@ -219,7 +219,7 @@ func (s *spot) bend(x, y float32) mgl32.Vec3 { return s.along[0].Mul(x).Sub(s.al
 type rock struct {
 	grade                                   Grade
 	base, mask, albedo, data, cover, covNAR picture
-	snow, snowy, ice                        bool
+	snowy, ice                              bool
 
 	tiler, dirtColor, bottomTint, topTint, snowColor                        mgl32.Vec3
 	albedoIntensity, baseAO, baseNormal, detailNormal, tilerAO, vertexShare float32

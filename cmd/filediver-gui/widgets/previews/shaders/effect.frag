@@ -1,4 +1,7 @@
 #version 430 core
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 IveConqueredAllTheChippy
+// Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
 
 // Looks of Helldivers 2's effect materials (FORK.md 181); the families are listed in
 // effect_look.go. Everything blends the same way: colour already multiplied by opacity,

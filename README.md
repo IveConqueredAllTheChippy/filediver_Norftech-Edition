@@ -299,6 +299,9 @@ extracted from known builds (kits, mounted parts, stats). For a newer build, poi
   the extractor, its formats and its preview goes to them.
 - Fork additions: IveConqueredAllTheChippy. Some ideas (grid sorting, blend states, unlinked clips, playing a
   browsed clip on its unit) come from mrbluehi's fork, evil-ai-filediver; the code here is our own.
+- The war history behind the galaxy map: the community's public archive
+  [helldivers-history](https://github.com/sebsebmc/helldivers-history). What some unnamed stats do was looked up in
+  HellForge's field notes and checked against the game's tables; no HellForge code is used.
 - Filediver icon by @gobashroom on [HD2 Modding Discord](https://discord.gg/helldiversmodding)
 - Filediver builds on a lot of work from other people. This includes:
 	- [Hellextractor by Xaymar](https://github.com/Xaymar/Hellextractor)
@@ -330,3 +333,5 @@ Every donation goes straight to Norftech R&D (mostly chippy teas). Up the Norf.
   under GPL-3.0-or-later, with upstream's BSD notice kept. See [FORK.md](FORK.md#licence).
 - Bink 2 decoder: [libbink2](https://github.com/raynorpat/libbink2), GNU Lesser General Public License 2.1 or
   later ([LICENSES/LGPL-2.1-or-later.txt](LICENSES/LGPL-2.1-or-later.txt)), sources in `bink/bink2dec/`.
+- Map projections: [flatsphere](https://github.com/gracefulearth/flatsphere), MIT License
+  ([LICENSES/MIT-flatsphere.txt](LICENSES/MIT-flatsphere.txt)).
