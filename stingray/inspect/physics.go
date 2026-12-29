@@ -14,6 +14,7 @@ import (
 
 	"github.com/xypwn/filediver/internal/lebuf"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/physics"
 )
 
 // Physics files are a Stingray wrapper with Havok tagfiles inside. The layout
@@ -73,7 +74,7 @@ func decodePhysics(main []byte, lk Lookup) ([]*Node, error) {
 
 	for _, tg := range tags {
 		if tg.tag == "AR  " {
-			nodes = append(nodes, actorsNode(b, tg.off, lk))
+			nodes = append(nodes, actorsNode(main, tg.off, lk))
 			break
 		}
 	}
@@ -149,128 +150,82 @@ func sane(f float32) bool {
 	return !math.IsNaN(float64(f)) && !math.IsInf(float64(f), 0) && math.Abs(float64(f)) < 1e7
 }
 
-// actorsNode reads the AR block: u32 count, u32 offsets relative to the tag.
-// Per actor: name, template (thin hashes), node, flags, f32 mass at +0x10,
-// shape count at +0x38, shape offsets at +0x3c (EN6-04).
-func actorsNode(b lebuf.Buf, tag int, lk Lookup) *Node {
+// actorsNode lists the actors, their shapes and the size of each piece of collision geometry.
+func actorsNode(main []byte, tag int, lk Lookup) *Node {
 	n := NO(tag, "Actors", "")
-	n.Note = unverified
-	count, err := b.U32(tag + 4)
-	if err != nil || count > 4096 {
-		n.Value = "count does not fit; layout differs here"
+	c, err := physics.LoadCollision(main)
+	if err != nil {
+		n.Note = err.Error()
+	}
+	if c == nil {
+		n.Value = "not readable"
 		return n
 	}
-	n.Value = fmt.Sprint(count)
+	n.Value = fmt.Sprintf("%v, %v triangles in all", len(c.Actors), c.Triangles())
 	var totalMass float32
-	dynamic := 0
-	for i := 0; i < int(count); i++ {
-		rel, err := b.U32(tag + 8 + 4*i)
-		if err != nil {
-			n.Add(N("...", "file ends inside the actor list"))
-			break
-		}
-		a := tag + int(rel)
-		if !b.Ok(a, 0x40) {
-			n.Add(N(fmt.Sprintf("actor %v", i), fmt.Sprintf("offset 0x%x is outside the file", a)))
-			continue
-		}
-		name, _ := b.U32(a)
-		tmpl, _ := b.U32(a + 4)
-		node, _ := b.U32(a + 8)
-		flags, _ := b.U32(a + 12)
-		mass, _ := b.F32(a + 0x10)
-		nShapes, _ := b.U32(a + 0x38)
-		an := NO(a, fmt.Sprintf("actor %v", i), lk.ThinName(stingray.ThinHash{Value: name}))
+	heavy := 0
+	for i := range c.Actors {
+		a := &c.Actors[i]
+		an := NO(a.Offset(), fmt.Sprintf("actor %v", i), lk.ThinName(a.Name))
 		an.Add(
-			NO(a+4, "template", lk.ThinName(stingray.ThinHash{Value: tmpl})),
-			NO(a+8, "node", fmt.Sprint(node)),
-			NO(a+12, "flags", fmt.Sprintf("0x%x", flags)),
+			NO(a.Offset()+4, "type", lk.ThinName(a.Type)),
+			NO(a.Offset()+8, "joint", lk.ThinName(a.Joint)),
+			NO(a.Offset()+12, "flags", fmt.Sprintf("0x%x", a.Flags)),
 		)
-		if sane(mass) {
-			an.Add(NO(a+0x10, "mass", FormatFloat(mass)))
-			if mass > 0 {
-				totalMass += mass
-				dynamic++
-				an.Value += fmt.Sprintf("  (mass %v)", FormatFloat(mass))
+		if sane(a.Mass) {
+			an.Add(NO(a.Offset()+0x10, "mass", FormatFloat(a.Mass)))
+			if a.Mass > 0 {
+				totalMass += a.Mass
+				heavy++
+				an.Value += fmt.Sprintf("  (mass %v)", FormatFloat(a.Mass))
 			}
-		} else {
-			an.Add(NO(a+0x10, "mass", "not a sane float here"))
 		}
-		if nShapes <= 256 {
-			sn := NO(a+0x38, "shapes", fmt.Sprint(nShapes))
-			for s := 0; s < int(nShapes); s++ {
-				sn.Add(shapeNode(b, a, tag, a+0x3c+4*s, s, lk))
+		sn := NO(a.Offset()+0x38, "shapes", fmt.Sprint(len(a.Shapes)))
+		pieces := make([][]*Node, len(a.Shapes))
+		for j := range a.Solids {
+			s := &a.Solids[j]
+			lo, hi := s.Bounds()
+			size := hi.Sub(lo)
+			mid := lo.Add(hi).Mul(0.5)
+			pieces[s.Shape] = append(pieces[s.Shape], N("geometry", fmt.Sprintf("%v, %v points, %v faces", s.Kind, len(s.Vertices), len(s.Faces)),
+				N("size", floatsText(size[:])), N("centre", floatsText(mid[:]))))
+		}
+		for j := range a.Shapes {
+			s := &a.Shapes[j]
+			v := s.Kind.String()
+			if s.InSet() {
+				v += ", " + s.Role().String()
 			}
-			an.Add(sn)
-		} else {
-			an.Add(NO(a+0x38, "shapes", "count does not fit"))
+			if s.IsChild() {
+				v += ", piece"
+			}
+			shn := NO(s.Offset(), fmt.Sprintf("shape %v", j), v,
+				NO(s.Offset()+4, "material", lk.ThinName(s.Material)),
+				NO(s.Offset()+8, "filter", lk.ThinName(s.Filter)),
+				NO(s.Offset()+12, "name", lk.ThinName(s.Name)),
+			)
+			if pos := s.Matrix.Col(3); pos[0] != 0 || pos[1] != 0 || pos[2] != 0 {
+				shn.Add(NO(s.Offset()+0x40, "position", floatsText(pos[:3])))
+			}
+			switch s.Kind {
+			case physics.ShapeSphere:
+				shn.Add(NO(s.Offset()+0x58, "radius", FormatFloat(s.Size[0])))
+			case physics.ShapeBox:
+				shn.Add(NO(s.Offset()+0x58, "half size", floatsText(s.Size[:3])))
+			case physics.ShapeCapsule:
+				shn.Add(NO(s.Offset()+0x58, "radius, height", floatsText(s.Size[:2])))
+			}
+			if s.DataSize > 0 {
+				shn.Add(NO(s.Offset()+0x88, "Havok data", sizeText(int(s.DataSize))))
+			}
+			sn.Add(shn.Add(pieces[j]...))
 		}
-		n.Add(an)
+		n.Add(an.Add(sn))
 	}
-	if dynamic > 0 {
-		n.Children = append([]*Node{N("with mass", fmt.Sprintf("%v actors, %v total", dynamic, FormatFloat(totalMass)))}, n.Children...)
+	if heavy > 0 {
+		n.Children = append([]*Node{N("with mass", fmt.Sprintf("%v actors, %v total", heavy, FormatFloat(totalMass)))}, n.Children...)
 	}
 	return n
-}
-
-// shapeNode reads one shape: type, material, filter, node; 4x4 matrix at +0x10;
-// size and data offset at +0x88. The offset base is tried as the actor first, then the tag.
-func shapeNode(b lebuf.Buf, actor, tag, offField, idx int, lk Lookup) *Node {
-	rel, err := b.U32(offField)
-	if err != nil {
-		return N(fmt.Sprintf("shape %v", idx), "file ends")
-	}
-	for _, base := range []int{actor, tag} {
-		s := base + int(rel)
-		if !b.Ok(s, 0x90) {
-			continue
-		}
-		typ, _ := b.U32(s)
-		if typ > 64 {
-			continue
-		}
-		m := f32s(b, s+0x10, 16)
-		pos, ok := matrixPosition(m)
-		if !ok {
-			continue
-		}
-		mat, _ := b.U32(s + 4)
-		filter, _ := b.U32(s + 8)
-		node, _ := b.U32(s + 12)
-		size, _ := b.U32(s + 0x88)
-		data, _ := b.U32(s + 0x8c)
-		sn := NO(s, fmt.Sprintf("shape %v", idx), fmt.Sprintf("type %v", typ))
-		sn.Add(
-			NO(s+4, "material", lk.ThinName(stingray.ThinHash{Value: mat})),
-			NO(s+8, "filter", lk.ThinName(stingray.ThinHash{Value: filter})),
-			NO(s+12, "node", fmt.Sprint(node)),
-			NO(s+0x10, "position", floatsText(pos[:])),
-			NO(s+0x88, "shape data", fmt.Sprintf("%v at 0x%x", sizeText(int(size)), data)),
-		)
-		return sn
-	}
-	return NO(offField, fmt.Sprintf("shape %v", idx), fmt.Sprintf("offset 0x%x: no shape that fits the hub layout", rel))
-}
-
-// matrixPosition accepts a 4x4 matrix stored either way round when its
-// last row or column is (0,0,0,1), and returns its translation.
-func matrixPosition(m []float32) ([3]float32, bool) {
-	if len(m) != 16 {
-		return [3]float32{}, false
-	}
-	for _, f := range m {
-		if !sane(f) {
-			return [3]float32{}, false
-		}
-	}
-	near := func(a, b float32) bool { return math.Abs(float64(a-b)) < 1e-3 }
-	if near(m[3], 0) && near(m[7], 0) && near(m[11], 0) && near(m[15], 1) {
-		return [3]float32{m[12], m[13], m[14]}, true
-	}
-	if near(m[12], 0) && near(m[13], 0) && near(m[14], 0) && near(m[15], 1) {
-		return [3]float32{m[3], m[7], m[11]}, true
-	}
-	return [3]float32{}, false
 }
 
 var massMarker = append(bytes.Repeat([]byte{0xff}, 28), 0x44, 0, 0, 0)

@@ -119,6 +119,17 @@ type Config struct {
 	XAML struct {
 		Format string `cfg:"options=svg,xaml,raw"`
 	} `cfg:"tags=t:xaml help='XAML can be opened as XAML in Noesis Studio; only XAML files of type ResourceDictionary which contain vector graphics can be exported as SVG'"`
+	// fork (FORK.md 211-215): formats for types that used to come out raw
+	Physics struct {
+		Format string `cfg:"options=model,json,raw help='model: the collision shapes as .glb plus a list of them as .json; json: only the list'"`
+	} `cfg:"tags=t:physics help='Collision shapes of units'"`
+	Font struct {
+		Format     string `cfg:"options=png,raw help='png: fonts as a picture, a BMFont table (.fnt) and a list (.json); texture atlases as one picture per icon and a list (.tsv)'"`
+		Characters bool   `cfg:"depends=Font.Format=png help='also write every character of a font as its own picture (up to 3,000 files per font)'"`
+	} `cfg:"tags=t:font,t:texture_atlas help='Fonts and the icon sheets of the interface'"`
+	Data struct {
+		Format string `cfg:"options=readable,raw help='readable: .txt, .tsv or .json, whichever fits the type'"`
+	} `cfg:"tags=t:camera_shake,t:hash_lookup,t:geleta,t:wwise_properties,t:network_config,t:havok_physics_properties,t:havok_ai_properties,t:ragdoll_profile,t:ik_skeleton,t:cloth,t:vector_field,t:renderable help='Camera shakes, lookup tables, level tags, sound event settings, surface materials, ragdolls, cloth'"`
 	Raw struct {
 		Format string `cfg:"options=separate,combined,main,stream,gpu help='how to handle the different file sub-types (each file may have a main, stream and GPU file)'"`
 	} `cfg:"help='applies to any file without an available extractor or \"raw\" as the selected format'"`
@@ -198,6 +209,21 @@ var Extractable = map[string]bool{
 	"ah_bin":                      true,
 	"shading_environment":         true,
 	"shading_environment_mapping": true,
+	// fork (FORK.md 212-215)
+	"font":                     true,
+	"texture_atlas":            true,
+	"camera_shake":             true,
+	"hash_lookup":              true,
+	"geleta":                   true,
+	"wwise_properties":         true,
+	"network_config":           true,
+	"havok_physics_properties": true,
+	"havok_ai_properties":      true,
+	"ragdoll_profile":          true,
+	"ik_skeleton":              true,
+	"cloth":                    true,
+	"vector_field":             true,
+	"renderable":               true,
 }
 
 // GetTypeFormats maps each affected type

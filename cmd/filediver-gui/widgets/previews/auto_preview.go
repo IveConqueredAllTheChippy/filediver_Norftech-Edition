@@ -515,6 +515,7 @@ func (pv *AutoPreview) loadInspect(fileID stingray.FileID) {
 		Thin: func(h stingray.ThinHash) (string, bool) { s, ok := pv.thinhashes[h]; return s, ok },
 	}
 	pv.previews.inspect.Load(inspect.Inspect(fileID, pv.lookupHash(fileID.Type), data, lk), data)
+	pv.addDataViews(fileID, data[stingray.DataMain]) // fork (FORK.md 216-217)
 }
 
 // CanShowInspect tells whether ShowInspect would switch to the inspect view.

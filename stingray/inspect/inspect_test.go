@@ -76,6 +76,7 @@ func TestPhysics(t *testing.T) {
 	binary.LittleEndian.PutUint64(b[8:], stingray.Sum("content/vehicles/frv").Value)
 	// Actors block at 0x100: one actor at +0x20 with one shape.
 	ar := 0x100
+	putU(b, 0x4c, uint32(ar))
 	copy(b[ar:], "AR  ")
 	putU(b, ar+4, 1)
 	putU(b, ar+8, 0x20)
@@ -110,7 +111,7 @@ func TestPhysics(t *testing.T) {
 	r := Inspect(id, "physics", [3][]byte{b, nil, nil}, testLookup("content/vehicles/frv", "chassis"))
 	txt := reportText(t, r)
 	for _, want := range []string{
-		"own name: content/vehicles/frv", "actor 0: chassis", "mass: 3000", "material: metal",
+		"own name: content/vehicles/frv", "actor 0: chassis", "mass: 3000", "shape 0: capsule", "material: metal",
 		"position: 1.5, 0, 0", "top rpm: 6500", "peak torque: 750", "ratios: 3.2, 1.9, 1.1",
 		"chassis mass: 3000", "centre of mass", "with mass: 1 actors, 3000 total",
 	} {
