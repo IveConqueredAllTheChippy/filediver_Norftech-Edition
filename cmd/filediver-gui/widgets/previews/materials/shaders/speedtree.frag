@@ -20,6 +20,10 @@ layout(shared, binding = 0) uniform SpeedtreeBlock {
     float ss_intensity_mult;
     float world;
     float opacity_threshold;
+    vec3 bottom_color_tint;
+    vec3 top_color_tint;
+    float up_fade_distance;
+    float up_fade_curve;
 };
 
 uniform sampler2D tex0;
@@ -58,28 +62,37 @@ void main() {
         discard;
     }
 
+    // fork (FORK.md 168): r specular level, g roughness, b occlusion, a light through the leaf
     vec4 tex2_sample = texture(tex2, fragUV0);
-    vec3 albedo = graded(albedoOpacity.xyz, tex2_sample.a);
-    vec3 normal = texture(tex1, fragUV0).xyz;
+    vec3 albedo = clamp(graded(albedoOpacity.xyz, tex2_sample.a), 0.0, 1.0); // display values, see FORK.md 168
+    if (top_color_tint != vec3(0.0)) { // zero = the material does not have the setting
+        float up = pow(clamp(fragPosition.y / max(up_fade_distance, 0.001), 0.0, 1.0), max(up_fade_curve, 0.001));
+        albedo *= mix(bottom_color_tint, top_color_tint, up);
+    }
 
-    normal = normal * 2.0 - 1.0; // in tangent space
-    normal.z = reconstructNormalZ(normal.xy);
+    // fork: leaf normals are packed turned by 45 degrees (octahedral), not as plain x and y
+    vec2 packedNormal = texture(tex1, fragUV0).xy * 2.0 - 1.0;
+    vec3 normal = vec3(packedNormal.x + packedNormal.y, packedNormal.x - packedNormal.y, 0.0) * 0.5;
+    normal.z = 1.0 - abs(normal.x) - abs(normal.y);
+    normal = normalize(normal);
 
     normal.x = -normal.x;
-    // winding order is different than directx I guess, so frontfacing gets the back faces
-    if (gl_FrontFacing) {
-        normal = -normal;
+    vec3 view = normalize(fragTangentViewPosition - fragTangentFragmentPosition);
+    if (view.z < 0.0) { // the leaf's back: the bent normal is mirrored at the leaf, as in the game
+        normal.z = -normal.z;
     }
-    vec3 ambient = vec3(1.0);
+
+    float ao = mix(1.0, clamp(tex2_sample.b, 0.0, 1.0), abs(dot(normal, view)));
+    float gloss = 1.0 - clamp(tex2_sample.g, 0.0, 1.0);
+    // light on the other side shines through leaves; wood has none
+    float through = clamp(clamp(floor(tex2_sample.a * 63.75) / 63.0, 0.0, 1.0) * ss_intensity_mult, 0.0, 1.0);
 
     vec3 lightDirection = normalize(fragTangentLightPosition - fragTangentFragmentPosition);
     vec3 lightColor = vec3(0.7);
-    vec3 diffuse = max(dot(normal, lightDirection), 0.0) * lightColor;
+    float facing = dot(normal, lightDirection);
+    vec3 diffuse = mix(max(facing, 0.0), abs(facing), through) * lightColor;
+    vec3 halfwayDirection = normalize(lightDirection + view);
+    vec3 specular = pow(max(dot(normal, halfwayDirection), 0.0), 32.0) * gloss * lightColor;
 
-    vec3 viewDirection = normalize(fragTangentViewPosition - fragTangentFragmentPosition);
-    vec3 reflectDirection = reflect(-lightDirection, normal);
-    vec3 halfwayDirection = normalize(lightDirection + viewDirection);
-    vec3 specular = pow(max(dot(normal, halfwayDirection), 0.0), 32.0) * lightColor;
-
-    fragColor = vec4(albedo * (mix(ambient, diffuse, 0.6) + 0.5 * specular), 1.0);
+    fragColor = vec4(albedo * ((mix(vec3(1.0), diffuse, 0.6) + 0.5 * specular) * mix(0.5, 1.0, ao)), 1.0);
 }

@@ -916,6 +916,11 @@ Then upstream master was merged in, and on top of that:
 167. **Glowing parts**: material rows that glow (LUT column 13: colour x (1 - roughness) x strength x
     1000, never on cloth) glow in the preview, and Bake writes a `_glow.png` for parts that do. Upstream PR #354
     had the idea of glow in bakes; the code is our own.
+168. **City materials and plants**: platform and wall kits without a texture layout (54,829 pieces in the city
+    levels) draw as concrete with tile seams, laid on in world space (`surface.frag`, mode kit); base shaders of
+    the building family used directly as a material draw like the rest of the family. Plants: leaf normals are
+    unpacked the right way, hollows are darker, light shines through leaves. The colours of plants stay as they
+    were: treating them as linear values, as the shader text suggests, washes them out.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
