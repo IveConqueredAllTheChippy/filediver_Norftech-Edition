@@ -89,7 +89,7 @@ func findBuilds(prt app.Printer, storeDir, pattern string, types []string, known
 	fmt.Fprintln(out, "name\thash\tbuilds\tfirst\tlast\tin")
 	for _, h := range hits {
 		runs := idx.Files[h.id]
-		p := app.Presence(runs)
+		p := idx.Presence(runs)
 		var in []string
 		for i := 0; i < len(runs); {
 			j := i

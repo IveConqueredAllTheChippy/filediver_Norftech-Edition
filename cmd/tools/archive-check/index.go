@@ -60,7 +60,7 @@ func makeIndex(storeDir, path string, verify []string) error {
 	newest := len(idx.Builds) - 1
 	var runs, gone, gaps, resized, one int
 	for _, r := range idx.Files {
-		p := app.Presence(r)
+		p := idx.Presence(r)
 		runs += len(r)
 		if p.Last < newest {
 			gone++

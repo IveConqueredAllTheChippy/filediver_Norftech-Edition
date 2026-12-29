@@ -77,10 +77,10 @@ func TestBuildIndex(t *testing.T) {
 	if !reflect.DeepEqual(x.Files, want) {
 		t.Fatalf("index: %+v", x.Files)
 	}
-	if p := Presence(x.Files[idA]); p != (BuildPresence{First: 0, Last: 3, Count: 4, SizeChanges: 1}) {
+	if p := x.Presence(x.Files[idA]); p != (BuildPresence{First: 0, Last: 3, Count: 4, SizeChanges: 1}) {
 		t.Errorf("A: %+v", p)
 	}
-	if p := Presence(x.Files[idB]); p != (BuildPresence{First: 0, Last: 3, Count: 3, Gaps: 1}) {
+	if p := x.Presence(x.Files[idB]); p != (BuildPresence{First: 0, Last: 3, Count: 3, Gaps: 1}) {
 		t.Errorf("B: %+v", p)
 	}
 	if In(x.Files[idB], 2) != nil || In(x.Files[idB], 3) == nil {
@@ -150,5 +150,17 @@ func TestBuildIndex(t *testing.T) {
 	cancel()
 	if part, err := UpdateBuildIndex(ctx, open("2024-01-01"), nil, 2, nil); err == nil || len(part.Builds) != 0 {
 		t.Errorf("cancelled: %+v, %v", part, err)
+	}
+}
+
+func TestPresenceTestBuilds(t *testing.T) {
+	x := &BuildIndex{Builds: []VersionHistoryBuild{
+		{Label: "2025-11-18"}, {Label: "2025-12-02 prod_slim"}, {Label: "2025-12-05 prod_slim"}, {Label: "2026-01-22"}, {Label: "2026-02-03"},
+	}}
+	for _, c := range []struct{ last, first, gaps int }{{0, 3, 0}, {1, 3, 0}, {0, 4, 1}, {2, 4, 1}, {0, 1, 0}} {
+		runs := []BuildRun{{First: 0, Last: uint16(c.last)}, {First: uint16(c.first), Last: 4}}
+		if p := x.Presence(runs); p.Gaps != c.gaps {
+			t.Errorf("gone after %v, back in %v: %v gaps, want %v", c.last, c.first, p.Gaps, c.gaps)
+		}
 	}
 }

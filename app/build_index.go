@@ -19,6 +19,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/xypwn/filediver/buildarchive"
@@ -60,17 +61,17 @@ func sameBuild(x VersionHistoryBuild, b *buildarchive.Build) bool {
 type BuildPresence struct {
 	First, Last int // indices of the first and last build that hold it
 	Count       int // builds that hold it
-	Gaps        int // times it went missing and came back
+	Gaps        int // times it went missing and came back, not counting test branches
 	SizeChanges int // times its size changed from one build that holds it to the next
 }
 
 // Presence sums up runs, which must not be empty.
-func Presence(runs []BuildRun) BuildPresence {
+func (x *BuildIndex) Presence(runs []BuildRun) BuildPresence {
 	p := BuildPresence{First: int(runs[0].First), Last: int(runs[len(runs)-1].Last)}
 	for i, r := range runs {
 		p.Count += int(r.Last-r.First) + 1
 		if i > 0 {
-			if r.First != runs[i-1].Last+1 {
+			if x.anyMainBuild(int(runs[i-1].Last)+1, int(r.First)) {
 				p.Gaps++
 			}
 			if r.Sizes != runs[i-1].Sizes {
@@ -79,6 +80,18 @@ func Presence(runs []BuildRun) BuildPresence {
 		}
 	}
 	return p
+}
+
+// anyMainBuild says whether one of the builds from (inclusive) to to (exclusive) is of the
+// main branch. The archive's test branch builds lack thousands of files that the main
+// builds before and after them have.
+func (x *BuildIndex) anyMainBuild(from, to int) bool {
+	for _, b := range x.Builds[from:to] {
+		if !strings.Contains(b.Label, " ") { // see [buildarchive.Build.Label]
+			return true
+		}
+	}
+	return false
 }
 
 // In returns the run holding build (nil if the file is not in that build).

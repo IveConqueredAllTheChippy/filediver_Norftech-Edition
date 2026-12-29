@@ -116,7 +116,7 @@ func newAllBuildsList(idx *app.BuildIndex, gd *GameData, known map[stingray.Hash
 	parallelChunks(len(l.pres), func(_, from, to int) {
 		for i := from; i < to; i++ {
 			id := l.search.entries[i].id
-			l.pres[i] = app.Presence(idx.Files[id])
+			l.pres[i] = idx.Presence(idx.Files[id])
 			_, l.named[i] = known[id.Name]
 		}
 	})
@@ -227,7 +227,7 @@ var allBuildsCols = []listCol{
 	abFirst:  {name: "First build", kind: colValues, width: 95},
 	abLast:   {name: "Last build", kind: colValues, width: 95},
 	abBuilds: {name: "Builds", kind: colNumber, width: 60, tip: "Number of builds that have the file"},
-	abGaps:   {name: "Gaps", kind: colNumber, width: 50, tip: "How often it went missing and came back"},
+	abGaps:   {name: "Gaps", kind: colNumber, width: 50, tip: "How often it went missing and came back.\nMissing only in test branch builds (prod_slim) does not count."},
 	abSizes:  {name: "Resized", kind: colNumber, width: 60, tip: "How often its size changed.\nChanges that keep the size are not counted here; Find versions in all builds finds those."},
 	abSize:   {name: "Size", kind: colBytes, width: 80, tip: "Game data size in its last build"},
 	abHash:   {name: "Hash", kind: colText, width: 150, flags: imgui.TableColumnFlagsDefaultHide},
@@ -794,7 +794,7 @@ func (a *guiApp) allBuildsDrawPicked(l *allBuildsList) {
 				text = fmt.Sprintf("%v to %v (%v builds)", from, to, r.Last-r.First+1)
 			}
 			text += ", " + humanBytes(r.Size())
-			if i > 0 && r.First != runs[i-1].Last+1 {
+			if i > 0 && l.idx.Presence(runs[i-1:i+1]).Gaps > 0 {
 				text += ", came back"
 			}
 			if i > 0 && r.Sizes != runs[i-1].Sizes {
