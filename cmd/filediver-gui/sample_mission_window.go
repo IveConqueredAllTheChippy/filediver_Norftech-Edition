@@ -153,7 +153,8 @@ func (a *guiApp) drawSampleMissionWindow() {
 		imgui.TextUnformatted(w.busy)
 		imgui.PopTextWrapPos()
 		if w.stop != nil && imgui.SmallButton(fnt.I.Cancel+" Stop") {
-			w.stop()
+			w.stop() // it finishes the model it is at first
+			w.busy, w.stop = "Stopping...", nil
 		}
 	} else if w.err != nil {
 		imutils.TextError(w.err)
@@ -222,7 +223,9 @@ func (a *guiApp) exportMission(w *sampleMissionWin) {
 	status := func(format string, args ...any) {
 		text, _, _ := strings.Cut(fmt.Sprintf(format, args...), " - ") // without the file it is at
 		w.mu.Lock()
-		w.busy = "Exporting: " + text
+		if w.stop != nil {
+			w.busy = "Exporting: " + text
+		}
 		w.mu.Unlock()
 	}
 	go func() {
