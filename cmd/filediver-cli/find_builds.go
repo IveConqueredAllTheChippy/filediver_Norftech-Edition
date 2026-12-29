@@ -49,7 +49,9 @@ func findBuilds(prt app.Printer, storeDir, pattern string, types []string, known
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		next, uerr := app.UpdateBuildIndex(ctx, store, idx, max(2, runtime.NumCPU()/2), func(done, total int) {
-			prt.Statusf("Reading file lists: %v of %v builds", done, total)
+			if done%10 == 0 || done == total {
+				prt.Statusf("Reading file lists: %v of %v builds", done, total)
+			}
 		})
 		prt.NoStatus()
 		if len(next.Builds) > 0 && (idx == nil || len(next.Builds) >= len(idx.Builds)) {

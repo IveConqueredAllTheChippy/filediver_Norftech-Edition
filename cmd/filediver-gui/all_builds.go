@@ -776,17 +776,17 @@ func (a *guiApp) allBuildsDrawPicked(l *allBuildsList) {
 			imgui.PushIDInt(int32(i))
 			from, to := l.idx.Builds[r.First].Label, l.idx.Builds[r.Last].Label
 			if imgui.SmallButton(fnt.I.Preview + " Preview") {
-				w.pendingFor, w.pending = id, int(r.First)
+				w.pendingFor, w.pending = id, int(r.Last)
 			}
-			imgui.SetItemTooltip("Preview from " + from)
+			imgui.SetItemTooltip("Preview from " + to)
 			if a.versions.store == w.store {
 				imgui.SameLine()
-				imgui.BeginDisabledV(browsed == int(r.First))
+				imgui.BeginDisabledV(browsed == int(r.Last))
 				if imgui.SmallButton(fnt.I.ViewList + " Browse") {
-					a.switchBuild(w.store.Builds[r.First])
+					a.switchBuild(w.store.Builds[r.Last])
 				}
 				imgui.EndDisabled()
-				imgui.SetItemTooltip("Show " + from + " in the Browser")
+				imgui.SetItemTooltip("Show " + to + " in the Browser")
 			}
 			imgui.SameLine()
 			text := from
