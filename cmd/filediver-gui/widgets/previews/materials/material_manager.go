@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
@@ -81,7 +82,7 @@ type MaterialManager struct {
 
 	iblLutTexture uint32
 
-	detailerLoadState   DetailerLoadState
+	detailerLoadState   atomic.Uint32 // fork: a DetailerLoadState, set by the loading goroutine
 	detailerTextureData textureData
 
 	lookupThinHash func(stingray.ThinHash) string
@@ -390,7 +391,7 @@ func (ml *MaterialManager) addAssetGradingLut(material *BaseMaterial) error {
 	return nil
 }
 
-type DetailerLoadState uint8
+type DetailerLoadState = uint32
 
 const (
 	DetailerNotLoaded DetailerLoadState = iota
@@ -410,6 +411,7 @@ func (ml *MaterialManager) loadMaterialDetailer() {
 		return
 	}
 
+	ml.textureDataMutex.Lock()
 	if ml.textureData == nil {
 		ml.textureData = make(map[stingray.Hash]textureData)
 	}
@@ -418,8 +420,9 @@ func (ml *MaterialManager) loadMaterialDetailer() {
 		Name:    materialDetailerHash,
 		Targets: []uint32{target},
 	}
+	ml.textureDataMutex.Unlock()
 
-	ml.detailerLoadState = DetailerLoading
+	ml.detailerLoadState.Store(DetailerLoading)
 
 	textureLoader := ml.getTextureLoaderFunc(materialDetailerHash)
 	go func() {
@@ -427,7 +430,7 @@ func (ml *MaterialManager) loadMaterialDetailer() {
 		ml.textureDataMutex.Lock()
 		ml.detailerTextureData = ml.textureData[materialDetailerHash]
 		ml.textureDataMutex.Unlock()
-		ml.detailerLoadState = DetailerLoaded
+		ml.detailerLoadState.Store(DetailerLoaded)
 	}()
 }
 
@@ -455,9 +458,9 @@ func (ml *MaterialManager) uploadMaterialDetailer(data textureData) {
 	err := uploadStingrayTexture(texture.id, texture.target, data)
 	if err != nil {
 		ml.releaseMaterialDetailer()
-		ml.detailerLoadState = DetailerNotLoaded
+		ml.detailerLoadState.Store(DetailerNotLoaded)
 	} else {
-		ml.detailerLoadState = DetailerUploaded
+		ml.detailerLoadState.Store(DetailerUploaded)
 	}
 	// We can discard the texture data after uploading, so the garbage collector will reclaim the ~110MB of memory
 	ml.detailerTextureData = textureData{}
@@ -484,13 +487,13 @@ func (ml *MaterialManager) DumpTexturePNG(name stingray.Hash, path string) error
 // the manager is created) is decoded, then uploads it. Without this, a material created right after
 // start-up gets an empty array and the first draw fails. Used by the batch kit renderer.
 func (ml *MaterialManager) WaitMaterialDetailer() {
-	if ml.detailerLoadState == DetailerNotLoaded {
+	if ml.detailerLoadState.Load() == DetailerNotLoaded {
 		ml.loadMaterialDetailer()
 	}
-	for ml.detailerLoadState == DetailerLoading {
+	for ml.detailerLoadState.Load() == DetailerLoading {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if ml.detailerLoadState == DetailerLoaded {
+	if ml.detailerLoadState.Load() == DetailerLoaded {
 		ml.uploadMaterialDetailer(ml.detailerTextureData)
 	}
 }
@@ -1128,7 +1131,7 @@ func NewMaterialManager(getResource common.GetResourceFunc, getOverride func(sti
 		}
 	}()
 
-	ml.detailerLoadState = DetailerNotLoaded
+	ml.detailerLoadState.Store(DetailerNotLoaded)
 	ml.loadMaterialDetailer()
 
 	return ml

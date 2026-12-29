@@ -3524,6 +3524,15 @@ func (pv *UnitPreviewState) StartBake() {
 			}
 		}
 	}
+	// fork: a fixed order, or pieces that share a mesh name (bakeName) swap files between bakes
+	slices.SortFunc(pv.bakedObjects, func(a, b bakeInfo) int {
+		return cmp.Or(
+			strings.Compare(pv.lookupHash(a.file.Name), pv.lookupHash(b.file.Name)),
+			a.file.Cmp(b.file),
+			strings.Compare(a.mesh, b.mesh),
+			cmp.Compare(a.group, b.group),
+		)
+	})
 	pv.bakeIdx = 0
 	pv.bakeError = nil // fork: an error stopped every later bake too
 	pv.bakeMutex.Lock()
@@ -3857,9 +3866,11 @@ func (pv *UnitPreviewState) drawBakeControls() {
 		} else if saveErr != nil {
 			imutils.TextError(saveErr)
 		}
+		imgui.BeginDisabledV(baking) // fork: a second bake would write the files still being saved
 		if imgui.Button("Bake") {
 			pv.StartBake()
 		}
+		imgui.EndDisabled()
 	}
 	imgui.End()
 }

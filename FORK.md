@@ -870,6 +870,13 @@ Then upstream master was merged in, and on top of that:
     `gridharness -skintone N` draws a tone offline. The game's shader darkens the table's colour as well;
     that step is off here (tick `game_under_skin_mix` in Material Settings), as it pulls the tones together.
     The table is read as display colours, like the armour and cape tables (judged by eye, not proven).
+139. **Audit fixes before v42**: downloads (self-update, extensions) kept neither the last bytes when a server
+    sent them together with the end of the file, nor a clean folder after a failure; a self-update that
+    cannot put the new program in place puts the old one back; archives cannot unpack outside their folder.
+    Texture bake: a failed bake no longer locks its settings, files that could not be saved are reported,
+    and pieces that share a mesh name keep the same file names on every bake. The shared armour detail
+    texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
+    not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

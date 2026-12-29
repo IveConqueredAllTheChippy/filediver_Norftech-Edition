@@ -1182,7 +1182,7 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 			}
 
 			_, beenRemapped := remapped[*groupIndices]
-			if jointsAccessor, contains := groupAttr[gltf.JOINTS_0]; contains && !beenRemapped && len(unitInfo.SkeletonMaps) > int(meshHeader.SkeletonMapIdx) {
+			if jointsAccessor, contains := groupAttr[gltf.JOINTS_0]; contains && !beenRemapped && meshHeader.SkeletonMapIdx >= 0 && len(unitInfo.SkeletonMaps) > int(meshHeader.SkeletonMapIdx) {
 				bufferOffset := doc.Accessors[jointsAccessor].ByteOffset + doc.BufferViews[vertexBuffer].ByteOffset
 				stride := doc.BufferViews[vertexBuffer].ByteStride
 				buffer := doc.Buffers[doc.BufferViews[vertexBuffer].Buffer]
