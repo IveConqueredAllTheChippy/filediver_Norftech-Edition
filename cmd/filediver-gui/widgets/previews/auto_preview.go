@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/xypwn/filediver/videosound"
 	"io"
+	"log"
 	"maps"
 	"math"
 	"path"
@@ -22,6 +23,7 @@ import (
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/dds"
 	"github.com/xypwn/filediver/exec"
+	"github.com/xypwn/filediver/soundinfo"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/animation"
 	"github.com/xypwn/filediver/stingray/entity"
@@ -60,6 +62,7 @@ type AutoPreview struct {
 	// to look for their sound in Wwise (video_sounds.go).
 	DataDir     func() *stingray.DataDir
 	videoSounds videosound.Index
+	soundInfo   soundinfo.Index
 
 	activeType AutoPreviewType
 	activeID   stingray.FileID
@@ -331,6 +334,12 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			pv.err = fmt.Errorf("loading wwise bank: %w", err)
 			return
 		}
+		var events map[uint32][]soundinfo.Event // FORK.md 238
+		if pv.DataDir != nil {
+			if events, err = pv.soundInfo.BankEvents(pv.DataDir(), pv.thinhashes, data[stingray.DataMain]); err != nil {
+				log.Printf("Events of %v: %v", bnkFile, err)
+			}
+		}
 		for _, id := range slices.Sorted(maps.Keys(streams)) {
 			stream := streams[id]
 			title := fmt.Sprint(id)
@@ -338,6 +347,7 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 				title += " - " + label // FORK.md item 88
 			}
 			pv.previews.audio.LoadStream(title, stream.Data, stream.Err, false)
+			pv.previews.audio.SetLastStreamEvents(events[id])
 		}
 	case stingray.Sum("bik"), stingray.Sum("bk2"):
 		pv.activeType = AutoPreviewVideo

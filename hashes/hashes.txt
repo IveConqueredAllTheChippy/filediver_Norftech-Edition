@@ -200863,6 +200863,7 @@ content/effects/objectives/obj_cyborgs/detector_tower/detector_tower_search_ligh
 content/effects/objectives/obj_cyborgs/drop_off/cy_dropoff_scanner
 content/effects/objectives/obj_cyborgs/filling_station/filling_station_light
 content/effects/objectives/obj_cyborgs/filling_station/filling_station_meat_stream_01
+content/effects/objectives/obj_cyborgs/grinder/fx_marker_grinder_pipe_flames
 content/effects/objectives/obj_cyborgs/grinder/grinder_blood_dripping_01_no_loop
 content/effects/objectives/obj_cyborgs/grinder/grinder_blood_dripping_heavy_01
 content/effects/objectives/obj_cyborgs/grinder/grinder_flames_large_01
@@ -206419,7 +206420,9 @@ content/env_shared/assets/trees/textures/stump_medium_01_mask
 content/env_shared/assets/trees/textures/stump_medium_01_normal
 content/env_shared/assets/trees/textures/tree_detail_neutral_01_albedo_array
 content/env_shared/assets/trees/textures/tree_detail_neutral_01_normal_array
+content/env_shared/assets/trigger_area/mass_extermination_trigger_area
 content/env_shared/assets/trigger_box/trigger_box
+content/env_shared/assets/tutorial_progress_trigger/tutorial_progress_trigger
 content/env_shared/assets/tutorial_trigger_area/tutorial_trigger_area
 content/env_shared/assets/vistas/neutral_vista_ocean_01/m_vista_ocean_01
 content/env_shared/assets/vistas/neutral_vista_ocean_01/neutral_vista_ocean_01
@@ -215714,6 +215717,7 @@ content/env_ship/festival_of_reckoning/pennants/materials/for_pennant
 content/env_ship/festival_of_reckoning/pennants/textures/for_pennant_basecolormetal
 content/env_ship/festival_of_reckoning/pennants/textures/for_pennant_nar
 content/env_ship/generic/armory_screen
+content/env_ship/generic/campaign_screen/campaign_screen
 content/env_ship/generic/customization_screen
 content/env_ship/generic/debug_mission_screen
 content/env_ship/generic/debug_ship_customization_screen
@@ -215722,6 +215726,7 @@ content/env_ship/generic/debug_ui_screen
 content/env_ship/generic/elevator
 content/env_ship/generic/elevator_train
 content/env_ship/generic/galactic_campaign_interact_point/galactic_campaign_interact_point
+content/env_ship/generic/mission_screen/mission_screen
 content/env_ship/generic/multiplayer_screen
 content/env_ship/generic/settings_screen
 content/env_ship/generic/teleporter
@@ -216693,6 +216698,7 @@ content/env_space/ships/il_mothership/il_mothership_space
 content/env_space/ships/il_mothership/il_mothership_space_prefab
 content/env_space/ships/il_mothership/il_mothership_tentacles_space_long
 content/env_space/ships/il_mothership/m_il_mothership_space
+content/env_space/ships/se_colony_cargo_ship_01/se_colony_cargo_ship
 content/env_space/ships/se_destroyer/animation/add_se_destroyer_spacebattle_idle_01
 content/env_space/ships/se_destroyer/animation/se_destroyer_battle_crash_01
 content/env_space/ships/se_destroyer/animation/se_destroyer_battle_crash_02
@@ -218732,7 +218738,12 @@ content/env_super_earth/military_base/containers/textures/water_container_01__ar
 content/env_super_earth/military_base/containers/textures/water_container_01_nac
 content/env_super_earth/military_base/containers/textures/water_container_01_strip_array
 content/env_super_earth/military_base/containers/water_container_01
+content/env_super_earth/military_base/cutout_dummies/conscript_civilian_cutout_01
+content/env_super_earth/military_base/cutout_dummies/conscript_cutout_dummy_01
 content/env_super_earth/military_base/cutout_dummies/materials/cutout_dummies_01
+content/env_super_earth/military_base/cutout_dummies/scout_walker_cutout_dummy_01
+content/env_super_earth/military_base/cutout_dummies/soldier_cutout_dummy_01
+content/env_super_earth/military_base/cutout_dummies/tank_cutout_dummy_01
 content/env_super_earth/military_base/cutout_dummies/target_dummy_base
 content/env_super_earth/military_base/cutout_dummies/target_dummy_warrior
 content/env_super_earth/military_base/cutout_dummies/textures/cutout_dummies_basecolormetal
@@ -221610,6 +221621,7 @@ content/fac_bugs/cha_warrior_plus/cha_warrior_tier_02_sss
 content/fac_bugs/cha_warrior_plus/m_warrior_plus
 content/fac_bugs/cha_warrior_tier_1/cha_warrior_tier_1
 content/fac_bugs/cha_warrior_tier_2/cha_warrior_tier_2
+content/fac_bugs/equipment/strider_beam/strider_beam
 content/fac_bugs/equipment/weapons/acid_spewer
 content/fac_bugs/equipment/weapons/boomer_acid_artillery
 content/fac_bugs/equipment/weapons/boomer_acid_spewer
@@ -222920,6 +222932,7 @@ content/fac_cyborgs/turrets/cyborg_turret_small_autocannon/animations/pitch
 content/fac_cyborgs/turrets/cyborg_turret_small_autocannon/animations/yaw
 content/fac_cyborgs/turrets/cyborg_turret_small_autocannon/cyborg_turret_small_autocannon
 content/fac_cyborgs/vehicles/armaments/cyborg_gunship_rocket_pod/cyborg_gunship_rocket_pod
+content/fac_cyborgs/vehicles/armaments/cyborg_gunship_searchlight/cyborg_gunship_searchlight
 content/fac_cyborgs/vehicles/armaments/cyborg_gunship_turret/animations/rotate_pitch
 content/fac_cyborgs/vehicles/armaments/cyborg_gunship_turret/animations/rotate_yaw
 content/fac_cyborgs/vehicles/armaments/cyborg_gunship_turret/cyborg_gunship_turret
@@ -223311,6 +223324,7 @@ content/fac_cyborgs/vehicles/cyborg_walker_scout/animation/spawn/spawn_drop
 content/fac_cyborgs/vehicles/cyborg_walker_scout/animation/spawn/spawn_falling
 content/fac_cyborgs/vehicles/cyborg_walker_scout/animation/spawn/spawn_landing
 content/fac_cyborgs/vehicles/cyborg_walker_scout/animation/stance/idle
+content/fac_cyborgs/vehicles/cyborg_walker_scout/armaments/cyborg_walker_scout_autocannon/cyborg_walker_scout_autocannon
 content/fac_cyborgs/vehicles/cyborg_walker_scout/armaments/cyborg_walker_scout_hmg/cyborg_walker_scout_hmg
 content/fac_cyborgs/vehicles/cyborg_walker_scout/armaments/cyborg_walker_scout_rpg/cyborg_walker_scout_rpg
 content/fac_cyborgs/vehicles/cyborg_walker_scout/cyborg_walker_scout
@@ -237209,6 +237223,10 @@ content/fac_helldivers/vehicles/lav/material/m_lav_standard
 content/fac_helldivers/vehicles/lav/material_strip/m_lav_standard
 content/fac_helldivers/vehicles/lav/texture/lav__array
 content/fac_helldivers/vehicles/lav/texture/lav_nac
+content/fac_helldivers/vehicles/lav_20mm_turret/lav_20mm_turret
+content/fac_helldivers/vehicles/lav_dual_machinegun_turret/lav_dual_machinegun_turret
+content/fac_helldivers/vehicles/lav_grenade_mg_turret/lav_grenade_mg_turret
+content/fac_helldivers/vehicles/lav_machinegun_turret/lav_machinegun_turret
 content/fac_helldivers/vehicles/materials/generic_greeble_albedo
 content/fac_helldivers/vehicles/materials/generic_greeble_mra
 content/fac_helldivers/vehicles/materials/generic_greeble_normal
@@ -239152,6 +239170,7 @@ content/fac_illuminate/equipment/illuminate_drone/illuminate_drone
 content/fac_illuminate/equipment/illuminate_fireball/illuminate_fireball
 content/fac_illuminate/equipment/illuminate_fireball/illuminate_fireball_barrage
 content/fac_illuminate/equipment/illuminate_fireball/illuminate_fireball_droid
+content/fac_illuminate/equipment/illuminate_illusionist_barrage/illuminate_illusionist_barrage
 content/fac_illuminate/equipment/illuminate_illusionist_deathball/illuminate_illusionist_deathball
 content/fac_illuminate/equipment/illuminate_illusionist_smallball/illuminate_illusionist_smallball
 content/fac_illuminate/equipment/illuminate_pathfinder_shield/illuminate_pathfinder_shield
@@ -239205,7 +239224,9 @@ content/fac_illuminate/equipment/weapons/pathfinder_lightspear/staff_normal
 content/fac_illuminate/equipment/weapons/pathfinder_lightspear/texture/m_ill_staff_albedo
 content/fac_illuminate/equipment/weapons/pathfinder_lightspear/texture/m_ill_staff_data
 content/fac_illuminate/equipment/weapons/pathfinder_lightspear/texture/m_ill_staff_nar
+content/fac_illuminate/equipment/weapons/pathfinder_squidgun/pathfinder_squidgun
 content/fac_illuminate/equipment/weapons/tripod_beam/tripod_beam
+content/fac_illuminate/equipment/weapons/tripod_deathball/illuminate_tripod_deathball
 content/fac_illuminate/equipment/weapons/tripod_lightning/tripod_lightning
 content/fac_illuminate/game_modes/game_mode_blitz
 content/fac_illuminate/game_modes/game_mode_defense
@@ -241707,6 +241728,9 @@ content/levels/vistas/superearth_vista
 content/levels/vistas/swamp_vista_lowlands
 content/markers/ammo_box_marker
 content/markers/ammo_support_box_marker
+content/markers/assignment_upload_data/research_zone_bots_01/research_zone_bots_01
+content/markers/assignment_upload_data/research_zone_bugs_01/research_zone_bugs_01
+content/markers/assignment_upload_data/research_zone_illuminate_01/research_zone_illuminate_01
 content/markers/auto_night_light
 content/markers/bug_tcs_spawner_marker
 content/markers/camera_lookat
@@ -242194,6 +242218,7 @@ content/objectives/obj_bugs/retrieve_larva/textures/bug_larva_container_backpack
 content/objectives/obj_bugs/retrieve_larva/textures/bug_larva_container_glass_damaged_nar
 content/objectives/obj_bugs/retrieve_larva/textures/bug_larva_mra
 content/objectives/obj_bugs/retrieve_larva/textures/bug_larva_normal
+content/objectives/obj_bugs/spire/bug_spire_exterior_01
 content/objectives/obj_bugs/super_syringe/animation/dormant
 content/objectives/obj_bugs/super_syringe/animation/package_deploy
 content/objectives/obj_bugs/super_syringe/animation/package_deployed
@@ -242772,6 +242797,7 @@ content/objectives/obj_common/oil_pump/objective_oil_pump_valve
 content/objectives/obj_common/oil_pump/objective_unclog_pipe_hive_world_valve
 content/objectives/obj_common/oil_pump/oil_pump
 content/objectives/obj_common/oil_pump/oil_pump_active
+content/objectives/obj_common/oil_pump/oil_pump_bug_cleg/oil_pump_bug_cleg
 content/objectives/obj_common/oil_pump/oil_pump_no_deform
 content/objectives/obj_common/oil_pump/oil_pump_valve
 content/objectives/obj_common/oil_pump/oil_tank
@@ -242781,6 +242807,7 @@ content/objectives/obj_common/oil_pump/textures/oil_pump__array
 content/objectives/obj_common/oil_pump/textures/oil_pump_nac
 content/objectives/obj_common/oil_pump/textures/oil_pump_strip_array
 content/objectives/obj_common/oil_pump/valve_lights_nac
+content/objectives/obj_common/oil_refinery/consoles/console_flame
 content/objectives/obj_common/power_generator_button
 content/objectives/obj_common/power_station/animation/activated
 content/objectives/obj_common/power_station/animation/idle
@@ -251466,6 +251493,7 @@ content/test_assets/level_design/level_design/pipe_01
 content/test_assets/level_design/level_design/sphere_01
 content/test_assets/particle_blob
 content/test_assets/planet_continents_rendered
+content/test_assets/samples/testsample_base/testsample_base
 content/test_assets/sphere_normals
 content/test_assets/test_cube/animations/location1
 content/test_assets/test_cube/animations/location2
