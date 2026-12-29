@@ -15,6 +15,12 @@ struct BallLook {
 	vec4 more;   // cloud_speed_u, cloud_speed_v, use_channel_r_for_water, unused
 };
 
+const float BALL_PI = 3.14159265358979;
+// The ball's axis leans by 45 degrees, as in the game.
+const mat3 TO_BALL = mat3(1, 0, 0, 0, 0.7071, -0.7071, 0, 0.7071, 0.7071);
+
+vec2 ballUV(vec3 p) { return vec2(atan(p.y, p.x) / (2.0 * BALL_PI) + 0.5, acos(clamp(p.z, -1.0, 1.0)) / BALL_PI); }
+
 const int EFFECT_BLACK_HOLE = 1, EFFECT_PURPLE = 2, EFFECT_ORANGE = 4, EFFECT_GLITCH = 5;
 
 float contrast(float x, float amount, float power) { return clamp((x * amount - 0.5) * power + 0.5, 0.0, 1.0); }

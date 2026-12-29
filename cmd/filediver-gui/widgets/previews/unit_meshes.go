@@ -117,6 +117,12 @@ func pickNamedMeshes(meshInfos []unit.MeshInfo, lookupThinHash func(stingray.Thi
 			shownDefault[best] = true
 		}
 	}
+	if _, ok := picks["glow_mesh"]; ok && len(picks) == 1 {
+		// fork (FORK.md 222): the hologram planets name only the glow around them
+		if best, _ := largestUnnamedMesh(meshInfos, lookupThinHash); best >= 0 {
+			picks["planet"], shownDefault["planet"] = best, true
+		}
+	}
 	return picks, shownDefault, nil
 }
 

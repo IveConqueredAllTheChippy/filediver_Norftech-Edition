@@ -14,15 +14,9 @@ uniform float brightness;
 uniform sampler2D common_picture, superearth_picture, noise_picture;
 
 #include "screencolor.glsl"
-#include "ball.glsl"
+#include "planet_ball.glsl"
 
 layout(std430, binding = 0) readonly buffer Looks { BallLook looks[]; };
-
-const float PI = 3.14159265358979;
-// The ball's axis leans by 45 degrees, as in the game.
-const mat3 TO_BALL = mat3(1, 0, 0, 0, 0.7071, -0.7071, 0, 0.7071, 0.7071);
-
-vec2 ballUV(vec3 p) { return vec2(atan(p.y, p.x) / (2.0 * PI) + 0.5, acos(clamp(p.z, -1.0, 1.0)) / PI); }
 
 void main() {
 	vec3 center = ball.xyz;
@@ -53,7 +47,7 @@ void main() {
 	vec2 q = vec2(dot(off, right_side), dot(off, up_side)) / ball.w;
 	float r = length(q), mid = ball_progress.y > 0.5 ? 1.5 : 1.38, wide = max(ball_progress.y > 0.5 ? 0.11 : 0.06, 0.6 * pixel);
 	float line = 1.0 - smoothstep(wide - 0.5 * pixel, wide + 0.5 * pixel, abs(r - mid));
-	float turn = atan(q.x, q.y) / (2.0 * PI);
+	float turn = atan(q.x, q.y) / (2.0 * BALL_PI);
 	if (turn < 0.0) turn += 1.0;
 	line *= ball_ring.a;
 	vec3 ring = turn <= ball_progress.x ? ball_ring.rgb : side_colors[int(ball_progress.z)];

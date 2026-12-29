@@ -23,6 +23,8 @@ func ShaderKind(mat *material.Material) string {
 		return "critter"
 	case IsGlowFXMaterial(mat):
 		return "glowfx"
+	case IsPlanetMaterial(mat):
+		return "planet"
 	case isSkinMaterial(mat):
 		return "skin"
 	case isLutMaterial(mat):

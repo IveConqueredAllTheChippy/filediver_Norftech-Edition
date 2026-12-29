@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/binary"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"unsafe"
@@ -18,6 +19,9 @@ import (
 
 //go:embed shaders/*
 var unitPreviewShaderCode embed.FS
+
+// ShaderSources are the preview's shaders, for the Planets window, which shares some of them.
+var ShaderSources fs.FS = unitPreviewShaderCode
 
 // Basic uniforms all shaders use
 var baseUniforms = []string{

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 IveConqueredAllTheChippy
 // The Helldivers 2 ship hologram planet, drawn from the game's own textures and settings.
-// The surface follows the game's mission_planet_hologram shader (as read from the
+// Shared by the Planets window and the unit preview. The surface follows the game's mission_planet_hologram shader (as read from the
 // 2024-02-08 build); lighting strength, line widths and city marks are this program's choice.
 const float PI = 3.14159265358979;
 
@@ -24,15 +24,6 @@ uniform vec3 atmosphere;      // rim and grid colour, linear
 uniform float sun_strength;
 uniform float ambient;
 uniform float relief;
-
-// Regions
-uniform sampler2D cells;      // cellTable in planetdata.go
-uniform usampler2D cell_guess;
-uniform vec3 mark_color;      // linear
-uniform bool show_regions, show_cities, show_graticule;
-uniform int marked_cell;      // under the mouse, or -1
-uniform int picked_city;      // or -1
-uniform float line_scale;
 
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 vec3 sat(vec3 x) { return clamp(x, 0.0, 1.0); }
@@ -114,11 +105,19 @@ float gridLines(vec2 uv, vec2 gx, vec2 gy) {
 	return g / float(N * N);
 }
 
-// Colour of the surface, linear. view and sun point away from the globe.
-vec3 planetSurface(Spot q, vec3 view, vec3 sun, bool flat_map) {
+// The ground without light.
+struct Ground {
+	vec3 color;  // linear
+	vec3 normal;
+	vec3 lights; // of cities, lava and the like
+	float land, solid, occlusion; // solid: neither sea nor river
+	float coast;
+};
+
+Ground groundAt(Spot q, vec2 uv, vec2 gx, vec2 gy) {
 	vec3 p = q.p;
 	Hemi h = hemiOf(q);
-	vec2 uv = globeUV(p), gx = globeStep(uv, p + q.dx), gy = globeStep(uv, p + q.dy);
+	Ground g;
 
 	vec4 n = hemiSample(noise_01_texture, h, tile_factor_noise, 0.0);
 	vec2 ct = globeSample(continents, uv, gx, gy).rg;
@@ -141,118 +140,43 @@ vec3 planetSurface(Spot q, vec3 view, vec3 sun, bool flat_map) {
 	float r = 1.0 - river_amount;
 	float river = sat(river_smooth * 200.0 * ((1.0 - height * land) - r));
 	float L = max(land - river, 0.0);
-	float ao = mix(hi.a, lo.a, low);
-
 	vec2 nt = mix(hi.rg * 2.0 - 1.0, lo.rg * 2.0 - 1.0, highlow) * L * relief * (1.0 - sat(snow));
-	vec3 N = normalize(p + (vec3(1, 0, 0) - p * p.x) * nt.x + (vec3(0, 1, 0) - p * p.y) * nt.y);
+	g.normal = normalize(p + (vec3(1, 0, 0) - p * p.x) * nt.x + (vec3(0, 1, 0) - p * p.y) * nt.y);
 
 	vec3 w = mix(deep_water_color, shallow_water_color, sat((height * land - r) * 10.0));
 	w *= clamp(height * 1.2, 0.0, 0.5);
-	vec3 base = mix(w, c, L);
+	g.color = mix(w, c, L);
+	g.land = land;
+	g.solid = L;
+	g.occlusion = mix(hi.a, lo.a, low);
+	g.coast = water * land;
+	g.lights = min(emissive_color * emissive_intensity, vec3(6.0))
+		* sat(hemiSample(emissive_planet, h, emissive_planet_tiling, 0.0).r * L * lo.a
+		* sat(n.r - 0.25) * 6.0 - (1.0 - min(civilization_amount, 0.9)));
+	return g;
+}
+
+// Colour of the surface, linear. view and sun point away from the globe.
+// hologram: with its coast lines and grid, and lights that also burn by day.
+vec3 planetSurface(Spot q, vec3 view, vec3 sun, bool flat_map, bool hologram) {
+	vec3 p = q.p;
+	vec2 uv = globeUV(p), gx = globeStep(uv, p + q.dx), gy = globeStep(uv, p + q.dy);
+	Ground g = groundAt(q, uv, gx, gy);
 
 	float fres = pow(1.0 - sat(dot(p, view)), 5.0);
-	float ndl = sat(dot(N, sun)), ndg = dot(p, sun);
-	vec3 col = base * (ndl * sun_strength * ao + ambient);
+	float ndl = sat(dot(g.normal, sun)), ndg = dot(p, sun);
+	vec3 col = g.color * (ndl * sun_strength * g.occlusion + ambient);
 	if (!flat_map) {
-		float spec = pow(sat(dot(N, normalize(sun + view))), 40.0) * 0.04 * (1.0 + 3.0 * (1.0 - L));
+		float spec = pow(sat(dot(g.normal, normalize(sun + view))), 40.0) * 0.04 * (1.0 + 3.0 * (1.0 - g.solid));
 		col += 0.6 * spec * ndl * sun_strength;
 	}
-	float lights = sat(hemiSample(emissive_planet, h, emissive_planet_tiling, 0.0).r * L * lo.a
-		* sat(n.r - 0.25) * 6.0 - (1.0 - min(civilization_amount, 0.9)));
-	col += lights * min(emissive_color * emissive_intensity, vec3(6.0));
+	col += hologram ? g.lights : g.lights * (1.0 - smoothstep(0.0, 0.25, ndg));
 
-	float lines = water * land; // the coast
-	if (!flat_map) lines += fres * gridLines(uv, gx, gy);
-	col = mix(col, atmosphere, 0.05);
-	col = mix(col, atmosphere * 1.2, sat(2.0 * lines));
+	if (hologram) {
+		float line = g.coast;
+		if (!flat_map) line += fres * gridLines(uv, gx, gy);
+		col = mix(col, atmosphere, 0.05);
+		col = mix(col, atmosphere * 1.2, sat(2.0 * line));
+	}
 	return col + sat((fres - 0.05) * (ndg + 0.4663)) * atmosphere * sun_strength * 0.5;
-}
-
-
-vec4 cellRow(int cell, int row) { return texelFetch(cells, ivec2(cell, row), 0); }
-
-int cellAt(vec3 p) {
-	ivec2 size = textureSize(cell_guess, 0);
-	int cell = int(texelFetch(cell_guess, clamp(ivec2(globeUV(p) * vec2(size)), ivec2(0), size - 1), 0).r);
-	int rows = textureSize(cells, 0).y;
-	for (int k = 0; k < 2; k++) {
-		int best = cell;
-		float d = dot(p, cellRow(cell, 0).xyz);
-		for (int r = 2; r < rows; r++) {
-			vec4 o = cellRow(cell, r);
-			if (o.w < 0.0) break;
-			float e = dot(p, o.xyz);
-			if (e > d) { d = e; best = int(o.w); }
-		}
-		cell = best;
-	}
-	return cell;
-}
-
-float lineCover(float dist, float half_width, float pixel) {
-	return 1.0 - smoothstep(max(half_width - 0.5 * pixel, 0.0), half_width + 0.5 * pixel, dist);
-}
-
-// Region borders, city areas and city squares over the surface. Fills are mixed in light,
-// lines on the finished picture. Returns the screen colour.
-vec3 withRegions(vec3 surface, Spot q) {
-	float pixel = max(length(q.dx), length(q.dy));
-	vec3 line_color = pow(sat(mark_color), vec3(1.0 / 2.2));
-	if (show_graticule) {
-		float lat = asin(clamp(q.p.z, -1.0, 1.0)), lon = atan(q.p.y, q.p.x), every = PI / 12.0;
-		float a = abs(lat - round(lat / every) * every);
-		float b = abs(lon - round(lon / every) * every) * cos(lat);
-		if (abs(lat) > 1.3) b = abs(lon - round(lon / (every * 6.0)) * every * 6.0) * cos(lat);
-		// A pixel's size along each line's own direction, so lines keep their width where a flat
-		// map stretches the globe.
-		vec3 east = normalize(vec3(-q.p.y, q.p.x, 1e-9)), north = cross(q.p, east);
-		float up = length(vec2(dot(north, q.dx), dot(north, q.dy))), along = length(vec2(dot(east, q.dx), dot(east, q.dy)));
-		surface = mix(surface, vec3(0.8), 0.35 * max(lineCover(a, 0.6 * up, up), lineCover(b, 0.6 * along, along)));
-	}
-	if (!show_regions && !show_cities) return toScreen(surface);
-
-	vec3 p = q.p;
-	int own = cellAt(p);
-	vec4 site = cellRow(own, 0), mid = cellRow(own, 1);
-	int city = show_cities ? int(mid.w) : -1;
-	float thin = 9.0, strong = 9.0;
-	int rows = textureSize(cells, 0).y;
-	for (int r = 2; r < rows; r++) {
-		vec4 o = cellRow(own, r);
-		if (o.w < 0.0) break;
-		vec3 across = site.xyz - o.xyz;
-		float d = dot(p, across) / length(across);
-		int other = show_cities ? int(cellRow(int(o.w), 1).w) : -1;
-		bool blocked = int(site.w) == 2 && int(cellRow(int(o.w), 0).w) == 2;
-		if (other != city) strong = min(strong, d);
-		else if (!blocked) thin = min(thin, d);
-	}
-	if (city >= 0) surface = mix(surface, mark_color, city == picked_city ? 0.45 : 0.2);
-	if (own == marked_cell) surface = mix(surface, vec3(1.0), 0.12);
-	vec3 col = toScreen(surface);
-
-	if (show_regions) {
-		col = mix(col, line_color, 0.12 * exp(-thin / 0.004));
-		col = mix(col, line_color, 0.41 * lineCover(thin, max(min(0.00225, 1.6 * pixel) * line_scale, 0.5 * pixel), pixel));
-	}
-	if (show_cities) {
-		col = mix(col, line_color, 0.35 * exp(-strong / 0.006));
-		col = mix(col, line_color, 0.96 * lineCover(strong, max(min(0.0057, 4.0 * pixel) * line_scale, 0.7 * pixel), pixel));
-		if (city >= 0) {
-			// The city square: find the middle of the city this region belongs to.
-			for (int r = 1; r < rows; r++) {
-				int c = r == 1 ? own : int(cellRow(own, r).w);
-				if (c < 0) break;
-				if (int(cellRow(c, 0).w) != 3 || int(cellRow(c, 1).w) != city) continue;
-				vec3 m = cellRow(c, 1).xyz;
-				vec3 ex = normalize(cross(vec3(0, 0, 1), m)), ey = cross(m, ex);
-				vec2 a = abs(vec2(dot(p, ex), dot(p, ey)));
-				float d = max(a.x, a.y) - 0.034;
-				col = mix(col, line_color, 0.43 * (1.0 - smoothstep(-0.5 * pixel, 0.5 * pixel, d)));
-				col = mix(col, vec3(1), lineCover(abs(d), max(min(0.0023, 1.5 * pixel) * line_scale, 0.6 * pixel), pixel));
-				break;
-			}
-		}
-	}
-	return col;
 }

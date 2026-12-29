@@ -886,6 +886,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		return toReturn
 	}
 
+	if IsPlanetMaterial(mat) {
+		// fork (FORK.md 222): planets, coloured from their data maps as in the game
+		toReturn, ok := existing.(*PlanetMaterial)
+		if existing == nil || !ok {
+			toReturn = NewPlanetMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updatePlanetMaterial(toReturn, mat)
+		return toReturn
+	}
+
 	if isSkinMaterial(mat) {
 		// fork (FORK.md 138): bare skin on armour, coloured by the skin tone table
 		toReturn, ok := existing.(*SkinMaterial)

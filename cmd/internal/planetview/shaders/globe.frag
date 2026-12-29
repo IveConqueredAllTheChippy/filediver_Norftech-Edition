@@ -15,7 +15,8 @@ uniform mat3 world_to_planet;
 uniform vec3 sun; // world
 
 #include "screencolor.glsl"
-#include "planet.glsl"
+#include "planet_surface.glsl"
+#include "regions.glsl"
 
 void main() {
 	vec4 far = inverse_view_projection * vec4(ndc, 1.0, 1.0);
@@ -30,7 +31,7 @@ void main() {
 	Spot q = spotOf(world_to_planet * hit);
 	if (miss > 1.0 + pixel || b > 0.0) discard;
 
-	vec3 col = planetSurface(q, world_to_planet * -dir, world_to_planet * sun, false);
+	vec3 col = planetSurface(q, world_to_planet * -dir, world_to_planet * sun, false, true);
 	float cover = 1.0 - smoothstep(1.0 - pixel, 1.0, miss);
 	color = vec4(withRegions(col, q), 1.0) * cover;
 

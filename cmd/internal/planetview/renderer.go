@@ -9,15 +9,29 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io/fs"
 	"math"
 
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/cmd/filediver-gui/glutils"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/materials"
 )
 
 //go:embed shaders
 var shaderFS embed.FS
+
+// shaderSources is shaderFS and, behind it, the unit preview's shaders, which hold the parts
+// that both draw planets with (planet_surface.glsl, planet_ball.glsl, screencolor.glsl).
+type shaderSources struct{}
+
+func (shaderSources) Open(name string) (fs.File, error) {
+	f, err := shaderFS.Open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return materials.ShaderSources.Open(name)
+	}
+	return f, err
+}
 
 // program is a shader program with its uniform places.
 type program struct {
@@ -29,7 +43,7 @@ func newProgram(files ...string) (*program, error) {
 	for i := range files {
 		files[i] = "shaders/" + files[i]
 	}
-	id, err := glutils.CreateProgramFromSources(shaderFS, files...)
+	id, err := glutils.CreateProgramFromSources(shaderSources{}, files...)
 	if err != nil {
 		return nil, fmt.Errorf("%v: %w", files, err)
 	}

@@ -7,9 +7,10 @@ in vec3 dir;
 out vec4 color;
 
 #include "screencolor.glsl"
-#include "planet.glsl"
+#include "planet_surface.glsl"
+#include "regions.glsl"
 
 void main() {
 	Spot q = spotOf(normalize(dir));
-	color = vec4(withRegions(planetSurface(q, q.p, q.p, true), q), 1.0);
+	color = vec4(withRegions(planetSurface(q, q.p, q.p, true, true), q), 1.0);
 }
