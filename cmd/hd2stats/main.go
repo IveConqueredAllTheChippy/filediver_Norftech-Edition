@@ -35,6 +35,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/imgui_wrapper"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
+	"github.com/xypwn/filediver/cmd/internal/itemart"
 	"github.com/xypwn/filediver/cmd/internal/statsview"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
@@ -139,6 +140,10 @@ func openGameFolder(ctx context.Context, dir string, progress func(string, int, 
 	src.Hash64 = func(h uint64) string { return h64[stingray.Hash{Value: h}] }
 	src.Hash32 = func(h uint32) string { return h32[stingray.ThinHash{Value: h}] }
 	src.Text = func(id uint32) string { return lm[id] }
+	src.Picture = func(h uint64, size int) *image.NRGBA { // FORK.md 192
+		img, _ := itemart.Load(a.DataDir.Read, stingray.Hash{Value: h}, size)
+		return img
+	}
 	return src, nil
 }
 

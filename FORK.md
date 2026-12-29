@@ -885,6 +885,19 @@ Then upstream master was merged in, and on top of that:
 191. **Own interface font**: any TTF/OTF on the user's disk can be used for the interface text. Only its path is
     saved. The file is checked first (ImGui stops the program on a font it cannot read); a bad or missing
     file falls back to the built-in font, which also fills in characters the font lacks.
+192. **Item cards in Game Stats** (also hd2stats): an item's page starts with its icon, model number, name,
+    tags and description, and the item list has small icons. Icons come from the game folder that is
+    open (package `cmd/internal/itemart`: the item's icon material, else the texture of that name); texts
+    from its language file, else from the bundled history. The game's icons are masks without colours:
+    red is drawn in the kind's colour (attacks red, support blue, defence green, mission yellow, chosen by
+    the icon's file name), green and white pale. Without a game folder there is only the text. Items whose
+    history name is a code name (`energy_revolver`) show the game's name when it is known. Filediver
+    ships no icons.
+193. **Model Grid: Weapons** tab: primaries, secondaries, support weapons and throwables, each drawn whole
+    (default optics, muzzle, magazine and underbarrel on their attach nodes) from the side, muzzle to the
+    right, under its in-game name. The list and default attachments are the live game's, from the bundled
+    history and entity tables; a weapon whose model the opened build lacks is left out. Clicking a tile
+    shows the weapon in the Preview from the same side.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
