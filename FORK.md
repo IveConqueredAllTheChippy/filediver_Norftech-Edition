@@ -927,6 +927,27 @@ Then upstream master was merged in, and on top of that:
     Clips are now written as the game's own keys plus extra keys where the curve bends, at most about
     0.2 mm off, for about the same file size. The cubic curves are still there as a setting
     (Unit > Cubic animations) for programs that read them fully.
+190. **Interface skins** (Settings > Preferences > Interface skin; stats viewer: View menu): besides Filediver's
+    own look, which stays the default and is unchanged, there are Field Console (dark olive, signal orange) and
+    Night Watch (blue-black, sea green). Both are original designs drawn from numbers in
+    `imgui_wrapper/skin.go`; they hold no pictures or fonts. The accent colour can be changed and the corner
+    marks turned off.
+191. **Own interface font**: any TTF/OTF on the user's disk can be used for the interface text. Only its path is
+    saved. The file is checked first (ImGui stops the program on a font it cannot read); a bad or missing
+    file falls back to the built-in font, which also fills in characters the font lacks.
+192. **Item cards in Game Stats** (also hd2stats): an item's page starts with its icon, model number, name,
+    tags and description, and the item list has small icons. Icons come from the game folder that is
+    open (package `cmd/internal/itemart`: the item's icon material, else the texture of that name); texts
+    from its language file, else from the bundled history. The game's icons are masks without colours:
+    red is drawn in the kind's colour (attacks red, support blue, defence green, mission yellow, chosen by
+    the icon's file name), green and white pale. Without a game folder there is only the text. Items whose
+    history name is a code name (`energy_revolver`) show the game's name when it is known. Filediver
+    ships no icons.
+193. **Model Grid: Weapons** tab: primaries, secondaries, support weapons and throwables, each drawn whole
+    (default optics, muzzle, magazine and underbarrel on their attach nodes) from the side, muzzle to the
+    right, under its in-game name. The list and default attachments are the live game's, from the bundled
+    history and entity tables; a weapon whose model the opened build lacks is left out. Clicking a tile
+    shows the weapon in the Preview from the same side.
 200. **Faster file search**: the Browser's list is made from an index held in memory, so typing in the search
     box no longer rebuilds everything for each letter. With 300,000 files a search takes about 10 ms instead of
     300, an empty search box 2 ms instead of a second. The results and their order are the same. Search by

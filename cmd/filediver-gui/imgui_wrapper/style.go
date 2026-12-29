@@ -5,7 +5,7 @@ import (
 	"github.com/AllenDang/cimgui-go/implot"
 )
 
-func makeStyle(guiScale float32) *imgui.Style {
+func makeStyle(guiScale float32, look Look) *imgui.Style {
 	style := imgui.NewStyle()
 	imgui.StyleColorsDarkV(style)
 	style.SetFrameRounding(2)
@@ -14,6 +14,8 @@ func makeStyle(guiScale float32) *imgui.Style {
 	style.SetPopupRounding(4)
 	style.SetGrabRounding(2)
 	style.SetScrollbarRounding(2)
+
+	applyLook(style, look) // fork: skins (FORK.md 190)
 
 	style.SetFontScaleDpi(guiScale)
 	style.ScaleAllSizes(guiScale)

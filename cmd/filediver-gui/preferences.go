@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imgui_wrapper"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	"io/fs"
 	"os"
@@ -30,6 +31,7 @@ type Preferences struct {
 	BuildCacheMB                   int                   // fork: limit for the caches of archived builds, 0 = default, -1 = keep none (FORK.md 201)
 	PatchNotesHTML                 bool                  // fork: Game Stats patch notes as HTML instead of Markdown
 	PatchNotesDir                  string                // fork: folder the last patch notes were saved to
+	Look                           imgui_wrapper.Look    // fork: interface skin and font (FORK.md 190)
 
 	// TODO: Consider if it makes sense to have
 	// this with the other preferences, since it

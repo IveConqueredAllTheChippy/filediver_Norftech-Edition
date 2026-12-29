@@ -466,6 +466,7 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 			a.preferences.TargetFPS = a.defaultPreferences.TargetFPS
 		}
 		state.FrameRate = a.preferences.TargetFPS
+		state.Look = a.preferences.Look // fork: interface skin (FORK.md 190)
 		// fork: viewport lighting preset, also picked from the preview toolbar
 		previews.SetViewportLook(a.preferences.ViewportLighting)
 		previews.OnViewportLookChanged = func(name string) {
@@ -1792,6 +1793,9 @@ func (a *guiApp) drawPreferencesPopup(state *imgui_wrapper.State) {
 		)
 		imgui.SetItemTooltip(fnt.I.Info + ` The preview player isn't very well optimized, so higher
 resolutions may cause low frame rates and poor responsiveness.`)
+		if _, err := widgets.DrawLookEditor(&a.preferences.Look); err != nil { // fork: interface skin (FORK.md 190)
+			a.showErrorPopup(err)
+		}
 		imgui.Checkbox("Check for updates on start", &a.preferences.AutoCheckForUpdates)
 		if previews.DrawViewportLookCombo("Viewport lighting") {
 			a.preferences.ViewportLighting = previews.CurrentViewportLook().Name
@@ -1837,6 +1841,7 @@ resolutions may cause low frame rates and poor responsiveness.`)
 		if a.preferences != prevPrefs {
 			state.GUIScale = a.preferences.GUIScale
 			state.FrameRate = a.preferences.TargetFPS
+			state.Look = a.preferences.Look
 			if err := a.preferences.Save(a.preferencesPath); err != nil {
 				a.showErrorPopup(err)
 			}

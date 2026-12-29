@@ -15,6 +15,7 @@ package statsview
 import (
 	"errors"
 	"fmt"
+	"image"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -67,6 +68,9 @@ type Source struct {
 	Hash64 func(uint64) string
 	Hash32 func(uint32) string
 	Text   func(uint32) string
+	// Optional: reads a picture (texture or material name hash) at most size pixels large, nil
+	// if there is none. Called on other goroutines.
+	Picture func(name uint64, size int) *image.NRGBA
 	// Optional, for a host with a file list: the types of the opened data's files with a
 	// name hash, and picking one of them there ("Ids and hashes" popup).
 	FileTypes func(uint64) []string
@@ -149,6 +153,10 @@ type Window struct {
 
 	notes patchNotesState // "Print patch notes" popup
 	ids   idsState        // "Ids and hashes" popup
+
+	pics    pictures // item pictures of the opened game data (card.go)
+	infos   map[*gamestats.Item]itemInfo
+	infoFor any
 }
 
 // gameStatsUserDir holds the builds a key owner added to their stats history.
@@ -298,6 +306,8 @@ func (w *Window) Draw(src *Source, opened string) {
 		return
 	}
 
+	w.pics.update(src)
+
 	// The opened game data: browsed build, or a live game folder (not in the bundle).
 	if src != nil && w.liveFor != src.ID && !w.liveBusy {
 		if w.hist.Index(src.Label) < 0 && !w.folderSaved(src) {
@@ -433,12 +443,12 @@ func (w *Window) Draw(src *Source, opened string) {
 
 	avail := imgui.ContentRegionAvail()
 	if imgui.BeginChildStrV("##statsitems", imgui.NewVec2(avail.X*0.3, 0), imgui.ChildFlagsBorders|imgui.ChildFlagsResizeX, 0) {
-		w.drawItemList(cur, q)
+		w.drawItemList(src, cur, q)
 	}
 	imgui.EndChild()
 	imgui.SameLine()
 	if imgui.BeginChildStrV("##statsprops", imgui.NewVec2(0, 0), imgui.ChildFlagsBorders, 0) {
-		w.drawItem(cur, ci, q)
+		w.drawItem(src, cur, ci, q)
 	}
 	imgui.EndChild()
 	w.drawHistoryPopup()
@@ -495,13 +505,13 @@ func idMatches(it *gamestats.Item, q string) bool {
 // changeOf returns how an item compares with the compare build.
 func (w *Window) changeOf(it *gamestats.Item) gamestats.Change { return w.diff.Items[it.Key] }
 
-func (w *Window) drawItemList(cur *gamestats.Catalogue, q string) {
+func (w *Window) drawItemList(src *Source, cur *gamestats.Catalogue, q string) {
 	items := make([]*gamestats.Item, 0, len(cur.Items)+len(w.diff.Removed))
 	for _, it := range append(slices.Clip(cur.Items), w.diff.Removed...) {
 		if w.changes != changesStats && w.changeOf(it) == gamestats.Same {
 			continue
 		}
-		if itemMatches(it, q) {
+		if itemMatches(it, q) || strings.Contains(strings.ToLower(w.info(src, it).name), q) {
 			items = append(items, it)
 		}
 	}
@@ -557,11 +567,12 @@ func (w *Window) drawItemList(cur *gamestats.Catalogue, q string) {
 		if !subShown {
 			continue
 		}
+		w.drawListIcon(src, it)
 		col, mark, colored := changeColor(w.changeOf(it))
 		if colored {
 			imgui.PushStyleColorVec4(imgui.ColText, col)
 		}
-		name := it.Name
+		name := w.info(src, it).name
 		if name == "" {
 			name = it.Key
 		}
@@ -581,7 +592,7 @@ func (w *Window) drawItemList(cur *gamestats.Catalogue, q string) {
 	}
 }
 
-func (w *Window) drawItem(cur *gamestats.Catalogue, ci int, q string) {
+func (w *Window) drawItem(src *Source, cur *gamestats.Catalogue, ci int, q string) {
 	var it *gamestats.Item
 	for _, x := range cur.Items {
 		if x.Key == w.selItem {
@@ -602,18 +613,20 @@ func (w *Window) drawItem(cur *gamestats.Catalogue, ci int, q string) {
 		imgui.TextWrapped("Right-click an item's name for its ids and hashes (and paste a hash or id into the filter to find its item). Stats come from the game's settings tables. Builds up to the newest bundled one are read from the bundled history; a newer opened build is read with your own table key file (chosen here, or FILEDIVER_HD2_KEYFILE). Names marked ? were carried over from an older table layout and may be off.")
 		return
 	}
-	imgui.TextUnformatted(it.Name)
-	w.idsContextMenu(it, cur.Build)
-	imgui.SetItemTooltip("Right-click: ids and hashes")
-	imgui.SameLine()
-	imgui.PushStyleColorVec4(imgui.ColText, statGray)
-	imgui.TextUnformatted(strings.TrimSpace(it.Group + " / " + it.Sub))
-	imgui.PopStyleColor()
-	imgui.SameLine()
-	if imgui.SmallButton("# Ids and hashes") {
-		w.ids = idsState{item: it, build: cur.Build, open: true}
-	}
-	imgui.SetItemTooltip("Table, row, id numbers, debug name, text ids and the hashes of the\narchive files this item points at. Also: right-click its name.")
+	w.drawCard(src, it, func(name string) {
+		imgui.TextUnformatted(name)
+		w.idsContextMenu(it, cur.Build)
+		imgui.SetItemTooltip("Right-click: ids and hashes")
+		imgui.SameLine()
+		imgui.PushStyleColorVec4(imgui.ColText, statGray)
+		imgui.TextUnformatted(strings.TrimSpace(it.Group + " / " + it.Sub))
+		imgui.PopStyleColor()
+		imgui.SameLine()
+		if imgui.SmallButton("# Ids and hashes") {
+			w.ids = idsState{item: it, build: cur.Build, open: true}
+		}
+		imgui.SetItemTooltip("Table, row, id numbers, debug name, text ids and the hashes of the\narchive files this item points at. Also: right-click its name.")
+	})
 	if removed {
 		imgui.TextColored(statRemoved, "Not in this build; values below are from the compared build.")
 	} else if w.diff.Items[it.Key] == gamestats.Added && ci >= 0 {

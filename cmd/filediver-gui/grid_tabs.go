@@ -58,6 +58,7 @@ const (
 	gridTabArmour
 	gridTabCapes
 	gridTabVehicles
+	gridTabWeapons // grid_weapons.go
 	gridTabDecals
 	gridTabOther
 	gridTabNoView
@@ -65,7 +66,7 @@ const (
 	gridTabPending gridTab = -1 // not sorted yet
 )
 
-var gridTabNames = [numGridTabs]string{"Units", "Levels", "Buildings & large", "Armour", "Capes", "Vehicles", "Decals", "Everything else", "No view"}
+var gridTabNames = [numGridTabs]string{"Units", "Levels", "Buildings & large", "Armour", "Capes", "Vehicles", "Weapons", "Decals", "Everything else", "No view"}
 
 var gridTabTips = [numGridTabs]string{
 	"Every unit not in another tab",
@@ -74,6 +75,7 @@ var gridTabTips = [numGridTabs]string{
 	"Armour and helmet kits, each drawn as the whole kit (Kit Assembler renderer)",
 	"Cape kits: the shared cape mesh with each kit's own colours",
 	"Vehicles with their mounted parts (Kit Assembler assemblies, default skin)",
+	"Weapons and throwables players can pick, whole (default optics, muzzle, magazine and\nunderbarrel attached), from the side, under their in-game names",
 	"Decal sheets: every texture a material uses in a decal slot (found by hash, names not needed),\nwith the models that use each",
 	"Everything else the viewport can show that no other tab has: prefabs and SpeedTree plants",
 	"Units whose tile cannot show anything, grouped by why",
@@ -81,7 +83,7 @@ var gridTabTips = [numGridTabs]string{
 
 // assembled reports whether the tab shows kits / assemblies instead of unit tiles.
 func (t gridTab) assembled(st *gridTabsState) bool {
-	return (t == gridTabArmour || t == gridTabCapes || t == gridTabVehicles) && !st.pieces[t]
+	return (t == gridTabArmour || t == gridTabCapes || t == gridTabVehicles || t == gridTabWeapons) && !st.pieces[t]
 }
 
 type gridTabsState struct {
@@ -121,6 +123,7 @@ type gridTabsState struct {
 	kitByID   map[uint32]datalib.ArmorSet
 	kitOfUnit map[stingray.Hash][]uint32 // piece unit -> kits
 	mounted   mountAssemblies
+	weapons   gridWeapons
 	vehicles  []int                 // indices into mounted.list
 	vehByID   map[stingray.Hash]int // entity -> index into mounted.list
 	vehOfUnit map[stingray.Hash][]stingray.Hash
@@ -140,6 +143,7 @@ func (st *gridTabsState) init() {
 			st.sizes[i] = 140
 		}
 		st.sizes[gridTabArmour], st.sizes[gridTabCapes], st.sizes[gridTabVehicles] = 220, 220, 260
+		st.sizes[gridTabWeapons] = 260
 	}
 }
 
@@ -287,6 +291,7 @@ func (a *guiApp) splitGridTabs(ids []stingray.Hash) (out []stingray.Hash, pendin
 	st := &a.gridTabs
 	a.gridProbeScanOf(a.gameData.DataDir, ids) // started in the Browser's order
 	a.gridTabsEnsureAssembled()                // vehicle parts sort by the vehicle list
+	st.weapons.ensure(a.gameData)
 	st.counts = [numGridTabs]int{}
 	out = ids[:0]
 	for _, id := range ids {
@@ -310,6 +315,7 @@ func (a *guiApp) splitGridTabs(ids []stingray.Hash) (out []stingray.Hash, pendin
 	if !st.pieces[gridTabVehicles] {
 		st.counts[gridTabVehicles] = len(st.vehicles)
 	}
+	st.counts[gridTabWeapons] = len(st.weapons.list)
 	return out, pending
 }
 
@@ -420,6 +426,20 @@ func (a *guiApp) drawGridTabBar(sourceIDs []stingray.Hash) {
 				}
 				imgui.EndCombo()
 			}
+		}
+	case gridTabWeapons:
+		label := "Everything"
+		if g := st.weapons.group; g > 0 {
+			label = gridWeaponGroups[g-1]
+		}
+		imgui.SetNextItemWidth(imutils.S(180))
+		if imgui.BeginCombo("##weapongroup", label) {
+			for i, n := range append([]string{"Everything"}, gridWeaponGroups...) {
+				if imgui.SelectableBoolV(n, st.weapons.group == i, 0, imgui.NewVec2(0, 0)) {
+					st.weapons.group = i
+				}
+			}
+			imgui.EndCombo()
 		}
 	case gridTabNoView:
 		a.drawNoViewReasons()
@@ -648,6 +668,7 @@ func (a *guiApp) gridTabsEnsureAssembled() {
 			st.vehOfUnit[p.Unit] = append(st.vehOfUnit[p.Unit], asm.Entity)
 		}
 	}
+	st.weapons = gridWeapons{group: st.weapons.group}
 	st.tabOf = nil
 	if st.asm != nil {
 		// made with the old build's kit table: make it again when next needed
@@ -678,6 +699,12 @@ func (a *guiApp) gridAsmThumbs() *previews.UnitThumbnails {
 		return g.KitTile(id, k.Type)
 	}
 	g.TileLoad = func(id stingray.Hash) func(pv *previews.UnitPreviewState) error {
+		g.Yaw, g.Pitch = 0.7, -0.35 // the unit grid's angle
+		if i, ok := st.weapons.byID[id]; ok && st.cur == gridTabWeapons {
+			x := st.weapons.list[i]
+			g.Yaw, g.Pitch = weaponTileYaw, weaponTilePitch
+			return previews.AssemblyTile(x.Entity, x.Name, x.Parts, nil)
+		}
 		i, ok := st.vehByID[id]
 		if !ok {
 			return nil
@@ -693,6 +720,9 @@ func (a *guiApp) gridAsmThumbs() *previews.UnitThumbnails {
 		if k, ok := st.kitByID[uint32(id.Value)]; ok && id.Value>>32 == 0 {
 			return k.Name, fmt.Sprintf("%v kit %v, %v pieces", k.Type, k.Id.Value, len(k.UnitMetadata))
 		}
+		if i, ok := st.weapons.byID[id]; ok {
+			return st.weapons.list[i].Name, st.weapons.list[i].details()
+		}
 		if i, ok := st.vehByID[id]; ok {
 			asm := st.mounted.list[i]
 			label := path.Base(asm.Name)
@@ -706,6 +736,14 @@ func (a *guiApp) gridAsmThumbs() *previews.UnitThumbnails {
 	g.TooltipTitle = func(id stingray.Hash) string {
 		if k, ok := st.kitByID[uint32(id.Value)]; ok && id.Value>>32 == 0 {
 			return k.Name + "\nkit id " + strconv.FormatUint(uint64(k.Id.Value), 10)
+		}
+		if i, ok := st.weapons.byID[id]; ok {
+			x := st.weapons.list[i]
+			tip := x.Name
+			if x.About != "" {
+				tip += "\n" + wrapText(x.About, 60)
+			}
+			return tip + "\nentity " + id.String()
 		}
 		if i, ok := st.vehByID[id]; ok {
 			return st.mounted.list[i].Name + "\nentity " + id.String()
@@ -784,6 +822,20 @@ func (a *guiApp) gridAssembledIDs(t gridTab, units []stingray.Hash, all bool) []
 			}
 			out = append(out, asm.Entity)
 		}
+	case gridTabWeapons:
+		for _, x := range st.weapons.list {
+			if g := st.weapons.group; g > 0 && x.Group != gridWeaponGroups[g-1] {
+				continue
+			}
+			hit := all
+			for _, p := range x.Parts {
+				hit = hit || inSrc[p.Unit]
+			}
+			if !hit || (hasText && !terms.match(strings.ToLower(x.Name+" "+x.Group+" "+x.Sub+" "+x.details()))) {
+				continue
+			}
+			out = append(out, x.Entity)
+		}
 	}
 	st.asmIDs = out
 	return out
@@ -809,7 +861,11 @@ func (a *guiApp) drawAssembledGrid(t gridTab, units []stingray.Hash, all bool) {
 	}
 	imgui.SetItemTooltip("Throw away these tiles and render them again")
 	imgui.SameLine()
-	imgui.TextDisabled(fmt.Sprintf("%v tiles (%v rendered). Click: open in the Kit Assembler", len(ids), g.NumCached()))
+	click := "Click: open in the Kit Assembler"
+	if t == gridTabWeapons {
+		click = "Click: show in the Preview"
+	}
+	imgui.TextDisabled(fmt.Sprintf("%v tiles (%v rendered). %v", len(ids), g.NumCached(), click))
 	if len(ids) == 0 {
 		imgui.TextUnformatted("Nothing here for the Browser's current results and the tile filter.")
 		g.Update()
@@ -832,6 +888,21 @@ func (a *guiApp) drawAssembledGrid(t gridTab, units []stingray.Hash, all bool) {
 // gridOpenAssembled shows a kit or vehicle tile in the Kit Assembler.
 func (a *guiApp) gridOpenAssembled(id stingray.Hash) {
 	st := &a.gridTabs
+	if i, ok := st.weapons.byID[id]; ok && st.cur == gridTabWeapons {
+		x := st.weapons.list[i]
+		if a.preview != nil {
+			// Read from the opened game, whatever build the preview was on (as showAssembly).
+			a.versions.fileID = stingray.NewFileID(x.Entity, previews.AssemblyTypeHash)
+			a.versions.selected, a.versions.wantedLabel = -1, ""
+			a.versions.previewDir.Store(nil)
+			a.preview.ShowAssembly(x.Entity, x.Name, x.Parts, nil)
+			a.preview.LookFrom(weaponTileYaw, weaponTilePitch)
+			// Many weapons are named like their unit: do not follow to the unit's own tile.
+			st.lastActive, a.gridFol.last = a.preview.ActiveID(), a.preview.ActiveID()
+			st.asmActive = id
+		}
+		return
+	}
 	w := &a.kitAssembler
 	q := ""
 	sharedSets := false
