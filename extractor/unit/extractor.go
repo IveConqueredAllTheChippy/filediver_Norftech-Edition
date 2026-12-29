@@ -27,6 +27,8 @@ import (
 	extr_entity "github.com/xypwn/filediver/extractor/entity"
 	"github.com/xypwn/filediver/extractor/geometry"
 	extr_material "github.com/xypwn/filediver/extractor/material"
+	"github.com/xypwn/filediver/extractor/plainlook"
+	"github.com/xypwn/filediver/extractor/planet_look"
 	"github.com/xypwn/filediver/extractor/state_machine"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/bones"
@@ -1134,6 +1136,17 @@ func ConvertIn(ctx *extractor.Context, imgOpts *extr_material.ImageOptions, gltf
 		}
 	}
 
+	var baker *plainlook.Baker
+	firstMesh := len(doc.Meshes)
+	if !inScene(ctx) && imgOpts != nil { // fork (FORK.md 159); a scene does it itself
+		own := *imgOpts
+		imgOpts = &own
+		baker = plainlook.New(ctx, doc, imgOpts, func() *planet_look.Look {
+			look, _ := planet_look.LookFor(ctx, "", ctx.LookupHash(ctx.FileID().Name))
+			return look
+		})
+	}
+
 	var materialIdxs []geometry.MaterialVariantMap = make([]geometry.MaterialVariantMap, 0)
 	// Load materials
 	if len(armorSets) == 0 {
@@ -1251,6 +1264,7 @@ func ConvertIn(ctx *extractor.Context, imgOpts *extr_material.ImageOptions, gltf
 	}
 
 	AddPrefabMetadata(ctx, doc, parent, skin, meshNodes, armorSetName)
+	baker.Document(ctx, firstMesh)
 
 	if gltfDoc == nil {
 		err := extractor.SaveDocument(ctx, doc, "unit", cfg.Model.Format)

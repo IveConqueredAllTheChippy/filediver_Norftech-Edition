@@ -24,6 +24,7 @@ import (
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/extractor"
 	extr_material "github.com/xypwn/filediver/extractor/material"
+	"github.com/xypwn/filediver/extractor/plainlook"
 	"github.com/xypwn/filediver/extractor/planet_look"
 	extr_unit "github.com/xypwn/filediver/extractor/unit"
 	"github.com/xypwn/filediver/stingray"
@@ -49,6 +50,7 @@ type builder struct {
 	opts   *extr_material.ImageOptions
 	choice level.Choice
 	ground extr_unit.TerrainScene
+	baker  *plainlook.Baker
 
 	models  map[string]*model
 	units   map[stingray.Hash]*unit.Info
@@ -134,6 +136,7 @@ func Convert(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 	}
 	cfg.Model.EnableAnimations = false
 	b.ctx = b.ctx.WithConfig(cfg)
+	b.baker = plainlook.New(b.ctx, b.doc, b.opts, func() *planet_look.Look { return look })
 
 	keep := slices.Clone(b.doc.Scenes[0].Nodes)
 	extras := map[string]any{"level_or_prefab": name}

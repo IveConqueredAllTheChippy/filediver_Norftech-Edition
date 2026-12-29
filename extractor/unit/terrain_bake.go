@@ -5,14 +5,10 @@
 package unit
 
 import (
-	"bytes"
 	"image"
-	"image/jpeg"
-	"image/png"
 	"math"
 
 	"github.com/qmuntal/gltf"
-	"github.com/qmuntal/gltf/modeler"
 	"github.com/xypwn/filediver/extractor"
 	extr_material "github.com/xypwn/filediver/extractor/material"
 	"github.com/xypwn/filediver/extractor/planet_look"
@@ -53,7 +49,7 @@ func bakeTerrain(ctx *extractor.Context, doc *gltf.Document, imgOpts *extr_mater
 	}
 	name := ctx.FileID().Name.String() + " " + ctx.LookupThinHash(t.Name)
 	write := func(suffix string, img image.Image) (uint32, error) {
-		return WritePicture(doc, name+" "+suffix, img, imgOpts)
+		return extr_material.WritePicture(doc, name+" "+suffix, img, imgOpts)
 	}
 	c, err := write("color", &image.NRGBA{Pix: color, Stride: 4 * size, Rect: rect})
 	if err != nil {
@@ -85,36 +81,6 @@ func bakeTerrain(ctx *extractor.Context, doc *gltf.Document, imgOpts *extr_mater
 		Extras:           map[string]any{"planet": on.Look.Planet.Setup()},
 	})
 	return gltf.Index(uint32(len(doc.Materials) - 1)), nil
-}
-
-// WritePicture adds a picture made by the exporter as a texture, in the config's format.
-func WritePicture(doc *gltf.Document, name string, img image.Image, opts *extr_material.ImageOptions) (uint32, error) {
-	var data bytes.Buffer
-	mime := "image/png"
-	var err error
-	if opts != nil && opts.Jpeg {
-		mime = "image/jpeg"
-		quality := opts.JpegQuality
-		if quality == 0 {
-			quality = jpeg.DefaultQuality
-		}
-		err = jpeg.Encode(&data, img, &jpeg.Options{Quality: quality})
-	} else {
-		level := png.DefaultCompression
-		if opts != nil {
-			level = opts.PngCompression
-		}
-		err = (&png.Encoder{CompressionLevel: level}).Encode(&data, img)
-	}
-	if err != nil {
-		return 0, err
-	}
-	idx, err := modeler.WriteImage(doc, name, mime, &data)
-	if err != nil {
-		return 0, err
-	}
-	doc.Textures = append(doc.Textures, &gltf.Texture{Sampler: gltf.Index(0), Source: gltf.Index(idx)})
-	return uint32(len(doc.Textures) - 1), nil
 }
 
 // terrainScene is what a terrain exported on its own lies on: the config's planet, or one

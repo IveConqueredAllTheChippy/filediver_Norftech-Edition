@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
+	"github.com/xypwn/filediver/extractor"
 	extr_speedtree "github.com/xypwn/filediver/extractor/speedtree"
 	extr_unit "github.com/xypwn/filediver/extractor/unit"
 	"github.com/xypwn/filediver/stingray"
@@ -34,6 +35,7 @@ type mesh struct {
 	mesh   uint32
 	matrix mgl32.Mat4 // to the model
 	extras any
+	plain  []*gltf.Primitive // before plainlook gave it other materials
 }
 
 // skeleton is the nodes and skin of a model with bones (only prefabs keep them).
@@ -112,7 +114,7 @@ func (b *builder) model(id stingray.FileID, info *unit.Info, swaps map[stingray.
 		if !ok {
 			at = mgl32.Ident4()
 		}
-		m.meshes = append(m.meshes, mesh{node.Name, *node.Mesh, at, node.Extras})
+		m.meshes = append(m.meshes, mesh{node.Name, *node.Mesh, at, node.Extras, nil})
 	}
 	if keepSkeleton {
 		m.skeleton = &skeleton{root: root}
@@ -120,8 +122,22 @@ func (b *builder) model(id stingray.FileID, info *unit.Info, swaps map[stingray.
 		doc.Nodes, doc.Skins = doc.Nodes[:nodes], doc.Skins[:skins]
 		b.poseSkinned(m, info)
 	}
+	for i := range m.meshes {
+		b.bake(ctx, &m.meshes[i])
+	}
 	b.models[key] = m
 	return m, nil
+}
+
+// bake gives a mesh the colours any program shows.
+func (b *builder) bake(ctx *extractor.Context, m *mesh) {
+	data := b.doc.Meshes[m.mesh]
+	m.plain = make([]*gltf.Primitive, len(data.Primitives))
+	for i, p := range data.Primitives {
+		c := *p
+		m.plain[i] = &c
+	}
+	b.baker.Mesh(ctx, m.mesh)
 }
 
 // worlds is where the nodes below root are, relative to root.
@@ -178,8 +194,8 @@ func (b *builder) swapped(base *model, id stingray.FileID, info *unit.Info, swap
 	}
 	for _, old := range base.meshes {
 		data := *b.doc.Meshes[old.mesh]
-		data.Primitives = make([]*gltf.Primitive, len(data.Primitives))
-		for i, p := range b.doc.Meshes[old.mesh].Primitives {
+		data.Primitives = make([]*gltf.Primitive, len(old.plain))
+		for i, p := range old.plain {
 			copied := *p
 			if slots, ok := p.Extras.(map[string]stingray.ThinHash); ok {
 				if idx, ok := materials[slots["slot"]]; ok {
@@ -193,7 +209,8 @@ func (b *builder) swapped(base *model, id stingray.FileID, info *unit.Info, swap
 		if e, ok := extras.(map[string]any); ok {
 			extras = maps.Clone(e)
 		}
-		m.meshes = append(m.meshes, mesh{fmt.Sprintf("%v look %v", old.name, number), uint32(len(b.doc.Meshes) - 1), old.matrix, extras})
+		m.meshes = append(m.meshes, mesh{fmt.Sprintf("%v look %v", old.name, number), uint32(len(b.doc.Meshes) - 1), old.matrix, extras, nil})
+		b.bake(ctx, &m.meshes[len(m.meshes)-1])
 	}
 	return m, nil
 }

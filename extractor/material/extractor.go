@@ -36,6 +36,11 @@ type ImageOptions struct {
 	JpegQuality    int                  // Quality if Jpeg == true; interval = [1;100]; 0 for default quality
 	PngCompression png.CompressionLevel // Compression if Jpeg == false
 	Raw            bool                 // Save raw dds in addition to png/jpg using gltf MSFT DDS extension if true
+
+	// fork (FORK.md 159): the game's materials of the glTF materials that get their colours
+	// from package plainlook, and which ones those are. They are added without pictures.
+	Sources map[uint32]*material.Material
+	Bakes   func(*material.Material) bool
 }
 
 // Adds back in the truncated Z component of a normal map.
@@ -850,6 +855,10 @@ func loadImage(ctx *extractor.Context, imgHash stingray.Hash) (image.Image, erro
 
 // If the building's vertex shader only reads UV map 0, then the decal UVs are found on UV map 0
 // If both UV maps 0 and 1 are read, then the decal UVs are UV map 1
+func BuildingDecalUV(ctx *extractor.Context, mat *material.Material) (uint32, error) {
+	return checkBuildingShaderDecalUV(ctx, mat)
+}
+
 func checkBuildingShaderDecalUV(ctx *extractor.Context, mat *material.Material) (uint32, error) {
 	gpuData, err := ctx.Read(stingray.NewFileID(mat.BaseMaterial, stingray.Sum("material")), stingray.DataGPU)
 	if err != nil {
@@ -974,6 +983,18 @@ var decalBaseMaterialsWithColorMap []stingray.Hash = []stingray.Hash{
 
 func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Document, imgOpts *ImageOptions, matSlot stingray.ThinHash, matName string, unitData *datalib.UnitData) (uint32, error) {
 	cfg := ctx.Config()
+
+	if imgOpts != nil && imgOpts.Bakes != nil && imgOpts.Bakes(mat) {
+		for idx, m := range imgOpts.Sources {
+			if doc.Materials[idx].Name == matName && reflect.DeepEqual(m, mat) {
+				return idx, nil
+			}
+		}
+		idx := uint32(len(doc.Materials))
+		doc.Materials = append(doc.Materials, &gltf.Material{Name: matName})
+		imgOpts.Sources[idx] = mat
+		return idx, nil
+	}
 
 	// Avoid duplicating material if it already is added to document
 	for i := range doc.Materials {

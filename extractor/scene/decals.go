@@ -15,7 +15,7 @@ import (
 	"github.com/qmuntal/gltf/modeler"
 	"github.com/xypwn/filediver/dds"
 	extr_texture "github.com/xypwn/filediver/extractor/texture"
-	extr_unit "github.com/xypwn/filediver/extractor/unit"
+	extr_material "github.com/xypwn/filediver/extractor/material"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
 	"github.com/xypwn/filediver/stingray/unit/material"
@@ -320,7 +320,7 @@ func (b *builder) decalMaterial(d decal, made map[stingray.Hash]*uint32) (uint32
 	title := b.ctx.LookupHash(name)
 	opts := *b.opts
 	opts.Jpeg = false // it has holes
-	c, err := extr_unit.WritePicture(b.doc, title+" decal", color, &opts)
+	c, err := extr_material.WritePicture(b.doc, title+" decal", color, &opts)
 	if err != nil {
 		b.lost(id, err)
 		return 0, false
@@ -335,7 +335,7 @@ func (b *builder) decalMaterial(d decal, made map[stingray.Hash]*uint32) (uint32
 		},
 	}
 	if normal != nil {
-		if n, err := extr_unit.WritePicture(b.doc, title+" decal normal", normal, b.opts); err == nil {
+		if n, err := extr_material.WritePicture(b.doc, title+" decal normal", normal, b.opts); err == nil {
 			mat.NormalTexture = &gltf.NormalTexture{Index: gltf.Index(n)}
 		}
 	}

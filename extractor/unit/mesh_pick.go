@@ -25,8 +25,8 @@ func inScene(ctx *extractor.Context) bool {
 
 // pickMeshes leaves out the meshes that are not for looking at: far-away versions, shadow
 // and occluder shapes, trigger boxes, and leftovers in the geometry file that the unit does
-// not list. In a level or prefab the wreck of a thing is left out too, or exported instead
-// of the intact thing if the config says so. With "include LODs" everything stays.
+// not list. The wreck of a thing is left out too, or exported instead of the intact thing if the
+// config says so; the .blend of a single unit has both, the wreck hidden. With "include LODs" everything stays.
 //
 // It returns the context to export them with, and by mesh name what they are for; nil when
 // the unit does not say, in which case the exporter goes by their names.
@@ -43,12 +43,13 @@ func pickMeshes(ctx *extractor.Context, info *unit.Info, meshes []geometry.MeshI
 		return ctx, meshes, names, nil
 	}
 	wreck := cfg.Level.Destroyed && slices.ContainsFunc(uses, func(u unit.MeshUse) bool { return u.Role == unit.MeshDestroyed })
+	both := !inScene(ctx) && cfg.Model.Format == "blend" // the importer hides the wreck there
 	var pickedMeshes []geometry.MeshInfo
 	var pickedNames []stingray.ThinHash
 	roles := map[stingray.ThinHash]unit.MeshRole{}
 	for i, u := range uses {
 		keep := !u.Far && (u.Role == unit.MeshVisual || u.Role == unit.MeshDestroyed)
-		if inScene(ctx) {
+		if !both {
 			keep = keep && (u.Role == unit.MeshDestroyed) == wreck
 		}
 		if keep {
