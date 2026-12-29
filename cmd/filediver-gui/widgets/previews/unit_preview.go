@@ -252,6 +252,7 @@ type UnitPreviewState struct {
 	showAABB                  bool
 	aabbColor                 mgl32.Vec4
 	showSkeleton              bool
+	collision                 collisionState // fork (FORK.md 216)
 	skeletonColor             mgl32.Vec4
 	visualizeNormals          bool
 	visualizeTangentBitangent int32 // 1 or 0
@@ -742,6 +743,7 @@ func (pv *UnitPreviewState) removeRenderedObject(nodeId stingray.Hash) {
 }
 
 func (pv *UnitPreviewState) Clear() {
+	pv.clearCollision()                 // fork (FORK.md 216)
 	pv.capeOwn, pv.capeUnits = nil, nil // fork (FORK.md 98)
 	pv.unitMasks = nil
 	pv.unitUdims = nil
@@ -1659,6 +1661,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 	}
 
 	pv.loadSkeleton(info, fileID)
+	pv.noteCollisionJoints(info, fileID) // fork (FORK.md 216)
 
 	if pv.autoZoomEnabled {
 		pv.doAutoZoomNextFrame = true
@@ -2865,8 +2868,10 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 	drawNode := pv.getDrawNodeRecursiveFunc(pv.drawObject, sceneModel)
 	drawNodeBoundingBox := pv.getDrawNodeRecursiveFunc(pv.drawBoundingBox, mgl32.Mat4{})
 	drawNodeSkeletons := pv.getDrawNodeRecursiveFunc(pv.drawSkeleton, mgl32.Mat4{})
-	pv.syncSeeThrough() // fork: see-through glass
-	drawNode(pv.root, pv.rootHash)
+	pv.syncSeeThrough()              // fork: see-through glass
+	if !pv.collision.modelHidden() { // fork (FORK.md 216)
+		drawNode(pv.root, pv.rootHash)
+	}
 	pv.drawLists(size, sceneModel, view, projection, viewPosition)
 	if !pv.showWireframe {
 		pv.drawSeeThrough(sceneModel, view, projection, viewPosition)
@@ -2885,6 +2890,7 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 		pv.drawListsSkeletons(size, sceneModel, view, projection)
 		pv.objectDrawList = nil
 	}
+	pv.renderCollision(sceneModel, view, projection) // fork (FORK.md 216)
 
 	gl.BindVertexArray(0)
 	gl.UseProgram(0)
@@ -2935,6 +2941,9 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 				}
 			}
 		}
+		if maxCamDistDelta == -math.MaxFloat32 {
+			maxCamDistDelta = 0 // fork: nothing to fit (FORK.md 216)
+		}
 		pv.viewDistance += maxCamDistDelta
 		pv.viewDistance *= 1.02
 
@@ -2945,7 +2954,7 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 }
 
 func (pv *UnitPreviewState) Draw(previewId string) {
-	if len(pv.objects) == 0 {
+	if len(pv.objects) == 0 && !pv.collision.only {
 		return
 	}
 
@@ -3252,6 +3261,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		imgui.Checkbox("Show Skeleton", &pv.showSkeleton)
 		imgui.SameLineV(imutils.S(170), -1)
 		imgui.ColorEdit4V("Skeleton color", (*[4]float32)(&pv.skeletonColor), colorPickerFlags)
+		pv.drawCollisionOptions() // fork (FORK.md 216)
 
 		imgui.Checkbox("Bounding box", &pv.showAABB)
 		imgui.SameLine()

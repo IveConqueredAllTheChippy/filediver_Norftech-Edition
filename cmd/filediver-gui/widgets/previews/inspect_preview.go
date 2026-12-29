@@ -32,6 +32,9 @@ type InspectPreview struct {
 	shownNames []int
 	shownText  []int
 	hasOffsets bool
+
+	extra     []InspectTab // fork: views in front (data_views.go)
+	openExtra bool
 }
 
 func NewInspectPreview() *InspectPreview {
@@ -40,6 +43,7 @@ func NewInspectPreview() *InspectPreview {
 
 // Load shows a report. data is the file's main, stream and gpu data.
 func (pv *InspectPreview) Load(report *inspect.Report, data [3][]byte) {
+	pv.freeTabs()
 	*pv = InspectPreview{report: report, data: data, tab: -1, hexJump: -1, hexMark: -1}
 	for p := range data {
 		if len(data[p]) > 0 {
@@ -60,7 +64,10 @@ func (pv *InspectPreview) Load(report *inspect.Report, data [3][]byte) {
 	pv.updateFilter()
 }
 
-func (pv *InspectPreview) Clear() { *pv = InspectPreview{tab: -1, hexJump: -1, hexMark: -1} }
+func (pv *InspectPreview) Clear() {
+	pv.freeTabs()
+	*pv = InspectPreview{tab: -1, hexJump: -1, hexMark: -1}
+}
 
 func (pv *InspectPreview) Loaded() bool { return pv.report != nil }
 
@@ -132,6 +139,7 @@ func (pv *InspectPreview) Draw(name string) {
 	want := pv.tab
 	pv.tab = -1
 	if imgui.BeginTabBar("##inspect tabs") {
+		pv.drawExtraTabs()
 		if imgui.BeginTabItemV("Readable", nil, tabFlags(want, 0)) {
 			pv.drawTree()
 			imgui.EndTabItem()

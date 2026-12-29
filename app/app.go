@@ -759,8 +759,9 @@ func (a *App) MatchingFiles(
 		}
 		if len(includeOnlyTypes) != 0 {
 			typeVariations := a.hashNameVariationsForMatch(id.Type)
-			if slices.ContainsFunc(includeOnlyTypes, func(includedType string) bool {
-				return !slices.Contains(typeVariations, includedType)
+			// fork (FORK.md 211): one matching type is enough; it used to need all of them
+			if !slices.ContainsFunc(includeOnlyTypes, func(includedType string) bool {
+				return slices.Contains(typeVariations, includedType)
 			}) {
 				continue
 			}

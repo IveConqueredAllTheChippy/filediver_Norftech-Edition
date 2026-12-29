@@ -878,6 +878,30 @@ Then upstream master was merged in, and on top of that:
     texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
     not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
 
+210. **Havok reader** (`stingray/havok`): reads any Havok tagfile (2019.1) by the type list it carries, so
+    every field has its name. Written from the files themselves; no Havok code is used.
+211. **Collision shapes** (type `physics`): exported as a model (`.physics.glb`, one node per body on its
+    joint, coloured by collision filter) and a list (`.physics.json`: bodies, mass, shapes, surface materials,
+    filters). Setting: Physics. Also fixed: the command line's `-T a,b` found nothing, because a file had
+    to have every type in the list.
+212. **Fonts and texture atlases**: a font becomes a readable picture (distance fields are turned into
+    letters), a BMFont table (`.fnt`) and a list (`.json`), with a switch for one picture per character. A
+    texture atlas becomes one picture per icon and a list. Setting: Font.
+213. **Camera shakes in plain words** (`.camera_shake.txt`) and as `.json` with every value.
+214. **Table files** (`stingray/tables`) as `.tsv`: system error texts, sound event names and ids, animation
+    event names, language packages, which package holds which asset, level tags (`geleta`, over 200,000
+    tagged objects), custom sound event settings, network types, objects and calls, surface materials and
+    motion presets, vector fields and renderables (these two also raw: they are only partly understood).
+    A layout that does not match to the last byte comes out raw with a report, never as guesses.
+215. **Havok data as JSON**: ragdolls, IK skeletons, cloth, surface properties, navigation settings, one file per
+    tagfile inside. Settings for 213 to 215: Data.
+216. **Collision in the preview**: a `.physics` file opens in 3D on its unit's model, with a switch per collision
+    filter and one for the model. Any unit can show it too: `{}` button, Collision shapes. It follows
+    animations. Own files `unit_collision.go`, small hooks in `unit_preview.go`.
+217. **Views for the types above** (`data_views.go`): type with a game font, browse an atlas by picture, see a camera
+    shake as curves and played on a drawn wall, search and sort every table. They are tabs in front of the
+    readable tree, which now also reads all these types.
+
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
 64-bit names to `hashes/cracked.txt` and `hashes/hashes.txt`, thin (32-bit) names to the last section

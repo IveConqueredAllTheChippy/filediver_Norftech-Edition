@@ -151,6 +151,17 @@ func num(f float32) string {
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.3f", f), "0"), ".")
 }
 
+// short rounds to about two digits.
+func short(f float32) string {
+	switch {
+	case f >= 10:
+		return fmt.Sprintf("%.0f", f)
+	case f >= 0.995:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", f), ".0")
+	}
+	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", f), "0"), ".")
+}
+
 func often(f float32) string {
 	if f == 1 {
 		return "once a second"
@@ -190,10 +201,10 @@ func (s *Shake) Describe() []string {
 	if deg > 0 || m > 0 {
 		var parts []string
 		if deg > 0 {
-			parts = append(parts, fmt.Sprintf("up to %.2g degrees", deg))
+			parts = append(parts, "up to "+short(deg)+" degrees")
 		}
 		if m > 0 {
-			parts = append(parts, fmt.Sprintf("up to %.2g cm", m*100))
+			parts = append(parts, "up to "+short(m*100)+" cm")
 		}
 		first += " (" + strings.Join(parts, " and ") + ")"
 	}

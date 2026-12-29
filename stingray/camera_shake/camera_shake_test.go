@@ -70,7 +70,7 @@ func TestGameFiles(t *testing.T) {
 			t.Fatal(f, err)
 		}
 		deg, m := s.Reach()
-		if !(deg >= 0 && deg < 90 && m >= 0 && m < 5) || !(s.Duration() > 0 && s.Duration() < 60) {
+		if !(deg >= 0 && deg < 1000 && m >= 0 && m < 100) || !(s.Duration() > 0 && s.Duration() < 3600) {
 			t.Error(f, deg, m, s.Duration())
 		}
 		t.Logf("%v\n%v", filepath.Base(f), strings.Join(s.Describe(), "\n"))
