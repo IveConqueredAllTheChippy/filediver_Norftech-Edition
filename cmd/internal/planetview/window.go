@@ -249,7 +249,7 @@ func (w *Window) loadTable(src *Source) {
 	pv, err := previews.NewUnitPreview(common.GetResourceFunc(src.GetResource),
 		func(id stingray.FileID) stingray.FileID { return id },
 		common.ExtractorArmorParameters{SelectedArchives: func() []stingray.Hash { return nil }},
-		src.LookupHash, src.LookupThinHash, &appconfig.Config{})
+		src.LookupHash, src.LookupThinHash, &appconfig.Config{}, new(string))
 	if err != nil {
 		w.tableErr = err
 		return
