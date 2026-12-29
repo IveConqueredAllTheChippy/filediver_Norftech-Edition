@@ -36,6 +36,12 @@ import (
 	"github.com/xypwn/filediver/stingray/unit"
 )
 
+var boneSearch = flag.Bool("bonesearch", false, "with -clip: score every .bones file of the clip's track count against the unit's rest pose")
+
+var dumpDir = flag.String("dump", "", "write each clip's raw bytes (and the unit's .bones) into this folder")
+
+var detail = flag.Bool("detail", false, "print the first key of each off track, against the rest pose and its parents")
+
 var (
 	typeAnim  = stingray.Sum("animation")
 	typeUnit  = stingray.Sum("unit")
@@ -173,6 +179,28 @@ func (e *env) fit(l *loaded, a *animation.Animation) fitResult {
 			r.close++
 		}
 		r.lines = append(r.lines, fmt.Sprintf("  track %2d %-26s node %2d  d=%.3f  rot %.1f°%s", i, l.bones.NameMap[h], ni, d, ang, mark))
+		if mark != "" && *detail {
+			// The key against the rest pose, and against the rest pose moved up one and
+			// two parents (a key written in the grandparent's space fits those instead).
+			kq := t.Rotation()
+			r.lines = append(r.lines, fmt.Sprintf("      key  t=%v q=%v  cmp pos %v rot %v", t.Position(), kq, t.InitialCompression.Position, t.InitialCompression.Rotation))
+			r.lines = append(r.lines, fmt.Sprintf("      rest t=%v q=%v", rest.Translation, restQ))
+			m := mgl32.Translate3D(rest.Translation[0], rest.Translation[1], rest.Translation[2]).Mul4(restQ.Mat4())
+			pi := int(l.info.Bones[ni].ParentIndex)
+			for up := 1; up <= 3 && pi != ni; up++ {
+				pt := l.info.Bones[pi].Transform
+				pq := mgl32.Mat4ToQuat(pt.Rotation.Mat4())
+				m = mgl32.Translate3D(pt.Translation[0], pt.Translation[1], pt.Translation[2]).Mul4(pq.Mat4()).Mul4(m)
+				mt := m.Col(3).Vec3()
+				mq := mgl32.Mat4ToQuat(m)
+				r.lines = append(r.lines, fmt.Sprintf("      up%d (%s) t=%v d=%.3f rot %.1f°", up, e.thinName(l.info.Bones[pi].NameHash), mt, t.Position().Sub(mt).Len(), angle(kq, mq)))
+				npi := int(l.info.Bones[pi].ParentIndex)
+				if npi == pi {
+					break
+				}
+				pi = npi
+			}
+		}
 	}
 	return r
 }
@@ -195,6 +223,37 @@ func (e *env) one(u stingray.Hash, clip string) {
 		}
 		q := mgl32.Mat4ToQuat(b.Transform.Rotation.Mat4())
 		fmt.Printf("  node %2d %-26s parent %3d  .bones %3s  slot old %3d new %3d  rest t=%.3v q=%.3v s=%.3v\n", i, e.thinName(b.NameHash), int32(b.ParentIndex), bi, old, slots[i], b.Transform.Translation, q, b.Transform.Scale)
+	}
+	fmt.Printf("  mesh table %d meshes, %d skeleton maps, geometry group %v\n", len(info.MeshInfos), len(info.SkeletonMaps), e.name(info.GeometryGroup))
+	for _, m := range info.MeshInfos {
+		fmt.Printf("    mesh %v node %d map %d groups %d\n", e.thinName(m.Header.MeshName), m.Header.TransformIdx, m.Header.SkeletonMapIdx, len(m.Groups))
+	}
+	for si, sm := range info.SkeletonMaps {
+		nz := 0
+		for _, ni := range sm.BoneIndices {
+			if int(ni) < len(info.Bones) {
+				nz++
+			}
+		}
+		fmt.Printf("    skeleton map %d: %d entries, %d bone indices (%d valid), %d remap lists\n", si, sm.Count, len(sm.BoneIndices), nz, len(sm.RemapList))
+		if *detail {
+			var n []string
+			for _, ni := range sm.BoneIndices {
+				if int(ni) < len(info.Bones) {
+					n = append(n, e.thinName(info.Bones[ni].NameHash))
+				}
+			}
+			fmt.Printf("      binds: %s\n", strings.Join(n, ", "))
+			for ri, rl := range sm.RemapList {
+				fmt.Printf("      remap %d: %v\n", ri, rl)
+			}
+		}
+	}
+	e.geoProbe(u, info)
+	e.guessCheck(u, l)
+	e.borrowCheck(u, l)
+	if *detail {
+		e.rawCheck(u, l)
 	}
 	for si, bs := range bindSpaces(info) {
 		fmt.Printf("  skeleton map %d (mesh node %s): %d binds match mesh space, %d unit space, %d neither\n", si, bs.meshNode, bs.mesh, bs.unit, bs.neither)
@@ -228,8 +287,21 @@ func (e *env) one(u stingray.Hash, clip string) {
 			fmt.Printf("clip %v: %v\n", e.name(c), err)
 			continue
 		}
+		if *dumpDir != "" {
+			os.WriteFile(fmt.Sprintf("%s/%v.animation", *dumpDir, c), cb, 0o644)
+			if bb, err := e.read(info.BonesHash, typeBones); err == nil {
+				os.WriteFile(fmt.Sprintf("%s/%v.bones", *dumpDir, info.BonesHash), bb, 0o644)
+			}
+		}
 		r := e.fit(l, a)
+		if *boneSearch {
+			e.bonesSearch(l, a)
+		}
 		fmt.Printf("clip %v: %d tracks\n", e.name(c), a.Header.BoneCount)
+		if *detail {
+			h := a.Header
+			fmt.Printf("  header unk00 %#x unk02 %#x size %d hashes %d beats %d hashfloats %v\n", h.Unk00, h.Unk02, h.Size, h.HashesCount, h.BeatCount, h.HashFloats)
+		}
 		for _, s := range r.lines {
 			fmt.Println(s)
 		}
@@ -304,6 +376,7 @@ func main() {
 	boneF := flag.String("bone", "", "units whose .bones names a bone containing this, and whether their clips move it")
 	findF := flag.String("find", "", "clips whose name contains this (or tracks=N): track count, which tracks move")
 	flag.Parse()
+	unit.GuessUnmappedSkins = false // the probes compare the raw vertex bone indices
 	if *src == "" {
 		fmt.Fprintln(os.Stderr, "legacyanim: -src is required (game data folder or archive store)")
 		os.Exit(2)

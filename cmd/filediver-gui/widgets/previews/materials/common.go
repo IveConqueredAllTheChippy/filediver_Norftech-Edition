@@ -338,11 +338,14 @@ func NewTexture(name stingray.Hash, override stingray.FileID, target, filter uin
 }
 
 type Material interface {
+	Bakeable() bool
 	Delete(*glutils.TextureCache)
 	DrawTree(imgui.TreeNodeFlags, *imgui.Vec4, bool)
 	Generate() error
 	ID() stingray.FileID
 	AddTexture(Texture)
+	SetTextureLocation(int32, int32)
+	SetTextureSettings(int, uint32, stingray.FileID, bool)
 	ReleaseTextures(*glutils.TextureCache)
 	SetUniform(string, int32, any) error
 	GetUniform(string) int32
@@ -353,7 +356,9 @@ type Material interface {
 	SetShown(bool)
 	InitSettings(map[stingray.ThinHash][]float32, func(stingray.ThinHash) string)
 	Use() bool
+	UseBakeable() bool
 	Program() uint32
+	GetBakeable() Material
 	Textures() []Texture
 }
 

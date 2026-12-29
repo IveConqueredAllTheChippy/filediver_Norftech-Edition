@@ -280,7 +280,15 @@ const (
 )
 
 type AnimationPreview struct {
-	boneCount     uint32
+	boneCount uint32
+	// fork (FORK.md 119): trackOf[i] is the clip track that drives the unit's .bones entry
+	// i (-1: none, rest pose) when the clip was made for a sibling skeleton; nil: track i
+	trackOf []int
+	// fork (FORK.md 123): keySpace[i] is the node whose space the clip keys node i in, when
+	// that is not the node's parent (-1: the parent). keySpaceDirty asks SampleMesh to work
+	// it out again.
+	keySpace      []int
+	keySpaceDirty bool
 	frameCount    uint32
 	duration      float32
 	sampleTime    float32
@@ -313,6 +321,7 @@ type AnimationPreview struct {
 	globals   []mgl32.Mat4 // fork: each node's transform in unit space at the last Sample (seats)
 	globalsOK bool
 	skinBinds []map[uint32]mgl32.Mat4 // fork: per skeleton map, its bind matrices by node
+	world     []mgl32.Mat4            // fork: each node's posed transform in SampleMesh, before offset
 }
 
 func (a *AnimationPreview) resetMatrices() {
@@ -413,6 +422,7 @@ func (a *AnimationPreview) LoadSkeleton(info *unit.Info, boneMap map[stingray.Th
 	for i := range remapped {
 		remapped[i].Slot = slots[i]
 		remapped[i].Bone.Index = info.Bones[i].Index
+		remapped[i].Bone.ParentIndex = info.Bones[i].ParentIndex
 		remapped[i].Bone.Matrix = info.Bones[i].Matrix
 		remapped[i].InvRest = info.Bones[i].Matrix.Inv()
 		remapped[i].Bone.Transform = info.Bones[i].Transform
@@ -431,6 +441,7 @@ func (a *AnimationPreview) LoadSkeleton(info *unit.Info, boneMap map[stingray.Th
 		}
 	}
 	a.skeleton = remapped
+	a.keySpaceDirty = true
 }
 
 func (a *AnimationPreview) Update() {
@@ -466,17 +477,28 @@ func (a *AnimationPreview) SampleMesh(hash stingray.Hash, offset mgl32.Mat4, ski
 		}
 		return toReturn
 	}
-	for idx, bone := range a.skeleton {
-		a.updateBone(hash, int32(idx), int32(bone.TargetIndex))
+	if a.keySpaceDirty {
+		a.findKeySpaces()
+	}
+	for idx := range a.skeleton {
+		a.updateBone(hash, int32(idx), int32(a.trackFor(idx)))
 	}
 
+	if len(a.world) != len(a.skeleton) {
+		a.world = make([]mgl32.Mat4, len(a.skeleton))
+	}
 	var recurse func(int, mgl32.Mat4)
 	recurse = func(idx int, parentTransform mgl32.Mat4) {
 		if idx >= len(a.skeleton) {
 			return
 		}
 		curr := a.skeleton[idx]
+		if idx < len(a.keySpace) && a.keySpace[idx] >= 0 {
+			// keyed in an ancestor's space: that ancestor was posed first (depth first)
+			parentTransform = a.world[a.keySpace[idx]]
+		}
 		globalTransform := parentTransform.Mul4(curr.LocalTransform)
+		a.world[idx] = globalTransform
 		if idx < len(a.globals) {
 			a.globals[idx] = offset.Mul4(globalTransform)
 		}
@@ -502,8 +524,17 @@ func (a *AnimationPreview) SampleMesh(hash stingray.Hash, offset mgl32.Mat4, ski
 	return a.boneMatrices
 }
 
+// SetTrackRemap makes the loaded clip drive .bones entry i with track trackOf[i] (-1 keeps
+// the rest pose). Load clears it.
+func (a *AnimationPreview) SetTrackRemap(trackOf []int) {
+	a.trackOf = trackOf
+	a.keySpaceDirty = true
+}
+
 func (a *AnimationPreview) Load(info *animation.Animation, name stingray.FileID) {
 	a.blend = nil
+	a.trackOf = nil
+	a.keySpaceDirty = true
 	a.animationName = name.Name
 	a.translations = make(map[uint32]translationChannel)
 	a.rotations = make(map[uint32]rotationChannel)
@@ -671,7 +702,7 @@ func (a *AnimationPreview) drawPreviewHeader() {
 	imutils.Textf("Duration: %.2f seconds", a.duration)
 	imutils.Textf("Number of bones: %v", a.boneCount)
 	imutils.Textf("Number of keyframes: %v", a.frameCount)
-	imutils.Textcf(imgui.NewVec4(1.0, 1.0, 1.0, 0.5), "To preview an animation on a model, load a unit file and click the \"Show Animation Selector\" button, then select an animation from the list.")
+	imutils.Textcf(imgui.NewVec4(1.0, 1.0, 1.0, 0.5), "To preview an animation on a model, load a unit file and click the \"Show Animations\" (running figure) button, then select an animation from the list.")
 }
 
 func (a *AnimationPreview) Draw(name string) {
@@ -689,7 +720,7 @@ func (a *AnimationPreview) Draw(name string) {
 		a.reloaded = false
 		implot.SetNextAxesToFit()
 	}
-	if implot.BeginPlotV("##Keyframes", imgui.NewVec2(-1.0, 0.0), implot.FlagsNoBoxSelect) {
+	if implot.BeginPlotV("##Keyframes", imgui.NewVec2(-1.0, -imutils.CheckboxHeight()), implot.FlagsNoBoxSelect) {
 		implot.SetupAxesLimits(0.0, float64(a.duration), -10.0, 10.0)
 		implot.SetupLegendV(implot.LocationWest, implot.LegendFlagsOutside)
 		implot.SetupAxisV(implot.AxisX1, "", implot.AxisFlagsLockMin)
@@ -704,18 +735,29 @@ func (a *AnimationPreview) Draw(name string) {
 		inputMap.SetPan(imgui.MouseButtonMiddle)
 
 		if a.displayMode == AnimationController {
+			style := implot.GetCurrentContext().Style()
 			drawList := implot.GetPlotDrawList()
 			// Draw current time on plot
 			cursorL := implot.PlotToPixelsdouble(float64(a.sampleTime), 0.0).X
 			cursorR := implot.PlotToPixelsdouble(float64(a.sampleTime), 0.0).X + 2.0
 			cursorT := implot.GetPlotPos().Y
 			cursorB := implot.GetPlotSize().Y + cursorT
+			cursorPlotColor := imgui.ColorConvertFloat4ToU32(
+				imgui.NewVec4(1.0, 0.5, 0.5, 0.25),
+			)
+			cursorTopColor := imgui.ColorConvertFloat4ToU32(
+				imgui.NewVec4(1.0, 0.5, 0.5, 0.75),
+			)
 			drawList.AddRectFilled(
 				imgui.NewVec2(cursorL, cursorT),
 				imgui.NewVec2(cursorR, cursorB),
-				imgui.ColorConvertFloat4ToU32(
-					imgui.NewVec4(1.0, 0.5, 0.5, 0.25),
-				),
+				cursorPlotColor,
+			)
+			drawList.AddTriangleFilled(
+				imgui.NewVec2(cursorL-(style.PlotPadding().X*0.4), cursorT-(style.PlotPadding().Y*0.75)),
+				imgui.NewVec2(cursorR+(style.PlotPadding().X*0.4), cursorT-(style.PlotPadding().Y*0.75)),
+				imgui.NewVec2((cursorL+cursorR)/2.0, cursorT),
+				cursorTopColor,
 			)
 		}
 		specX := implot.NewSpec()

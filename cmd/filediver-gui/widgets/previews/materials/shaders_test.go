@@ -244,6 +244,37 @@ func TestLut(t *testing.T) {
 	}
 }
 
+func TestLutBake(t *testing.T) {
+	fs := &bakeFS{
+		FS: unitPreviewShaderCode,
+	}
+	shaders, err := CreateProgramFromSources(fs, lutShaderSources...)
+	if err != nil {
+		t.Errorf("Failed to create lut bake sources: %v", err)
+	}
+	for _, shader := range shaders {
+		err := shader.validate()
+		if err != nil {
+			t.Errorf("Failed to validate lut bake %v shader: %v", shader.stage, err)
+		}
+	}
+}
+
+// fork (FORK.md 138)
+func TestSkin(t *testing.T) {
+	for name, fsys := range map[string]fs.FS{"skin": unitPreviewShaderCode, "skin bake": &bakeFS{FS: unitPreviewShaderCode}} {
+		shaders, err := CreateProgramFromSources(fsys, skinShaderSources...)
+		if err != nil {
+			t.Errorf("Failed to create %v sources: %v", name, err)
+		}
+		for _, shader := range shaders {
+			if err := shader.validate(); err != nil {
+				t.Errorf("Failed to validate %v %v shader: %v", name, shader.stage, err)
+			}
+		}
+	}
+}
+
 func TestRock(t *testing.T) {
 	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, rockShaderSources...)
 	if err != nil {

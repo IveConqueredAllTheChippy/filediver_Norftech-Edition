@@ -13,6 +13,7 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"flag"
@@ -39,6 +40,7 @@ import (
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
+	"github.com/xypwn/filediver/stingray/unit"
 )
 
 func main() {
@@ -73,9 +75,16 @@ func main() {
 	noPacked := flag.Bool("nopacked", false, "draw the packed PBR families (FORK.md 113) with the old plain fallback, for before/after pictures")
 	cacheDir := flag.String("cachedir", "", "full load (no -light): use this cache folder, as the GUI does (archived builds get their own, FORK.md 118)")
 	openTime := flag.Bool("opentime", false, "only open the game data, print how long it took (OPEN line) and exit")
+	animScan := flag.Bool("animscan", false, "no rendering: play every unit's state machine clips on its meshes on the CPU and print how far mesh edges stretch (ANIMUNIT / ANIM lines, FORK.md 121)")
+	animNoFix := flag.Bool("nofix", false, "with -animscan: score the drawing without the FORK 119 fixes (no guessed skins, no sibling retarget), to calibrate")
+	animUsers := flag.Int("users", 2, "with -animscan: play each clip on at most this many of the units that play it (state machine users, else the unit of its folder, as the Animations window's Play on list)")
+	animSamples := flag.Int("samples", 9, "with -animscan: sample times per clip")
 	smCheckFlag := flag.Bool("smcheck", false, "no rendering: export every state machine to JSON and Blender drivers, print the failures")
 	texProbeFlag := flag.Bool("texprobe", false, "no rendering: with -only, print each material texture's format and channel min/mean/max (TEX lines)")
 	matSurvey := flag.Bool("matsurvey", false, "no rendering: list the material families (base shaders) the preview draws with its plain fallback, by how many units use them (FORK.md 95 sweep)")
+	flag.StringVar(&previews.HarnessBakeDir, "bake", "", "with -kits: also bake each kit's textures (colour, normal, AO/roughness/metal) into <dir>/<kit id>")
+	flag.BoolVar(&previews.HarnessBakeFlip, "bakeflip", false, "with -bake: bake the back of the faces (capes: the outside)")
+	skinTone := flag.Int("skintone", 0, "skin tone of armour with bare skin, 0 = the default (FORK.md 138)")
 	flag.Parse()
 	if *out != "" {
 		if err := os.MkdirAll(*out, 0o777); err != nil {
@@ -176,6 +185,97 @@ func main() {
 		smCheck(ids, getResource, a.LookupHash)
 		os.Exit(0)
 	}
+	if *animScan {
+		if *animNoFix {
+			unit.GuessUnmappedSkins = false
+			previews.AnimScanNoRetarget = true
+		}
+		start := time.Now()
+		// clip first (FORK.md 121): every animation file of the build is played on the units
+		// that play it, so a clip no state machine lists is still tested
+		byClip := map[stingray.Hash][]stingray.Hash{}
+		var allUnits []stingray.Hash
+		for id := range a.DataDir.Files {
+			if id.Type == stingray.Sum("unit") {
+				allUnits = append(allUnits, id.Name)
+			}
+		}
+		slices.SortFunc(allUnits, stingray.Hash.Cmp)
+		for _, u := range allUnits {
+			data, ok, err := getResource(stingray.NewFileID(u, stingray.Sum("unit")), stingray.DataMain)
+			if err != nil || !ok {
+				continue
+			}
+			info, err := unit.LoadInfo(bytes.NewReader(data))
+			if err != nil || info.BonesHash.Value == 0 {
+				continue
+			}
+			for _, c := range previews.StateMachineClips(info.StateMachine, getResource) {
+				byClip[c] = append(byClip[c], u)
+			}
+		}
+		var clips []stingray.Hash
+		for id := range a.DataDir.Files {
+			if id.Type == stingray.Sum("animation") && (*match == "" || strings.Contains(a.LookupHash(id.Name), *match) || slices.ContainsFunc(byClip[id.Name], func(u stingray.Hash) bool { return strings.Contains(a.LookupHash(u), *match) })) {
+				clips = append(clips, id.Name)
+			}
+		}
+		slices.SortFunc(clips, stingray.Hash.Cmp)
+		if *part != "" {
+			var i, n int
+			fmt.Sscanf(*part, "%d/%d", &i, &n)
+			clips = clips[len(clips)*i/n : len(clips)*(i+1)/n]
+		}
+		byUnit := map[stingray.Hash][]stingray.Hash{}
+		noUser := 0
+		for _, c := range clips {
+			users := slices.Clone(byClip[c])
+			if g := folderUnit(a.LookupHash(c), a.DataDir); g.Value != 0 {
+				if i := slices.Index(users, g); i > 0 {
+					users[0], users[i] = users[i], users[0]
+				} else if i < 0 {
+					users = append([]stingray.Hash{g}, users...)
+				}
+			}
+			if len(users) == 0 {
+				noUser++
+				fmt.Printf("NOUSER\t%v\n", a.LookupHash(c))
+				continue
+			}
+			for _, u := range users[:min(len(users), max(*animUsers, 1))] {
+				byUnit[u] = append(byUnit[u], c)
+			}
+		}
+		units = units[:0]
+		for u := range byUnit {
+			units = append(units, u)
+		}
+		slices.SortFunc(units, stingray.Hash.Cmp)
+		fmt.Printf("ANIMPLAN\t%d clips\t%d without a unit\t%d units\n", len(clips), noUser, len(units))
+		scanned, bad := 0, 0
+		for _, id := range units {
+			r := previews.ScanUnitAnimations(id, getResource, a.LookupHash, a.LookupThinHash, *animSamples, byUnit[id])
+			if r.Err != "" {
+				continue
+			}
+			scanned++
+			worst, worstStreaks, broken := 0.0, 0, 0
+			for _, c := range r.Clips {
+				worst = max(worst, c.Stretched)
+				worstStreaks = max(worstStreaks, c.Streaks)
+				if c.Torn() {
+					broken++
+				}
+				fmt.Printf("ANIM\t%v\t%v\t%.5f\t%.2f\t%.3f\t%.2f\t%d/%d\t%v\t%v\t%v\t%s\t%d\t%v\t%v\t%d\n", a.LookupHash(id), a.LookupHash(c.Clip), c.Stretched, c.MaxRatio, c.Growth, c.At, c.Tracks, c.Bones, c.Retarget, c.Additive, c.NaN, c.Err, c.Streaks, c.Extra, c.Verdict(), c.KeySpaced)
+			}
+			if broken > 0 {
+				bad++
+			}
+			fmt.Printf("ANIMUNIT\t%v\t%v\tmeshes %d\tverts %d\tclips %d\tworst %.4f\tmapless %v\ttrack mismatch %d\tstreaks %d\ttorn %d\n", id, a.LookupHash(id), r.Meshes, r.Vertices, len(r.Clips), worst, r.MaplessSkin, r.TrackMismatch, worstStreaks, broken)
+		}
+		fmt.Printf("ANIMSCANNED\t%d units\t%d with a torn clip\t%v\n", scanned, bad, time.Since(start).Round(time.Millisecond))
+		os.Exit(0)
+	}
 	if *texProbeFlag {
 		texProbe(units, getResource, a.LookupHash, a.LookupThinHash)
 		os.Exit(0)
@@ -237,6 +337,7 @@ func main() {
 				if err != nil {
 					return err
 				}
+				th.HarnessSetSkinTone(*skinTone)
 			}
 			if *armorSet != 0 {
 				pix, size, err := th.HarnessRenderArmorSet(uint32(*armorSet), *match)
@@ -611,4 +712,27 @@ func renderFiles(th *previews.UnitThumbnails, a *app.App, types, match, out stri
 		fmt.Printf("RESULT\t%v\t%v\t%v.%v\t%v\t%v\n", id.Name, kind, a.LookupHash(id.Name), a.LookupHash(id.Type), detail, time.Since(start).Round(time.Millisecond))
 	}
 	fmt.Printf("SUMMARY\t%v files\t%v\n", len(ids), counts)
+}
+
+// folderUnit is the unit an animation's folder belongs to, as the Animations window guesses
+// it: <dir>/<last folder name>.unit for a clip under <dir>/animation...; zero if none.
+func folderUnit(clipPath string, dd *stingray.DataDir) stingray.Hash {
+	p := strings.ToLower(strings.ReplaceAll(clipPath, "\\", "/"))
+	i := strings.Index(p, "/animation")
+	if i <= 0 {
+		return stingray.Hash{}
+	}
+	dir := p[:i+1]
+	j := strings.LastIndex(dir[:len(dir)-1], "/")
+	if j < 0 {
+		return stingray.Hash{}
+	}
+	cand := stingray.Sum(dir + dir[j+1:len(dir)-1])
+	if _, ok := dd.Files[stingray.NewFileID(cand, stingray.Sum("unit"))]; ok {
+		return cand
+	}
+	if strings.HasPrefix(dir, "content/fac_helldivers/cha_avatar/") {
+		return stingray.Sum("content/fac_helldivers/cha_avatar/avatar_helldiver")
+	}
+	return stingray.Hash{}
 }

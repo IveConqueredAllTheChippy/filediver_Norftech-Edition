@@ -179,6 +179,7 @@ const (
 	ItemPosition          MeshLayoutItemType = 0
 	ItemNormal            MeshLayoutItemType = 1
 	ItemTangent           MeshLayoutItemType = 2
+	ItemBitangent         MeshLayoutItemType = 3
 	ItemUVCoords          MeshLayoutItemType = 4
 	ItemColor             MeshLayoutItemType = 5
 	ItemBoneIdx           MeshLayoutItemType = 6
@@ -739,7 +740,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 					mesh.Normals = append(mesh.Normals, normal)
 					mesh.Tangents = append(mesh.Tangents, tangent)
 					mesh.Bitangents = append(mesh.Bitangents, bitangent)
-				case 2, 3:
+				case ItemTangent, ItemBitangent:
 					if item.Format != FormatVec4F16 {
 						return Mesh{}, fmt.Errorf("expected type %d item to have format [4]float16, but got: %v", int(item.Type), item.Format)
 					}
@@ -890,7 +891,64 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 			mesh.Indices[grp] = append(mesh.Indices[grp], val+vertexOffsets[grp])
 		}
 	}
+	guessUnmappedSkin(&mesh, unitInfo, boneMap, skinSlots)
 	return mesh, nil
+}
+
+// GuessUnmappedSkins turns guessUnmappedSkin on (default). The animation scanner's
+// -nofix run turns it off to score the old drawing; legacyanim needs the raw indices.
+var GuessUnmappedSkins = true
+
+// guessUnmappedSkin gives the raw bone indices of a skinned mesh without a skeleton map of
+// its own (its unit has none at all, FORK.md 119, or does not list the mesh, FORK.md 122)
+// the nodes GuessSkinNodes picks. Only a mesh with at least minGuessedBones distinct
+// indices counts as skinned; a rigid prop keeps its raw indices, as before.
+func guessUnmappedSkin(mesh *Mesh, unitInfo *Info, boneMap map[stingray.ThinHash]uint8, skinSlots []int) {
+	const minGuessedBones = 4
+	if mi := mesh.Info.Header.SkeletonMapIdx; mi >= 0 && int(mi) < len(unitInfo.SkeletonMaps) {
+		return // remapped by its own skeleton map
+	}
+	if !GuessUnmappedSkins || len(mesh.BoneIndices) == 0 || len(mesh.BoneIndices[0]) == 0 || len(mesh.BoneWeights) == 0 {
+		return
+	}
+	distinct := map[uint8]bool{}
+	for _, bi := range mesh.BoneIndices[0] {
+		for _, b := range bi {
+			distinct[b] = true
+		}
+		if len(distinct) >= minGuessedBones {
+			break
+		}
+	}
+	if len(distinct) < minGuessedBones {
+		return
+	}
+	placed := mesh.Positions
+	if t := int(mesh.Info.Header.TransformIdx); t > 0 && t < len(unitInfo.Bones) {
+		m := unitInfo.Bones[t].Matrix
+		placed = make([][3]float32, len(mesh.Positions))
+		for i, p := range mesh.Positions {
+			placed[i] = m.Mul4x1(mgl32.Vec3(p).Vec4(1)).Vec3()
+		}
+	}
+	guess := GuessSkinNodes(unitInfo, boneMap, placed, mesh.BoneIndices[0], mesh.BoneWeights)
+	if len(guess) == 0 {
+		return
+	}
+	for layer := range mesh.BoneIndices {
+		for v := range mesh.BoneIndices[layer] {
+			for c, raw := range mesh.BoneIndices[layer][v] {
+				node, ok := guess[raw]
+				if !ok {
+					continue
+				}
+				if node < len(skinSlots) {
+					node = skinSlots[node]
+				}
+				mesh.BoneIndices[layer][v][c] = uint8(min(node, 255))
+			}
+		}
+	}
 }
 
 func LoadTerrain(terrainInfo TerrainInfo) (Mesh, error) {
@@ -1517,9 +1575,9 @@ func readVec4F16(r io.Reader) (v mgl32.Vec4, err error) {
 
 func setTangentItem(mesh *Mesh, typ MeshLayoutItemType, v mgl32.Vec4) {
 	switch {
-	case typ == 2 && len(mesh.Tangents) > 0:
+	case typ == ItemTangent && len(mesh.Tangents) > 0:
 		mesh.Tangents[len(mesh.Tangents)-1] = v
-	case typ == 3 && len(mesh.Bitangents) > 0:
+	case typ == ItemBitangent && len(mesh.Bitangents) > 0:
 		mesh.Bitangents[len(mesh.Bitangents)-1] = v.Vec3()
 	}
 }

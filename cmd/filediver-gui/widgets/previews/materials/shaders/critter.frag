@@ -14,6 +14,7 @@
 // alpha. Jellyfish shader (has "emissive"): the data texture's blue is the body mask, drawn
 // as a cool glow.
 
+#include "utils.frag"
 #include "lighting.frag"
 
 out vec4 fragColor;

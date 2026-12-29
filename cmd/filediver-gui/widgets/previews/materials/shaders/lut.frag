@@ -1,15 +1,13 @@
 #version 430 core
 
+#include "utils.frag"
 #include "lighting.frag"
 
 out vec4 fragColor;
 
-in vec3 fragPosition;
 in vec2 fragUV0;
 in vec2 fragUV1;
 in vec2 fragUV2;
-in mat3 dbg_fragTBN;
-in mat3 dbg_fragITBN;
 
 uniform sampler2D decal_sheet;
 uniform sampler2DArray composite_array;
@@ -187,8 +185,6 @@ uint getMaterialLutRow() {
 }
 
 void main() {
-    float detail_tile_factor_mult = 1.0;
-
     vec4 base_data_sample = texture(base_data, fragUV0);
     vec3 normal = vec3(base_data_sample.xy * 2.0 - 1.0, 0);
     normal.z = reconstructNormalZ(normal.xy);
@@ -284,7 +280,7 @@ void main() {
     material_detailing_xy.zw = base_data_sample.wz * vec2(1, -0.4) + vec2(-0.5, 0.4);
     // r15.z
     float detail_roughness = clamp(dot(lut_4, material_detailing_xy) + detail_layer.w, 0.0, 1.0);
-    
+
     vec4 scaled_lut_3 = vec4(lut_3.xy * max((base_data_roughness - 0.5) * lut_3.z, 0.0) * 4, 0.0, 0.0);
     lut_3 = lut_3 + scaled_lut_3;
     vec4 modified_material_detail_tiling = material_detailing_xy;
@@ -383,7 +379,7 @@ void main() {
     if(use_decals && decal_range.x && decal_range.y) {
         vec4 decal_sheet_size = vec4(textureSize(decal_sheet, 0).xy, 0, 0);
         decal_sheet_size.zw = max(decal_sheet_size.xy, vec2(1.0));
-        
+
         // note: spelled as "decal_normal_intentity" in files
         float decal_normal_intensity = decal_normal_intentity;
         float decal_id_val = max(floor(decal_id + 0.5), 0.0);
@@ -521,5 +517,5 @@ void main() {
     normal_modified = normalize(normal_modified);
 
     // perform basic lighting calcs
-    fragColor = calculateLighting(base_color, roughness, detail_metallic, 0.0, base_data_sample.z, normal_modified, 1.2, 1.0);
+    fragColor = calculateLighting(vec4(base_color.xyz, 1.0), roughness, detail_metallic, 0.0, base_data_sample.z, normal_modified, 1.2, 1.0);
 }

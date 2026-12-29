@@ -58,8 +58,10 @@ type kitAssemblerWindow struct {
 	hideCape      bool                   // FORK.md 97: "Show cape" off
 	capeKit       stingray.Hash          // FORK.md 98: archive of the cape kit picked for the cape's colours (zero: the set's own)
 	capeKits      []datalib.ArmorSet     // FORK.md 98: cape kits of the build, by name
-	mix           kitMix                 // FORK.md 99: Mix and match tab
 	hd1Perks      map[stingray.Hash]bool // FORK.md 128: perks shown on Helldivers 1 kits
+	skinTone      int                    // FORK.md 138: skin tone picked for bare skin, 0 = the default
+	skinUnits     map[stingray.Hash]bool // FORK.md 138: whether a piece shows bare skin (read once per build)
+	mix           kitMix                 // FORK.md 99: Mix and match tab
 	status        string
 	lastActive    stingray.FileID
 
@@ -301,6 +303,7 @@ func (a *guiApp) drawKitAssemblerWindow() {
 	w := &a.kitAssembler
 	if w.builtFor != gd {
 		w.builtFor = gd
+		w.skinUnits = map[stingray.Hash]bool{}
 		w.built, w.mounted.built = false, false
 		w.srcLabel, w.src, w.unitHits = "", nil, nil
 	}
@@ -478,7 +481,7 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 		kit := g.kit
 		if a.preview.ShowArmorSet(kit.Id.Value, kit.Archive) {
 			w.lastActive = a.preview.ActiveID()
-			w.status = "Assembled " + g.name + " in Preview (Tree View shows the Any / Stocky / Slim groups)"
+			w.status = "Assembled " + g.name + " in Preview (Object Hierarchy shows the Any / Stocky / Slim groups)"
 		} else {
 			w.status = "Could not assemble this set"
 		}
@@ -493,6 +496,7 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 	}
 	imgui.SetItemTooltip("Take this set's armour and helmet into the Mix and match tab, to swap pieces from other sets")
 	a.drawCapePicker(gd, w) // fills the line: the export button goes on the next one
+	a.drawSkinTonePicker(w, g.kits)
 	if imgui.Button(fnt.I.FileExport + " Select set files for export") {
 		if a.isHD1() {
 			g = w.hd1ExportGroup(gd, g) // FORK.md 128

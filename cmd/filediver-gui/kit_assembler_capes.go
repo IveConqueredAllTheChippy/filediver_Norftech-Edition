@@ -28,9 +28,9 @@ func (a *guiApp) drawCapeToggle(w *kitAssemblerWindow) {
 		a.preview.Unit().SetCapeShown(show)
 	}
 	if a.isHD1() {
-		imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Tree View).")
+		imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Object Hierarchy).")
 	} else {
-		imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Tree View).\nThe armour decides the cape's shape (most use medium_cape, a few shock_trooper_cape).")
+		imgui.SetItemTooltip("Show or hide the cape of the assembled kit (its own group in Object Hierarchy).\nThe armour decides the cape's shape (most use medium_cape, a few shock_trooper_cape).")
 	}
 }
 
@@ -221,6 +221,7 @@ func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
 	}
 	a.drawCapePicker(gd, w)
 	kits := m.kits(gd)
+	a.drawSkinTonePicker(w, kits)
 	a.drawCapeToggle(w) // usable before any kit is picked
 	imgui.SameLine()
 	imgui.BeginDisabledV(len(kits) == 0)
@@ -231,7 +232,7 @@ func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
 		}
 		if a.preview.ShowKitMix(ids, kits[0].Archive) {
 			w.lastActive = a.preview.ActiveID()
-			m.status = "Assembled the mix in Preview (Tree View: Any / Stocky / Slim / Cape)"
+			m.status = "Assembled the mix in Preview (Object Hierarchy: Any / Stocky / Slim / Cape)"
 		} else {
 			m.status = "Could not assemble the mix"
 		}

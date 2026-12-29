@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
@@ -48,7 +49,7 @@ type textureData struct {
 
 func getTarget(slot string) uint32 {
 	switch slot {
-	case "customization_camo_tiler_array", "pattern_masks_array", "id_masks_array", "customization_material_detail_tiler_array", "surface_data_array", "snow_pnrb_array", "triplanar_detail_albedo", "triplanar_detail_data", "lut_color", "albedo_array", "normal_array":
+	case "customization_camo_tiler_array", "pattern_masks_array", "id_masks_array", "customization_material_detail_tiler_array", "surface_data_array", "snow_pnrb_array", "triplanar_detail_albedo", "triplanar_detail_data", "lut_color", "albedo_array", "normal_array", "color_roughness_lut":
 		return gl.TEXTURE_2D_ARRAY
 	}
 	return gl.TEXTURE_2D
@@ -72,6 +73,8 @@ type MaterialManager struct {
 	textureWaitGroup sync.WaitGroup
 	globalBlocks     map[string]*UniformBlock
 
+	skinTone int // fork (FORK.md 138): see SetSkinTone
+
 	entityInfo             *entity.Entity
 	assetGradingLut        []extr_entity.Vec4F16
 	assetGradingLutTexture uint32
@@ -79,7 +82,7 @@ type MaterialManager struct {
 
 	iblLutTexture uint32
 
-	detailerLoadState   DetailerLoadState
+	detailerLoadState   atomic.Uint32 // fork: a DetailerLoadState, set by the loading goroutine
 	detailerTextureData textureData
 
 	lookupThinHash func(stingray.ThinHash) string
@@ -388,7 +391,7 @@ func (ml *MaterialManager) addAssetGradingLut(material *BaseMaterial) error {
 	return nil
 }
 
-type DetailerLoadState uint8
+type DetailerLoadState = uint32
 
 const (
 	DetailerNotLoaded DetailerLoadState = iota
@@ -408,6 +411,7 @@ func (ml *MaterialManager) loadMaterialDetailer() {
 		return
 	}
 
+	ml.textureDataMutex.Lock()
 	if ml.textureData == nil {
 		ml.textureData = make(map[stingray.Hash]textureData)
 	}
@@ -416,14 +420,17 @@ func (ml *MaterialManager) loadMaterialDetailer() {
 		Name:    materialDetailerHash,
 		Targets: []uint32{target},
 	}
+	ml.textureDataMutex.Unlock()
 
-	ml.detailerLoadState = DetailerLoading
+	ml.detailerLoadState.Store(DetailerLoading)
 
 	textureLoader := ml.getTextureLoaderFunc(materialDetailerHash)
 	go func() {
 		textureLoader()
+		ml.textureDataMutex.Lock()
 		ml.detailerTextureData = ml.textureData[materialDetailerHash]
-		ml.detailerLoadState = DetailerLoaded
+		ml.textureDataMutex.Unlock()
+		ml.detailerLoadState.Store(DetailerLoaded)
 	}()
 }
 
@@ -451,9 +458,9 @@ func (ml *MaterialManager) uploadMaterialDetailer(data textureData) {
 	err := uploadStingrayTexture(texture.id, texture.target, data)
 	if err != nil {
 		ml.releaseMaterialDetailer()
-		ml.detailerLoadState = DetailerNotLoaded
+		ml.detailerLoadState.Store(DetailerNotLoaded)
 	} else {
-		ml.detailerLoadState = DetailerUploaded
+		ml.detailerLoadState.Store(DetailerUploaded)
 	}
 	// We can discard the texture data after uploading, so the garbage collector will reclaim the ~110MB of memory
 	ml.detailerTextureData = textureData{}
@@ -480,13 +487,13 @@ func (ml *MaterialManager) DumpTexturePNG(name stingray.Hash, path string) error
 // the manager is created) is decoded, then uploads it. Without this, a material created right after
 // start-up gets an empty array and the first draw fails. Used by the batch kit renderer.
 func (ml *MaterialManager) WaitMaterialDetailer() {
-	if ml.detailerLoadState == DetailerNotLoaded {
+	if ml.detailerLoadState.Load() == DetailerNotLoaded {
 		ml.loadMaterialDetailer()
 	}
-	for ml.detailerLoadState == DetailerLoading {
+	for ml.detailerLoadState.Load() == DetailerLoading {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if ml.detailerLoadState == DetailerLoaded {
+	if ml.detailerLoadState.Load() == DetailerLoaded {
 		ml.uploadMaterialDetailer(ml.detailerTextureData)
 	}
 }
@@ -621,7 +628,7 @@ func (ml *MaterialManager) loadMaterialTextureAsync(slotHash stingray.ThinHash, 
 
 	if ml.textureCache.Contains(overrideID, target) {
 		// Already loaded, so we don't need to reload the data
-		fmt.Printf("texture data already cached for %v.texture\n", ml.lookupHash(overrideID.Name))
+		fmt.Printf("texture data already cached for %v.texture in slot %v\n", ml.lookupHash(overrideID.Name), slot)
 		return
 	}
 
@@ -688,6 +695,9 @@ func (ml *MaterialManager) loadMaterialTexturesAsync(mat *material.Material, tex
 }
 
 func (ml *MaterialManager) FinalizeMaterialTextures(material Material) error {
+	if material == nil {
+		return nil
+	}
 	for idx, texture := range material.Textures() {
 		if texture.override == texture.previousOverride {
 			continue
@@ -729,6 +739,10 @@ func (ml *MaterialManager) FinalizeMaterialTextures(material Material) error {
 			}
 		}
 		gl.ProgramUniform1i(material.Program(), uniform, int32(idx))
+	}
+
+	if material.Bakeable() {
+		return ml.FinalizeMaterialTextures(material.GetBakeable())
 	}
 	return nil
 }
@@ -801,6 +815,13 @@ func (ml *MaterialManager) setupMaterialCommon(textureNames []string, previewMat
 }
 
 func (ml *MaterialManager) ReloadTextures(material Material, mat *material.Material) {
+	if material == nil {
+		return
+	}
+	if material.Bakeable() {
+		// fork: the bake copy holds its own list of the same textures
+		defer ml.ReloadTextures(material.GetBakeable(), mat)
+	}
 	for texIdx := range material.Textures() {
 		texture := material.Textures()[texIdx]
 		textureID := stingray.NewFileID(texture.name, stingray.Sum("texture"))
@@ -874,6 +895,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		}
 
 		ml.updateGlowFXMaterial(toReturn, mat)
+		return toReturn
+	}
+
+	if isSkinMaterial(mat) {
+		// fork (FORK.md 138): bare skin on armour, coloured by the skin tone table
+		toReturn, ok := existing.(*SkinMaterial)
+		if existing == nil || !ok {
+			toReturn = NewSkinMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateSkinMaterial(toReturn, mat)
 		return toReturn
 	}
 
@@ -1110,7 +1143,7 @@ func NewMaterialManager(getResource common.GetResourceFunc, getOverride func(sti
 		}
 	}()
 
-	ml.detailerLoadState = DetailerNotLoaded
+	ml.detailerLoadState.Store(DetailerNotLoaded)
 	ml.loadMaterialDetailer()
 
 	return ml

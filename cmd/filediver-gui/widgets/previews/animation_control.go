@@ -140,6 +140,7 @@ func (pv *UnitPreviewState) PlayAnimation(h stingray.Hash) error {
 	}
 	pv.animation.blend = nil
 	pv.animation.Load(info, stingray.NewFileID(h, ANIMATION))
+	pv.retargetSiblingClip(int(info.Header.BoneCount))
 	pv.animation.sampleTime = 0
 	pv.animation.play = true
 	pv.animation.restPose = false

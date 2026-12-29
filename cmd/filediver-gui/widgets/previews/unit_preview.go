@@ -6,13 +6,18 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"maps"
 	"math"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.3-core/gl"
@@ -193,8 +198,9 @@ type UnitPreviewState struct {
 
 	animation         *AnimationPreview
 	boneMap           map[stingray.ThinHash]uint8
-	forceAnimateRoot  bool     // fork: a clip was played on the root unit from the Animations window
-	riders            []*rider // fork: divers seated on the unit (animation_riders.go)
+	bonesHash         stingray.Hash // fork: the .bones boneMap came from (retargetSiblingClip)
+	forceAnimateRoot  bool          // fork: a clip was played on the root unit from the Animations window
+	riders            []*rider      // fork: divers seated on the unit (animation_riders.go)
 	riderAlias        map[stingray.FileID]stingray.FileID
 	stateMachine      *StateMachinePreview
 	stateMachineShown bool
@@ -273,6 +279,25 @@ type UnitPreviewState struct {
 	seeThroughStale  bool
 	seeThroughItems  []seeThroughItem
 
+	bakeColor        uint32
+	bakeNormal       uint32
+	bakeORM          uint32
+	bakeFBO          uint32
+	bakeRBO          uint32
+	bakeIdx          int
+	bakeJobs         int32
+	bakeJobsMax      int32
+	bakeError        error
+	bakeSaveError    error // fork: first file of this bake that could not be saved (bakeMutex)
+	bakedObjects     []bakeInfo
+	bakeNames        map[string]bool // fork: file names used in this bake
+	bakeResolution   uint32
+	bakeFlipFaces    bool
+	drawBakery       bool
+	bakeMutex        sync.Mutex
+	outDir           string
+	currentExportDir *string
+
 	armorSets                map[stingray.Hash]datalib.ArmorSet
 	hd1Dress                 hd1Dress // fork (FORK.md 128): what Helldivers 1 kits are assembled with
 	reloadKit                func()   // fork (FORK.md 128): assembles the shown kit again, if one is shown
@@ -300,6 +325,7 @@ func NewUnitPreview(
 	lookupHash func(stingray.Hash) string,
 	lookupThinHash func(stingray.ThinHash) string,
 	cfg *appconfig.Config,
+	outDir *string,
 ) (*UnitPreviewState, error) {
 	var err error
 
@@ -350,10 +376,28 @@ func NewUnitPreview(
 	pv.activeMeshListItem = -1
 	pv.hoveredMeshListItem = -1
 
+	gl.GenFramebuffers(1, &pv.bakeFBO)
+	gl.GenRenderbuffers(1, &pv.bakeRBO)
+	gl.GenTextures(1, &pv.bakeColor)
+	gl.GenTextures(1, &pv.bakeNormal)
+	gl.GenTextures(1, &pv.bakeORM)
+	pv.outDir = *outDir
+	pv.currentExportDir = outDir
+	pv.bakeResolution = 10
+	pv.bakeIdx = -1
+	pv.bakeJobsMax = 4
+	pv.bakeJobs = 0
+
 	return pv, nil
 }
 
 func (pv *UnitPreviewState) Delete() {
+	gl.DeleteTextures(1, &pv.bakeColor)
+	gl.DeleteTextures(1, &pv.bakeNormal)
+	gl.DeleteTextures(1, &pv.bakeORM)
+	gl.DeleteFramebuffers(1, &pv.bakeFBO)
+	gl.DeleteRenderbuffers(1, &pv.bakeRBO)
+
 	pv.fb.Delete()
 	pv.background.Delete()
 	pv.sky.Delete()
@@ -546,6 +590,7 @@ func overrideLUTMaterial(mat *material.Material, armorInfo *datalib.UnitData, ca
 	cape_nac := stingray.Sum("cape_nac").Thin()
 	id_masks_array := stingray.Sum("id_masks_array").Thin()
 	decal_scalar_fields := stingray.Sum("decal_scalar_fields").Thin()
+	cape_scalar_fields := stingray.Sum("cape_scalar_fields").Thin()
 	base_data := stingray.Sum("base_data").Thin()
 	decal_sheet := stingray.Sum("decal_sheet").Thin()
 	if _, contains := mat.Textures[material_lut]; contains && armorInfo.MaterialLut.Value != 0 {
@@ -586,6 +631,9 @@ func overrideLUTMaterial(mat *material.Material, armorInfo *datalib.UnitData, ca
 	if _, contains := mat.Textures[decal_scalar_fields]; contains && armorInfo.DecalScalarFields.Value != 0 {
 		mat.Textures[decal_scalar_fields] = armorInfo.DecalScalarFields
 	}
+	if _, contains := mat.Textures[cape_scalar_fields]; contains && armorInfo.DecalScalarFields.Value != 0 {
+		mat.Textures[cape_scalar_fields] = armorInfo.DecalScalarFields
+	}
 }
 
 func (pv *UnitPreviewState) finalizeObjectMaterials() error {
@@ -625,6 +673,12 @@ func loadMaterialInfo(getResource common.GetResourceFunc, materialID stingray.Fi
 	return mat, err
 }
 
+// sharedCapeUnits are the cape meshes that every cape kit's textures go on.
+var sharedCapeUnits = map[stingray.Hash]bool{
+	stingray.Sum("content/fac_helldivers/capes/medium_cape"):        true,
+	stingray.Sum("content/fac_helldivers/capes/shock_trooper_cape"): true,
+}
+
 func (pv *UnitPreviewState) getArmorInfo(name stingray.Hash) (armorInfo *datalib.UnitData) {
 	if pv.kitInfoOverride != nil {
 		// batch kit renderer: one kit at a time, its data applies to whatever unit is loaded (capes)
@@ -639,6 +693,12 @@ func (pv *UnitPreviewState) getArmorInfo(name stingray.Hash) (armorInfo *datalib
 			continue
 		}
 		value, contains := set.UnitMetadata[name]
+		if !contains && set.Type == datalib.KitCape && sharedCapeUnits[name] {
+			// A cape kit lists its data under the zero hash: it goes on the shared cape units
+			// (upstream lists both units in the kit instead, which our kit pictures and Kit
+			// Assembler would draw as two capes).
+			value, contains = set.UnitMetadata[stingray.Hash{}]
+		}
 		if !contains {
 			continue
 		}
@@ -688,7 +748,8 @@ func (pv *UnitPreviewState) Clear() {
 	pv.reloadKit = nil                  // fork (FORK.md 128)
 	pv.unitMasks = nil
 	pv.unitUdims = nil
-	pv.skyUnits = nil // fork: FORK.md 93
+	pv.bakedObjects, pv.bakeIdx, pv.bakeError = nil, -1, nil // fork: a running bake would look for meshes that are gone
+	pv.skyUnits = nil                                        // fork: FORK.md 93
 	pv.materialSwaps = nil
 	pv.skin = nil
 	for hash := range pv.nodes {
@@ -696,6 +757,7 @@ func (pv *UnitPreviewState) Clear() {
 	}
 	pv.ml.DeleteAssetGradingLut()
 	pv.boneMap = nil
+	pv.bonesHash = stingray.Hash{}
 	pv.forceAnimateRoot = false
 	pv.riders = nil
 	pv.asm = nil
@@ -1158,6 +1220,7 @@ func (pv *UnitPreviewState) loadBones(fileID stingray.Hash) error {
 		boneMap[hash] = uint8(idx)
 	}
 	pv.boneMap = boneMap
+	pv.bonesHash = fileID
 	return nil
 }
 
@@ -3230,25 +3293,63 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 	imgui.SameLine()
 	DrawViewportLookButton() // fork: lighting and background presets
 	imgui.SameLine()
-	if imgui.Checkbox(fnt.I.AllOut+" Auto-zoom", &pv.autoZoomEnabled) && pv.autoZoomEnabled {
-		pv.doAutoZoomNextFrame = true
+	imgui.BeginDisabledV(!pv.enableAnimation)
+	if imgui.Button(fnt.I.DirectionsRun) {
+		pv.stateMachineShown = !pv.stateMachineShown
 	}
-
-	imgui.SameLine()
-	imgui.BeginDisabledV(pv.numUdims <= 1)
-	label := "Visibility Masks Selection"
-	if pv.numUdims <= 1 || !pv.udimsSettingsShown {
-		label = "Show " + label
+	if !pv.enableAnimation {
+		imgui.SetItemTooltip("Animations can only be previewed on unit files or armor sets")
 	} else {
-		label = "Hide " + label
+		show := "Show"
+		if pv.stateMachineShown {
+			show = "Hide"
+		}
+		imgui.SetItemTooltip(show + " Animations")
 	}
-	if imgui.Button(label) {
+	imgui.EndDisabled()
+	imgui.SameLine()
+
+	if imgui.Button(fnt.I.AccountTree) {
+		pv.treeViewShown = !pv.treeViewShown
+	}
+	show := "Show"
+	if pv.treeViewShown {
+		show = "Hide"
+	}
+	imgui.SetItemTooltip(show + " Object Hierarchy")
+	imgui.SameLine()
+
+	imgui.BeginDisabledV(pv.numUdims <= 1)
+	if imgui.Button(fnt.I.FolderEye) {
 		pv.udimsSettingsShown = !pv.udimsSettingsShown
 	}
 	if pv.numUdims <= 1 {
 		imgui.SetItemTooltip("Unit has no visibility masks")
+	} else {
+		show := "Show"
+		if pv.udimsSettingsShown {
+			show = "Hide"
+		}
+		imgui.SetItemTooltip(show + " Visibility Masks")
 	}
 	imgui.EndDisabled()
+
+	imgui.SameLine()
+
+	if imgui.Button(fnt.I.OvenGen) {
+		pv.drawBakery = !pv.drawBakery
+	}
+	show = "Show"
+	if pv.drawBakery {
+		show = "Hide"
+	}
+	imgui.SetItemTooltip(show + " Bake Controls")
+	imgui.SameLine()
+
+	if imgui.Checkbox(fnt.I.AllOut+" Auto-zoom", &pv.autoZoomEnabled) && pv.autoZoomEnabled {
+		pv.doAutoZoomNextFrame = true
+	}
+
 	if !pv.udimsSettingsShown || !pv.udimsSettingsDrawn {
 		for i := range pv.udimsShown {
 			if pv.udimsSelected[i] {
@@ -3259,33 +3360,16 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		}
 	}
 
-	imgui.SameLine()
-	label = "Tree View"
-	if !pv.treeViewShown {
-		label = "Show " + label
-	} else {
-		label = "Hide " + label
-	}
-	if imgui.Button(label) {
-		pv.treeViewShown = !pv.treeViewShown
-	}
-
 	if pv.enableAnimation {
-		imgui.SameLine()
-		label = "Animation Selector"
-		if !pv.stateMachineShown {
-			label = "Show " + label
-		} else {
-			label = "Hide " + label
-		}
-		if imgui.Button(label) {
-			pv.stateMachineShown = !pv.stateMachineShown
-		}
 		pv.animation.Update()
 	}
 
 	if pv.animTime != -1 {
 		pv.animTime += 5 * imgui.CurrentIO().DeltaTime()
+	}
+
+	if pv.bakeIdx != -1 && pv.bakeError == nil {
+		pv.bakeError = pv.Bake()
 	}
 
 	// We sweep the textures here so we aren't modifying opengl state during a draw call
@@ -3420,6 +3504,300 @@ func (pv *UnitPreviewState) reapplyArmorMaterialsFor(keep func(stingray.Hash) bo
 	pv.finalizeObjectMaterials()
 }
 
+type bakeInfo struct {
+	file  stingray.FileID
+	mesh  string
+	group int
+	drawn bool
+}
+
+var bakeAttachments = []uint32{
+	gl.COLOR_ATTACHMENT0,
+	gl.COLOR_ATTACHMENT1,
+	gl.COLOR_ATTACHMENT2,
+}
+
+func (pv *UnitPreviewState) StartBake() {
+	pv.bakedObjects = make([]bakeInfo, 0)
+	for fileId := range pv.objects {
+		for mesh := range pv.objects[fileId] {
+			for matIdx := range pv.objects[fileId][mesh].materials {
+				if pv.objects[fileId][mesh].materials[matIdx].Bakeable() {
+					pv.bakedObjects = append(pv.bakedObjects, bakeInfo{
+						file:  fileId,
+						mesh:  mesh,
+						group: matIdx,
+						drawn: false,
+					})
+				}
+			}
+		}
+	}
+	// fork: a fixed order, or pieces that share a mesh name (bakeName) swap files between bakes
+	slices.SortFunc(pv.bakedObjects, func(a, b bakeInfo) int {
+		return cmp.Or(
+			strings.Compare(pv.lookupHash(a.file.Name), pv.lookupHash(b.file.Name)),
+			a.file.Cmp(b.file),
+			strings.Compare(a.mesh, b.mesh),
+			cmp.Compare(a.group, b.group),
+		)
+	})
+	pv.bakeIdx = 0
+	pv.bakeError = nil // fork: an error stopped every later bake too
+	pv.bakeMutex.Lock()
+	pv.bakeSaveError = nil
+	pv.bakeMutex.Unlock()
+	pv.bakeNames = make(map[string]bool)
+}
+
+// bakeName is the start of a baked file's name: mesh and group, with the unit's name in
+// front when an earlier file of this bake already has it (fork: the pieces of an armour set
+// share mesh names, and the later ones overwrote the earlier).
+func (pv *UnitPreviewState) bakeName(info bakeInfo) string {
+	name := fmt.Sprintf("%v_group%v", info.mesh, info.group)
+	if pv.bakeNames[name] {
+		name = filepath.Base(pv.lookupHash(info.file.Name)) + "_" + name
+	}
+	for base, n := name, 2; pv.bakeNames[name]; n++ {
+		name = fmt.Sprintf("%v_%v", base, n)
+	}
+	pv.bakeNames[name] = true
+	return name
+}
+
+// bakeState is how many files are still being saved, and the first one that failed.
+func (pv *UnitPreviewState) bakeState() (jobs int32, saveErr error) {
+	pv.bakeMutex.Lock()
+	defer pv.bakeMutex.Unlock()
+	return pv.bakeJobs, pv.bakeSaveError
+}
+
+func (pv *UnitPreviewState) Bake() error {
+	jobs, _ := pv.bakeState()
+	if pv.bakeIdx == -1 || pv.bakeIdx >= len(pv.bakedObjects) || jobs >= pv.bakeJobsMax {
+		return nil
+	}
+	info := pv.bakedObjects[pv.bakeIdx]
+	object, ok := pv.objects[info.file][info.mesh]
+	if !ok || info.group >= len(object.materials) || !object.materials[info.group].Bakeable() {
+		pv.bakeIdx++ // fork: the model changed since StartBake
+		return nil
+	}
+
+	var oldViewport [4]int32
+	gl.GetIntegerv(gl.VIEWPORT, &oldViewport[0])
+	depthTest := gl.IsEnabled(gl.DEPTH_TEST)
+	// fork: deferred, so an error or a skipped object does not leave the bake target bound
+	defer func() {
+		gl.FrontFace(gl.CW)
+		if depthTest {
+			gl.Enable(gl.DEPTH_TEST)
+		}
+		gl.BindTexture(gl.TEXTURE_2D, 0)
+		gl.BindVertexArray(0)
+		gl.BindRenderbuffer(gl.RENDERBUFFER, 0)
+		gl.BindFramebuffer(gl.FRAMEBUFFER, 0)
+		gl.Viewport(oldViewport[0], oldViewport[1], oldViewport[2], oldViewport[3])
+	}()
+
+	gl.BindFramebuffer(gl.FRAMEBUFFER, pv.bakeFBO)
+	gl.BindRenderbuffer(gl.RENDERBUFFER, pv.bakeRBO)
+	resolution := int32(math.Pow(2.0, float64(pv.bakeResolution)))
+	gl.RenderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, resolution, resolution)
+	gl.FramebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, pv.bakeRBO)
+
+	gl.DrawBuffers(3, &bakeAttachments[0])
+	gl.ClearColor(0.0, 0.0, 0.0, 0.0)
+	gl.Disable(gl.DEPTH_TEST)
+	if pv.bakeFlipFaces {
+		gl.FrontFace(gl.CCW)
+	}
+	gl.Viewport(0, 0, resolution, resolution)
+
+	gl.BindTexture(gl.TEXTURE_2D, pv.bakeColor)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, resolution, resolution, 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pv.bakeColor, 0)
+
+	gl.BindTexture(gl.TEXTURE_2D, pv.bakeNormal)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, resolution, resolution, 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, pv.bakeNormal, 0)
+
+	gl.BindTexture(gl.TEXTURE_2D, pv.bakeORM)
+	gl.TexImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, resolution, resolution, 0, gl.RGBA, gl.UNSIGNED_BYTE, nil)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+	gl.TexParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+	gl.FramebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, pv.bakeORM, 0)
+
+	if gl.CheckFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE {
+		return fmt.Errorf("baking object %v: framebuffer is incomplete", pv.bakeIdx)
+	}
+
+	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+	gl.BindVertexArray(pv.objects[info.file][info.mesh].vao)
+	if !pv.objects[info.file][info.mesh].materials[info.group].UseBakeable() {
+		return fmt.Errorf("baking %v: could not use its material", info.mesh)
+	}
+
+	if err := pv.objects[info.file][info.mesh].materials[info.group].SetUniform("model", 1, mgl32.Ident4()); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+		return err
+	}
+	if err := pv.objects[info.file][info.mesh].materials[info.group].SetUniform("viewPosition", 1, mgl32.Vec3{0.0, 0.0, 0.0}); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+		return err
+	}
+	if err := pv.objects[info.file][info.mesh].materials[info.group].SetUniform("udimShown[0]", 64, &pv.udimsShown[0]); err != nil && err != preview_mats.UNIFORM_NOT_FOUND {
+		return err
+	}
+
+	gl.BindBuffer(gl.ELEMENT_ARRAY_BUFFER, pv.objects[info.file][info.mesh].ibos[info.group])
+	gl.DrawElements(gl.TRIANGLES, pv.objects[info.file][info.mesh].numIndices[info.group], pv.objects[info.file][info.mesh].indexType[info.group], nil)
+
+	pv.bakedObjects[pv.bakeIdx].drawn = true
+
+	statusf := func(s string, a ...any) {}
+	warnf := func(s string, a ...any) { // fork: was silent
+		err := fmt.Errorf(s, a...)
+		fmt.Printf("[error] bake: %v\n", err)
+		pv.bakeMutex.Lock()
+		defer pv.bakeMutex.Unlock()
+		if pv.bakeSaveError == nil {
+			pv.bakeSaveError = err
+		}
+	}
+	done := func() {
+		pv.bakeMutex.Lock()
+		pv.bakeJobs -= 1
+		pv.bakeMutex.Unlock()
+	}
+	imgColor, imgNormal, imgORM := pv.CopyBakes(statusf, warnf)
+	pv.bakeMutex.Lock()
+	pv.bakeJobs += 1
+	pv.bakeMutex.Unlock()
+	go saveBakes(imgColor, imgNormal, imgORM, pv.outDir, pv.bakeName(info), statusf, warnf, done)
+
+	pv.bakeIdx += 1
+
+	return nil
+}
+
+func (pv *UnitPreviewState) CopyBakes(statusf, warnf func(string, ...any)) (imgColor, imgNormal, imgORM *image.NRGBA) {
+	gl.BindFramebuffer(gl.READ_FRAMEBUFFER, pv.bakeFBO)
+
+	obj := pv.bakedObjects[pv.bakeIdx]
+	statusf("Copying bake %v\n", pv.bakeIdx)
+	if !obj.drawn {
+		statusf("Skipping bake %v, not drawn\n", pv.bakeIdx)
+		return
+	}
+
+	resolution := int32(math.Pow(2.0, float64(pv.bakeResolution)))
+	imgColor = image.NewNRGBA(image.Rect(0, 0, int(resolution), int(resolution)))
+	imgNormal = image.NewNRGBA(image.Rect(0, 0, int(resolution), int(resolution)))
+	imgORM = image.NewNRGBA(image.Rect(0, 0, int(resolution), int(resolution)))
+
+	statusf("Output dir %v\n", pv.outDir)
+	gl.BindTexture(gl.TEXTURE_2D, pv.bakeColor)
+	gl.FramebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pv.bakeColor, 0)
+
+	gl.ReadPixels(0, 0, resolution, resolution, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(imgColor.Pix))
+
+	gl.BindTexture(gl.TEXTURE_2D, pv.bakeNormal)
+	gl.FramebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pv.bakeNormal, 0)
+
+	gl.ReadPixels(0, 0, resolution, resolution, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(imgNormal.Pix))
+
+	gl.BindTexture(gl.TEXTURE_2D, pv.bakeORM)
+	gl.FramebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pv.bakeORM, 0)
+
+	gl.ReadPixels(0, 0, resolution, resolution, gl.RGBA, gl.UNSIGNED_BYTE, gl.Ptr(imgORM.Pix))
+
+	statusf("Bake %v copied\n", pv.bakeIdx)
+	return
+}
+
+// HarnessBakeDir makes kit pictures also bake their textures there (gridharness -bake).
+var HarnessBakeDir string
+
+// HarnessBakeFlip bakes the other side of the faces (gridharness -bakeflip).
+var HarnessBakeFlip bool
+
+// harnessBake bakes everything loaded, waiting for the files, and returns how many parts it baked.
+func (pv *UnitPreviewState) harnessBake(dir string) (int, error) {
+	oldDir := pv.outDir
+	defer func() { pv.outDir = oldDir }()
+	pv.outDir = dir
+	pv.StartBake()
+	pv.bakeResolution = 9
+	pv.bakeFlipFaces = HarnessBakeFlip
+	for pv.bakeIdx < len(pv.bakedObjects) {
+		if err := pv.Bake(); err != nil {
+			return pv.bakeIdx, err
+		}
+	}
+	for {
+		jobs, err := pv.bakeState()
+		if jobs == 0 {
+			return len(pv.bakedObjects), err
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func createBakeFile(path string, buf bytes.Buffer, statusf, warnf func(string, ...any)) {
+	if err := os.MkdirAll(filepath.Dir(path), os.ModePerm); err != nil {
+		warnf("creating directory: %w", err)
+		return
+	}
+
+	statusf("Create file: %v\n", path)
+	out, err := os.Create(path)
+	if err != nil {
+		warnf("opening bake output: %w", err)
+		return
+	}
+	defer out.Close()
+	_, err = out.Write(buf.Bytes())
+	if err != nil {
+		warnf("writing bake output: %w", err)
+	}
+}
+
+func saveBakes(imgColor, imgNormal, imgORM *image.NRGBA, dir, name string, statusf, warnf func(string, ...any), done func()) {
+	defer done() // fork: a failed save kept its job slot
+	var buf bytes.Buffer
+	err := png.Encode(&buf, imgColor)
+	if err != nil {
+		warnf("encoding color png: %w", err)
+		return
+	}
+
+	path := filepath.Join(dir, fmt.Sprintf("%v_color.png", name))
+	createBakeFile(path, buf, statusf, warnf)
+	buf.Reset()
+
+	err = png.Encode(&buf, imgNormal)
+	if err != nil {
+		warnf("encoding normal png: %w", err)
+		return
+	}
+
+	path = filepath.Join(dir, fmt.Sprintf("%v_normal.png", name))
+	createBakeFile(path, buf, statusf, warnf)
+	buf.Reset()
+
+	err = png.Encode(&buf, imgORM)
+	if err != nil {
+		warnf("encoding orm png: %w", err)
+		return
+	}
+
+	path = filepath.Join(dir, fmt.Sprintf("%v_orm.png", name))
+	createBakeFile(path, buf, statusf, warnf)
+}
+
 func (pv *UnitPreviewState) DrawSettings() {
 	if pv.udimsSettingsShown && pv.numUdims > 1 {
 		pv.drawVisibilityMaskSelector()
@@ -3431,6 +3809,79 @@ func (pv *UnitPreviewState) DrawSettings() {
 		pv.drawAnimationSelector()
 		pv.drawKeyframes()
 	}
+	if pv.drawBakery {
+		pv.drawBakeControls()
+	}
+}
+
+func (pv *UnitPreviewState) drawBakeControls() {
+	if imgui.BeginV(fnt.I.OvenGen+" Texture Baking", &pv.drawBakery, imgui.WindowFlagsAlwaysAutoResize) {
+		buttonSize := imgui.FrameHeight()
+
+		jobs, saveErr := pv.bakeState()
+		// fork: a failed bake is over: keep the settings usable (a smaller resolution may work)
+		baking := pv.bakeIdx != -1 && pv.bakeIdx < len(pv.bakedObjects) && pv.bakeError == nil || jobs > 0
+		imgui.BeginDisabledV(baking)
+		imgui.BeginDisabledV(pv.outDir == *pv.currentExportDir)
+		if imgui.Button(fnt.I.Undo) {
+			pv.outDir = *pv.currentExportDir
+		}
+		imgui.SetItemTooltip("Reset")
+		imgui.EndDisabled()
+		imgui.SameLine()
+		imutils.FilePicker("Bake Directory", &pv.outDir, true)
+		imgui.BeginGroup()
+		imgui.PushIDStr("Texture Resolution")
+		imgui.SetNextItemWidth(max(1.0, imgui.CalcItemWidth()-(buttonSize+imgui.CurrentStyle().ItemInnerSpacing().X)*2))
+		value := int32(math.Pow(2.0, float64(pv.bakeResolution)))
+		imgui.InputIntV("", &value, 0, 0, imgui.InputTextFlagsReadOnly)
+		imgui.SameLineV(0, imgui.CurrentStyle().ItemInnerSpacing().X)
+		if imgui.ButtonV("-", imgui.NewVec2(buttonSize, buttonSize)) {
+			pv.bakeResolution = max(8, pv.bakeResolution-1)
+		}
+		imgui.SameLineV(0, imgui.CurrentStyle().ItemInnerSpacing().X)
+		if imgui.ButtonV("+", imgui.NewVec2(buttonSize, buttonSize)) {
+			pv.bakeResolution = min(13, pv.bakeResolution+1)
+		}
+		imgui.SameLineV(0, imgui.CurrentStyle().ItemInnerSpacing().X)
+		imgui.InternalTextEx("Texture Resolution" + fnt.I.Info)
+		imgui.PopID()
+		imgui.EndGroup()
+		imgui.SetItemTooltip("Note: high resolution combined with many bake jobs can cause crashes.\nUse fewer jobs to improve stability of large bakes.")
+		imgui.InputIntV("Bake Jobs", &pv.bakeJobsMax, 1, 1, imgui.InputTextFlagsNone)
+		pv.bakeJobsMax = min(max(1, pv.bakeJobsMax), 16)
+		imgui.Checkbox("Flip faces"+fnt.I.Info, &pv.bakeFlipFaces)
+		imgui.SetItemTooltip("Capes are double-sided, so you may need to toggle this to get the side you want to bake.")
+		imgui.EndDisabled()
+
+		imgui.Separator()
+		if pv.bakeIdx != -1 {
+			objectName := "Bake complete!"
+			progress := float32(1)
+			if pv.bakeIdx < len(pv.bakedObjects) {
+				progress = float32(pv.bakeIdx) / float32(len(pv.bakedObjects))
+				objectName = fmt.Sprintf("Baking %v.%v", filepath.Base(pv.lookupHash(pv.bakedObjects[pv.bakeIdx].file.Name)), pv.lookupHash(pv.bakedObjects[pv.bakeIdx].file.Type))
+			} else if jobs > 0 {
+				objectName = "Saving..."
+				progress = float32(pv.bakeJobsMax-jobs) / float32(pv.bakeJobsMax)
+			} else if len(pv.bakedObjects) == 0 {
+				objectName = "Nothing here can be baked"
+			}
+			label := fmt.Sprintf("(%v/%v) %v", min(pv.bakeIdx+1, len(pv.bakedObjects)), len(pv.bakedObjects), objectName)
+			imgui.ProgressBarV(progress, imgui.NewVec2(-math.SmallestNonzeroFloat32, 0.0), label)
+		}
+		if pv.bakeError != nil {
+			imutils.TextError(pv.bakeError)
+		} else if saveErr != nil {
+			imutils.TextError(saveErr)
+		}
+		imgui.BeginDisabledV(baking) // fork: a second bake would write the files still being saved
+		if imgui.Button("Bake") {
+			pv.StartBake()
+		}
+		imgui.EndDisabled()
+	}
+	imgui.End()
 }
 
 func cmpHashStringsGenerator(lookupHash func(stingray.Hash) string, nodes map[stingray.Hash]unitPreviewNode) func(a, b stingray.FileID) int {
@@ -3542,7 +3993,7 @@ func (pv *UnitPreviewState) drawNodeTree(curr unitPreviewNode, nodeId stingray.F
 
 func (pv *UnitPreviewState) drawTreeViewEditor() {
 	defer imgui.End()
-	if pv.treeViewDrawn = imgui.BeginV(fnt.I.Settings+" Tree View", &pv.treeViewShown, 0); !pv.treeViewDrawn {
+	if pv.treeViewDrawn = imgui.BeginV(fnt.I.AccountTree+" Object Hierarchy", &pv.treeViewShown, 0); !pv.treeViewDrawn {
 		return
 	}
 	pv.drawNodeTree(pv.root, pv.rootHash, pv.root.matrix)
@@ -3716,6 +4167,66 @@ func (pv *UnitPreviewState) loadAnimation(fileName stingray.Hash) error {
 		return fmt.Errorf("parsing %v.animation data: %v", pv.lookupHash(fileName), err)
 	}
 	pv.animation.Load(info, stingray.NewFileID(fileName, ANIMATION))
+	pv.retargetSiblingClip(int(info.Header.BoneCount))
+	return nil
+}
+
+// retargetSiblingClip handles a clip made for a sibling skeleton (fork, FORK.md 119). Clips
+// name no bones: track i drives .bones entry i of the skeleton the clip was made for. The
+// bridge crew share clips between generic_human (70 bones) and generic_human_female (69,
+// in another order), so a male clip shown on a female unit (pullup_activity/idle_02 on the
+// service technician) bent arms backwards and pulled the head up into a spike. When the
+// track count differs from the unit's .bones, look for a sibling .bones (the name with
+// "_female" added or taken off, or "_male" taken off) with that many entries and drive each
+// bone by the track of the same name.
+func (pv *UnitPreviewState) retargetSiblingClip(tracks int) {
+	if trackOf := siblingTrackRemap(pv.getResource, pv.lookupHash, pv.bonesHash, pv.boneMap, tracks); trackOf != nil {
+		pv.animation.SetTrackRemap(trackOf)
+	}
+}
+
+// siblingTrackRemap is retargetSiblingClip's lookup: nil when the clip fits boneMap or no
+// sibling .bones has its track count.
+func siblingTrackRemap(getResource common.GetResourceFunc, lookupHash func(stingray.Hash) string, bonesHash stingray.Hash, boneMap map[stingray.ThinHash]uint8, tracks int) []int {
+	if boneMap == nil || tracks == len(boneMap) || bonesHash.Value == 0 || getResource == nil || lookupHash == nil {
+		return nil
+	}
+	name := lookupHash(bonesHash)
+	if !strings.Contains(name, "/") {
+		return nil
+	}
+	var cands []string
+	if base, ok := strings.CutSuffix(name, "_female"); ok {
+		cands = append(cands, base, base+"_male")
+	} else if base, ok := strings.CutSuffix(name, "_male"); ok {
+		cands = append(cands, base, base+"_female")
+	} else {
+		cands = append(cands, name+"_female", name+"_male")
+	}
+	for _, c := range cands {
+		data, exists, err := getResource(stingray.NewFileID(stingray.Sum(c), stingray.Sum("bones")), stingray.DataMain)
+		if err != nil || !exists {
+			continue
+		}
+		src, err := bones.LoadBones(bytes.NewReader(data))
+		if err != nil || len(src.Hashes) != tracks {
+			continue
+		}
+		srcIdx := make(map[stingray.ThinHash]int, len(src.Hashes))
+		for j, h := range src.Hashes {
+			srcIdx[h] = j
+		}
+		trackOf := make([]int, len(boneMap))
+		for i := range trackOf {
+			trackOf[i] = -1
+		}
+		for h, i := range boneMap {
+			if j, ok := srcIdx[h]; ok && int(i) < len(trackOf) {
+				trackOf[i] = j
+			}
+		}
+		return trackOf
+	}
 	return nil
 }
 

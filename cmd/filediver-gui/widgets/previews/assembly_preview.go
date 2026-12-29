@@ -26,7 +26,7 @@ type AssemblyPart struct {
 	Unit       stingray.Hash
 	Parent     int               // index of the part it is mounted on; -1 for the base
 	AttachNode stingray.ThinHash // node of the parent unit it sits on (0: the parent's origin)
-	Label      string            // shown in the Tree View
+	Label      string            // shown in the Object Hierarchy
 	// MaterialSwaps replaces the unit's material in a slot (0: every slot), from the
 	// part entity's default material swaps (e.g. a walker variant's body paint).
 	MaterialSwaps map[stingray.ThinHash]stingray.Hash

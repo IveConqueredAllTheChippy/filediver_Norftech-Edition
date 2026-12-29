@@ -153,6 +153,10 @@ anti-cheat.
   the level around the camera, like the game (or as placed, or hidden), instead of big spheres in the middle
   of the map.
 - **Capes with their emblems** and colour fades, from each cape's own colour table.
+- **Bare skin on armour** (Predator, Jaguar, Hell-Bent, Twigsnapper, Beast of Prey) shows its real colour
+  instead of black, from the game's own skin tone table.
+- **Texture baking** (from upstream; the oven button above the preview): saves the colour, normal and
+  AO/roughness/metal of armour, helmets and capes as PNG.
 - **Ambient critters** (swamp bugs, alien dragonflies, jellyfish) draw half see-through with their glow.
 - **Fewer white or broken models**: screens, planets and props whose only picture is a generic texture,
   capes with correct UVs and colours, building colours and decals,
@@ -194,6 +198,7 @@ anti-cheat.
   opened build's own data.
 - **Capes**: assembled armour wears its cape (show or hide it), coloured by the set's own cape kit or any
   cape kit you pick; the cape kit's textures go with the set's export selection.
+- **Skin tone** picker for armour that shows bare skin.
 - **Mix and match**: put an armour, a helmet and a cape from different sets together, then assemble or
   export the mix.
 
@@ -207,6 +212,8 @@ anti-cheat.
 - With an animation file open, it lists the units that play it and plays it on one of them.
 - Clips of the 8.0.0 builds play correctly (hashed float tracks, the 91-bone diver skeleton, skinning with
   the skin's own bind pose: no more stretched "noodle" limbs), and Kit Assembler parts follow the clip.
+- Bridge crew clips fit male and female crew, units without skin data (the admiral) follow their bones, and
+  the Bile Titan's area attacks no longer tear its body.
 - Clips of the release-day builds play on the right bones too (the resupply and support weapon pods);
   `cmd/tools/legacyanim` checks a build's units for the two causes.
 

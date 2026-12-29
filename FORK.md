@@ -635,7 +635,7 @@ Then upstream master was merged in, and on top of that:
 
 97. **Kit Assembler: cape on/off**: an armour kit lists its cape mesh (`medium_cape`, or `shock_trooper_cape`
     for a few sets) as a cape-slot piece. Assembled kits now put cape-slot pieces in a "Cape" group of their own
-    (Tree View: Any / Stocky / Slim / Cape), and the Kit Assembler's "Show cape" checkbox hides or shows it at
+    (Object Hierarchy: Any / Stocky / Slim / Cape), and the Kit Assembler's "Show cape" checkbox hides or shows it at
     once; the choice holds for later assemblies. Only one kit's cape is loaded per assembly (the armour's
     first; two helmet kits list a cape too, which could put two capes on top of each other).
 
@@ -785,6 +785,55 @@ Then upstream master was merged in, and on top of that:
     27 s, cached 1.6 s). A cache is used only while the build's index file is unchanged; the 12
     most recently opened builds keep theirs (about 20 MB each), older ones are removed.
     gridharness `-cachedir DIR -opentime` times a load.
+119. **Bridge crew animations**: two causes of broken bridge-crew clips in the Preview (reported for
+    the admiral, the service technician and the logistics crew).
+    - The admiral (`cha_admiral_male`) lists no meshes and no skeleton maps in any build; his body
+      comes from the "ship" geometry group, which holds no skin data either. The raw vertex bone
+      indices picked unrelated bones and he burst into shards when a clip played. A skinned mesh
+      (4+ bone indices) of a unit with no skeleton maps now gets a guessed map: each index goes to
+      the .bones node whose bone lies closest to the vertices it weights most
+      (`unit.GuessSkinNodes`). Checked on the technician, who has real maps: 53 of 57 indices of
+      her main body right; the misses are neighbouring bones (elbow and forearm twist, boss and
+      hips), so the guess moves almost like the real thing.
+    - Clips name no bones: track i drives .bones entry i of the skeleton the clip was made for.
+      Male clips (generic_human, 70 bones) played on female crew (generic_human_female, 69, another
+      order) bent arms backwards and pulled the head into a spike. When a clip's track count
+      differs from the unit's .bones, the Preview looks for the sibling .bones (name with
+      `_female` added or taken off, or `_male` taken off) with that count and drives each bone by
+      the track of the same name. Works both ways (female clips on the admiral too).
+    `cmd/tools/legacyanim` prints the geometry group items, the raw bone indices with their nearest
+    nodes, the guess against real maps and a borrow test for map-less units.
+120. **Last names from the pre-release guesser run**: the GPU name guesser's run on the pre-release
+    names finished (78.8 h, 4,624 trillion guesses, 1,680 hits, all hash-checked). 96 of them were
+    not in Filediver yet: weapon and throwable materials, diver emote and armory pose clips, wound
+    painting object-space maps, space and objective effects.
+121. **Animation scanner**: gridharness `-animscan` plays every unit's state machine clips on its
+    drawn meshes (as the Preview picks them) at `-samples` times per clip, skins the vertices on the
+    CPU as the Preview's shader does and measures how far mesh edges stretch past their rest length
+    (ANIM line per unit and clip: share of edges over 2x, longest stretch, size growth, worst time,
+    track count against .bones, retargeted, additive, NaN; ANIMUNIT line per unit, with map-less
+    skins and track mismatches). Calibration: the admiral before FORK 119 tears 16% of his edges, after
+    it 0.1%; a deep crouch (welding) stretches about 2% at the knees and hips. `-nofix` scores the
+    drawing without the FORK 119 fixes. No window needed (runs before any rendering), so it also runs
+    as a Windows build. It works clip first, like the Animations window's Play on list: every
+    animation file of the build is played on up to `-users` units (the unit of its folder first, then
+    the units whose state machine plays it); clips with no such unit are listed (NOUSER). Besides the
+    share of edges over 2x it counts streaks, stretched edges longer than 5% of the unit's size; 10
+    or more mark a clip broken. The first version passed the Bile Titan's aoe attacks (a few huge
+    torn triangles, 2.9% of the edges, ten times any other titan clip). The verdict column reads
+    torn (300 streaks or more, over 5% of edges, or NaN), suspect (10 or more) or ok; seated and
+    deep-crouch clips stay under about 150, visible tears run from hundreds to thousands.
+122. **Meshes a unit does not list**: a geometry-group mesh missing from the unit's own mesh table
+    (generic_human's g_mannequin, generic_human_female's g_body_old) skinned with map 0, another
+    mesh's, and tore into shards on nearly every crew clip. It now gets the guessed skin of FORK 119.
+123. **Bones keyed in an ancestor's space**: the Bile Titan's six aoe attacks key its four upper legs
+    against root rather than their parent boss, so the legs stay planted while the body rises. Posed
+    under boss they flew about 9 m off and tore the torso into streaks (about 5,500 per clip in the
+    scanner). Nothing in the clip says so; the Preview now checks each track's first key: one that
+    misses its rest pose under the parent by more than 10 cm and fits it under an ancestor (up to
+    three levels up) within 1% is posed under that ancestor for the whole clip. The aoe clips scan
+    at 16 streaks, like the titan's other clips. legacyanim `-detail` prints these fits, `-dump`
+    writes the raw clip and .bones.
 125. **Helldivers 1**: Filediver opens the first Helldivers game (2015, Steam app 394510). Settings >
     Game switches between the two games and finds each in the Steam library; the CLI takes the game's
     folder with `-g`. The game is read only and has no tables, so what needs Helldivers 2's tables
@@ -824,7 +873,7 @@ Then upstream master was merged in, and on top of that:
     3xx cape, 4xx heavy armour, 5xx all terrain boots, each with the number in the game's list.
     Also for all units of Helldivers 1: meshes without a known name are drawn (the preview
     left them out next to named ones, so armours had no suit and turrets missed parts), decal boxes
-    and damaged versions start hidden (Tree View shows them), and surfaces seen from behind are lit.
+    and damaged versions start hidden (Object Hierarchy shows them), and surfaces seen from behind are lit.
 129. **Helldivers 1 diver animations**: every armour, helmet and cape of the first game plays the
      player character's 367 clips, in Preview, in the Animations window and in the model export (with
      "Enable animations"). The game animates an invisible stand-in and hangs the outfit onto it, so
@@ -852,6 +901,49 @@ Then upstream master was merged in, and on top of that:
     and detail maps, and snow laid on top are drawn. All material settings and textures have their names.
     Not drawn: cloaking, decay, pulsing, moving textures and ground that mixes several textures. Names:
     3,059 more files and 1,031 short names found by the guesser and in the game's shaders.
+135. **Upstream's newer names**: names from upstream Filediver that this fork did not have yet: 1,484
+    file and other 64-bit names, 3,229 numbered sound files and 1,073 thin names. 1,094 of them name
+    files of the 2026-12-08 build that had none; the rest came without the hash they were found for
+    (states, level objects, bones, other builds), so they are taken on trust. Found by Payton
+    Rogers (paytonrog; 685 and 376 of the first and third group) and Ryan Sims (ryanjsims; most of
+    the rest), from upstream master 5efb551, pull request #353 and two of ryanjsims' branches
+    (upstream's BSD-3-Clause licence).
+    Three file names of ours were chance matches and give way to upstream's: a tutorial dummy
+    projectile, a concrete damage decal and a Cyberstan extraction objective. Where two thin names
+    share one hash, the fork keeps the one it showed before. `addnames` now takes names with a colon
+    (`volumetric_clouds_raymarch:quality_high`).
+136. **Health data and broken sound files**: `HealthComponent` was one byte longer than the 8.0.0
+    tables, so an entity's health data could not be read (all 524 entities that have it); it now has the
+    table's size, and a test checks it. Only the entity dump tools read health this way; Game Stats was right already. Sound
+    banks and streams whose chunk sizes run past 4 GiB are refused as broken
+    instead of wrapping around (vefose's fix, upstream pull request #344, BSD-3-Clause).
+137. **Upstream master merged** (5efb5518, 44 commits by Ryan Sims, Darwin, xypwn, Payton Rogers and
+    vefose, BSD-3-Clause). New from it: **texture baking** (the oven button above the preview saves the
+    colour, normal and AO/roughness/metal of armour, helmets and capes as PNG), the new background task
+    code, locks around the shared texture data, the toolbar with icon buttons, the detail scale of armour
+    taken from the material, MP4 export on Linux. Kept ours where both had changed the same thing: the
+    lighting, the cape drawing (upstream's `cape_lut.frag` is not used), mesh picking, tangents per
+    vertex, how a cape kit lists its data. Changed in the baking code: a hidden or missing part no longer
+    stops the bake, pieces that share a mesh name get their own files, errors are shown, the bake copy of
+    a material is freed and follows texture overrides. Collars and water collectors are no longer hidden
+    as "collision" meshes. `gridharness -bake DIR` (and `-bakeflip`) bakes kits offline. Known limit:
+    values changed by hand in Material Settings are not in the bake.
+138. **Bare skin on armour**: the arms of PH-9 Predator, PH-56 Jaguar, IE-57 Hell-Bent, PH-202 Twigsnapper
+    and RS-40 Beast of Prey drew solid black, because the preview took a black dummy texture for the
+    skin's colour. Skin (base shader `skin_human_simple`) now takes it from the game's own table
+    (`color_roughness_lut`, one layer per skin tone) with normal map, gloss and occlusion. Previews and
+    tiles show the files' default, the first tone; the Kit Assembler has a **Skin tone** picker for these
+    armours, in the set and the Mix and match tabs. Skin is also in the texture bake now.
+    `gridharness -skintone N` draws a tone offline. The game's shader darkens the table's colour as well;
+    that step is off here (tick `game_under_skin_mix` in Material Settings), as it pulls the tones together.
+    The table is read as display colours, like the armour and cape tables (judged by eye, not proven).
+139. **Audit fixes before v42**: downloads (self-update, extensions) kept neither the last bytes when a server
+    sent them together with the end of the file, nor a clean folder after a failure; a self-update that
+    cannot put the new program in place puts the old one back; archives cannot unpack outside their folder.
+    Texture bake: a failed bake no longer locks its settings, files that could not be saved are reported,
+    and pieces that share a mesh name keep the same file names on every bake. The shared armour detail
+    texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
+    not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

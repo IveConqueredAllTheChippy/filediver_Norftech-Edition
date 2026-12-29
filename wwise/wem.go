@@ -105,7 +105,7 @@ func readWemHeader(r io.ReadSeeker) (*wemHeader, error) {
 
 		// Some streams carry padding after the RIFF data; only a RIFF that claims more than the file is broken.
 		if int64(riff.RiffSize)+0x08 > fileSize {
-			return nil, fmt.Errorf("RIFF size (%v) does not match file size (%v)", riff.RiffSize+0x08, fileSize)
+			return nil, fmt.Errorf("RIFF size (%v) does not match file size (%v)", int64(riff.RiffSize)+0x08, fileSize)
 		}
 		riffEnd = int64(riff.RiffSize) + 0x08
 	}
@@ -113,7 +113,7 @@ func readWemHeader(r io.ReadSeeker) (*wemHeader, error) {
 	// Read chunks
 	var chunks wemChunks
 	{
-		sc := newChunkScanner(r, 0x0c, uint32(riffEnd), endian)
+		sc := newChunkScanner(r, 0x0c, riffEnd, endian)
 		for sc.Next() {
 			ck := sc.Chunk()
 			typeStr := string(ck.Type[:])
@@ -132,7 +132,7 @@ func readWemHeader(r io.ReadSeeker) (*wemHeader, error) {
 			case "XMA2":
 				return nil, errors.New("XMA2 chunk not supported")
 			}
-			if ck.Offset+ck.Size > uint32(fileSize) {
+			if int64(ck.Offset)+int64(ck.Size) > fileSize {
 				return nil, errors.New("broken .wem")
 			}
 		}
