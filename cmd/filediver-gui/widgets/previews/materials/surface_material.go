@@ -277,7 +277,8 @@ func SurfaceRecipeOf(mat *material.Material, look material.Look, known bool, loo
 
 	// Sprites and beams: anything the game blends, with its picture, tint, sheet and scrolling.
 	if r.Blend != SurfaceSolid {
-		return surfaceEffect(s, r, lookupThin)
+		holo := known && (look.Layer == hologramLayer || look.Layer == hologramGridLayer)
+		return surfaceEffect(s, r, holo, lookupThin)
 	}
 
 	if s.has("data_map_fad03be1", "gas_giant_lookup") {
@@ -326,7 +327,9 @@ func SurfaceRecipeOf(mat *material.Material, look material.Look, known bool, loo
 }
 
 // surfaceEffect is the recipe for see-through and added materials without one of their own.
-func surfaceEffect(s surfaceSettings, r SurfaceRecipe, lookupThin func(stingray.ThinHash) string) (SurfaceRecipe, bool) {
+// holo: the game colours the ship's holograms by script and their files only say white, so
+// those come out in hologram blue.
+func surfaceEffect(s surfaceSettings, r SurfaceRecipe, holo bool, lookupThin func(stingray.ThinHash) string) (SurfaceRecipe, bool) {
 	r.Unlit = r.Blend == SurfaceAdded
 	tint := s.rgb(white3, surfaceColourNames...)
 	if max(tint[0], tint[1], tint[2]) < 0.001 {
@@ -404,11 +407,14 @@ func surfaceEffect(s surfaceSettings, r SurfaceRecipe, lookupThin func(stingray.
 	if slot == "" {
 		// no picture at all: the shape glows at its silhouette
 		r.Mode, r.Unlit, r.Grey, r.AlphaFrom = SurfaceRim, true, surfaceRGB, surfaceAlphaNone
-		if s.vec(3, surfaceColourNames...) == nil {
-			r.Tint = [4]float32{0.1, 0.51, 1, r.Tint[3]} // hologram blue
+		if s.vec(3, surfaceColourNames...) == nil || holo && plainTint(r.Tint) {
+			r.Tint = [4]float32{hologramBlue[0], hologramBlue[1], hologramBlue[2], r.Tint[3]}
 		}
 		r.Params = [4]float32{min(max(s.num(1.5, "power", "fresnel_exp", "fresnel"), 0.5), 5), 0.15}
 		return r, true
+	}
+	if holo && r.Grey == surfaceTintOnly && plainTint(r.Tint) {
+		r.Tint = [4]float32{hologramBlue[0], hologramBlue[1], hologramBlue[2], r.Tint[3]}
 	}
 	r.Color = slot
 	if s.num(0, "no_alpha") > 0 {
@@ -418,6 +424,17 @@ func surfaceEffect(s surfaceSettings, r SurfaceRecipe, lookupThin func(stingray.
 		r.Normal, r.NormalKind = n, surfaceNormalXY
 	}
 	return r, true
+}
+
+var (
+	hologramLayer     = stingray.Sum("hologram").Thin()
+	hologramGridLayer = stingray.Sum("hologram_grid").Thin()
+	hologramBlue      = [3]float32{0.1, 0.51, 1}
+)
+
+// plainTint says whether a tint is just white or black.
+func plainTint(t [4]float32) bool {
+	return t[0] == t[1] && t[1] == t[2] && (t[0] == 0 || t[0] == 1)
 }
 
 // surfaceMaskSlot picks a noise or mask picture for effects without a colour picture.
