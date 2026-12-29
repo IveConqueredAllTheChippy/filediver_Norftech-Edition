@@ -64,11 +64,17 @@ type cutGrid struct {
 	curDir  *stingray.DataDir // its data
 	stats   map[stingray.Hash]previews.UnitStats
 
-	// Animated units, filled per build in the background.
+	tab    gridTab // open tab; gridTabAll shows every cut unit
+	counts [numGridTabs]int
+
+	// Animated units, units with decals and what each unit is (for the
+	// tabs), filled per build in the background.
 	// animCtx is the fill's: resetFill cancels it, so a scan of an old fill
 	// never writes into the new one's maps.
 	animMu     sync.Mutex
 	animated   map[stingray.Hash]bool
+	decals     map[stingray.Hash]bool
+	probes     map[stingray.Hash]previews.UnitProbe
 	animDone   map[string]bool
 	animCtx    context.Context
 	animCancel context.CancelFunc
@@ -85,6 +91,9 @@ func (a *guiApp) cutGridIndex() {
 	c := &a.cut
 	if g.rowOf != nil && len(g.rowsOf) == len(c.rows) && (len(c.rows) == 0 || &g.rowsOf[0] == &c.rows[0]) {
 		return
+	}
+	if g.rowOf == nil {
+		g.tab = gridTabAll
 	}
 	g.rowsOf = c.rows
 	g.rowOf = map[stingray.Hash]int{}
@@ -118,6 +127,7 @@ func (g *cutGrid) resetFill() {
 	g.animCtx, g.animCancel = nil, nil
 	g.animMu.Lock()
 	g.animated, g.animDone = map[stingray.Hash]bool{}, map[string]bool{}
+	g.decals, g.probes = map[stingray.Hash]bool{}, map[stingray.Hash]previews.UnitProbe{}
 	g.animMu.Unlock()
 }
 
@@ -318,7 +328,7 @@ func (a *guiApp) cutGridStep(builds []string) {
 	g.curDir = dd
 	g.state[g.cur] = cutBuildRendering
 	t.Prefetch = append(t.Prefetch[:0], g.byBuild[g.cur]...)
-	a.cutGridScanAnimated(g.cur, dd)
+	a.cutGridScanUnits(g.cur, dd)
 	a.cutGridPrefetchNext(builds)
 }
 
@@ -334,9 +344,9 @@ func (a *guiApp) cutGridPrefetchNext(builds []string) {
 	}
 }
 
-// cutGridScanAnimated finds, in the background, which cut units of build
-// label play animations.
-func (a *guiApp) cutGridScanAnimated(label string, dd *stingray.DataDir) {
+// cutGridScanUnits finds, in the background, which cut units of build label
+// play animations or have decals, and what each one is.
+func (a *guiApp) cutGridScanUnits(label string, dd *stingray.DataDir) {
 	g := &a.cutG
 	g.animMu.Lock()
 	done := g.animDone[label]
@@ -349,8 +359,24 @@ func (a *guiApp) cutGridScanAnimated(label string, dd *stingray.DataDir) {
 		g.animCtx, g.animCancel = context.WithCancel(a.ctx)
 	}
 	ctx := g.animCtx
+	withDecals, lookupThin := a.decalUnits(), a.gameData.LookupThinHash
 	go func() {
+		// what each unit is first: the tabs wait for it
+		pr := previews.UnitProber{GetResource: ddReader(dd), LookupThinHash: lookupThin}
+		probes := make(map[stingray.Hash]previews.UnitProbe, len(units))
+		for _, id := range units {
+			if ctx.Err() != nil {
+				return
+			}
+			probes[id] = pr.Probe(id)
+		}
+		g.animMu.Lock()
+		if ctx.Err() == nil {
+			maps.Copy(g.probes, probes)
+		}
+		g.animMu.Unlock()
 		found := animatedUnits(ctx, dd, units, nil)
+		decalled := withDecals(ctx, dd, units, nil)
 		if ctx.Err() != nil {
 			return
 		}
@@ -362,6 +388,7 @@ func (a *guiApp) cutGridScanAnimated(label string, dd *stingray.DataDir) {
 		for id := range found {
 			g.animated[id] = true
 		}
+		maps.Copy(g.decals, decalled)
 		g.animDone[label] = true
 	}()
 }
@@ -377,6 +404,97 @@ func (a *guiApp) cutGridAnimated(id stingray.Hash) (animated, known bool) {
 	g.animMu.Lock()
 	defer g.animMu.Unlock()
 	return g.animated[id], g.animDone[r.first]
+}
+
+// cutGridHasDecals reports whether a cut unit has decals, and whether that
+// is known yet.
+func (a *guiApp) cutGridHasDecals(id stingray.Hash) (has, known bool) {
+	g := &a.cutG
+	r, ok := a.cutGridRow(id)
+	if !ok {
+		return false, false
+	}
+	g.animMu.Lock()
+	defer g.animMu.Unlock()
+	return g.decals[id], g.animDone[r.first]
+}
+
+// gridTabAll is the cut grid's first tab: every cut unit, sorted or not.
+const gridTabAll gridTab = -2
+
+// cutGridTabs are the tabs a cut unit can be in. The live grid's other tabs
+// hold assembled kits and files, which the cut list does not have.
+var cutGridTabs = []gridTab{gridTabAll, gridTabUnits, gridTabLevels, gridTabBuildings, gridTabArmour, gridTabCapes, gridTabVehicles, gridTabNoView}
+
+// cutGridTabOf is the tab of a cut unit (gridTabPending until its build was read).
+func (a *guiApp) cutGridTabOf(id stingray.Hash) gridTab {
+	g := &a.cutG
+	if g.thumbs != nil {
+		if _, failed := g.thumbs.State(id); failed {
+			return gridTabNoView
+		}
+	}
+	g.animMu.Lock()
+	p, ok := g.probes[id]
+	g.animMu.Unlock()
+	if !ok {
+		return gridTabPending
+	}
+	a.gridTabs.init()
+	_, armour := a.gameData.ArmorPartLabels[id]
+	if r, ok := a.cutGridRow(id); ok && a.cut.armorLabel(*r) != "" {
+		armour = true
+	}
+	_, veh := a.gridTabs.vehOfUnit[id]
+	return gridUnitTab(a.cutGridName(id), p, armour, veh, a.gridTabs.largeMin)
+}
+
+// splitCutGridTabs counts the tabs and keeps the open tab's units, in place.
+// pending is the number of units whose build was not read yet.
+func (a *guiApp) splitCutGridTabs(ids []stingray.Hash) (out []stingray.Hash, pending int) {
+	g := &a.cutG
+	g.counts = [numGridTabs]int{}
+	out = ids[:0]
+	for _, id := range ids {
+		t := a.cutGridTabOf(id)
+		if t == gridTabPending {
+			pending++
+		} else {
+			g.counts[t]++
+		}
+		if g.tab == gridTabAll || g.tab == t {
+			out = append(out, id)
+		}
+	}
+	return out, pending
+}
+
+// drawCutGridTabs draws the cut grid's tab bar (total: every cut unit shown).
+func (a *guiApp) drawCutGridTabs(total int) {
+	g := &a.cutG
+	if !imgui.BeginTabBarV("##CutGridTabs", imgui.TabBarFlagsFittingPolicyScroll) {
+		return
+	}
+	for _, t := range cutGridTabs {
+		label, tip := fmt.Sprintf("All (%v)###cuttab%d", total, t), "Every cut unit the cut list shows"
+		if t != gridTabAll {
+			label = fmt.Sprintf("%v (%v)###cuttab%d", gridTabNames[t], g.counts[t], t)
+			switch t {
+			case gridTabLevels:
+				tip = "Terrain stamps: a unit file with terrain data, a heightmap with no meshes"
+			case gridTabArmour, gridTabCapes, gridTabVehicles:
+				tip = "Single units. Old kits and mounted parts are not put together here"
+			default:
+				tip = gridTabTips[t]
+			}
+		}
+		if imgui.BeginTabItemV(label, nil, 0) {
+			g.tab = t
+			imgui.EndTabItem()
+		}
+		imgui.SetItemTooltip(tip)
+	}
+	imgui.EndTabBar()
 }
 
 // drawCutGridControls draws the start/pause button and the fill status

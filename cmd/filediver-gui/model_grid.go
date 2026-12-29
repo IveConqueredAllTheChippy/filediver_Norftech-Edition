@@ -258,6 +258,12 @@ func (a *guiApp) drawCutModelGrid() {
 	}
 	g := cg.thumbs
 	inSource := a.gridSourceSet(a.modelGridIDs)
+	pending := 0
+	a.modelGridIDs, pending = a.splitCutGridTabs(a.modelGridIDs)
+	a.drawCutGridTabs(all)
+	if pending > 0 && cg.tab != gridTabAll {
+		imgui.TextDisabled(fmt.Sprintf("%v units are sorted into tabs once their build is open", pending))
+	}
 	a.modelGridIDs = a.filterGridIDs(a.modelGridIDs, true, func(id stingray.Hash) bool {
 		_, failed := g.State(id)
 		return failed
@@ -271,9 +277,12 @@ func (a *guiApp) drawCutModelGrid() {
 	activeName := a.gridFollowStep(g, a.modelGridIDs, inSource, "in the cut list shown")
 	if len(a.modelGridIDs) == 0 {
 		imgui.PushTextWrapPos()
-		if all > 0 {
+		switch {
+		case a.gridFilter.total == 0 && all > 0:
+			imgui.TextUnformatted("No cut units in this tab yet.")
+		case all > 0:
 			imgui.TextUnformatted("The grid's filters above hide every cut unit.")
-		} else {
+		default:
 			imgui.TextUnformatted("No unit files among the cut list's rows shown.")
 		}
 		imgui.PopTextWrapPos()
