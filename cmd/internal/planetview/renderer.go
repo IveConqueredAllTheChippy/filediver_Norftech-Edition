@@ -113,8 +113,8 @@ type globeScene struct {
 
 // renderer owns the GPU side: programs, the shown planet's textures and the target picture.
 type renderer struct {
-	globe, glow, back, flat *program
-	emptyVAO                uint32
+	globe, glow, back, flat, bake *program
+	emptyVAO                      uint32
 
 	changes  int // counts planets, regions and meshes sent
 	settings map[string][]float32
@@ -125,6 +125,7 @@ type renderer struct {
 	meshVAO, meshVBO, meshIBO uint32
 	meshCount                 int32
 
+	transparent             bool // empty background, for saved flat maps
 	width, height           int32
 	msFBO, msColor, msDepth uint32
 	fbo, texture            uint32
@@ -140,6 +141,7 @@ func newRenderer() (*renderer, error) {
 		{&r.glow, []string{"screen.vert", "glow.frag"}},
 		{&r.back, []string{"screen.vert", "back.frag"}},
 		{&r.flat, []string{"flat.vert", "flat.frag"}},
+		{&r.bake, []string{"screen.vert", "bake.frag"}},
 	} {
 		prog, err := newProgram(p.files...)
 		if err != nil {
@@ -267,7 +269,11 @@ func (r *renderer) frame(w, h int32, draw func()) error {
 	gl.ColorMask(true, true, true, true)
 	gl.DepthMask(true)
 	back := screenColor(backgroundColor)
-	gl.ClearColor(back[0], back[1], back[2], 1)
+	if r.transparent {
+		gl.ClearColor(0, 0, 0, 0)
+	} else {
+		gl.ClearColor(back[0], back[1], back[2], 1)
+	}
 	gl.Clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
 	draw()
 	gl.BindVertexArray(0)
@@ -396,8 +402,15 @@ func (r *renderer) picture() *image.NRGBA {
 	for y := range img.Rect.Dy() {
 		copy(img.Pix[y*img.Stride:(y+1)*img.Stride], row[(img.Rect.Dy()-1-y)*img.Stride:])
 	}
-	for i := 3; i < len(img.Pix); i += 4 {
-		img.Pix[i] = 255
+	for i := 0; i < len(img.Pix); i += 4 {
+		p := img.Pix[i : i+4]
+		if a := int(p[3]); r.transparent && a < 255 && a > 0 { // an edge, mixed with nothing
+			for c := range 3 {
+				p[c] = byte(min(255, int(p[c])*255/a))
+			}
+		} else if !r.transparent {
+			p[3] = 255
+		}
 	}
 	return img
 }
@@ -407,7 +420,7 @@ func (r *renderer) delete() {
 	for _, id := range []*uint32{&r.cells, &r.guess, &r.texture} {
 		gl.DeleteTextures(1, id)
 	}
-	for _, p := range []*program{r.globe, r.glow, r.back, r.flat} {
+	for _, p := range []*program{r.globe, r.glow, r.back, r.flat, r.bake} {
 		gl.DeleteProgram(p.id)
 	}
 	gl.DeleteVertexArrays(1, &r.emptyVAO)

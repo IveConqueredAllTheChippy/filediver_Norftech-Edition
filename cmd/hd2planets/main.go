@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"time"
 
@@ -145,6 +146,8 @@ type planetsApp struct {
 	// Set by the command line.
 	shot    planetview.Shot
 	picture string // save the view here and quit
+	export  string // the same through the Save button's code: .png or .glb
+	width   int
 	applied bool
 	frames  int
 	failed  error
@@ -196,7 +199,7 @@ func (s *planetsApp) onDraw(state *imgui_wrapper.State) {
 	}
 	s.win.Draw(src)
 	s.drawAbout()
-	if s.picture != "" {
+	if s.picture != "" || s.export != "" {
 		s.takePicture(state, gerr)
 	}
 }
@@ -216,6 +219,11 @@ func (s *planetsApp) takePicture(state *imgui_wrapper.State, gerr error) {
 	if s.frames++; s.frames != 5 {
 		return
 	}
+	if s.export != "" {
+		s.failed = s.exportFile()
+		state.WindowShouldClose = true
+		return
+	}
 	s.failed = func() error {
 		f, err := os.Create(s.picture)
 		if err != nil {
@@ -228,6 +236,26 @@ func (s *planetsApp) takePicture(state *imgui_wrapper.State, gerr error) {
 		return f.Close()
 	}()
 	state.WindowShouldClose = true
+}
+
+func (s *planetsApp) exportFile() error {
+	kind := planetview.ExportView
+	if strings.EqualFold(filepath.Ext(s.export), ".glb") {
+		kind = planetview.ExportBall
+	} else if s.shot.Projection == "ground" {
+		kind = planetview.ExportGround
+	} else if s.shot.Projection != "" {
+		kind = planetview.ExportFlat
+	}
+	encode, err := s.win.Export(kind, s.width, !s.shot.Plain)
+	if err != nil {
+		return err
+	}
+	b, err := encode()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(s.export, b, 0o644)
 }
 
 func (s *planetsApp) drawMenu(state *imgui_wrapper.State) {
@@ -337,7 +365,7 @@ func main() {
 	s := &planetsApp{}
 	onError := func(err error) {
 		fmt.Fprintln(os.Stderr, "Error:", err)
-		if s.picture == "" {
+		if s.picture == "" && s.export == "" {
 			zenity.Info("Error: "+err.Error(), zenity.Title(title), zenity.ErrorIcon)
 		}
 	}
@@ -350,6 +378,8 @@ func main() {
 	game := flag.String("game", "", "game folder, data folder or game version archive to open")
 	build := flag.String("build", "", "build of the version archive (default: the newest)")
 	size := flag.String("size", "1200x820", "window size")
+	flag.StringVar(&s.export, "export", "", "save a large picture (.png: the view, or the whole flat map with -projection) or the planet as a ball for Blender (.glb), and quit")
+	flag.IntVar(&s.width, "width", 4096, "width of -export's pictures in pixels")
 	flag.StringVar(&s.picture, "picture", "", "save the view as this .png and quit")
 	flag.StringVar(&s.shot.Planet, "planet", "", "planet to show")
 	flag.StringVar(&s.shot.Projection, "projection", "", "show a flat map with this projection (part of its name)")
@@ -365,7 +395,7 @@ func main() {
 	flag.BoolVar(&s.shot.Plain, "plain", false, "without regions and cities")
 	flag.BoolVar(&s.shot.Graticule, "graticule", false, "with latitude and longitude lines")
 	flag.Parse()
-	s.shot.Still = s.picture != ""
+	s.shot.Still = s.picture != "" || s.export != ""
 
 	s.prefs.load()
 	if *game != "" {
@@ -378,7 +408,7 @@ func main() {
 	windowSize := imgui.NewVec2(1200, 820)
 	fmt.Sscanf(*size, "%fx%f", &windowSize.X, &windowSize.Y)
 
-	if s.picture != "" {
+	if s.picture != "" || s.export != "" {
 		go func() {
 			time.Sleep(3 * time.Minute)
 			fmt.Fprintln(os.Stderr, "Error: no picture after 3 minutes")

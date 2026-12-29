@@ -375,6 +375,7 @@ func (w *Window) drawGalaxy(src *Source) {
 	if size.X < 16 || size.Y < 16 {
 		return
 	}
+	w.viewSize = size
 	pos := imgui.CursorScreenPos()
 	imgui.InvisibleButtonV("##galaxy", size, imgui.ButtonFlagsMouseButtonLeft|imgui.ButtonFlagsMouseButtonRight|imgui.ButtonFlagsMouseButtonMiddle)
 	io := imgui.CurrentIO()
@@ -501,15 +502,29 @@ func (g *galaxyView) describe(b *galaxyBall) string {
 }
 
 func (g *galaxyView) drawLabels(list *imgui.DrawList, pos, size imgui.Vec2, over *galaxyBall) {
+	g.placeLabels(size, over, imgui.CalcTextSize, imutils.S(1), func(l galaxyLabel) {
+		at, pad := pos.Add(l.at).Sub(imgui.NewVec2(l.size.X/2, 0)), imutils.SVec2(3, 1)
+		list.AddRectFilledV(at.Sub(pad), at.Add(l.size).Add(pad), 0x90140C04, imutils.S(3), 0)
+		list.AddTextVec2(at, l.color, l.text)
+	})
+}
+
+type galaxyLabel struct {
+	at, size imgui.Vec2 // top middle
+	text     string
+	color    uint32
+}
+
+// placeLabels picks the names there is room for, the important ones first.
+func (g *galaxyView) placeLabels(size imgui.Vec2, over *galaxyBall, measure func(string) imgui.Vec2, unit float32, emit func(galaxyLabel)) {
 	s := &g.scene
 	type box struct{ lo, hi imgui.Vec2 }
 	var taken []box
 	put := func(at imgui.Vec2, text string, color uint32, must bool) {
-		t := imgui.CalcTextSize(text)
-		at = pos.Add(at).Sub(imgui.NewVec2(t.X/2, 0))
-		pad := imutils.SVec2(3, 1)
-		b := box{at.Sub(pad), at.Add(t).Add(pad)}
-		if b.hi.X < pos.X || b.lo.X > pos.X+size.X || b.hi.Y < pos.Y || b.lo.Y > pos.Y+size.Y {
+		t := measure(text)
+		left, pad := at.Sub(imgui.NewVec2(t.X/2, 0)), imgui.NewVec2(3*unit, unit)
+		b := box{left.Sub(pad), left.Add(t).Add(pad)}
+		if b.hi.X < 0 || b.lo.X > size.X || b.hi.Y < 0 || b.lo.Y > size.Y {
 			return
 		}
 		if !must && slices.ContainsFunc(taken, func(o box) bool {
@@ -518,8 +533,7 @@ func (g *galaxyView) drawLabels(list *imgui.DrawList, pos, size imgui.Vec2, over
 			return
 		}
 		taken = append(taken, b)
-		list.AddRectFilledV(b.lo, b.hi, 0x90140C04, imutils.S(3), 0)
-		list.AddTextVec2(at, color, text)
+		emit(galaxyLabel{at, t, text, color})
 	}
 	if g.sectorNames || s.MarkedSector >= 0 {
 		var sum [sectorCount][3]float64
@@ -575,6 +589,6 @@ func (g *galaxyView) drawLabels(list *imgui.DrawList, pos, size imgui.Vec2, over
 		} else if n == 0 {
 			color = 0xB0FFFFFF
 		}
-		put(at.Add(imgui.NewVec2(0, s.radius()*scale*1.6+imutils.S(2))), b.planet.Name, color, n == 5)
+		put(at.Add(imgui.NewVec2(0, s.radius()*scale*1.6+2*unit)), b.planet.Name, color, n == 5)
 	}
 }

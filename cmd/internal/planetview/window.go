@@ -83,6 +83,9 @@ type Window struct {
 	galaxy bool // galaxy map instead of a planet
 	gx     galaxyView
 
+	save     saving
+	viewSize imgui.Vec2
+
 	// Globe camera: the place under it, the distance in globe radii.
 	lat, lon, distance float64
 	// Where the camera stands around the holotable.
@@ -137,6 +140,7 @@ func (w *Window) init() {
 	w.meshKey = [2]int{-1, 0}
 	w.look = surface{Sun: 2.2, Ambient: 0.12, Relief: 1, ShowRegions: true, ShowCities: true, MarkedCell: -1, PickedCity: -1, LineScale: 1}
 	w.showLabels = true
+	w.save.width, w.save.names = 4096, true
 	w.gx.init()
 	if w.planet == nil {
 		w.galaxy = true // the way in; a planet opens from there
@@ -417,6 +421,7 @@ func (w *Window) Draw(src *Source) {
 			imgui.TextWrapped("Open the game folder first: the planets are drawn from the game's own textures.")
 		} else {
 			w.load(src)
+			w.saveNow()
 			if w.galaxy {
 				w.drawGalaxy(src)
 			} else {
@@ -489,6 +494,8 @@ func (w *Window) drawToolbar() {
 	if imgui.RadioButtonBool("Flat map", !w.galaxy && w.flat) {
 		w.galaxy, w.flat = false, true
 	}
+	imgui.SameLine()
+	w.drawSaveButton()
 	imgui.SameLine()
 	if w.galaxy {
 		w.gx.drawToolbar()
@@ -620,6 +627,7 @@ func (w *Window) drawView(src *Source) {
 	if size.X < 16 || size.Y < 16 {
 		return
 	}
+	w.viewSize = size
 	pos := imgui.CursorScreenPos()
 	imgui.InvisibleButtonV("##view", size, imgui.ButtonFlagsMouseButtonLeft|imgui.ButtonFlagsMouseButtonRight|imgui.ButtonFlagsMouseButtonMiddle)
 	io := imgui.CurrentIO()
@@ -776,6 +784,13 @@ func (w *Window) globeView(src *Source, size, mouse, drag imgui.Vec2, wheel floa
 	return hover, ok, func(p vec3, lift float32) (imgui.Vec2, bool) { return s.onScreen(p, lift, size.X, size.Y) }
 }
 
+// flatLook is the surface as flat maps show it: lit from above everywhere.
+func (w *Window) flatLook() surface {
+	look := w.look
+	look.Sun, look.Ambient = w.look.Sun*(1.6/2.2), 0
+	return look
+}
+
 func (w *Window) flatView(size, mouse, drag imgui.Vec2, wheel float64, hovered bool) (vec3, bool, func(vec3, float32) (imgui.Vec2, bool)) {
 	w.updateMesh()
 	width, height := float64(size.X), float64(size.Y)
@@ -804,8 +819,7 @@ func (w *Window) flatView(size, mouse, drag imgui.Vec2, wheel float64, hovered b
 	}
 	scale, fit := w.flatFit(width, height)
 	turn := w.proj().turn(w.mapLat, w.mapLon)
-	look := w.look
-	look.Sun, look.Ambient = w.look.Sun*(1.6/2.2), 0
+	look := w.flatLook()
 	if w.changed(struct {
 		surface
 		fit  [4]float32
@@ -866,7 +880,10 @@ func (w *Window) Apply(s Shot) error {
 		}
 	}
 	w.showTable, w.still = s.Table, s.Still
-	if w.flat = s.Projection != ""; w.flat {
+	if w.flat = s.Projection != ""; s.Projection == "ground" { // hd2planets -export only
+		w.flat = false
+	}
+	if w.flat {
 		found := false
 		for i := range Projections {
 			if strings.Contains(strings.ToLower(Projections[i].Name), strings.ToLower(s.Projection)) {
