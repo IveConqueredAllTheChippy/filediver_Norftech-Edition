@@ -452,7 +452,12 @@ type Array struct {
 func (a Array) At(i int) Ref { return Ref{a.F, a.Type, a.Offset + i*a.Stride} }
 
 // Bytes gives all elements' bytes.
-func (a Array) Bytes() []byte { return a.F.buf[a.Offset : a.Offset+a.Count*a.Stride] }
+func (a Array) Bytes() []byte {
+	if a.Count == 0 { // also a null array, which has no file
+		return nil
+	}
+	return a.F.buf[a.Offset : a.Offset+a.Count*a.Stride]
+}
 
 // Array reads an array field.
 func (r Ref) Array() (Array, error) {
