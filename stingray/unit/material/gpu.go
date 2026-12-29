@@ -98,6 +98,7 @@ type ShaderVariable struct {
 
 // ConstantBuffer lists the values of one constant buffer.
 type ConstantBuffer struct {
+	Name      stingray.ThinHash
 	Size      uint32
 	Variables []ShaderVariable
 }
@@ -123,7 +124,7 @@ type SamplerSetting struct {
 
 // ConstantBufferSlot ties a register of a shader to one of the variant's constant buffers.
 type ConstantBufferSlot struct {
-	Buffer   uint32 // counts from 1; 0 is the variant's parameter block
+	Buffer   uint32 // position in the variant's Bindings
 	Size     uint32
 	Register uint32
 	Count    uint32
@@ -186,6 +187,23 @@ func (v *ShaderVariant) Textures() []stingray.ThinHash {
 		}
 	}
 	return l
+}
+
+// BoundBuffer is the constant buffer a shader's slot points at, nil if there is none.
+func (v *ShaderVariant) BoundBuffer(slot ConstantBufferSlot) *ConstantBuffer {
+	if int64(slot.Buffer) >= int64(len(v.Bindings)) || v.Bindings[slot.Buffer].Kind >= BindingTexture {
+		return nil
+	}
+	n := 0
+	for _, b := range v.Bindings[:slot.Buffer] {
+		if b.Kind < BindingTexture {
+			n++
+		}
+	}
+	if n >= len(v.ConstantBuffers) {
+		return nil
+	}
+	return &v.ConstantBuffers[n]
 }
 
 // Condition is one rule of a context: use Variant when Expression (a small program) is true.
@@ -343,6 +361,13 @@ func (r *gpuReader) variant(p int) (v ShaderVariant) {
 	for i := range int(nBind) {
 		q := binds + i*0xc
 		v.Bindings = append(v.Bindings, Binding{Name: r.thin(q), Kind: BindingKind(r.u32(q + 4)), Offset: r.u32(q + 8)})
+	}
+	// the constant buffers come in the order of their bindings
+	for i, n := 0, 0; i < len(v.Bindings) && n < len(v.ConstantBuffers); i++ {
+		if v.Bindings[i].Kind < BindingTexture {
+			v.ConstantBuffers[n].Name = v.Bindings[i].Name
+			n++
+		}
 	}
 	return
 }
@@ -743,11 +768,11 @@ func (s *Shader) resourceDefinitions(d *d3d.DXBC, lookup func(stingray.ThinHash)
 		}
 	}
 	for _, slot := range s.ConstantBuffers {
-		if s.variant == nil || slot.Buffer == 0 || int(slot.Buffer) > len(s.variant.ConstantBuffers) {
+		if s.variant == nil {
 			continue
 		}
-		src := s.variant.ConstantBuffers[slot.Buffer-1]
-		if len(src.Variables) == 0 {
+		src := s.variant.BoundBuffer(slot)
+		if src == nil || len(src.Variables) == 0 {
 			continue
 		}
 		cb := d3dops.ConstantBuffer{Name: fmt.Sprintf("cb%d", slot.Register), Size: max(slot.Size, src.Size)}

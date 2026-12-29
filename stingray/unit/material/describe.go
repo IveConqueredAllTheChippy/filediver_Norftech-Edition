@@ -200,7 +200,7 @@ func (v *ShaderVariant) describe(lookup func(stingray.ThinHash) string) string {
 		fmt.Fprintf(&b, "  texture %s\n", lookup(t))
 	}
 	for i, cb := range v.ConstantBuffers {
-		fmt.Fprintf(&b, "  constant buffer %d, %d bytes\n", i+1, cb.Size)
+		fmt.Fprintf(&b, "  constant buffer %d %s, %d bytes\n", i+1, lookup(cb.Name), cb.Size)
 		for _, x := range cb.Variables {
 			fmt.Fprintf(&b, "    %4d %s %s\n", x.Offset, VariableTypeName(x), lookup(x.Name))
 		}

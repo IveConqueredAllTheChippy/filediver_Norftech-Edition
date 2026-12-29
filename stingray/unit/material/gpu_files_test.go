@@ -45,8 +45,13 @@ func TestShaderFiles(t *testing.T) {
 			set = &m.ShaderSet
 		}
 		done := map[uint32]bool{}
-		set.AllShaders(func(_, _ int, sh *Shader) bool {
+		set.AllShaders(func(vi, _ int, sh *Shader) bool {
 			nShader++
+			for _, slot := range sh.ConstantBuffers {
+				if cb := set.Variants[vi].BoundBuffer(slot); cb == nil || cb.Size != slot.Size {
+					t.Errorf("%s: shader %x: constant buffer slot %+v fits no buffer", filepath.Base(f), sh.ID, slot)
+				}
+			}
 			if sh.Shared {
 				nShared++
 			}
