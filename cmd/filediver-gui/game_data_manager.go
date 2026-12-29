@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/xypwn/filediver/nameguess"
+	"maps"
 	"os"
 	"runtime"
 	"slices"
@@ -40,13 +41,11 @@ type GameDataExport struct {
 type GameData struct {
 	*app.App
 	// Build shown when the game directory is a game version archive (else nil).
-	ArchivedBuild  *buildarchive.Build
-	KnownFileNames map[stingray.FileID]string
-	HashFileNames  map[stingray.FileID]string
+	ArchivedBuild *buildarchive.Build
+	search        *fileSearchIndex // fork (FORK.md 200): file names in order
 	// Kit and slot of armour piece units, by name hash (see armorPartLabels).
 	ArmorPartLabels           map[stingray.Hash]string
-	ArmorPartShort            map[stingray.Hash]string   // short form, for thumbnails
-	armorLabelText            map[stingray.FileID]string // lower-case, for the search
+	ArmorPartShort            map[stingray.Hash]string // short form, for thumbnails
 	SortedSearchResultFileIDs []stingray.FileID
 	unitCountCache            int // unitCount() + 1, 0 = not counted
 	// SearchGen counts changes of SortedSearchResultFileIDs (the slice is reused in
@@ -77,15 +76,12 @@ type GameData struct {
 
 func NewGameData(a *app.App) *GameData {
 	gd := &GameData{App: a}
-	gd.KnownFileNames = make(map[stingray.FileID]string)
-	gd.HashFileNames = make(map[stingray.FileID]string)
 	if kitBatchMode {
 		// batch kit rendering: no browser list, so skip naming and sorting every file
 		return gd
 	}
 	labels, short, paths := armorPartLabels(gd.ArmorSets)
 	gd.ArmorPartLabels, gd.ArmorPartShort = labels, short
-	gd.armorLabelText = make(map[stingray.FileID]string)
 	unitType := stingray.Sum("unit")
 	for id := range gd.DataDir.Files {
 		if id.Type != unitType {
@@ -97,16 +93,25 @@ func NewGameData(a *app.App) *GameData {
 			}
 		}
 	}
-	for id := range gd.DataDir.Files {
-		gd.KnownFileNames[id] = strings.ToLower(gd.LookupHash(id.Name) + "." + gd.LookupHash(id.Type))
-		gd.HashFileNames[id] = id.Name.String() + "." + id.Type.String()
-		if l, ok := labels[id.Name]; ok && id.Type == unitType {
-			// Path and label together, so a query can mix both.
-			gd.armorLabelText[id] = gd.KnownFileNames[id] + " " + strings.ToLower(l)
+	gd.search = newFileSearchIndex(slices.Collect(maps.Keys(gd.DataDir.Files)), func(id stingray.FileID) (texts [3]string) {
+		texts[0] = strings.ToLower(gd.LookupHash(id.Name) + "." + gd.LookupHash(id.Type))
+		texts[1] = id.Name.String() + "." + id.Type.String()
+		if id.Type == unitType {
+			if l, ok := labels[id.Name]; ok {
+				// Path and label together, so a query can mix both.
+				texts[2] = texts[0] + " " + strings.ToLower(l)
+			}
 		}
-	}
+		return texts
+	})
 	gd.UpdateSearchQuery("", nil, nil)
 	return gd
+}
+
+// capeUnits are the units capes are shown on.
+var capeUnits = []stingray.FileID{
+	stingray.NewFileID(stingray.Sum("content/fac_helldivers/capes/medium_cape"), stingray.Sum("unit")),
+	stingray.NewFileID(stingray.Sum("content/fac_helldivers/capes/shock_trooper_cape"), stingray.Sum("unit")),
 }
 
 func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Hash]struct{}, allowedArchives map[stingray.Hash]struct{}) {
@@ -121,70 +126,45 @@ func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Ha
 		}
 	}
 
-	queryMatcher := textutils.NewQuery(query)
-
-	gd.SortedSearchResultFileIDs = gd.SortedSearchResultFileIDs[:0]
-
-	// returns whether to continue
-	maybeAdd := func(fileID stingray.FileID) bool {
-		if gd.OnlyHeld && gd.Held != nil && !gd.Held[fileID] {
-			return true
-		}
-		if len(allowedTypes) > 0 {
-			if _, allowed := allowedTypes[fileID.Type]; !allowed {
-				return true
-			}
-		}
-		if !queryMatcher.MatchesAny(gd.KnownFileNames[fileID], gd.HashFileNames[fileID], gd.armorLabelText[fileID]) {
-			return true
-		}
-		if gd.FilterExpr != nil {
-			matches, err := app.MetadataFilterExprMatches(gd.FilterExpr, gd.Metadata[fileID])
-			if err != nil {
-				gd.FilterExprErr = err
-				return false
-			}
-			if !matches {
-				return true
-			}
-		}
-		gd.SortedSearchResultFileIDs = append(gd.SortedSearchResultFileIDs, fileID)
-		return true
+	if gd.search == nil {
+		return // batch kit rendering: no browser list
 	}
-
-	if len(allowedArchives) == 0 {
-		for fileID := range gd.DataDir.Files {
-			if !maybeAdd(fileID) {
-				break
-			}
+	filter := fileSearchFilter{types: allowedTypes}
+	if gd.OnlyHeld {
+		filter.held = gd.Held
+	}
+	if gd.FilterExpr != nil {
+		filter.matches = func(id stingray.FileID) (bool, error) {
+			return app.MetadataFilterExprMatches(gd.FilterExpr, gd.Metadata[id])
 		}
-	} else {
-		seen := make(map[stingray.FileID]bool)
-		medium_cape := stingray.NewFileID(stingray.Sum("content/fac_helldivers/capes/medium_cape"), stingray.Sum("unit"))
-		shock_trooper_cape := stingray.NewFileID(stingray.Sum("content/fac_helldivers/capes/shock_trooper_cape"), stingray.Sum("unit"))
-	archiveLoop:
+	}
+	var capes []stingray.FileID
+	if len(allowedArchives) > 0 {
+		filter.only = make([]bool, len(gd.search.entries))
 		for archiveID := range allowedArchives {
-			if armorSet, contains := gd.ArmorSets[archiveID]; contains && armorSet.Type == datalib.KitCape && !seen[medium_cape] {
-				gd.SortedSearchResultFileIDs = append(gd.SortedSearchResultFileIDs, medium_cape, shock_trooper_cape)
-				seen[medium_cape] = true
-				seen[shock_trooper_cape] = true
+			if armorSet, contains := gd.ArmorSets[archiveID]; contains && armorSet.Type == datalib.KitCape {
+				// A cape's archive doesn't list the units that show it.
+				capes = capeUnits
 			}
-			if files, ok := gd.DataDir.Archives[archiveID]; ok {
-				for _, fileID := range files {
-					if seen[fileID] {
-						continue
-					}
-					if !maybeAdd(fileID) {
-						break archiveLoop
-					}
-					seen[fileID] = true
+			for _, id := range gd.DataDir.Archives[archiveID] {
+				if p := gd.search.position(id); p >= 0 {
+					filter.only[p] = true
 				}
 			}
 		}
 	}
-	slices.SortFunc(gd.SortedSearchResultFileIDs, func(a, b stingray.FileID) int {
-		return strings.Compare(gd.KnownFileNames[a], gd.KnownFileNames[b])
-	})
+	res, err := gd.search.search(gd.SortedSearchResultFileIDs[:0], textutils.NewQuery(query), filter)
+	gd.FilterExprErr = err
+	for _, id := range capes {
+		// listed whatever the query is
+		if p := gd.search.position(id); p >= 0 {
+			at, found := slices.BinarySearchFunc(res, p, func(id stingray.FileID, p int) int { return gd.search.position(id) - p })
+			if !found {
+				res = slices.Insert(res, at, id)
+			}
+		}
+	}
+	gd.SortedSearchResultFileIDs = res
 	gd.SearchBase = append(gd.SearchBase[:0], gd.SortedSearchResultFileIDs...)
 	gd.applyColumnPass()
 }

@@ -215,14 +215,15 @@ func CompileMetadataFilterExpr(src string) (*FilterExprProgram, error) {
 }
 
 func MetadataFilterExprMatches(prog *FilterExprProgram, meta FileMetadata) (bool, error) {
-	res, err := expr.Run(prog.prog, newExprEnv(meta))
-	if err != nil {
-		return false, err
-	}
+	// Checked first: most files lack the fields, and running the expression is slow.
 	for f := range prog.usedFields {
 		if !meta.AvailableFields[f] {
 			return false, nil
 		}
+	}
+	res, err := expr.Run(prog.prog, newExprEnv(meta))
+	if err != nil {
+		return false, err
 	}
 	return res.(bool), nil
 }
