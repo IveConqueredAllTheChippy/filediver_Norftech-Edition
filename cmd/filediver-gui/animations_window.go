@@ -24,6 +24,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -79,6 +80,9 @@ type animationsWin struct {
 	// Kit Assembler scene in Preview: the part whose clips are listed (its unit)
 	asmScene stingray.FileID
 	asmPart  stingray.Hash
+	apart    bool                       // mounted parts do not play along
+	parts    map[stingray.Hash]*vs.Info // the scene's units' own clips (nil value: being read, or unreadable)
+	partsDD  *stingray.DataDir          // the build parts are from
 }
 
 // player is the animation player of the unit the window lists (an assembly part has its own).
@@ -401,6 +405,9 @@ func (a *guiApp) drawClipTable(w *animationsWin, id string, clips []vs.Clip, wit
 				if upv := a.preview.Unit(); upv != nil {
 					w.playErr = upv.PlayAnimationOn(w.unit, c.Anim)
 					w.playing = -1
+					if w.playErr == nil {
+						a.playMounted(w, upv, c)
+					}
 				}
 			}
 			if imgui.IsItemHovered() {
@@ -467,6 +474,14 @@ func (a *guiApp) drawBlends(w *animationsWin, info *vs.Info) {
 				w.playErr = upv.PlayBlendOn(w.unit, hs, ws)
 				if w.playErr == nil {
 					w.playing = bi
+					// the parts go with the clip that weighs most
+					top := 0
+					for k := range ws {
+						if ws[k] > ws[top] {
+							top = k
+						}
+					}
+					a.playMounted(w, upv, info.VehicleClips[b.Clips[top]])
 				}
 			}
 			imgui.SameLine()
@@ -730,6 +745,7 @@ func (a *guiApp) playDiverClip(w *animationsWin, info *vs.Info, ci int) {
 	if vc, ok := matchingUnitClip(info, c, seat); ok {
 		w.playErr = upv.PlayAnimation(vc.Anim)
 		w.playing = -1
+		a.playMounted(w, upv, vc)
 	}
 	if err := upv.AddRider(vs.Avatar, s.Node, s.Name); err != nil {
 		w.playErr = err
@@ -818,6 +834,53 @@ func (a *guiApp) drawClipUsers(w *animationsWin, clip stingray.Hash) {
 
 // ensure previews is used (UnitPreviewState methods are reached through a.preview.Unit()).
 
+// readParts reads, in the background, the own clips of the units of the scene in Preview.
+func (a *guiApp) readParts(w *animationsWin, units []previews.AssemblyUnit) {
+	gd, dd := a.gameData, a.previewDataDir()
+	if w.parts == nil || w.partsDD != dd {
+		w.parts, w.partsDD = map[stingray.Hash]*vs.Info{}, dd
+	}
+	var list []stingray.Hash
+	for _, u := range units {
+		if _, asked := w.parts[u.Unit]; !asked && u.Skeleton {
+			w.parts[u.Unit] = nil
+			list = append(list, u.Unit)
+		}
+	}
+	if len(list) == 0 {
+		return
+	}
+	go func() {
+		for _, u := range list {
+			info, err := vs.InspectUnit(dd.Read, gd.LookupHash, gd.LookupThinHash, u)
+			if err != nil {
+				continue // no clips to play along
+			}
+			w.mu.Lock()
+			if w.partsDD == dd {
+				w.parts[u] = info
+			}
+			w.mu.Unlock()
+		}
+	}()
+}
+
+// playMounted plays, on every part that hangs on the unit listed, the part's clip that goes
+// with clip c of that unit, in step with it; parts without one go back to rest.
+func (a *guiApp) playMounted(w *animationsWin, upv *previews.UnitPreviewState, c vs.Clip) {
+	if w.asmScene.Name.Value == 0 {
+		return
+	}
+	for _, u := range upv.AssemblyMounted(w.unit) {
+		if info := w.parts[u]; info != nil && !w.apart {
+			if pc, ok := vs.MatchingClip(info.VehicleClips, c); ok && upv.PlayAlong(u, pc.Anim, w.unit, pc.Loop) == nil {
+				continue
+			}
+		}
+		upv.StopAlong(u)
+	}
+}
+
 // drawAssemblyPartPicker: a Kit Assembler scene is in Preview; pick the part whose clips are
 // listed and played (the base by default). Returns that part's unit.
 func (a *guiApp) drawAssemblyPartPicker(w *animationsWin, scene stingray.FileID) stingray.Hash {
@@ -855,5 +918,29 @@ func (a *guiApp) drawAssemblyPartPicker(w *animationsWin, scene stingray.FileID)
 		imgui.EndCombo()
 	}
 	imgui.SetItemTooltip("Each part of the assembly plays its own clips; mounted parts follow their attach node while the part they hang on moves")
+	a.readParts(w, units)
+	along := !w.apart
+	if imgui.Checkbox("Mounted parts play along", &along) {
+		w.apart = !along
+		if w.apart {
+			for _, u := range units {
+				upv.StopAlong(u.Unit)
+			}
+		}
+	}
+	imgui.SetItemTooltip("When a clip is played here, the parts mounted on this one play their own clip that goes with it, in step:\n" +
+		"the one their state machine starts on the same animation event, else the one with the same name.\n" +
+		"Clips picked on a part by hand stay until the next clip is played.")
+	var names []string
+	for _, u := range upv.AssemblyMounted(w.unit) {
+		if p := upv.PartAnimation(u); p != nil && upv.PlaysAlong(u) {
+			names = append(names, path.Base(a.gameData.LookupHash(u))+": "+path.Base(a.gameData.LookupHash(p.ClipName())))
+		}
+	}
+	if len(names) > 0 {
+		imgui.SameLine()
+		imgui.TextDisabled(fmt.Sprintf("%v playing along (?)", len(names)))
+		imgui.SetItemTooltip(strings.ReplaceAll(strings.Join(names, "\n"), "%", "%%"))
+	}
 	return w.asmPart
 }
