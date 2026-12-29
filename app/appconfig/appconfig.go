@@ -194,6 +194,7 @@ var Extractable = map[string]bool{
 	"wwise_metadata":              true,
 	"lua":                         true,
 	"physics":                     true,
+	"ragdoll_profile":             true,
 	"entity":                      true,
 	"ah_bin":                      true,
 	"shading_environment":         true,

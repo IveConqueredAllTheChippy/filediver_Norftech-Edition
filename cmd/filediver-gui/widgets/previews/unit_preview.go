@@ -254,7 +254,8 @@ type UnitPreviewState struct {
 	showSkeleton              bool
 	skeletonColor             mgl32.Vec4
 	visualizeNormals          bool
-	visualizeTangentBitangent int32 // 1 or 0
+	ragdoll                   ragdollOverlay // fork: FORK.md 174
+	visualizeTangentBitangent int32          // 1 or 0
 	autoZoomEnabled           bool
 	doAutoZoomNextFrame       bool
 
@@ -757,6 +758,7 @@ func (pv *UnitPreviewState) Clear() {
 	pv.bonesHash = stingray.Hash{}
 	pv.forceAnimateRoot = false
 	pv.riders = nil
+	pv.ragdoll.loaded = stingray.FileID{}
 	pv.asm = nil
 	pv.stateMachine.Clear()
 	pv.animation.Clear()
@@ -3139,6 +3141,8 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 				dl.AddLineArgs(origin, y, imgui.ColorConvertFloat4ToU32(green), 1.5)
 			}
 
+			pv.drawRagdoll(dl, pos, size, projection.Mul4(view).Mul4(pv.model).Mul4(translation))
+
 			// Show hovered vertex info
 			if pv.visualizeNormals {
 				igRelMousePos := imgui.MousePos().Sub(pos)
@@ -3259,6 +3263,9 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		imgui.SetItemTooltip("Bounding boxes are known to sometimes be wrong")
 		imgui.SameLineV(imutils.S(170), -1)
 		imgui.ColorEdit4V("Bounding box color", (*[4]float32)(&pv.aabbColor), colorPickerFlags)
+
+		imgui.Checkbox("Ragdoll bodies", &pv.ragdoll.show)
+		imgui.SetItemTooltip("The pieces the unit falls apart into when it dies, with their weights")
 
 		imgui.Checkbox("Vertex normals", &pv.visualizeNormals)
 		imgui.SetItemTooltip("Normal is blue")
