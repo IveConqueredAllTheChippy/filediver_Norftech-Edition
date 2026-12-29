@@ -960,7 +960,14 @@ Then upstream master was merged in, and on top of that:
 177. **The window draws on virtual screens**: Xvfb and some remote desktops report 0 Hz and the window
     stayed black.
     Left as they are: destroyer departure alt0 (the clip moves the hull 7 km from its thruster parts, a
-    cutscene trick) and the pre-release Illusionist's lift_throw_right (made for an older skeleton).
+    cutscene trick).
+178. **Clips made for an older skeleton play right**: 23 cut Helldiver clips (civilian car, cyborg truck,
+    hulk and turret, stratagem launcher, three sync deaths, the pathfinder rifle's reload; 13 of them are
+    still in the live files) and two of the pre-release Illusionist were made before their skeletons were
+    rebuilt with the same bones turned another way, and twisted the body into streaks. The clips carry
+    enough of the old skeleton to work out how every bone was turned
+    (`stingray/animation/oldrig.go`, table in `oldrig.txt`); preview and export convert them. The driver_turn
+    clip, moved over to the new skeleton without its hub bone, is mended too. No other clip is touched.
 179. **Animation export that Blender plays right**: Blender's glTF importer drops the slopes of cubic curves
     (seen in 5.3.1), so the curves of FORK 172 moved unevenly there: a Charger's walk was up to 25 cm off.
     Clips are now written as the game's own keys plus extra keys where the curve bends, at most about

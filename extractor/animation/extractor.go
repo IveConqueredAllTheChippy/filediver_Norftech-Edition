@@ -119,7 +119,7 @@ func AddAnimationScoped(ctx *extractor.Context, doc *gltf.Document, boneInfo *bo
 
 // writeTrack writes one channel. With curves it holds the clip's own keys as a cubic curve,
 // which is the curve the engine plays (FORK.md 172). Else it is straight lines: at an even
-// rate, or with rate 0 the clip's own keys plus points where the curve bends (FORK.md 178).
+// rate, or with rate 0 the clip's own keys plus points where the curve bends (FORK.md 179).
 // A track without a move is written as its value at the start and the end.
 func writeTrack(doc *gltf.Document, track *animation.Track, path gltf.TRSProperty, curves bool, rate int, duration float32, value, slope func(mgl32.Vec4) mgl32.Vec4) *gltf.AnimationSampler {
 	if len(track.Keys) == 0 {
@@ -202,6 +202,7 @@ func AddAnimationOpts(ctx *extractor.Context, doc *gltf.Document, boneInfo *bone
 		}
 	}
 	if !additive {
+		fromOldRig(doc, boneInfo, tracks, opts.Scope)
 		poseInParentSpace(doc, boneInfo, tracks, animInfo.Header.AnimationLength, opts.Scope)
 	}
 

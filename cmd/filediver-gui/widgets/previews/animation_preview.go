@@ -57,6 +57,7 @@ type AnimationPreview struct {
 	// it out again.
 	keySpace      []int
 	keySpaceDirty bool
+	oldRig        bool // fork (FORK.md 178): the clip was made for an older skeleton
 	frameCount    uint32
 	duration      float32
 	sampleTime    float32
@@ -312,6 +313,7 @@ func (a *AnimationPreview) SetTrackRemap(trackOf []int) {
 func (a *AnimationPreview) Load(info *animation.Animation, name stingray.FileID) {
 	a.blend = nil
 	a.trackOf = nil
+	a.oldRig = false
 	a.keySpaceDirty = true
 	a.animationName = name.Name
 	a.parts = animation.WriteAll
@@ -708,6 +710,15 @@ func (a *AnimationPreview) Draw(name string) {
 			if imgui.IsItemHovered() {
 				imgui.BeginTooltip()
 				imutils.Textf("The game only uses this clip's %v.\nTick to also play what it ignores.", a.parts)
+				imgui.EndTooltip()
+			}
+		}
+		if a.oldRig {
+			imgui.SameLine()
+			imgui.TextDisabled("Converted " + fnt.I.Info)
+			if imgui.IsItemHovered() {
+				imgui.BeginTooltip()
+				imgui.Text("This clip was made for an older skeleton of the unit.\nIt is shown, and exported, converted to the current one.")
 				imgui.EndTooltip()
 			}
 		}
