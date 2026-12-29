@@ -118,8 +118,8 @@ anti-cheat.
   name, folder, triangles, model size or file size, with a second "then by" key.
 - **Cut content in the Model Grid**: with the cut-content list open, "Render cut units" gives every cut
   unit a tile, each rendered from the first build that had it, filled in build by build. Preview only,
-  kept apart from the build's own tiles.
-- **Grid filters**: Animated only, Named only, armour pieces only / none, Hide "no preview", and the
+  kept apart from the build's own tiles. They have the same tabs as the rest.
+- **Grid filters**: Animated only, Has decals, Named only, armour pieces only / none, Hide "no preview", and the
   diff's added / removed / changed boxes.
 - **Grid tabs**: Units, Levels, Buildings & large, Armour, Capes, Vehicles, Decals, Everything else and
   No view. Armour, capes and vehicles are drawn whole (kits on a body, vehicles with their guns), with
@@ -171,6 +171,8 @@ anti-cheat.
 - **Physics info**: actors, mass, shapes and vehicle values (engine, gears, brakes, wheels), read only.
 - **State machines** as a readable tree: states, clips, transitions, blend variables and events.
 - **Lua** exports as `.luac` for outside decompilers plus a readable listing; **plain PCM audio** plays.
+- **Sound banks** show under each sound which of the game's events play it, how far they can be heard, how
+  long they last and whether they loop.
 - **Video sound**: videos play with sound in sync (mute, volume, sound picker). Newer builds keep no
   sound in their videos: Filediver takes the sound the game's own video table names (ship ads and
   segments), else the cutscene sound of the video's exact length.
