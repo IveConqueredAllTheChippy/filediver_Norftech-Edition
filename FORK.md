@@ -1087,6 +1087,29 @@ Then upstream master was merged in, and on top of that:
     tiles (`export.go`). `hd2planets -export FILE -width N`.
 224. **Planet as a ball for Blender**: a `.glb` with colours, bumps and lights as pictures. Checked in
     Blender 5.3. `hd2planets -export FILE.glb`.
+230. **Game Stats, more field names**: 170 settings that were numbers now have names, found by comparing the
+    order, sizes and name lengths of the stripped layout with the last one that had names (moved blocks, wider
+    flag words, changed offsets), plus 12 type names. `dltables/runs.go`, `dltables/data/extra-names.tsv`.
+231. **2,599 more asset names**: network messages, menu texts and files, item ids, asset paths and
+    animation events, each checked against its hash.
+232. **Values by name from the menu files**: stratagem types, armour passives, boosters and currencies show the
+    game's own names instead of numbers (`dltables/menuenums.go`, `data/menu-enums.tsv`).
+233. **Model Grid: tabs for cut units and a "Has decals" filter**: cut units are sorted into the same tabs as
+    the rest (levels, buildings, animated and so on). The filter keeps units with a decal sheet in one of
+    their materials or put on by an armour or cape kit.
+234. **Kit Assembler: mounted parts play along**: a turret or weapon on an assembled vehicle plays the clip
+    that belongs to its parent's clip, in step (Animations window, "Mounted parts play along"). Clips belong
+    together when they are the same file, share animation events, or have the same name; many vehicles have none.
+235. **Name guesser: sound names checked twice**: the game keeps a second hash of its sound names. A guess that
+    fits both is marked as certain, and names only that list knows can be guessed too.
+236. **Game Stats history rebuilt** with the new names (105 builds). A named stat that goes away and comes back in
+    a later build keeps both periods; the later one used to be lost (`tertiary_fire_mode` on 139 items).
+237. **hd2stats as a package** (`cmd/hd2stats/statsapp`), so a repository of its own can build it; its own icon
+    and version details on Windows.
+238. **Sound banks: what plays a sound**: under each sound the preview lists the game's events that play it, how
+    far they can be heard, how long they last and whether they loop (package `soundinfo`, from the build's
+    `wwise_metadata`). Single `.wwise_stream` files do not have it: the link is in the bank. The
+    `.wwise_metadata.tsv` export had the longest and shortest duration swapped; its columns are named now.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

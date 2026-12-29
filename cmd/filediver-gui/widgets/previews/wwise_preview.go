@@ -15,6 +15,7 @@ import (
 	"github.com/oov/audio/resampler"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
+	"github.com/xypwn/filediver/soundinfo"
 	"github.com/xypwn/filediver/wwise"
 )
 
@@ -33,6 +34,7 @@ type wwiseStream struct {
 
 type loadableWwiseStream struct {
 	title  string
+	events []soundinfo.Event // that play this sound (FORK.md 238)
 	loaded atomic.Bool
 	cancel atomic.Bool
 	*wwiseStream
@@ -227,6 +229,47 @@ func decodeWemStereoPCM(wemData []byte, sampleRate int, canceled func() bool) (p
 	return pcm.Bytes(), notes, nil
 }
 
+// SetLastStreamEvents tells which events play the stream loaded last.
+func (pv *WwisePreview) SetLastStreamEvents(events []soundinfo.Event) {
+	if n := len(pv.streams); n > 0 {
+		pv.streams[n-1].events = events
+	}
+}
+
+// drawSoundEvents lists the events that play a sound under its name.
+func drawSoundEvents(events []soundinfo.Event) {
+	const shown = 3
+	if len(events) == 0 {
+		return
+	}
+	line := func(e soundinfo.Event) string {
+		if d := e.Describe(); d != "" {
+			return e.Label() + ": " + d
+		}
+		return e.Label()
+	}
+	imgui.BeginGroup()
+	imgui.PushTextWrapPos()
+	for _, e := range events[:min(len(events), shown)] {
+		imgui.TextDisabled(line(e))
+	}
+	if n := len(events) - shown; n > 0 {
+		imgui.TextDisabled(fmt.Sprintf("and %d more", n))
+	}
+	imgui.PopTextWrapPos()
+	imgui.EndGroup()
+	if imgui.BeginItemTooltip() {
+		imgui.TextUnformatted("Played in game by:")
+		for _, e := range events[:min(len(events), 40)] {
+			imgui.TextUnformatted(line(e))
+		}
+		if n := len(events) - 40; n > 0 {
+			imgui.TextUnformatted(fmt.Sprintf("and %d more", n))
+		}
+		imgui.EndTooltip()
+	}
+}
+
 func (pv *WwisePreview) currentStream() *wwiseStream {
 	if pv.currentStreamIdx < 0 ||
 		pv.currentStreamIdx >= len(pv.streams) ||
@@ -295,6 +338,7 @@ func (pv *WwisePreview) Draw(name string) {
 				imgui.PushIDInt(int32(i))
 				imgui.TableNextColumn()
 				imutils.CopyableTextf("%v", stream.title)
+				drawSoundEvents(stream.events)
 				imgui.TableNextColumn()
 				if stream.loaded.Load() {
 					if stream.err == nil {

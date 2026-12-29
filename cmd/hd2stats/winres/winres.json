@@ -1,0 +1,30 @@
+{
+  "RT_GROUP_ICON": {
+    "APP": {
+      "0000": [
+        "../statsapp/icon/icon-256.png",
+        "../statsapp/icon/icon-128.png",
+        "../statsapp/icon/icon-64.png",
+        "../statsapp/icon/icon-48.png",
+        "../statsapp/icon/icon-32.png",
+        "../statsapp/icon/icon-24.png",
+        "../statsapp/icon/icon-16.png"
+      ]
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0409": {
+        "info": {
+          "0409": {
+            "ProductName": "HD2 Game Stats",
+            "FileDescription": "Helldivers 2 stats of every build, patch by patch. Unofficial; reads files only.",
+            "InternalName": "hd2stats",
+            "OriginalFilename": "hd2stats.exe",
+            "LegalCopyright": "© IveConqueredAllTheChippy and Filediver contributors"
+          }
+        }
+      }
+    }
+  }
+}

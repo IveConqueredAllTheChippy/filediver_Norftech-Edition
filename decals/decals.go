@@ -134,17 +134,10 @@ func Scan(ctx context.Context, files map[stingray.FileID][]stingray.FileInfo, re
 			continue
 		}
 		idx.Scanned++
-		shader := IsDecalShader(lookup(mat.BaseMaterial))
 		for slot, tex := range mat.Textures {
-			name := slotName(slot)
-			if !shader && !IsDecalSlot(name) {
+			name, ok := decalTexture(mat, slot, tex, files, lookup, slotName)
+			if !ok {
 				continue
-			}
-			if _, ok := files[stingray.NewFileID(tex, textureType)]; !ok {
-				continue // set per unit at run time (armour decal_sheet), or not shipped
-			}
-			if IsDummy(lookup(tex)) {
-				continue // a placeholder: no decals
 			}
 			s := idx.ByHash[tex]
 			if s == nil {
@@ -208,6 +201,82 @@ func Scan(ctx context.Context, files map[stingray.FileID][]stingray.FileInfo, re
 		return cmpHash(a.Texture, b.Texture)
 	})
 	return idx, nil
+}
+
+// decalTexture reports whether tex, in slot of mat, is a decal sheet the
+// build ships, and the slot's name.
+func decalTexture(mat *material.Material, slot stingray.ThinHash, tex stingray.Hash, files map[stingray.FileID][]stingray.FileInfo,
+	lookup func(stingray.Hash) string, slotName func(stingray.ThinHash) string) (name string, ok bool) {
+	name = slotName(slot)
+	if !IsDecalSlot(name) && !IsDecalShader(lookup(mat.BaseMaterial)) {
+		return name, false
+	}
+	if _, ok := files[stingray.NewFileID(tex, textureType)]; !ok {
+		return name, false // set per unit at run time (armour decal_sheet), or not shipped
+	}
+	return name, !IsDummy(lookup(tex)) // a placeholder: no decals
+}
+
+// UnitsWithDecals returns the units, of the ones listed, with a material that
+// holds a decal sheet. It reads only those units and their materials, so it
+// is the cheap way when Scan's index of the whole build is not needed.
+func UnitsWithDecals(ctx context.Context, files map[stingray.FileID][]stingray.FileInfo, read Reader, units []stingray.Hash, opt Options) map[stingray.Hash]bool {
+	lookup, lookupThin := opt.LookupHash, opt.LookupThinHash
+	if lookup == nil {
+		lookup = func(h stingray.Hash) string { return h.String() }
+	}
+	if lookupThin == nil {
+		lookupThin = func(h stingray.ThinHash) string { return h.String() }
+	}
+	slotName := func(h stingray.ThinHash) string {
+		if n, ok := decalSlots[h]; ok {
+			return n
+		}
+		return lookupThin(h)
+	}
+	matHas := map[stingray.Hash]bool{}
+	hasDecal := func(m stingray.Hash) bool {
+		has, known := matHas[m]
+		if known {
+			return has
+		}
+		if data, ok, err := read(stingray.NewFileID(m, materialType), stingray.DataMain); err == nil && ok {
+			if mat, err := material.LoadMain(bytes.NewReader(data)); err == nil {
+				for slot, tex := range mat.Textures {
+					if _, ok := decalTexture(mat, slot, tex, files, lookup, slotName); ok {
+						has = true
+						break
+					}
+				}
+			}
+		}
+		matHas[m] = has
+		return has
+	}
+	out := map[stingray.Hash]bool{}
+	for i, u := range units {
+		if ctx.Err() != nil {
+			return out
+		}
+		if opt.Progress != nil && i%256 == 0 {
+			opt.Progress(i, len(units))
+		}
+		data, ok, err := read(stingray.NewFileID(u, unitType), stingray.DataMain)
+		if err != nil || !ok {
+			continue
+		}
+		info, err := unit.LoadInfo(bytes.NewReader(data))
+		if err != nil {
+			continue
+		}
+		for _, m := range info.Materials {
+			if hasDecal(m) {
+				out[u] = true
+				break
+			}
+		}
+	}
+	return out
 }
 
 func cmpHash(a, b stingray.Hash) int {

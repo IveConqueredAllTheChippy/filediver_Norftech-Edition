@@ -246,13 +246,14 @@ func ExtractWwiseDepJSON(ctx *extractor.Context) error {
 }
 
 // WwiseMetaRow is one record of a wwise_metadata file (28 bytes): a Wwise event id, its
-// maximum attenuation radius (float32 max = none), its shortest and longest duration in
-// seconds, and three flag words of unknown meaning.
+// maximum attenuation radius (float32 max = none), its longest and shortest duration in
+// seconds, and three flag words: 0 plays once, 1 loops, 2 mixed; 1 = 2D (then the radius is
+// "none"); unknown (1 on nearly all voice lines).
 type WwiseMetaRow struct {
 	Event       uint32
 	MaxRadius   float32
-	DurationMin float32
 	DurationMax float32
+	DurationMin float32
 	Flags       [3]uint32
 }
 
@@ -271,8 +272,8 @@ func WwiseMetadata(main []byte) ([]WwiseMetaRow, error) {
 		var r WwiseMetaRow
 		r.Event = binary.LittleEndian.Uint32(main[o:])
 		r.MaxRadius = math.Float32frombits(binary.LittleEndian.Uint32(main[o+4:]))
-		r.DurationMin = math.Float32frombits(binary.LittleEndian.Uint32(main[o+8:]))
-		r.DurationMax = math.Float32frombits(binary.LittleEndian.Uint32(main[o+12:]))
+		r.DurationMax = math.Float32frombits(binary.LittleEndian.Uint32(main[o+8:]))
+		r.DurationMin = math.Float32frombits(binary.LittleEndian.Uint32(main[o+12:]))
 		for i := range r.Flags {
 			r.Flags[i] = binary.LittleEndian.Uint32(main[o+16+4*i:])
 		}
@@ -298,7 +299,7 @@ func ExtractWwiseMetadataTSV(ctx *extractor.Context) error {
 		names[wwise.FNV1Hash32(strings.ToLower(n))] = n
 	}
 	var b bytes.Buffer
-	b.WriteString("event_id\tname\tmax_radius\tduration_min_s\tduration_max_s\tflag_a\tflag_b\tflag_c\n")
+	b.WriteString("event_id\tname\tmax_radius\tduration_min_s\tduration_max_s\tloop\t2d\tflag_c\n")
 	f := func(v float32) string {
 		if v == math.MaxFloat32 {
 			return "none"

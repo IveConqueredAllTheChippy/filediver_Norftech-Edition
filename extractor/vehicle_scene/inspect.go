@@ -40,6 +40,9 @@ type Clip struct {
 	State    string  // own clips: the state machine state that first plays it ("layer/state")
 	Loop     bool    // own clips: that state loops
 	Additive bool    // own clips: that state is additive
+	// Events are the animation events that lead to a state playing an own clip. The game
+	// sends one event to a vehicle and to the parts mounted on it (see [MatchingClip]).
+	Events []stingray.ThinHash
 }
 
 // Blend is a blend state of the unit's state machine: several clips mixed by weights.
@@ -118,6 +121,15 @@ var notSeat = []string{"turret", "weapon", "gun_mount", "mg_mount", "light", "fx
 
 // Inspect lists a vehicle unit's own clips, the avatar clips its events name, and its seat nodes.
 func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin func(stingray.ThinHash) string, vehicle stingray.Hash) (*Info, error) {
+	info, err := InspectUnit(read, lookupHash, lookupThin, vehicle)
+	if err != nil {
+		return nil, err
+	}
+	return info.inspectDivers(read, lookupThin)
+}
+
+// InspectUnit is Inspect without the diver clips: the unit's seats, clips and blends.
+func InspectUnit(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin func(stingray.ThinHash) string, vehicle stingray.Hash) (*Info, error) {
 	ub, err := read(stingray.NewFileID(vehicle, typeUnit), stingray.DataMain)
 	if err != nil {
 		return nil, fmt.Errorf("vehicle unit: %w", err)
@@ -211,6 +223,11 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 					}
 				}
 			}
+			for h, evs := range clipEvents(sm) {
+				if i, ok := idx[h]; ok {
+					info.VehicleClips[i].Events = evs
+				}
+			}
 			// named clips first, then by name; keep blend indices valid
 			order := make([]int, len(info.VehicleClips))
 			for i := range order {
@@ -244,7 +261,11 @@ func Inspect(read ReadFunc, lookupHash func(stingray.Hash) string, lookupThin fu
 		}
 	}
 
-	// diver clips: avatar state machine events named after the vehicle
+	return info, nil
+}
+
+// inspectDivers adds the diver clips: avatar state machine events named after the vehicle.
+func (info *Info) inspectDivers(read ReadFunc, lookupThin func(stingray.ThinHash) string) (*Info, error) {
 	ab, err := read(stingray.NewFileID(Avatar, typeUnit), stingray.DataMain)
 	if err != nil {
 		return info, nil // no avatar in this game version: vehicle clips only

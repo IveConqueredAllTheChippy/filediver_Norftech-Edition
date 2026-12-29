@@ -13,6 +13,7 @@ import (
 
 	"github.com/xypwn/filediver/buildarchive"
 	"github.com/xypwn/filediver/buildarchive/buildarchivetest"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -92,5 +93,49 @@ func TestAnimatedUnitsJunk(t *testing.T) {
 	got := animatedUnits(context.Background(), dd, []stingray.Hash{stingray.Sum("nothing")}, nil)
 	if len(got) != 0 {
 		t.Errorf("got %v", got)
+	}
+}
+
+// The cut grid's tabs sort units by what was read from their build; units
+// of builds not read yet are pending and only show under All.
+func TestCutGridTabs(t *testing.T) {
+	h := func(n string) stingray.Hash { return stingray.Sum(n) }
+	names := []string{"content/fac_helldivers/vehicles/old/old", "content/env/rock", "content/markers/x", "content/env/unread"}
+	a := &guiApp{gameData: &GameData{}}
+	g := &a.cutG
+	g.rowOf = map[stingray.Hash]int{}
+	var ids []stingray.Hash
+	for i, n := range names {
+		a.cut.rows = append(a.cut.rows, cutRow{id: stingray.NewFileID(h(n), unitTypeHash), name: n, first: "b"})
+		g.rowOf[h(n)] = i
+		ids = append(ids, h(n))
+	}
+	g.resetFill()
+	g.probes[ids[0]] = previews.UnitProbe{Shown: 1, Extent: 3}
+	g.probes[ids[1]] = previews.UnitProbe{Shown: 1, Extent: 300}
+	g.probes[ids[2]] = previews.UnitProbe{NoView: previews.NoViewNoMeshes}
+	for _, c := range []struct {
+		tab  gridTab
+		want []stingray.Hash
+	}{
+		{gridTabAll, ids},
+		{gridTabVehicles, ids[:1]},
+		{gridTabBuildings, ids[1:2]},
+		{gridTabNoView, ids[2:3]},
+		{gridTabUnits, nil},
+	} {
+		g.tab = c.tab
+		got, pending := a.splitCutGridTabs(slices.Clone(ids))
+		if !slices.Equal(got, c.want) || pending != 1 {
+			t.Errorf("tab %v: %v units, %v pending; want %v and 1", c.tab, len(got), pending, len(c.want))
+		}
+	}
+	// decals: known only once the build's units were checked
+	if _, known := a.cutGridHasDecals(ids[0]); known {
+		t.Error("decals known before the build was read")
+	}
+	g.decals[ids[0]], g.animDone["b"] = true, true
+	if has, known := a.cutGridHasDecals(ids[0]); !has || !known {
+		t.Error("decals not found")
 	}
 }

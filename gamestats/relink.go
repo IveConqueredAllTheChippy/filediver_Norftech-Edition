@@ -356,7 +356,7 @@ type RelinkStats struct {
 // after the history is complete; it rewrites the history in place.
 func (h *History) Relink() RelinkStats {
 	var st RelinkStats
-	h.splitUnnamedPeriods()
+	h.splitPeriods()
 	// Boundary events: props whose presence begins or ends at build b.
 	begins := make([][]int, len(h.Builds))
 	ends := make([][]int, len(h.Builds))
@@ -570,17 +570,15 @@ func (h *History) Relink() RelinkStats {
 	return st
 }
 
-// splitUnnamedPeriods gives each presence period of an unnamed stat its own prop: a
-// "field_<offset>" key that comes back after a gap is often another field that landed on the
-// same offset in a later layout, so each period is linked on its own (dedupe joins the
-// periods that stay unlinked again).
-func (h *History) splitUnnamedPeriods() {
+// splitPeriods gives each presence period of a stat its own prop, so each period is linked
+// on its own (dedupe joins the periods that stay unlinked again). A "field_<offset>" key that
+// comes back after a gap is often another field that landed on the same offset in a later
+// layout. A named stat comes back when a later typelib names it again; the unnamed stat that
+// carried it through the gap is joined to its first period, and the later one must survive.
+func (h *History) splitPeriods() {
 	n := len(h.Props)
 	for i := 0; i < n; i++ {
 		hp := h.Props[i]
-		if !strings.Contains(hp.Key, "field_") {
-			continue
-		}
 		var periods [][]ValueRun
 		var cur []ValueRun
 		for _, r := range hp.Runs {

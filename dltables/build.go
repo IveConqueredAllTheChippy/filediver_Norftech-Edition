@@ -60,12 +60,14 @@ func OpenBuild(fsys fs.FS, keys Opener, names *Names, typeNames map[uint32]strin
 	b := &Build{FS: fsys, Keys: keys, TL: tl, cache: map[string][]Instance{}}
 	b.Decoder = &Decoder{TL: tl, Res: res}
 	if names != nil && !tl.HasNames {
+		applyMenuEnums(tl, names)
 		g, e, c, u := names.Apply(tl)
+		w := names.applyRuns(tl, g)
 		x := applyExtraNames(tl, g)
 		y := applyTypeNames(tl, g)
 		b.PDBEnumValues = EmbeddedPDBEnums().Apply(tl)
 		b.Decoder.SetGuessed(g)
-		b.Exact, b.Carried, b.Unnamed = e, c+x+y, u-x-y
+		b.Exact, b.Carried, b.Unnamed = e, c+w+x+y, u-w-x-y
 	}
 	return b, nil
 }

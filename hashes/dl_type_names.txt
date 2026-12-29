@@ -6743,3 +6743,15 @@ ObjectiveOilRigMarkerType
 RemovalType
 ShowInUiMode
 WeaponHeatUnitType
+AdditionalLocationSettings
+AttackShipComponent
+AttackShipComponentData
+AvatarShieldComponent
+AvatarShieldComponentData
+FriendlySquadsSettings
+InteractableMinigameGroup
+LootDropInfo
+MeleeModeInfo
+ProjectileMotionComponentData
+TargetingGuidanceSettings
+ThrowableFunctionInfo

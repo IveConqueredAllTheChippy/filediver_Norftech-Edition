@@ -23,8 +23,10 @@ package main
 //
 // Every hit gets a tier (found-thin.tsv):
 //
-//	A  a second, independent hash agrees (a Wwise event name whose thin hash is also used by
-//	   a file of the build). As safe as a file name.
+//	A  a second, independent hash agrees: the build's sound lookup file has the thin hash of
+//	   most sound names next to their Wwise id (wwise-lookup.txt), or a file of the build uses
+//	   the name's thin hash. As safe as a file name. A Wwise name that the sound lookup
+//	   contradicts is dropped, never listed.
 //	B  found in a context where the expected number of chance matches is below 0.02.
 //	C  the rest: candidates only, check by eye.
 //
@@ -32,8 +34,7 @@ package main
 // still needs a look before it goes into hashes/ (the Name Guesser's review list).
 //
 // With the full effort the Wwise mode also runs a wide search on the GPU: every named event
-// with two words changed, hashed with FNV-1 on the GPU; only names whose thin hash is also
-// used by a file of the build are kept (tier A).
+// with two words changed, hashed with FNV-1 on the GPU; only tier A names are kept.
 
 import (
 	"encoding/json"
@@ -67,6 +68,7 @@ type world32 struct {
 	refs        []thinRef
 	unknownThin map[uint64]bool // thin hashes used by files that have no name (tier A check)
 	events      map[uint64][]uint32
+	lookup      map[uint64]uint64 // Wwise id -> thin hash of the same name (the build's sound lookup)
 	kindTop     map[string][]string
 	contexts    []*ctx32
 }
@@ -106,7 +108,7 @@ func topWords(names []string, n int) []string {
 
 // loadWorld32 reads data/ of a thin-hash or Wwise job and builds its contexts.
 func loadWorld32(dataDir string, w *world, j *nameguess.Job, groups []nameguess.Group, holdout float64, logf func(string, ...any)) (*world32, error) {
-	w3 := &world32{mode: modeThin, known: map[uint64]string{}, unknownThin: map[uint64]bool{}, events: map[uint64][]uint32{}, kindTop: map[string][]string{}}
+	w3 := &world32{mode: modeThin, known: map[uint64]string{}, unknownThin: map[uint64]bool{}, events: map[uint64][]uint32{}, lookup: map[uint64]uint64{}, kindTop: map[string][]string{}}
 	thinKnown := map[uint64]string{}
 	for _, s := range nameguess.ReadLines(filepath.Join(dataDir, "thin-known.txt")) {
 		thinKnown[murmur([]byte(s))>>32] = s
@@ -172,6 +174,13 @@ func loadWorld32(dataDir string, w *world, j *nameguess.Job, groups []nameguess.
 		if len(evAll) == 0 {
 			return nil, fmt.Errorf("wwise-events.txt missing or empty in %s (no sound banks in this build?)", dataDir)
 		}
+		for _, l := range nameguess.ReadLines(filepath.Join(dataDir, "wwise-lookup.txt")) {
+			var id, thin uint64
+			if n, _ := fmt.Sscanf(l, "%d %x", &id, &thin); n == 2 {
+				w3.lookup[id] = thin
+				evAll[id] = true
+			}
+		}
 		// Named events: known thin names, file name leaves, table words and found names
 		// whose FNV-1 is an event id.
 		try := func(s string) {
@@ -180,6 +189,9 @@ func loadWorld32(dataDir string, w *world, j *nameguess.Job, groups []nameguess.
 				return
 			}
 			if h := fnv1([]byte(s)); evAll[h] {
+				if _, ok := w3.wwiseTier(h, s); !ok {
+					return // the same id by chance
+				}
 				if _, ok := w3.known[h]; !ok {
 					w3.known[h] = s
 				}
@@ -201,8 +213,9 @@ func loadWorld32(dataDir string, w *world, j *nameguess.Job, groups []nameguess.
 			try(l)
 		}
 		w.hidden = hide(w3.known, func(uint64) bool { return true })
-		logf("Wwise: %d events in %d sound banks, %d of them named from known names", len(evAll), len(w3.events), len(w3.known))
+		logf("Wwise: %d names wanted (%d sound banks, %d entries of the sound lookup), %d of them known", len(evAll), len(w3.events), len(w3.lookup), len(w3.known))
 		w3.buildWwiseContexts(w)
+		w3.lookupContexts()
 	default:
 		return nil, fmt.Errorf("unknown mode %q", j.Mode)
 	}
@@ -568,6 +581,13 @@ func (jr *jobRun) runContexts(w *world, w3 *world32, o *options) (bool, error) {
 			if found[h] {
 				continue
 			}
+			sure := ""
+			if w3.mode == modeFNV {
+				var ok bool
+				if sure, ok = w3.wwiseTier(h, name); !ok {
+					continue // another name has this id
+				}
+			}
 			found[h] = true
 			// how many chance matches the search that found it expects
 			pc := phaseCand[hit.phase] * float64(len(c.targets)) / 4294967296.0
@@ -575,8 +595,8 @@ func (jr *jobRun) runContexts(w *world, w3 *world32, o *options) (bool, error) {
 			if pc < 0.02 {
 				tier = "B"
 			}
-			if w3.mode == modeFNV && w3.unknownThin[murmur([]byte(name))>>32] {
-				tier = "A"
+			if sure != "" {
+				tier = sure
 			}
 			fmt.Fprintf(foundF, "%s\t%08x\t%s\t%s\t%s (%s)\t%.4f\n", tier, h, name, c.label, hit.label, hit.phase, pc)
 			foundF.Sync()
@@ -702,16 +722,21 @@ func (jr *jobRun) runJob32(w *world, groups []nameguess.Group, o *options, prog 
 }
 
 // wideStage makes the wide Wwise search: every named event with two words changed from the
-// top words, hashed with FNV-1 on the GPU. A hit counts only when the name's thin hash is
-// also used by a file of the build (tier A). The number of top words is chosen so that the
-// expected number of chance matches stays at or below 0.5; nil when even a small search
-// would give more.
+// top words, hashed with FNV-1 on the GPU. A hit counts only when a second hash agrees (tier
+// A). Ids in the build's sound lookup have their own second hash, so chance plays no part
+// there and the most words are used. For the others the number of top words is chosen so
+// that the expected number of chance matches stays at or below 0.5; they are left out, or
+// (without a sound lookup) the search is skipped, when that allows too few.
 func (jr *jobRun) wideStage(w3 *world32) *stage {
-	targets := map[uint64]string{}
+	paired, others := map[uint64]string{}, map[uint64]string{}
 	for _, c := range w3.contexts {
 		if c.kind == "wwise" {
 			for _, t := range c.targets {
-				targets[t] = "wwise"
+				if _, ok := w3.lookup[t]; ok {
+					paired[t] = "wwise"
+				} else {
+					others[t] = "wwise"
+				}
 			}
 		}
 	}
@@ -720,27 +745,83 @@ func (jr *jobRun) wideStage(w3 *world32) *stage {
 		names = append(names, s)
 	}
 	sort.Strings(names)
-	perCand := float64(len(targets)) / 4294967296.0 * float64(len(w3.unknownThin)) / 4294967296.0
+	perCand := float64(len(others)) / 4294967296.0 * float64(len(w3.unknownThin)) / 4294967296.0
+	if len(names) == 0 || len(paired)+len(others) == 0 {
+		return nil
+	}
+	accept := func(h uint64, name string) (string, bool) {
+		tier, ok := w3.wwiseTier(h, name)
+		return tier, ok && tier != ""
+	}
 	for _, n := range []int{3000, 2000, 1200, 800, 500, 300, 200, 120} {
-		if len(targets) == 0 || len(names) == 0 {
-			break
-		}
 		k := buildKnowledge(names, map[string]float64{}, nil, nil, 0, n, 0)
 		var cand float64
 		k.swap2(func(jb *job) bool { cand += float64(jb.total()); return true })
-		if cand*perCand <= 0.5 {
-			jr.logf("wide Wwise search: top %d words, %s candidates, %.2f chance matches expected (%d unnamed events, %d thin hashes for the second check)",
+		targets := paired
+		switch {
+		case cand*perCand <= 0.5:
+			for t, kind := range others {
+				targets[t] = kind
+			}
+			jr.logf("wide Wwise search: top %d words, %s candidates, %.2f chance matches expected (%d unnamed ids, %d thin hashes for the second check)",
 				n, human(cand), cand*perCand, len(targets), len(w3.unknownThin))
-			return &stage{id: "wide", label: "wide Wwise search", phases: "swap2", top: n, mode: modeFNV, targets: targets, names: names,
-				accept: func(h uint64, name string) (string, bool) {
-					if w3.unknownThin[murmur([]byte(name))>>32] {
-						return "A", true
-					}
-					return "", false
-				}}
+		case len(paired) > 0:
+			jr.logf("wide Wwise search: top %d words, %s candidates, only the %d unnamed ids with a second hash of their own (%d without are left out: too many chance matches)",
+				n, human(cand), len(paired), len(others))
+		default:
+			continue
 		}
+		return &stage{id: "wide", label: "wide Wwise search", phases: "swap2", top: n, mode: modeFNV, targets: targets, names: names, accept: accept}
 	}
 	jr.logf("wide Wwise search skipped: even a small search would give more than 0.5 chance matches (%d unnamed events, %d thin hashes for the second check)",
-		len(targets), len(w3.unknownThin))
+		len(others), len(w3.unknownThin))
 	return nil
+}
+
+// wwiseTier checks a name whose FNV-1 hash is the wanted Wwise id h against the second hash:
+// "A" when it agrees, "" when there is none to check, and not ok when the build's sound
+// lookup gives another name's hash for the id.
+func (w3 *world32) wwiseTier(h uint64, name string) (tier string, ok bool) {
+	thin := murmur([]byte(strings.ToLower(name))) >> 32
+	if want, listed := w3.lookup[h]; listed {
+		return "A", want == thin
+	}
+	if w3.unknownThin[thin] {
+		return "A", true
+	}
+	return "", true
+}
+
+// lookupContexts adds contexts for the ids of the sound lookup that have no name: they are
+// guessed from the named entries, one context per first word of those (wep_, amb_, vo_...).
+// Every hit is checked by its second hash, so many targets do no harm.
+func (w3 *world32) lookupContexts() {
+	var ts []uint64
+	byWord := map[string][]string{}
+	for id := range w3.lookup {
+		s, ok := w3.known[id]
+		if !ok {
+			ts = append(ts, id)
+		} else if t := tokens(s); len(t) > 1 {
+			byWord[t[0]] = append(byWord[t[0]], s)
+		}
+	}
+	if len(ts) == 0 {
+		return
+	}
+	ts = uniqU64(ts)
+	var words []string
+	for w := range byWord {
+		words = append(words, w)
+	}
+	sort.Strings(words)
+	for _, word := range words {
+		seeds := uniqSorted(byWord[word])
+		for part := 0; len(seeds) > 0; part++ {
+			n := min(len(seeds), 300)
+			w3.contexts = append(w3.contexts, &ctx32{id: fmt.Sprintf("lookup-%s-%d", word, part), label: "sound lookup, " + word + "_...", kind: "wwise",
+				seeds: seeds[:n], targets: ts, words: topWords(seeds[:n], 60)})
+			seeds = seeds[n:]
+		}
+	}
 }

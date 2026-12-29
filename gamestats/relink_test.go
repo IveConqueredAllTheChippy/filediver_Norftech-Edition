@@ -155,3 +155,18 @@ func TestRelinkCatalogue(t *testing.T) {
 		t.Errorf("unnamed field should keep its current offset, got %s", k)
 	}
 }
+
+// A stat that loses its name in one layout and gets it back in a later one (a newer name
+// source knows it again) keeps one unbroken history: the unnamed stat fills the gap.
+func TestRelinkNameComesBack(t *testing.T) {
+	n := strconv.Itoa
+	h := NewHistory()
+	h.Add(mkCat("b0", weapons(func(i int) [][2]string { return [][2]string{{"W.damage", n(50 + i)}, {"W.range", n(i)}} })))
+	h.Add(mkCat("b1", weapons(func(i int) [][2]string { return [][2]string{{"W.field_10", n(50 + i)}, {"W.range", n(i)}} })))
+	h.Add(mkCat("b2", weapons(func(i int) [][2]string { return [][2]string{{"W.damage", n(70 + i)}, {"W.range", n(i)}} })))
+	h.Relink()
+	it := mkCat("x", weapons(func(int) [][2]string { return nil })).Items[0].Key
+	if got := runsOf(h, it, "W.damage"); got != "0:50 2:70" {
+		t.Errorf("damage: %s, want 0:50 2:70", got)
+	}
+}

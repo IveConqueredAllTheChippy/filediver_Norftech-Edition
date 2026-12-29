@@ -13,8 +13,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -234,6 +238,51 @@ func collectWwiseEvents(ctx context.Context, dd *stingray.DataDir, logf func(str
 	return out
 }
 
+// soundLookupFile is the hash_lookup file that maps the game's own sound keys to Wwise ids.
+// A key is the thin hash of the lower-case Wwise name (events, switches and states).
+var soundLookupFile = stingray.NewFileID(stingray.Hash{Value: 0xb9ee36888ef19818}, stingray.Sum("hash_lookup"))
+
+// parseSoundLookup reads the sound lookup file: a table of {key, Wwise id} slots, then the
+// same pairs as {Wwise id, key}; each table is a u32 slot count and its slots, a zero slot is
+// empty. It returns Wwise id -> key, or an error when the two tables do not mirror each other.
+func parseSoundLookup(b []byte) (map[uint32]uint32, error) {
+	table := func() (map[uint32]uint32, error) {
+		if len(b) < 4 {
+			return nil, errors.New("sound lookup: too short")
+		}
+		n := uint64(binary.LittleEndian.Uint32(b))
+		if uint64(len(b)-4) < 8*n {
+			return nil, errors.New("sound lookup: table runs past the end")
+		}
+		out := map[uint32]uint32{}
+		for i := range n {
+			k, v := binary.LittleEndian.Uint32(b[4+8*i:]), binary.LittleEndian.Uint32(b[8+8*i:])
+			if k != 0 || v != 0 {
+				out[k] = v
+			}
+		}
+		b = b[4+8*n:]
+		return out, nil
+	}
+	byKey, err := table()
+	if err != nil {
+		return nil, err
+	}
+	byID, err := table()
+	if err != nil {
+		return nil, err
+	}
+	for id, key := range byID {
+		if byKey[key] != id {
+			return nil, fmt.Errorf("sound lookup: %08x is not in both tables", id)
+		}
+	}
+	if len(byID) == 0 {
+		return nil, errors.New("sound lookup: empty")
+	}
+	return byID, nil
+}
+
 // knownThinNames are Filediver's thin names plus every thin name earlier jobs found.
 func knownThinNames(jobsDir string) []string {
 	names := hashes.ParseHashes(hashes.ThinHashes)
@@ -270,6 +319,23 @@ func prepareModes(ctx context.Context, jobDir string, j *nameguess.Job, dd *stin
 		if err := writeLines(filepath.Join(dataDir, "wwise-events.txt"), "# <sound bank file name hash> <event id> for every event of every sound bank", func(w func(string)) {
 			for _, e := range evs {
 				w(fmt.Sprintf("%016x %d", e.bank, e.id))
+			}
+		}); err != nil {
+			return err
+		}
+		var lookup map[uint32]uint32
+		b, err := dd.Read(soundLookupFile, stingray.DataMain)
+		if err == nil {
+			lookup, err = parseSoundLookup(b)
+		}
+		if err != nil {
+			logf("Wwise: no second hash for the sound names in this build (%v)", err)
+		} else {
+			logf("Wwise: the build's sound lookup has a second hash for %d names", len(lookup))
+		}
+		if err := writeLines(filepath.Join(dataDir, "wwise-lookup.txt"), "# <Wwise id> <thin hash of the same name> for every sound, switch and state in the build's sound lookup", func(w func(string)) {
+			for _, id := range slices.Sorted(maps.Keys(lookup)) {
+				w(fmt.Sprintf("%d %08x", id, lookup[id]))
 			}
 		}); err != nil {
 			return err
