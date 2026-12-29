@@ -534,18 +534,18 @@ type Animation struct {
 }
 
 // IsAdditive reports whether the clip holds differences to put on top of another pose
-// instead of a pose: then every bone starts at scale 0. A single bone at scale 0 does not
-// count, since ordinary clips hide parts that way.
+// instead of a pose: then its bones start at scale 0. Most of them have to, not all: a few
+// additive clips carry a stray scale on some bones, and ordinary clips hide single parts
+// with scale 0. The state that plays the clip knows for sure
+// ([state_machine.State.Additive]); this is for a clip on its own.
 func (a *Animation) IsAdditive() bool {
-	if len(a.Header.InitialTransforms) == 0 {
-		return false
-	}
+	zero := 0
 	for i := range a.Header.InitialTransforms {
-		if !a.Header.InitialTransforms[i].zeroScale() {
-			return false
+		if a.Header.InitialTransforms[i].zeroScale() {
+			zero++
 		}
 	}
-	return true
+	return 2*zero > len(a.Header.InitialTransforms)
 }
 
 func loadAnimationHeader(r io.ReadSeeker) (*AnimationHeader, error) {
