@@ -47,6 +47,7 @@ func load(path string) (*material.ShaderSet, error) {
 
 func main() {
 	glsl := flag.String("glsl", "", "print the pixel shader of the first pass on this layer")
+	skip := flag.Int("skip", 0, "with -glsl: leave out this many shaders of that layer first")
 	looks := flag.Bool("looks", false, "one line per file: how it is drawn")
 	unnamed := flag.Bool("unnamed", false, "list the hashed names no list knows")
 	try := flag.String("try", "", "with -unnamed: a list of names to try")
@@ -88,6 +89,10 @@ func main() {
 		case *glsl != "":
 			set.AllShaders(func(v, p int, sh *material.Shader) bool {
 				if sh.Stage != material.StagePixel || lookup(set.Variants[v].Passes[p].Layer) != *glsl {
+					return true
+				}
+				if *skip > 0 {
+					*skip--
 					return true
 				}
 				text, err := sh.GLSL(lookup)

@@ -61,6 +61,18 @@ func ShaderKind(mat *material.Material) string {
 	return "fallback"
 }
 
+// ShaderKind is the package function ShaderKind, plus "surface" (with its mode) for what the
+// surface shader draws: that needs the base shader's file.
+func (ml *MaterialManager) ShaderKind(mat *material.Material) string {
+	kind := ShaderKind(mat)
+	if kind == "fallback" {
+		if r, ok := ml.surfaceRecipe(mat); ok {
+			return "surface: " + r.Mode.String()
+		}
+	}
+	return kind
+}
+
 // FallbackColourSource says where the fallback shader would take a material's colour from:
 // "texture:<slot>", "lut" (character skin gradient), "setting" (a colour setting) or "none"
 // (plain white; hologram tints are not counted). For the render sweep.

@@ -1473,7 +1473,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				}
 				material.SetOverride(override)
 				object.materials = append(object.materials, material)
-				seeThrough := materialSeeThroughKind(name, materialID.Name, mat, pv.lookupHash)
+				seeThrough := pv.loadedSeeThroughKind(name, materialID.Name, mat, material)
 				object.seeThrough = append(object.seeThrough, seeThrough)
 				if seeThrough != seeThroughNone {
 					material.SetShown(seeThrough.shownAtLoad(materialShown(name)))
