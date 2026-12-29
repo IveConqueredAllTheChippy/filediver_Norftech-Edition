@@ -61,7 +61,7 @@ func (pv *UnitPreviewState) LoadMission(id stingray.Hash, planet *datalib.Planet
 
 // PlanetKind is a kind of planet, by one planet of it.
 type PlanetKind struct {
-	Label  string // "Forest moor (MALEVELON CREEK)"
+	Label  string // "Forest moor (NAME OF A PLANET)"
 	Planet *datalib.PlanetData
 }
 

@@ -49,3 +49,10 @@ func TestWriteTerrainPaint(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestShaderName(t *testing.T) {
+	const marker = "content/art_shared/base_shaders/deformable_terrain_prevention"
+	if !IsHelperShader(ShaderName(marker, "0x0")) || !IsHelperShader(ShaderName("rock", marker)) || IsHelperShader(ShaderName("rock", "0x0")) {
+		t.Error("a never drawn base material must be known by its own name and by its base's")
+	}
+}

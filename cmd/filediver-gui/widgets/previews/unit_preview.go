@@ -575,7 +575,7 @@ func (pv *UnitPreviewState) baseMaterialName(name stingray.Hash) string {
 	if err != nil || mat == nil {
 		return ""
 	}
-	return pv.lookupHash(mat.BaseMaterial)
+	return unit.ShaderName(pv.lookupHash(name), pv.lookupHash(mat.BaseMaterial))
 }
 
 func overrideLUTMaterial(mat *material.Material, armorInfo *datalib.UnitData, camo enum.CamouflageType) {
@@ -1165,7 +1165,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 					material.SetShown(seeThrough.shownAtLoad(materialShown(name)))
 				}
 				// fork (FORK.md 156): part of a mesh that is never drawn. A mesh that is nothing else is hidden whole.
-				if mat != nil && pv.lookupHash != nil && unit.IsHelperShader(pv.lookupHash(mat.BaseMaterial)) && !info.OnlyHelperShaders(mesh.Info.Materials, pv.baseMaterialName) {
+				if mat != nil && pv.lookupHash != nil && unit.IsHelperShader(unit.ShaderName(pv.lookupHash(materialID.Name), pv.lookupHash(mat.BaseMaterial))) && !info.OnlyHelperShaders(mesh.Info.Materials, pv.baseMaterialName) {
 					material.SetShown(false)
 				}
 			}

@@ -5,9 +5,12 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/AllenDang/cimgui-go/imgui"
@@ -34,7 +37,8 @@ type sampleMissionWin struct {
 	hard     int32
 
 	mu      sync.Mutex
-	busy    string // what is going on, "" for nothing
+	busy    string             // what is going on, "" for nothing
+	stop    context.CancelFunc // of an export
 	made    *mission.Mission
 	madeAs  mission.Options
 	unshown int // made is new and waits for the preview: frames to go
@@ -148,6 +152,9 @@ func (a *guiApp) drawSampleMissionWindow() {
 		imgui.PushTextWrapPosV(imutils.S(450))
 		imgui.TextUnformatted(w.busy)
 		imgui.PopTextWrapPos()
+		if w.stop != nil && imgui.SmallButton(fnt.I.Cancel+" Stop") {
+			w.stop()
+		}
 	} else if w.err != nil {
 		imutils.TextError(w.err)
 	} else if w.msg != "" {
@@ -201,21 +208,33 @@ func (a *guiApp) makeMission(w *sampleMissionWin) {
 
 func (a *guiApp) exportMission(w *sampleMissionWin) {
 	o, gd, cfg, outDir := w.options(a), a.gameData, a.extractorConfig, a.preferences.ExportOutputDir
-	if cfg.Model.Format == "raw" || cfg.Model.Format == "" {
+	note := ""
+	switch cfg.Model.Format {
+	case "raw", "":
 		cfg.Model.Format = "glb"
+	case "blend":
+		if !a.runner.Has("hd2_accurate_blender_importer") { // say so now, not after minutes of work
+			cfg.Model.Format, note = "glb", " as .glb, which Blender opens with File > Import. For .blend files get ScriptsDist in Settings > Extensions first"
+		}
 	}
-	w.busy, w.err, w.msg = "Exporting...", nil, ""
+	ctx, stop := context.WithCancel(a.ctx)
+	w.busy, w.err, w.msg, w.stop = "Exporting...", nil, "", stop
 	status := func(format string, args ...any) {
+		text, _, _ := strings.Cut(fmt.Sprintf(format, args...), " - ") // without the file it is at
 		w.mu.Lock()
-		w.busy = "Exporting: " + fmt.Sprintf(format, args...)
+		w.busy = "Exporting: " + text
 		w.mu.Unlock()
 	}
 	go func() {
-		_, err := gd.ExtractSampleMission(a.ctx, o, outDir, cfg, a.runner, a.logger, status)
+		_, err := gd.ExtractSampleMission(ctx, o, outDir, cfg, a.runner, a.logger, status)
 		w.mu.Lock()
 		defer w.mu.Unlock()
-		if w.busy, w.err = "", err; err == nil {
-			w.msg = "Saved in " + filepath.Join(outDir, "sample_missions")
+		stop()
+		w.busy, w.err, w.stop = "", err, nil
+		if errors.Is(err, context.Canceled) {
+			w.err, w.msg = nil, "Export stopped."
+		} else if err == nil {
+			w.msg = "Saved in " + filepath.Join(outDir, "sample_missions") + note + "."
 		}
 	}()
 }
