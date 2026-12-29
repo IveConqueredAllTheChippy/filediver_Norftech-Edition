@@ -14,8 +14,8 @@ import (
 	"github.com/qmuntal/gltf"
 	"github.com/qmuntal/gltf/modeler"
 	"github.com/xypwn/filediver/dds"
-	extr_texture "github.com/xypwn/filediver/extractor/texture"
 	extr_material "github.com/xypwn/filediver/extractor/material"
+	extr_texture "github.com/xypwn/filediver/extractor/texture"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
 	"github.com/xypwn/filediver/stingray/unit/material"
@@ -281,15 +281,7 @@ func (b *builder) addSheet(s *sheet, d decal, mat uint32) {
 
 // decalMaterial makes the picture of a decal once per material.
 func (b *builder) decalMaterial(d decal, made map[stingray.Hash]*uint32) (uint32, bool) {
-	var name stingray.Hash
-	for slot, m := range d.info.Materials {
-		if s, ok := d.swaps[slot]; ok {
-			m = s
-		} else if s, ok := d.swaps[stingray.ThinHash{}]; ok {
-			m = s
-		}
-		name = m
-	}
+	name := decalMaterialOf(d.info.Materials, d.swaps)
 	if idx, ok := made[name]; ok {
 		if idx == nil {
 			return 0, false
@@ -476,4 +468,26 @@ func (b *builder) decalPicture(l material.DecalLook) (color, normal *image.NRGBA
 		}
 	}
 	return color, normal, roughness, nil
+}
+
+// decalMaterialOf picks the material of a decal box: the one the level gave it, whose slot the
+// box need not list, or else its own.
+func decalMaterialOf(own, swaps map[stingray.ThinHash]stingray.Hash) stingray.Hash {
+	least := func(m map[stingray.ThinHash]stingray.Hash, use func(stingray.ThinHash) bool) (name stingray.Hash) {
+		best := uint32(math.MaxUint32)
+		for slot, mat := range m {
+			if use(slot) && mat.Value != 0 && (name.Value == 0 || slot.Value < best) {
+				name, best = mat, slot.Value
+			}
+		}
+		return name
+	}
+	listed := func(slot stingray.ThinHash) bool { _, ok := own[slot]; return ok }
+	all := func(stingray.ThinHash) bool { return true }
+	for _, name := range []stingray.Hash{least(swaps, listed), least(swaps, all), least(own, all)} {
+		if name.Value != 0 {
+			return name
+		}
+	}
+	return stingray.Hash{}
 }

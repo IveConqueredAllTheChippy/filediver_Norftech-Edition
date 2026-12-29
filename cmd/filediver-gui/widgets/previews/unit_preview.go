@@ -557,16 +557,19 @@ func (pv *UnitPreviewState) hideHelperShaderMeshes(info *unit.Info, meshInfos []
 		if !shownDefault[object] || idx < 0 || idx >= len(meshInfos) {
 			continue
 		}
-		if info.OnlyHelperShaders(meshInfos[idx].Materials, func(name stingray.Hash) string {
-			mat, err := loadMaterialInfo(pv.getResource, stingray.NewFileID(name, stingray.Sum("material")))
-			if err != nil || mat == nil {
-				return ""
-			}
-			return pv.lookupHash(mat.BaseMaterial)
-		}) {
+		if info.OnlyHelperShaders(meshInfos[idx].Materials, pv.baseMaterialName) {
 			shownDefault[object] = false
 		}
 	}
+}
+
+// baseMaterialName is the name of the base material a material is made from, "" if unknown.
+func (pv *UnitPreviewState) baseMaterialName(name stingray.Hash) string {
+	mat, err := loadMaterialInfo(pv.getResource, stingray.NewFileID(name, stingray.Sum("material")))
+	if err != nil || mat == nil {
+		return ""
+	}
+	return pv.lookupHash(mat.BaseMaterial)
 }
 
 func overrideLUTMaterial(mat *material.Material, armorInfo *datalib.UnitData, camo enum.CamouflageType) {
@@ -1151,6 +1154,10 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				object.seeThrough = append(object.seeThrough, seeThrough)
 				if seeThrough != seeThroughNone {
 					material.SetShown(seeThrough.shownAtLoad(materialShown(name)))
+				}
+				// fork (FORK.md 156): part of a mesh that is never drawn. A mesh that is nothing else is hidden whole.
+				if mat != nil && pv.lookupHash != nil && unit.IsHelperShader(pv.lookupHash(mat.BaseMaterial)) && !info.OnlyHelperShaders(mesh.Info.Materials, pv.baseMaterialName) {
+					material.SetShown(false)
 				}
 			}
 		}

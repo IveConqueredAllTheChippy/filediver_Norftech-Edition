@@ -64,11 +64,15 @@ func pickMeshes(ctx *extractor.Context, info *unit.Info, meshes []geometry.MeshI
 		if !both {
 			keep = keep && (u.Role == unit.MeshDestroyed) == wreck
 		}
-		if keep && info.OnlyHelperShaders(meshes[i].Materials, baseOf) {
-			keep = false
+		mesh := meshes[i]
+		if keep && len(mesh.Groups) != 0 { // some shapes that are never drawn are part of a mesh that is
+			mesh.Groups = slices.DeleteFunc(slices.Clone(mesh.Groups), func(g unit.MeshGroup) bool {
+				return int(g.MaterialIdx) < len(mesh.Materials) && info.OnlyHelperShaders(mesh.Materials[g.MaterialIdx:][:1], baseOf)
+			})
+			keep = len(mesh.Groups) != 0
 		}
 		if keep {
-			pickedMeshes = append(pickedMeshes, meshes[i])
+			pickedMeshes = append(pickedMeshes, mesh)
 			pickedNames = append(pickedNames, names[i])
 			roles[names[i]] = u.Role
 		}
