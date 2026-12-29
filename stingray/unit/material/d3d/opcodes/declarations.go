@@ -705,6 +705,9 @@ func (i *DclOutput) ToGLSL(_ []ConstantBuffer, _, _ []Element, _ []ResourceBindi
 	if err != nil {
 		panic(err)
 	}
+	if len(operand.Indices) == 0 { // fork: outputs without a register (depth, coverage)
+		return fmt.Sprintf("// Output %v\n", operand.OperandToken0.Type().ToGLSL())
+	}
 	return fmt.Sprintf("// Declare Output: o%v%v\n", operand.Indices[0].Value, operand.Swizzle())
 }
 
@@ -912,5 +915,5 @@ func ParseDeclaration(opcode uint32, data []uint8) (Opcode, error) {
 			data:   data,
 		}, nil
 	}
-	return nil, fmt.Errorf("unimplemented declaration opcode %v", opType.ToString())
+	return &DclOther{opcode: opcode}, nil // fork: a comment instead of losing the whole shader
 }

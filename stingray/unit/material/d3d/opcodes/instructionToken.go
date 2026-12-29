@@ -29,6 +29,9 @@ func (tok *InstructionToken) InvertBoolean() bool {
 
 func (tok *InstructionToken) ToGLSL(cbs []ConstantBuffer, isg, osg []Element, res []ResourceBinding) string {
 	opType := ShaderOpcodeType(tok.opcode & TYPE_MASK)
+	if text, ok := tok.memoryOpText(opType, cbs, isg, osg, res); ok { // fork
+		return text
+	}
 	switch len(tok.operands) {
 	case 0:
 		return tok.noParamsGLSL(opType, cbs, isg, osg, res)

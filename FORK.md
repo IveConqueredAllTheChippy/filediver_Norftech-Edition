@@ -907,3 +907,15 @@ The names were found with the name guesser of IveConqueredAllTheChippy (GitHub).
 | FILEDIVER_RENDER_DEBUG | per-kit log |
 
 This fork reads game files offline only. It does not touch the running game, online services or anti-cheat.
+160. **Shader reading follows the file**: the reader for a base material's own shaders guessed where lists
+    end and stopped with "not a DXBC file" on newer builds. It now follows the counts in the file, knows
+    both pass sizes and that newer builds store a repeated shader once (`stingray/unit/material/gpu.go`).
+    All 542 base shaders and 912 shader libraries of the 2026-12-10 build read to the last byte (they
+    were read with a second, independent reader before). The shader export writes each shader once, named by variant, layer and
+    stage, plus `shaders.txt` with the whole structure. Live shaders carry no names: textures, values
+    and samplers get theirs from the tables beside the code. `glsl` stays text for reading, not for running;
+    compute shaders are written too. The `decal_id` "unused" mark of the exporter works on live builds again.
+162. **Shader names**: 635 thin names (285 list from the pre-release build's renderer files, words of its
+    symbol list, and guesses checked against the hashes in the live shaders: `gbuffer_opaque`,
+    `terrain_masking`, `hdr_transparent_pre`...) and 29 shader library names. `cmd/tools/shaderinspect`
+    prints loose shader files and lists the names still missing.

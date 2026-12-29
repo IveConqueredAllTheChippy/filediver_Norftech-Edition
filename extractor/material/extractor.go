@@ -860,23 +860,23 @@ func checkBuildingShaderDecalUV(ctx *extractor.Context, mat *material.Material) 
 		return 0, err
 	}
 
-	inputTexcoordSemanticIndices := make([]uint32, 0)
-	for _, block := range materialGpu.ShaderPrograms.ProgramBlocks {
-		for _, program := range block.Programs {
-			var vertexShader *material.Shader
-			if program.VertexShader != nil {
-				vertexShader = program.VertexShader
-			} else if program.InstancedVertexShader != nil {
-				vertexShader = program.InstancedVertexShader
-			} else {
+	for _, variant := range materialGpu.Variants {
+		for _, pass := range variant.Passes {
+			vertexShader := pass.Stages[material.StageVertex]
+			if vertexShader == nil {
 				continue
 			}
-			for _, element := range vertexShader.InputSignature.Elements {
+			dxbc, err := vertexShader.DXBC(nil)
+			if err != nil {
+				return 0, err
+			}
+			indices := make([]uint32, 0)
+			for _, element := range dxbc.InputSignature.Elements {
 				if element.Name == "TEXCOORD" {
-					inputTexcoordSemanticIndices = append(inputTexcoordSemanticIndices, element.SemanticIndex)
+					indices = append(indices, element.SemanticIndex)
 				}
 			}
-			if slices.Contains(inputTexcoordSemanticIndices, 0) && slices.Contains(inputTexcoordSemanticIndices, 1) {
+			if slices.Contains(indices, 0) && slices.Contains(indices, 1) {
 				return 1, nil
 			}
 			return 0, nil
@@ -920,6 +920,7 @@ func AddColorGradingLUT(ctx *extractor.Context, doc *gltf.Document, colorGrading
 	matInfo.Textures[stingray.Sum("asset_color_grading_lut").Thin()] = colorGradingName
 }
 
+// getShaderSettings lists the constant buffer values called name in the shaders of a base material.
 func getShaderSettings(ctx *extractor.Context, fileId stingray.FileID, name stingray.ThinHash) (toReturn []d3dops.Variable) {
 	gpuR, err := ctx.Open(fileId, stingray.DataGPU)
 	if err != nil {
@@ -927,41 +928,10 @@ func getShaderSettings(ctx *extractor.Context, fileId stingray.FileID, name stin
 	}
 	matGpu, err := material.LoadGPU(gpuR)
 	if err != nil {
+		ctx.Warnf("shader %v.%v: read shader settings: %v", ctx.LookupHash(fileId.Name), ctx.LookupHash(fileId.Type), err)
 		return nil
 	}
-
-	defer func() {
-		if r := recover(); r != nil {
-			ctx.Warnf("shader %v.%v failed to parse shader settings: %v", ctx.LookupHash(fileId.Name), ctx.LookupHash(fileId.Type), r)
-		}
-	}()
-
-	toReturn = make([]d3dops.Variable, 0)
-	for _, shaderProgram := range matGpu.ShaderPrograms.ProgramBlocks {
-		for _, program := range shaderProgram.Programs {
-			shaders := []*material.Shader{
-				program.VertexShader,
-				program.PixelShader,
-				program.DomainShader,
-				program.HullShader,
-				program.InstancedVertexShader,
-			}
-
-			for _, shader := range shaders {
-				if shader == nil {
-					continue
-				}
-				for _, cbuf := range shader.ResourceDefinitions.ConstantBuffers {
-					for _, variable := range cbuf.Variables {
-						if stingray.Sum(variable.Name).Thin() == name {
-							toReturn = append(toReturn, variable)
-						}
-					}
-				}
-			}
-		}
-	}
-	return
+	return matGpu.ShaderValues(name)
 }
 
 var decalBaseMaterialsWithColorMap []stingray.Hash = []stingray.Hash{
@@ -2168,102 +2138,5 @@ func ConvertToFolder(ctx *extractor.Context) error {
 		return err
 	}
 
-	for blk, shaderProgram := range matGpu.ShaderPrograms.ProgramBlocks {
-		for i := range shaderProgram.Programs {
-
-			shaders := []*material.Shader{
-				shaderProgram.Programs[i].VertexShader,
-				shaderProgram.Programs[i].UnknownShader1,
-				shaderProgram.Programs[i].InstancedVertexShader,
-				shaderProgram.Programs[i].HullShader,
-				shaderProgram.Programs[i].UnknownShader2,
-				shaderProgram.Programs[i].PixelShader,
-			}
-			for j := range shaderProgram.Headers[i].Stages {
-				stageMask := material.ShaderStageMask(1 << j)
-				if stageMask&shaderProgram.Headers[i].StageMask == material.ShaderStage_None && shaders[j] == nil {
-					continue
-				}
-				suffixArray, err := stageMask.Suffix()
-				if err != nil {
-					return err
-				}
-
-				programFolder := fmt.Sprintf("program-%v-%v", blk, i)
-				if len(shaderProgram.Programs) == 1 {
-					programFolder = fmt.Sprintf("program-%v", blk)
-				}
-
-				if stageMask == material.ShaderStage_Tessellation && shaderProgram.Programs[i].DomainShader != nil {
-					name := ctx.LookupThinHash(shaderProgram.Programs[i].DomainShader.Name)
-					out, err := ctx.CreateFile(filepath.Join(".dir", "shaders", programFolder, name+"."+cfg.Material.ShaderFormat+"."+suffixArray[0]+"e"))
-					if err != nil {
-						return err
-					}
-					defer out.Close()
-
-					var data []uint8
-					if cfg.Material.ShaderFormat == "glsl" {
-						// defer func() {
-						// 	if r := recover(); r != nil {
-						// 		ctx.Warnf("shader %v.%v failed to extract: %v (skipped)", name, cfg.Material.ShaderFormat+"."+suffixArray[0]+"e", r)
-						// 	}
-						// }()
-						glslCode := shaderProgram.Programs[i].DomainShader.ToGLSL()
-						data = []uint8(glslCode)
-					} else {
-						data, err = shaderProgram.Programs[i].DomainShader.Serialize()
-						if err != nil {
-							return err
-						}
-					}
-					_, err = out.Write(data)
-					if err != nil {
-						return err
-					}
-					suffixArray[0] = suffixArray[0] + "c"
-				}
-
-				suffix := cfg.Material.ShaderFormat + "." + suffixArray[0]
-				if len(suffixArray) > 1 {
-					suffix = suffixArray[0] + "." + cfg.Material.ShaderFormat + "." + suffixArray[1]
-				}
-
-				if shaders[j] == nil {
-					continue
-				}
-
-				name := ctx.LookupThinHash(shaders[j].Name)
-
-				out, err := ctx.CreateFile(filepath.Join(".dir", "shaders", programFolder, name+"."+suffix))
-				if err != nil {
-					return err
-				}
-				defer out.Close()
-
-				var data []uint8
-				if cfg.Material.ShaderFormat == "glsl" {
-					// defer func() {
-					// 	if r := recover(); r != nil {
-					// 		ctx.Warnf("shader %v.%v failed to extract: %v (skipped)", name, suffix, r)
-					// 	}
-					// }()
-					glslCode := shaders[j].ToGLSL()
-					data = []uint8(glslCode)
-				} else {
-					data, err = shaders[j].Serialize()
-					if err != nil {
-						return err
-					}
-				}
-
-				_, err = out.Write(data)
-				if err != nil {
-					return err
-				}
-			}
-		}
-	}
-
-	return nil
+	return writeShaders(ctx, &matGpu.ShaderSet, cfg.Material.ShaderFormat)
 }
