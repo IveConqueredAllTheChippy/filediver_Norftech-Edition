@@ -35,3 +35,25 @@ func TestShaders(t *testing.T) {
 		t.Error("unknown shader number is lost")
 	}
 }
+
+func TestMaterialTraits(t *testing.T) {
+	seen := make(map[Traits]int)
+	for _, s := range shaders().byFile {
+		for bit := TraitTint; bit <= TraitMoveLight && bit != 0; bit <<= 1 {
+			if s.traits&bit != 0 {
+				seen[bit]++
+			}
+		}
+		if s.traits&TraitWater != 0 && s.blend != BlendAlpha {
+			t.Errorf("water %v isn't see-through", s.file)
+		}
+	}
+	if seen[TraitWater] != 3 {
+		t.Errorf("%v water shaders, want 3", seen[TraitWater])
+	}
+	for name, bit := range traitNames {
+		if seen[bit] == 0 {
+			t.Errorf("no shader has %v", name)
+		}
+	}
+}

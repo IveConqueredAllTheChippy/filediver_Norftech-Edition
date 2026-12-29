@@ -31,10 +31,32 @@ var blendNames = [...]string{"opaque", "cutout", "alpha", "glow"}
 
 func (b Blend) String() string { return blendNames[b] }
 
+// Traits are what a shader does beyond drawing its maps.
+type Traits uint8
+
+const (
+	TraitTint         Traits = 1 << iota // vertex colours tint it
+	TraitWater                           // a water surface
+	TraitMoveDiffuse                     // uv_speed or uv_rotation_speed move the diffuse map ...
+	TraitMoveNormal                      // ... the normal map
+	TraitMoveMaterial                    // ... the material map
+	TraitMoveLight                       // ... the self illumination map
+)
+
+var traitNames = map[string]Traits{
+	"tint":                   TraitTint,
+	"water":                  TraitWater,
+	"move_diffuse":           TraitMoveDiffuse,
+	"move_normal":            TraitMoveNormal,
+	"move_material":          TraitMoveMaterial,
+	"move_self_illumination": TraitMoveLight,
+}
+
 type shader struct {
 	number stingray.ThinHash
 	file   stingray.Hash
 	blend  Blend
+	traits Traits
 }
 
 var shaders = sync.OnceValue(func() (res struct {
@@ -51,6 +73,9 @@ var shaders = sync.OnceValue(func() (res struct {
 		var blend string
 		if _, err := fmt.Sscanf(line, "%x %x %s", &s.number.Value, &s.file.Value, &blend); err != nil {
 			panic(fmt.Sprintf("hd1: shaders.txt: %q: %v", line, err))
+		}
+		for _, name := range strings.Fields(line)[3:] {
+			s.traits |= traitNames[name]
 		}
 		for i, name := range blendNames {
 			if name == blend {
@@ -84,4 +109,9 @@ func ShaderNumber(base stingray.Hash) uint32 {
 // unknown shader (none in the game) are opaque.
 func MaterialBlend(mat *material.Material) Blend {
 	return shaders().byFile[mat.BaseMaterial].blend
+}
+
+// MaterialTraits returns what a converted material's shader does beyond drawing its maps.
+func MaterialTraits(mat *material.Material) Traits {
+	return shaders().byFile[mat.BaseMaterial].traits
 }

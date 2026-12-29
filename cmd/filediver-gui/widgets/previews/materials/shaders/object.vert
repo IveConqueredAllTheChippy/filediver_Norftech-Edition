@@ -50,6 +50,25 @@ uniform mat4 view;
 uniform mat4 model;
 uniform vec3 viewPosition;
 
+// fork (FORK.md 250): plants of the first game sway. Their materials (hd1_material.go) have
+// these settings; for all others they are 0. Vertex colours are in the UV sets 1 and 2.
+uniform float time;
+uniform float speed;
+uniform vec2 branch_settings; // how far, how often
+uniform vec2 detail_settings;
+
+vec3 sway(vec3 worldNormal) {
+    vec3 color = vec3(inUV1, inUV2.x); // red: edges of leaves, green: phase, blue: stiffness
+    float phase = color.g * 2.0 - 1.0;
+    vec2 t = vec2(dot(inPosition, vec3(phase)), phase) + time;
+    vec4 w = fract(vec4(t.x * detail_settings.y, t.y * branch_settings.y, t.x * detail_settings.y, t.y * branch_settings.y)
+        * speed * vec4(1.975, 0.793, 0.375, 0.193));
+    w = abs(fract(w * 2.0 - 0.5) * 2.0 - 1.0);
+    w = w * w * (3.0 - 2.0 * w);
+    return vec3(worldNormal.xy * (w.x + w.y) * color.r * color.b * detail_settings.x,
+        (w.z + w.w) * color.b * branch_settings.x);
+}
+
 const mat4 stingrayToGL = mat4(
     1, 0, 0, 0,
     0, 0, 1, 0,
@@ -80,7 +99,11 @@ void main() {
     boneOutY = bones[indices.y][0];
     boneOutZ = bones[indices.z][0];
     boneOutW = bones[indices.w][0];
-    gl_Position = projection * view * model * instModel * position;
+    vec4 placed = instModel * position;
+    if (speed != 0.0) {
+        placed.xyz += sway(normalize(mat3(instModel) * inNormal));
+    }
+    gl_Position = projection * view * model * placed;
     fragPosition = vec3(model * vec4(inPosition, 1.0));
     fragInstPosition = vec3(instanceModel * vec4(inPosition, 1.0));
     objPosition = inPosition;

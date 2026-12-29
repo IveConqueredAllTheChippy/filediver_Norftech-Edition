@@ -899,7 +899,7 @@ Then upstream master was merged in, and on top of that:
     `stingray/hd1/generate/shaders`; also used for particles and by the glTF/Blender export). Gloss and
     specular strength were swapped and are now right, and tint, edge light, self illumination, specular
     and detail maps, and snow laid on top are drawn. All material settings and textures have their names.
-    Not drawn: cloaking, decay, pulsing, moving textures and ground that mixes several textures. Names:
+    Not drawn: cloaking and decay, which only the running game turns on (more in 250). Names:
     3,059 more files and 1,031 short names found by the guesser and in the game's shaders.
 135. **Upstream's newer names**: names from upstream Filediver that this fork did not have yet: 1,484
     file and other 64-bit names, 3,229 numbered sound files and 1,073 thin names. 1,094 of them name
@@ -944,6 +944,12 @@ Then upstream master was merged in, and on top of that:
     and pieces that share a mesh name keep the same file names on every bake. The shared armour detail
     texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
     not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
+250. **Helldivers 1 materials that move and mix**: ground lays its up to three extra materials where the
+    vertex colours say (the snow, sand and road tiles used to show one plain texture), textures slide,
+    turn and flick through pictures, lights and glows pulse, plants sway, water has waves, menu pictures
+    their scan lines, and vertex colours tint. What a shader does with them is read from the game's compiled shaders
+    (`stingray/hd1/generate/shaders`, extra columns of `shaders.txt`). The game's formulas are in
+    `hd1.frag`, `hd1_ground.frag` and `object.vert`.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

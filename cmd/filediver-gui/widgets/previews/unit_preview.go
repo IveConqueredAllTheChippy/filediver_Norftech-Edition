@@ -1406,6 +1406,9 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 			// were skipped, so the unit had nothing to draw. Give them UV 0,0.
 			mesh.UVCoords = [][][2]float32{make([][2]float32, len(mesh.Positions))}
 		}
+		if t := mesh.Info.Header.MeshType; t == unit.MeshTypeHD1Drawn || t == unit.MeshTypeHD1Special {
+			mesh.UVCoords = preview_mats.HD1VertexColors(&mesh) // fork (FORK.md 250)
+		}
 
 		object := unitPreviewObject{}
 		object.matrix = info.Bones[mesh.Info.Header.TransformIdx].Matrix

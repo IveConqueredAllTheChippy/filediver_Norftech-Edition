@@ -24,7 +24,8 @@ import (
 )
 
 const header = `// Shaders of the first Helldivers game: the number its materials use, the shader file,
-// and how it is drawn (opaque, cutout, alpha, glow). See generate/shaders.
+// how it is drawn (opaque, cutout, alpha, glow), and what else it does: tint (by vertex
+// colours), water, and move_* (maps that move). See generate/shaders.
 `
 
 var le = binary.LittleEndian
@@ -76,7 +77,7 @@ func main() {
 		}
 		for i := 0; i+4 <= min(len(b), 4200); i++ {
 			if s := le.Uint32(b[i:]); used[s] {
-				lines = append(lines, fmt.Sprintf("%08x %016x %v", s, id.Name.Value, kind(b)))
+				lines = append(lines, strings.Join(append([]string{fmt.Sprintf("%08x %016x %v", s, id.Name.Value, kind(b))}, traits(b)...), " "))
 				delete(used, s)
 			}
 		}
@@ -90,6 +91,9 @@ func main() {
 
 // kind says how a shader file's first pass is drawn.
 func kind(b []byte) string {
+	if isWater(b) {
+		return "alpha" // it draws what is below it itself
+	}
 	states := renderStates(b)
 	if states[stateBlend] != 0 {
 		// The "additive" shaders blend normally, but draw with an opacity of 0. They are
@@ -104,6 +108,9 @@ func kind(b []byte) string {
 	}
 	return "opaque"
 }
+
+// isWater says whether a shader file draws a water surface.
+func isWater(b []byte) bool { return bytes.Contains(b, []byte("color_extinction\x00")) }
 
 // renderStates returns the first list of render states.
 func renderStates(b []byte) map[uint32]uint32 {
