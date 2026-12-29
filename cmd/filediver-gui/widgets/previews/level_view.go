@@ -60,6 +60,18 @@ func (pv *UnitPreviewState) drawLevelView() {
 	}
 	imgui.SetItemTooltip("Shows the wrecks and pieces of the things that can break")
 
+	if len(s.prefabs) > 0 {
+		imgui.BeginDisabledV(s.allVariants)
+		imgui.SetNextItemWidth(120)
+		changed := imgui.InputInt("Random pick", &s.variant)
+		imgui.EndDisabled()
+		imgui.SetItemTooltip("Many prefabs hold several versions of a thing and the game picks one at random.\nAnother number shows another pick")
+		imgui.SameLine()
+		changed = imgui.Checkbox("Show all", &s.allVariants) || changed
+		if changed {
+			pv.applyVariants()
+		}
+	}
 	if len(s.layers) > 0 {
 		pv.drawLayerChoice(s)
 	}

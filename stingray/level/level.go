@@ -55,10 +55,18 @@ type NestedLevel struct {
 	stingray.Transform
 }
 
+// SpeedtreeTransform is where one plant stands. fork (FORK.md 154): what was read as a second
+// rotation is the ground mode and the slope it was placed on, as units have them.
 type SpeedtreeTransform struct {
-	Position    mgl32.Vec4
-	MinRotation mgl32.Vec4 // not sure if this is actually a range of rotations or what, maybe its a max wind deflection or something?
-	MaxRotation mgl32.Vec4
+	Position mgl32.Vec3
+	Scale    float32
+	Rotation mgl32.Vec4 // x, y, z, w
+	Grounding
+}
+
+// Placement is the plant's position, rotation and scale.
+func (t *SpeedtreeTransform) Placement() stingray.Transform {
+	return stingray.Transform{PositionVec: t.Position, RotationVec: t.Rotation, ScaleVec: mgl32.Vec3{t.Scale, t.Scale, t.Scale}}
 }
 
 type Speedtree struct {

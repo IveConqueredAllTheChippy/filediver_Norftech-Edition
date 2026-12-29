@@ -4,7 +4,7 @@
 
 package previews
 
-// fork (FORK.md 151, 152): loading of level and prefab scenes. LoadLevel, LoadPrefab and
+// fork (FORK.md 151, 152, 154): loading of level and prefab scenes. LoadLevel, LoadPrefab and
 // their helpers were in unit_preview.go; they now follow the level's layers, material swaps
 // and ground heights, and a piece that cannot be loaded is left out and listed instead of
 // stopping the whole scene.
@@ -14,6 +14,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 
@@ -32,6 +33,10 @@ type scene struct {
 	biomes   []string // the biomes and enemies the level has layers for
 	factions []string
 	showing  sceneMeshes
+
+	prefabs     []scenePrefab // the placed ones with a choice of what they spawn
+	variant     int32         // which random outcomes to show
+	allVariants bool          // show every outcome at once
 
 	grounds  []sceneGround
 	grounded []groundedNode
@@ -108,6 +113,7 @@ func (pv *UnitPreviewState) finishScene(id stingray.FileID, children []stingray.
 	}
 	pv.rootHash = id
 	pv.applySceneMeshes()
+	pv.applyVariants()
 	pv.applyLayers()
 	pv.classifySkyUnits() // fork: sky spheres (FORK.md 93)
 	pv.maxViewDistance = pv.getMaxZoom(pv.root, pv.rootHash, false)
@@ -134,8 +140,8 @@ func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, ent
 	return pv.finishScene(stingray.NewFileID(fileID, LEVEL), children)
 }
 
-// maxNestedLevels is how deep levels in levels are followed.
-const maxNestedLevels = 4
+// maxNestedLevels is how deep levels in levels and prefabs in prefabs are followed.
+const maxNestedLevels = 10
 
 // loadLevelInfo makes the nodes of a level and returns the top ones: one per layer that
 // holds anything, and the objects in no layer. scope is zero for the level opened, and the
@@ -195,12 +201,7 @@ func (pv *UnitPreviewState) loadLevelInfo(fileID, scope stingray.Hash, info *lev
 			name := pv.lookupHash(plant.Hash) + fmt.Sprintf(" instance %v", idx)
 			node := stingray.Sum(name)
 			place(plant.Layers, idx, stingray.NewFileID(node, stingray.Hash{}))
-			quat := mgl32.QuatSlerp(transform.MinRotation.Quat(), transform.MaxRotation.Quat(), 0.5)
-			placedAt := stingray.Transform{
-				PositionVec: transform.Position.Vec3(),
-				RotationVec: quat.V.Vec4(quat.W),
-				ScaleVec:    mgl32.Vec3{1.0, 1.0, 1.0},
-			}
+			placedAt := transform.Placement()
 			pv.nodes[node] = unitPreviewNode{
 				name:     name,
 				shown:    true,
@@ -208,11 +209,12 @@ func (pv *UnitPreviewState) loadLevelInfo(fileID, scope stingray.Hash, info *lev
 				children: []stingray.FileID{plantID},
 				parent:   fileID,
 			}
+			ground(node, placedAt.Matrix(), transform.Grounding)
 		}
 	}
 
 	for idx, placed := range info.Prefabs {
-		nested, ok := pv.loadScenePrefab(placed.Path)
+		nested, ok := pv.loadScenePrefab(placed.Path, placed.Name)
 		if !ok {
 			continue
 		}
@@ -235,7 +237,7 @@ func (pv *UnitPreviewState) loadLevelInfo(fileID, scope stingray.Hash, info *lev
 			name:     pv.lookupHash(id),
 			shown:    true,
 			matrix:   placed.Matrix(),
-			children: pv.loadPrefabInfo(stingray.NewFileID(id, PREFAB), &placed.Prefab),
+			children: pv.loadPrefabInfo(id, &placed.Prefab),
 			parent:   fileID,
 		}
 		ground(id, placed.Matrix(), placed.Grounding())
@@ -307,58 +309,105 @@ func (pv *UnitPreviewState) loadLevelInfo(fileID, scope stingray.Hash, info *lev
 
 func (pv *UnitPreviewState) LoadPrefab(fileID stingray.Hash, mainData []byte, entityInfo *entity.Entity) error {
 	pv.startScene(entityInfo)
-	children, err := pv.loadPrefab(stingray.NewFileID(fileID, PREFAB), mainData)
+	info, err := prefab.Load(bytes.NewReader(mainData))
 	if err != nil {
 		return err
 	}
+	children := pv.loadPrefabInfo(fileID, info)
 	if len(pv.objects) == 0 && len(pv.scene.missing) != 0 {
 		return fmt.Errorf("nothing in %v.prefab can be shown: %v", pv.lookupHash(fileID), pv.scene.missing[0])
 	}
 	return pv.finishScene(stingray.NewFileID(fileID, PREFAB), children)
 }
 
-func (pv *UnitPreviewState) loadPrefab(fileID stingray.FileID, mainData []byte) ([]stingray.FileID, error) {
-	info, err := prefab.Load(bytes.NewReader(mainData))
-	if err != nil {
-		return nil, err
-	}
-	return pv.loadPrefabInfo(fileID, info), nil
+// scenePrefab is a placed prefab, for picking which of its random things show.
+type scenePrefab struct {
+	info                   *prefab.Prefab
+	seed                   uint64
+	units, prefabs, plants []stingray.Hash // their nodes, zero for what could not be loaded
 }
 
-func (pv *UnitPreviewState) loadPrefabInfo(fileID stingray.FileID, info *prefab.Prefab) []stingray.FileID {
-	contents := make([]stingray.FileID, 0, len(info.Units)+len(info.NestedPrefabs))
-	for _, placed := range info.Units {
-		unitID, ok := pv.loadSceneUnit(placed.Hash, nil)
+// loadPrefabInfo makes the nodes of a prefab placed as node parent. The nodes have ids of
+// their own in every placement, so that each can show another random outcome.
+func (pv *UnitPreviewState) loadPrefabInfo(parent stingray.Hash, info *prefab.Prefab) []stingray.FileID {
+	if pv.scene.loading >= maxNestedLevels {
+		return nil
+	}
+	pv.scene.loading++
+	defer func() { pv.scene.loading-- }()
+	placed := scenePrefab{
+		info: info, seed: parent.Value,
+		units:   make([]stingray.Hash, len(info.Units)),
+		prefabs: make([]stingray.Hash, len(info.NestedPrefabs)),
+		plants:  make([]stingray.Hash, len(info.Trees)),
+	}
+	var contents []stingray.FileID
+	add := func(kind string, i int, name string, matrix mgl32.Mat4) stingray.Hash {
+		id := stingray.Sum(fmt.Sprintf("%v %v %v", parent, kind, i))
+		contents = append(contents, stingray.NewFileID(id, stingray.Hash{}))
+		pv.nodes[id] = unitPreviewNode{name: name, shown: true, matrix: matrix, parent: parent}
+		return id
+	}
+	setChildren := func(id stingray.Hash, children []stingray.FileID) {
+		node := pv.nodes[id]
+		node.children = children
+		pv.nodes[id] = node
+	}
+	for i := range info.Units {
+		u := &info.Units[i]
+		if unitID, ok := pv.loadSceneUnit(u.Hash, info.Swaps[i]); ok {
+			placed.units[i] = add("unit", i, pv.lookupHash(cmp.Or(u.Name, u.Hash)), u.Matrix())
+			setChildren(placed.units[i], []stingray.FileID{unitID})
+		}
+	}
+	for i := range info.NestedPrefabs {
+		p := &info.NestedPrefabs[i]
+		id := add("prefab", i, pv.lookupHash(cmp.Or(p.Name, p.Path)), p.Matrix())
+		children, ok := pv.loadScenePrefab(p.Path, id)
 		if !ok {
+			delete(pv.nodes, id)
+			contents = contents[:len(contents)-1]
 			continue
 		}
-		contents = append(contents, stingray.NewFileID(placed.UUID, stingray.Hash{}))
-		pv.nodes[placed.UUID] = unitPreviewNode{
-			name:     pv.lookupHash(placed.Name),
-			shown:    true,
-			matrix:   placed.Matrix(),
-			children: []stingray.FileID{unitID},
-			parent:   fileID.Name,
+		placed.prefabs[i] = id
+		setChildren(id, children)
+	}
+	for i := range info.Trees {
+		t := &info.Trees[i]
+		if plantID, ok := pv.loadScenePlant(t.Path); ok {
+			at := t.Placement()
+			placed.plants[i] = add("plant", i, pv.lookupHash(t.Path), at.Matrix())
+			setChildren(placed.plants[i], []stingray.FileID{plantID})
 		}
 	}
-	for _, placed := range info.NestedPrefabs {
-		nodeID := stingray.NewFileID(placed.Name, stingray.Hash{})
-		if _, contains := pv.nodes[placed.Name]; !contains {
-			nested, ok := pv.loadScenePrefab(placed.Path)
-			if !ok {
-				continue
-			}
-			pv.nodes[placed.Name] = unitPreviewNode{
-				name:     pv.lookupHash(placed.Name),
-				shown:    true,
-				matrix:   placed.Matrix(),
-				children: nested,
-				parent:   fileID.Name,
-			}
-		}
-		contents = append(contents, nodeID)
+	if len(info.Choices) != 0 {
+		pv.scene.prefabs = append(pv.scene.prefabs, placed)
 	}
 	return contents
+}
+
+// applyVariants shows one outcome of every random group in the prefabs, as the game would
+// spawn it. scene.variant gives another set of outcomes.
+func (pv *UnitPreviewState) applyVariants() {
+	if pv.scene == nil {
+		return
+	}
+	for i := range pv.scene.prefabs {
+		p := &pv.scene.prefabs[i]
+		roll := rand.New(rand.NewPCG(p.seed, uint64(pv.scene.variant)))
+		spawned := p.info.Spawn(roll.Float32)
+		for _, list := range []struct {
+			nodes []stingray.Hash
+			shown []bool
+		}{{p.units, spawned.Units}, {p.prefabs, spawned.Prefabs}, {p.plants, spawned.Trees}} {
+			for j, id := range list.nodes {
+				if node, ok := pv.nodes[id]; ok && id.Value != 0 {
+					node.shown = list.shown[j] || pv.scene.allVariants
+					pv.nodes[id] = node
+				}
+			}
+		}
+	}
 }
 
 // sceneMissing notes a file the scene uses and could not load, once.
@@ -441,19 +490,20 @@ func (pv *UnitPreviewState) loadScenePlant(name stingray.Hash) (stingray.FileID,
 	return id, true
 }
 
-func (pv *UnitPreviewState) loadScenePrefab(path stingray.Hash) ([]stingray.FileID, bool) {
+// loadScenePrefab loads the prefab a node places.
+func (pv *UnitPreviewState) loadScenePrefab(path, node stingray.Hash) ([]stingray.FileID, bool) {
 	id := stingray.NewFileID(path, PREFAB)
 	mainData, exists, err := pv.getResource(id, stingray.DataMain)
 	if err != nil || !exists {
 		pv.sceneMissing(id, err)
 		return nil, false
 	}
-	children, err := pv.loadPrefab(id, mainData)
+	info, err := prefab.Load(bytes.NewReader(mainData))
 	if err != nil {
 		pv.sceneMissing(id, err)
 		return nil, false
 	}
-	return children, true
+	return pv.loadPrefabInfo(node, info), true
 }
 
 // layerShown says whether a layer is on: by hand, or because it fits the choice.

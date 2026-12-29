@@ -834,18 +834,7 @@ func (a *App) GetAssetOverrides(planetName string, city bool) map[stingray.FileI
 	if planet == nil {
 		return nil
 	}
-	assetOverrides := make(map[stingray.FileID]stingray.FileID)
-	for _, region := range planet.ResourceRegionOverrides {
-		if !city && region.RegionFlag == enum.RegionFlag_City {
-			continue
-		}
-		regionOverrides, contains := a.PlanetOverrides[region.ID]
-		if !contains {
-			continue
-		}
-		maps.Copy(assetOverrides, regionOverrides)
-	}
-	return assetOverrides
+	return planet.AssetOverrides(a.PlanetOverrides, city)
 }
 
 func (a *App) UpdateAssetOverrides(planetName string, city bool) {

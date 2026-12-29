@@ -443,22 +443,6 @@ func (pv *UnitPreviewState) UpdateAssetOverrides(entityInfo *entity.Entity) {
 					break
 				}
 				pv.objectOverrides[fileID] = overrideID
-			case PREFAB:
-				prefabMainData, _, _ := pv.getResource(fileID, stingray.DataMain)
-				node, contains := pv.nodes[fileID.Name]
-				if !contains {
-					fmt.Printf("%v.%v is not present in the scene? Why are we updating overrides for it?\n", pv.lookupHash(fileID.Name), pv.lookupHash(fileID.Type))
-					break
-				}
-
-				children, err := pv.loadPrefab(fileID, prefabMainData)
-				if err != nil {
-					fmt.Printf("Failed to update override for %v.%v: %v\n", pv.lookupHash(fileID.Name), pv.lookupHash(fileID.Type), err)
-					break
-				}
-				node.children = children
-				pv.nodes[fileID.Name] = node
-				pv.objectOverrides[fileID] = overrideID
 			}
 			continue
 		}

@@ -87,7 +87,7 @@ func openSource(dir, build, cache string) (*stingray.DataDir, string, error) {
 const looseArchive = "9ba626afa44a3aa3"
 
 // writeLoose writes the files as one archive in dir/data.
-func writeLoose(dd *stingray.DataDir, ids []stingray.FileID, dir string) error {
+func writeLoose(dd *stingray.DataDir, ids []stingray.FileID, dir, archive string) error {
 	data := filepath.Join(dir, "data")
 	if err := os.MkdirAll(filepath.Join(data, "game"), 0o777); err != nil {
 		return err
@@ -111,7 +111,7 @@ func writeLoose(dd *stingray.DataDir, ids []stingray.FileID, dir string) error {
 	off[stingray.DataMain] = uint64(binary.Size(ar.Header) + binary.Size(ar.Types) + binary.Size(ar.Files))
 	var out [stingray.NumDataType]*os.File
 	for t := range stingray.NumDataType {
-		f, err := os.Create(filepath.Join(data, looseArchive+t.ArchiveFileExtension()))
+		f, err := os.Create(filepath.Join(data, archive+t.ArchiveFileExtension()))
 		if err != nil {
 			return err
 		}

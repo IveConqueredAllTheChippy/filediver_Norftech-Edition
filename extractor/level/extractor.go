@@ -57,9 +57,11 @@ type SimpleParticle struct {
 }
 
 type SimpleSpeedtreeTransform struct {
-	Position    [4]float32 `json:"position"`
-	MinRotation [4]float32 `json:"min_rotation"`
-	MaxRotation [4]float32 `json:"max_rotation"`
+	Position   [3]float32 `json:"position"`
+	Scale      float32    `json:"scale"`
+	Rotation   [4]float32 `json:"rotation"`
+	GroundMode uint32     `json:"ground_mode"` // fork (FORK.md 154): these two were a second rotation
+	Up         [3]float32 `json:"up"`
 }
 
 type SimpleSpeedtreeLayer struct {
@@ -168,9 +170,11 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 		transforms := make([]SimpleSpeedtreeTransform, 0)
 		for _, transform := range speedtree.Transforms {
 			transforms = append(transforms, SimpleSpeedtreeTransform{
-				Position:    transform.Position,
-				MinRotation: transform.MinRotation,
-				MaxRotation: transform.MaxRotation,
+				Position:   transform.Position,
+				Scale:      transform.Scale,
+				Rotation:   transform.Rotation,
+				GroundMode: transform.Mode,
+				Up:         transform.Up,
 			})
 		}
 		speedtrees = append(speedtrees, SimpleSpeedtree{
@@ -511,11 +515,7 @@ func ConvertOpts(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 		for _, transform := range speedtree.Transforms {
 			speedtreeTransformed := SpeedtreeTransformed{
 				Speedtree: speedtree,
-				Transform: stingray.Transform{
-					PositionVec: transform.Position.Vec3(),
-					RotationVec: transform.MinRotation,
-					ScaleVec:    mgl32.Vec3{1, 1, 1},
-				},
+				Transform: transform.Placement(),
 			}
 			err := extr_prefab.AddOrDuplicateModel(ctx.WithFileID(speedtreeId), doc, imgOpts, &speedtreeTransformed, levelIdx, nil, nil)
 			if err != nil {
