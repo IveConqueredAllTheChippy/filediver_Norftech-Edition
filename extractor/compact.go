@@ -80,7 +80,7 @@ func compactDocument(doc *gltf.Document) {
 	}
 	var before, after uint64
 	for i, v := range doc.BufferViews {
-		if v.ByteStride%4 != 0 || v.ByteOffset%4 != 0 {
+		if len(spans[i]) != 0 && (v.ByteStride%4 != 0 || v.ByteOffset%4 != 0) {
 			whole[i] = true
 		}
 		if whole[i] {

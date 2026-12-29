@@ -167,6 +167,9 @@ func Convert(ctx *extractor.Context, gltfDoc *gltf.Document) error {
 		if isLevel {
 			kind = "level"
 		}
+		if cfg.Model.Format != "blend" {
+			extractor.DropSparePictures(b.doc)
+		}
 		if err := extractor.SaveDocument(b.ctx, b.doc, kind, cfg.Model.Format); err != nil {
 			return err
 		}
