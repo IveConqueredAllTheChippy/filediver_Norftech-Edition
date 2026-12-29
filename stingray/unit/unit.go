@@ -110,7 +110,8 @@ func (curr *Bone) RecursiveCalcLocalTransforms(bones *[]Bone) {
 func (curr *Bone) setTransforms(matrix mgl32.Mat4) {
 	curr.Transform.Translation = matrix.Col(3).Vec3()
 	mat3 := matrix.Mat3()
-	curr.Transform.Scale = mgl32.Vec3{mat3.Row(0).Len(), mat3.Row(1).Len(), mat3.Row(2).Len()}
+	// fork: the lengths of the columns. Rows only have the scale if the bone is not turned.
+	curr.Transform.Scale = mgl32.Vec3{mat3.Col(0).Len(), mat3.Col(1).Len(), mat3.Col(2).Len()}
 	invScale := mgl32.Vec3{1 / curr.Transform.Scale[0], 1 / curr.Transform.Scale[1], 1 / curr.Transform.Scale[2]}
 	curr.Transform.Rotation = mat3.Mul3(mgl32.Diag3(invScale))
 }

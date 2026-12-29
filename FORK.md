@@ -1003,6 +1003,7 @@ Then upstream master was merged in, and on top of that:
 176. **Bone weights add up to 1**: they are stored rounded, which tore anything far from the origin: the
     cyborg dropship that flies by 15 km out (12,800 streaks, now 245), the shuttle's takeoff. A node with
     a different scale along Z also got a slightly wrong rest rotation.
+    A bone that is turned and stretched unevenly gets its scale from the right side of its matrix.
 177. **The window draws on virtual screens**: Xvfb and some remote desktops report 0 Hz and the window
     stayed black.
     Left as they are: destroyer departure alt0 (the clip moves the hull 7 km from its thruster parts, a
