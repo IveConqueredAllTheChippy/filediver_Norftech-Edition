@@ -31,6 +31,7 @@ func main() {
 	planet := flag.String("planet", "", "with -closure: comma-separated planet setups (planet_forest_moor_base,...) whose own rocks, plants and ground to add")
 	except := flag.String("except", "", "with -pack: a list this tool printed before; its files are left out")
 	paint := flag.Bool("paint", false, "list the ground numbers painted on every terrain unit instead")
+	materials := flag.Bool("materials", false, "count the units placed in all levels and prefabs, and the shaders they use, instead")
 	flag.Parse()
 	dd, label, err := openSource(*dir, *build, *cache)
 	if err != nil {
@@ -61,6 +62,10 @@ func main() {
 	}
 	if *paint {
 		listPaint(dd, name)
+		return
+	}
+	if *materials {
+		listMaterials(dd, name, tname)
 		return
 	}
 	if *closure != "" {

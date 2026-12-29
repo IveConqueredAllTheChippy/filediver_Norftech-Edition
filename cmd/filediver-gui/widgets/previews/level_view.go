@@ -178,5 +178,19 @@ func (pv *UnitPreviewState) SceneInfo() string {
 	for _, m := range s.missing {
 		fmt.Fprintf(&b, "LEFTOUT\t%v\n", m)
 	}
+	for id, meshes := range pv.objects {
+		for mesh, object := range meshes {
+			for _, m := range object.materials {
+				if !pv.objectsShown[id][mesh] || m == nil || !m.Shown() {
+					continue
+				}
+				base := ""
+				if mat, err := loadMaterialInfo(pv.getResource, m.ID()); err == nil {
+					base = pv.lookupHash(mat.BaseMaterial)
+				}
+				fmt.Fprintf(&b, "MESH\t%v\t%v\t%v\t%v\t%T\n", pv.lookupHash(pv.sourceUnit(id).Name), mesh, pv.lookupHash(m.ID().Name), base, m)
+			}
+		}
+	}
 	return b.String()
 }
