@@ -46,8 +46,16 @@ func listPaint(dd *stingray.DataDir, name func(stingray.Hash) string) {
 				fmt.Printf("FAIL\t%s\t%v\n", name(id.Name), err)
 				continue
 			}
+			paint := unit.ReadTerrainPaint(gpu)
+			side := int(info.TerrainInfos[i].Textures[0].Resolution)
+			var edge [32]int // painted there: the ground numbers along the border
+			for k := 0; k < min(len(paint), side*side); k++ {
+				if x, y := k%side, k/side; x == 0 || y == 0 || x == side-1 || y == side-1 {
+					edge[paint[k].A]++
+				}
+			}
 			var n [32]int
-			for _, p := range unit.ReadTerrainPaint(gpu) {
+			for _, p := range paint {
 				n[p.A]++
 				if p.Share != 0 {
 					n[p.B]++
@@ -57,6 +65,11 @@ func listPaint(dd *stingray.DataDir, name func(stingray.Hash) string) {
 			for k, c := range n {
 				if c != 0 {
 					fmt.Printf("\t%d=%d", k, c)
+				}
+			}
+			for k, c := range edge {
+				if c != 0 && k != unit.PaintNone {
+					fmt.Printf("\tborder %d=%d%%", k, 100*c/(4*side-4))
 				}
 			}
 			fmt.Println()

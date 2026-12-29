@@ -292,7 +292,7 @@ func (m *maker) shape() {
 		s := &m.placed[i]
 		if s.location {
 			s.height = m.height[m.sample(s.at)]
-			end := s.block.radius * 1.5
+			end := s.block.radius + 12
 			m.under(s.at, end, func(i int, p mgl32.Vec2) {
 				m.height[i] += (s.height - m.height[i]) * s.flatten * smooth((end-p.Sub(s.at).Len())/(end-s.block.radius))
 			})
@@ -312,7 +312,7 @@ func (m *maker) addBlocks(height []float32) {
 			m.under(s.at, t.at.Len()+t.reach*math.Sqrt2, func(i int, p mgl32.Vec2) {
 				local := s.local(p).Sub(t.at)
 				if h, _, ok := t.info.HeightAt(local[0], local[1]); ok {
-					height[i] += h
+					height[i] += h * smooth((t.reach-max(local[0], -local[0], local[1], -local[1]))/1.5)
 				}
 			})
 		}
@@ -425,16 +425,24 @@ func (m *maker) paint() []unit.TerrainPaint {
 				if lie[i] == 0 {
 					return
 				}
-				own, ok := t.paintAt(s.local(p).Sub(t.at))
+				local := s.local(p).Sub(t.at)
+				own, ok := t.paintAt(local)
 				if !ok {
 					return
 				}
-				see := own[unit.PaintNone]
+				// Guess: many blocks are painted right up to the border, so the game must fade
+				// them out. Nature is round, what is built is square.
+				from := max(local[0], -local[0], local[1], -local[1])
+				if !s.location {
+					from = local.Len()
+				}
+				cover := smooth((t.reach - from) / max(t.reach*0.2, 1.5))
+				see := 1 - cover*(1-own[unit.PaintNone])
 				to := &share[lie[i]-1]
 				for n := range to {
 					to[n] *= see
 					if n != unit.PaintNone {
-						to[n] += own[n]
+						to[n] += own[n] * cover
 					}
 				}
 			})

@@ -373,12 +373,12 @@ Options:`)
 		if err != nil {
 			prt.Fatalf("--sample-mission: %q is not SEED or SEED:SIZE", *optSampleMission)
 		}
-		made, err := a.ExtractSampleMission(ctx, o, *optOutDir, cfg, runner, prt, func(format string, args ...any) { prt.Statusf(format, args...) })
+		_, err := a.ExtractSampleMission(ctx, o, *optOutDir, cfg, runner, prt, func(format string, args ...any) { prt.Statusf(format, args...) })
 		prt.NoStatus()
 		if err != nil {
 			prt.Fatalf("%v", err)
 		}
-		prt.Infof("Made %v", strings.Join(made, ", "))
+		prt.Infof("Saved in %v", filepath.Join(*optOutDir, "sample_missions"))
 		return
 	}
 

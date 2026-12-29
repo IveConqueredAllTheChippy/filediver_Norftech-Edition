@@ -32,6 +32,8 @@ func main() {
 	except := flag.String("except", "", "with -pack: a list this tool printed before; its files are left out")
 	paint := flag.Bool("paint", false, "list the ground numbers painted on every terrain unit instead")
 	materials := flag.Bool("materials", false, "count the units placed in all levels and prefabs, and the shaders they use, instead")
+	missions := flag.String("missions", "", "make a sample mission of every kind of planet whose setup contains this text (all: every one) instead")
+	pictures := flag.String("pictures", "", "with -missions: folder for pictures of their heights and ground")
 	flag.Parse()
 	dd, label, err := openSource(*dir, *build, *cache)
 	if err != nil {
@@ -44,6 +46,13 @@ func main() {
 			return s
 		}
 		return h.String()
+	}
+	if *missions != "" {
+		if err := surveyMissions(dd, names, name, *missions, *pictures); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	tname := func(h stingray.ThinHash) string {
 		if s, ok := thin[h]; ok {

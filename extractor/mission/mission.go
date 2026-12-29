@@ -48,6 +48,8 @@ type Mission struct {
 
 	files map[stingray.FileID]map[stingray.DataType][]byte
 
+	Size    int                   // metres each way
+	Zones   []int                 // the zones of its recipe, as the game numbers them
 	Stamps  int                   // building blocks placed
 	Places  []stingray.Hash       // places of interest placed
 	Missing map[stingray.Hash]int // building blocks this game build has no file for
@@ -95,10 +97,10 @@ func Make(catalog *planet_look.Catalog, read planet_look.Read, o Options) (*Miss
 	}
 	o.Size = min(max(o.Size, 64), 1024) / 2 * 2
 	m := &maker{
-		Options: o, read: read, rng: rand.New(rand.NewPCG(o.Seed, 0x4d15)), blocks: map[stingray.Hash]*block{}, ground: map[stingray.Hash]bool{},
+		Options: o, read: read, rng: rand.New(rand.NewPCG(o.Seed, stingray.Sum(o.Planet.Setup()).Value)), blocks: map[stingray.Hash]*block{}, ground: map[stingray.Hash]bool{},
 		out: &Mission{
 			Level:  &level.Level{Metadata: map[int][]level.MetadataEntry{}, MaterialOverrides: map[int]map[stingray.ThinHash]stingray.Hash{}},
-			Lights: map[int][]unit.Light{}, files: map[stingray.FileID]map[stingray.DataType][]byte{}, Missing: map[stingray.Hash]int{},
+			Lights: map[int][]unit.Light{}, files: map[stingray.FileID]map[stingray.DataType][]byte{}, Missing: map[stingray.Hash]int{}, Size: o.Size,
 		},
 	}
 	m.out.Choice = level.Choice{Faction: o.Enemy, Difficulty: o.Difficulty}
@@ -160,6 +162,7 @@ func (m *maker) pickRegions(catalog *planet_look.Catalog) error {
 	for _, r := range variants[i].Regions {
 		if z := catalog.Zone(r.Zone); z != nil && r.Weight > 0 {
 			m.regions = append(m.regions, region{r, z})
+			m.out.Zones = append(m.out.Zones, int(r.Zone))
 		}
 	}
 	if len(m.regions) == 0 {

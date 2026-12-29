@@ -7,8 +7,11 @@ package previews
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"slices"
+	"strconv"
 
+	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/extractor/mission"
@@ -47,7 +50,13 @@ func (pv *UnitPreviewState) LoadMission(id stingray.Hash, planet *datalib.Planet
 	if len(pv.objects) == 0 {
 		return fmt.Errorf("nothing of the map can be shown")
 	}
-	return pv.finishScene(stingray.NewFileID(id, MissionTypeHash), children)
+	if err := pv.finishScene(stingray.NewFileID(id, MissionTypeHash), children); err != nil {
+		return err
+	}
+	pv.modelPos = mgl32.Vec4{0, 0, 0, 1} // from above, the whole map in view
+	pv.viewRotation = mgl32.Vec2{math.Pi, -0.6}
+	pv.viewDistance = min(float32(m.Size), pv.maxViewDistance)
+	return nil
 }
 
 // PlanetKind is a kind of planet, by one planet of it.
@@ -65,7 +74,11 @@ func PlanetKinds(planets map[string]datalib.PlanetData) (kinds []PlanetKind) {
 		}
 	}
 	for s, p := range best {
-		kinds = append(kinds, PlanetKind{prettySetup(s) + " (" + p.PlanetNameLoc + ")", p})
+		label := prettySetup(s)
+		if _, err := strconv.ParseUint(p.PlanetNameLoc, 10, 32); err != nil { // a number: the name's text was not found
+			label += " (" + p.PlanetNameLoc + ")"
+		}
+		kinds = append(kinds, PlanetKind{label, p})
 	}
 	slices.SortFunc(kinds, func(a, b PlanetKind) int { return cmp.Compare(a.Label, b.Label) })
 	return kinds

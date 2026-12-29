@@ -99,19 +99,40 @@ func (m *maker) load(name stingray.Hash, radius float32) *block {
 		for _, t := range info.TerrainInfos {
 			g := blockGround{t, planet_look.LoadPaint(&t, m.read), u.PositionVec.Vec2(), max(t.Max[0], -t.Min[0], t.Max[1], -t.Min[1])}
 			b.grounds = append(b.grounds, g)
-			if radius == 0 {
-				b.radius = max(b.radius, g.reach)
-			}
 			if m.out.files[groundUnit] == nil { // any terrain is the mould for the map's own
 				m.out.files[groundUnit] = map[stingray.DataType][]byte{stingray.DataMain: data}
 			}
 		}
 	}
-	if b.radius == 0 {
-		b.radius = 16
+	if radius == 0 {
+		b.radius = max(b.reaches(m), 8)
 	}
 	m.blocks[name] = b
 	return b
+}
+
+// reaches is how far from its middle a block has anything: painted or shaped ground, or things
+// other than its ground. The ground unit itself is often much larger.
+func (b *block) reaches(m *maker) (radius float32) {
+	for _, g := range b.grounds {
+		n := g.paint.Size
+		for i, s := range g.paint.Samples {
+			x := g.info.Min[0] + (g.info.Max[0]-g.info.Min[0])*float32(i%n)/float32(n-1)
+			y := g.info.Min[1] + (g.info.Max[1]-g.info.Min[1])*float32(i/n)/float32(n-1)
+			if s.A == unit.PaintNone && s.Share < 128 {
+				if h, _, ok := g.info.HeightAt(x, y); !ok || max(h, -h) < 0.25 {
+					continue
+				}
+			}
+			radius = max(radius, g.at.Add(mgl32.Vec2{x, y}).Len())
+		}
+	}
+	for i := range b.level.Units {
+		if u := &b.level.Units[i]; b.has(b.level.UnitHashIndexRange, i) && !m.isGround(u.Hash) && !level.IsHelperUnit(m.nameOf(u.Hash), false) {
+			radius = max(radius, u.PositionVec.Vec2().Len())
+		}
+	}
+	return radius
 }
 
 func (b *block) has(ranges []level.HashIndexRange, i int) bool {
@@ -179,7 +200,7 @@ func (m *maker) placeLocations() {
 				best, bestScore = at, score
 			}
 		}
-		if bestScore > 25 {
+		if math.IsInf(float64(bestScore), 1) {
 			continue
 		}
 		m.placed = append(m.placed, placement{block: b, at: best, turn: m.rng.Float64() * 2 * math.Pi, flatten: 1, location: true})
@@ -257,14 +278,18 @@ func (m *maker) roomFor(b *block, at mgl32.Vec2, g *datalib.StampGroup) bool {
 	return true
 }
 
+func (m *maker) nameOf(h stingray.Hash) string {
+	if m.Names == nil {
+		return h.String()
+	}
+	return m.Names(h)
+}
+
 var metresInName = regexp.MustCompile(`_(\d+)m(_|$)`)
 
 // radiusOf is the radius in a block's name ("moor_field_48m_01"), 0 if it has none.
 func (m *maker) radiusOf(name stingray.Hash) float32 {
-	if m.Names == nil {
-		return 0
-	}
-	if found := metresInName.FindStringSubmatch(path.Base(m.Names(name))); found != nil {
+	if found := metresInName.FindStringSubmatch(path.Base(m.nameOf(name))); found != nil {
 		r, _ := strconv.Atoi(found[1])
 		return float32(r)
 	}
@@ -492,4 +517,14 @@ func FindLocations(names map[stingray.Hash]string, exists func(stingray.FileID) 
 	}
 	slices.SortFunc(found, func(a, b stingray.Hash) int { return a.Cmp(b) })
 	return found
+}
+
+// Ground is the map's ground and its paint. read reads the game's files.
+func (m *Mission) Ground(read planet_look.Read) (*unit.TerrainInfo, *planet_look.Paint) {
+	info, err := unit.LoadInfo(bytes.NewReader(m.files[groundUnit][stingray.DataMain]))
+	if err != nil || len(info.TerrainInfos) == 0 {
+		return nil, nil // cannot be: writeGround made it
+	}
+	t := &info.TerrainInfos[0]
+	return t, planet_look.LoadPaint(t, m.Overlay(read))
 }

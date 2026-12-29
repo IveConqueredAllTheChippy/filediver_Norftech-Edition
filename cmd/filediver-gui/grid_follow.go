@@ -76,7 +76,7 @@ func (a *guiApp) gridFollowStep(g *previews.UnitThumbnails, ids []stingray.Hash,
 	f.force = false
 	f.note, f.hidden = "", false
 	switch {
-	case active.Name == (stingray.Hash{}):
+	case active.Name == (stingray.Hash{}), active.Type == previews.MissionTypeHash:
 	case sel != (stingray.Hash{}) && slices.Contains(ids, sel):
 		g.ScrollTo(sel, true)
 		if viaName {

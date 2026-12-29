@@ -53,8 +53,7 @@ func (a *guiApp) drawSampleMissionWindow() {
 		return
 	}
 	defer imgui.End()
-	imgui.SetNextWindowSizeV(imutils.SVec2(460, 0), imgui.CondFirstUseEver)
-	if !imgui.BeginV(sampleMissionWindowName, &a.isSampleMissionOpen, 0) {
+	if !imgui.BeginV(sampleMissionWindowName, &a.isSampleMissionOpen, imgui.WindowFlagsAlwaysAutoResize) {
 		return
 	}
 	if a.gameData == nil || a.preview == nil {
@@ -70,7 +69,7 @@ func (a *guiApp) drawSampleMissionWindow() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	imgui.PushTextWrapPos()
+	imgui.PushTextWrapPosV(imutils.S(450))
 	imgui.TextUnformatted("The game builds a new map for every mission. This builds one from the same recipe and the same pieces. " +
 		"It is not the map of a mission you played: those are not in the game's files.")
 	imgui.PopTextWrapPos()
@@ -146,11 +145,13 @@ func (a *guiApp) drawSampleMissionWindow() {
 	}
 	w.unshown = max(w.unshown-1, 0) // shown a frame later, so that the text below is seen
 	if w.busy != "" {
+		imgui.PushTextWrapPosV(imutils.S(450))
 		imgui.TextUnformatted(w.busy)
+		imgui.PopTextWrapPos()
 	} else if w.err != nil {
 		imutils.TextError(w.err)
 	} else if w.msg != "" {
-		imgui.PushTextWrapPos()
+		imgui.PushTextWrapPosV(imutils.S(450))
 		imgui.TextUnformatted(w.msg)
 		imgui.PopTextWrapPos()
 	}
@@ -192,6 +193,9 @@ func (a *guiApp) makeMission(w *sampleMissionWin) {
 		}
 		w.made, w.madeAs, w.unshown, w.busy = m, o, 2, "Loading its models..."
 		w.msg = fmt.Sprintf("%v building blocks, %v places of interest.", m.Stamps, len(m.Places))
+		if len(m.Missing) != 0 {
+			w.msg += fmt.Sprintf(" %v kinds of block are not in these game files and were left out.", len(m.Missing))
+		}
 	}()
 }
 
