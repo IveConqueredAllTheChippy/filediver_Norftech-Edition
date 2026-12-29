@@ -24,6 +24,16 @@ func TestIsHelperUnit(t *testing.T) {
 			t.Errorf("%v: %v", name, got)
 		}
 	}
+	for name, want := range map[string]bool{
+		"content/art_shared/skydome/skydome_custom":           true,
+		"core/editor_slave/units/skydome/skydome":             true,
+		"content/art_shared/skydome/planets/skydome_sun":      false,
+		"content/art_shared/skydome/planets/isosphere_planet": false,
+	} {
+		if got := IsSkyDome(name); got != want {
+			t.Errorf("IsSkyDome(%q) = %v", name, got)
+		}
+	}
 	if IsHelperUnit("core/units/primitives/cube_primitive", true) {
 		t.Error("a shape with a material of its own is scenery")
 	}

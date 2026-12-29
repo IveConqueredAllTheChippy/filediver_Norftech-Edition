@@ -12,6 +12,7 @@ import (
 	"github.com/xypwn/filediver/extractor/geometry"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
+	"github.com/xypwn/filediver/stingray/unit/material"
 )
 
 // fork (FORK.md 157): which meshes of a unit are exported, by what the unit's file says they
@@ -47,10 +48,24 @@ func pickMeshes(ctx *extractor.Context, info *unit.Info, meshes []geometry.MeshI
 	var pickedMeshes []geometry.MeshInfo
 	var pickedNames []stingray.ThinHash
 	roles := map[stingray.ThinHash]unit.MeshRole{}
+	baseOf := func(name stingray.Hash) string {
+		r, err := ctx.Open(stingray.NewFileID(name, stingray.Sum("material")), stingray.DataMain)
+		if err != nil {
+			return ""
+		}
+		mat, err := material.LoadMain(r)
+		if err != nil {
+			return ""
+		}
+		return ctx.LookupHash(mat.BaseMaterial)
+	}
 	for i, u := range uses {
 		keep := !u.Far && (u.Role == unit.MeshVisual || u.Role == unit.MeshDestroyed)
 		if !both {
 			keep = keep && (u.Role == unit.MeshDestroyed) == wreck
+		}
+		if keep && info.OnlyHelperShaders(meshes[i].Materials, baseOf) {
+			keep = false
 		}
 		if keep {
 			pickedMeshes = append(pickedMeshes, meshes[i])

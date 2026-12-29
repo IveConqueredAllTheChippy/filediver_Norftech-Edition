@@ -524,7 +524,7 @@ func (b *builder) placeUnit(file stingray.Hash, swaps map[stingray.ThinHash]stin
 	}
 	lit := place{node: in.node, world: in.world}
 	b.placeLights(info, lit, at, changed)
-	if !b.ctx.Config().Level.Markers && level.IsHelperUnit(full, len(swaps) != 0) {
+	if !b.ctx.Config().Level.Markers && (level.IsHelperUnit(full, len(swaps) != 0) || level.IsSkyDome(full)) {
 		extras["helper"] = true
 		b.node(b.nameOf(name, file), &in, &at, extras)
 		return

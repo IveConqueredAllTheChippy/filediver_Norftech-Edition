@@ -550,15 +550,15 @@ func (pv *UnitPreviewState) loadMeshes(fileID stingray.FileID, info *unit.Info, 
 // on the walker's missile pod) drawn with m_collision / m_shadow: the name rules
 // showed them as plain white balls.
 func (pv *UnitPreviewState) hideHelperShaderMeshes(info *unit.Info, meshInfos []unit.MeshInfo, picks map[string]int, shownDefault map[string]bool) {
-	if pv.getResource == nil || pv.lookupHash == nil {
+	if info == nil || pv.getResource == nil || pv.lookupHash == nil {
 		return
 	}
 	for object, idx := range picks {
 		if !shownDefault[object] || idx < 0 || idx >= len(meshInfos) {
 			continue
 		}
-		if helperShaderMesh(info, meshInfos[idx], func(id stingray.FileID) string {
-			mat, err := loadMaterialInfo(pv.getResource, id)
+		if info.OnlyHelperShaders(meshInfos[idx].Materials, func(name stingray.Hash) string {
+			mat, err := loadMaterialInfo(pv.getResource, stingray.NewFileID(name, stingray.Sum("material")))
 			if err != nil || mat == nil {
 				return ""
 			}
@@ -567,28 +567,6 @@ func (pv *UnitPreviewState) hideHelperShaderMeshes(info *unit.Info, meshInfos []
 			shownDefault[object] = false
 		}
 	}
-}
-
-// helperShaderMesh tells whether all of a mesh's materials use a collision or shadow
-// base shader (baseOf returns a material's base shader name, "" if unknown).
-func helperShaderMesh(info *unit.Info, mi unit.MeshInfo, baseOf func(stingray.FileID) string) bool {
-	if info == nil || len(mi.Materials) == 0 {
-		return false
-	}
-	for _, m := range mi.Materials {
-		matHash, ok := info.Materials[m]
-		if !ok {
-			return false
-		}
-		base := baseOf(stingray.NewFileID(matHash, stingray.Sum("material")))
-		switch base[strings.LastIndexByte(base, '/')+1:] {
-		case "m_collision", "m_shadow",
-			"deformable_terrain_prevention", "water_height_generator": // fork (FORK.md 156)
-		default:
-			return false
-		}
-	}
-	return true
 }
 
 func overrideLUTMaterial(mat *material.Material, armorInfo *datalib.UnitData, camo enum.CamouflageType) {

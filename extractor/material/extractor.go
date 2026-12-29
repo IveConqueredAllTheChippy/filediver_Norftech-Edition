@@ -1927,12 +1927,45 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			lutHash = unitData.MaterialLut
 		}
 		if hasIdMasks && hasLut && !hasCapeLut {
-			if texIdx, err := bakeLUTBaseColor(ctx, doc, idMasks, lutHash, origImgOpts); err != nil {
-				ctx.Warnf("material %v: baking a base colour from the material LUT: %v", matName, err)
+			in := lutHashes{
+				masks: idMasks, table: lutHash,
+				base:         mat.Textures[stingray.Sum("base_data").Thin()],
+				pattern:      mat.Textures[stingray.Sum("pattern_lut").Thin()],
+				patternMasks: mat.Textures[stingray.Sum("pattern_masks_array").Thin()],
+				// One picture for the whole game; many materials do not name it.
+				detail: stingray.Sum("content/art_shared/textures/customization/material_library/detail_tilers/customization_detail_tiler_array"),
+				fabric: mat.Textures[stingray.Sum("composite_array").Thin()],
+				camo:   mat.Textures[stingray.Sum("customization_camo_tiler_array").Thin()],
+			}
+			if unitData != nil && unitData.BaseData.Value != 0 {
+				in.base = unitData.BaseData
+			}
+			if unitData != nil && unitData.PatternLut.Value != 0 {
+				in.pattern = unitData.PatternLut
+			}
+			if colors, rest, err := bakeLUT(ctx, doc, in, origImgOpts); err != nil {
+				ctx.Warnf("material %v: baking pictures from the material LUT: %v", matName, err)
 			} else {
-				gltfMat.PBRMetallicRoughness.BaseColorTexture = &gltf.TextureInfo{Index: texIdx}
+				pbr := gltfMat.PBRMetallicRoughness
+				pbr.BaseColorTexture = &gltf.TextureInfo{Index: colors}
+				if pbr.MetallicRoughnessTexture == nil {
+					pbr.MetallicRoughnessTexture = &gltf.TextureInfo{Index: rest}
+				}
+				if gltfMat.OcclusionTexture == nil {
+					gltfMat.OcclusionTexture = &gltf.OcclusionTexture{Index: gltf.Index(rest)}
+				}
+			}
+			if gltfMat.NormalTexture != nil && in.base.Value != 0 {
+				// The game's picture has other things where a normal map has its blue.
+				if n, err := writeTexture(ctx, doc, in.base, postProcessReconstructNormalZ, origImgOpts, "_normal"); err == nil {
+					gltfMat.NormalTexture.Index = gltf.Index(n)
+				}
 			}
 		}
+	}
+
+	if wantsLUTColorBake(ctx) {
+		addPlainColors(mat, gltfMat)
 	}
 
 	// glTF allows alphaCutoff only on MASK materials.

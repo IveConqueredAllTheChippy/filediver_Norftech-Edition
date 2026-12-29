@@ -28,3 +28,11 @@ func IsHelperUnit(name string, swapped bool) bool {
 	}
 	return false
 }
+
+// IsSkyDome says from a unit's name whether it is the ball around the whole level that the
+// game paints its sky on.
+func IsSkyDome(name string) bool {
+	base := name[strings.LastIndexByte(name, '/')+1:]
+	return strings.HasPrefix(name, "core/editor_slave/units/skydome/") ||
+		strings.Contains(name, "art_shared/skydome/") && strings.HasPrefix(base, "skydome") && base != "skydome_sun"
+}
