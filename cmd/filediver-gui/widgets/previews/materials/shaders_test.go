@@ -313,6 +313,18 @@ func TestTerrain(t *testing.T) { // fork (FORK.md 153)
 	}
 }
 
+func TestDecal(t *testing.T) { // fork (FORK.md 155)
+	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, decalShaderSources...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range shaders {
+		if err := s.validate(); err != nil {
+			t.Errorf("decal %v: %v", s.stage, err)
+		}
+	}
+}
+
 func TestNormalVis(t *testing.T) {
 	shaders, err := CreateProgramFromSources(unitPreviewShaderCode, normalVisShaderSources...)
 	if err != nil {

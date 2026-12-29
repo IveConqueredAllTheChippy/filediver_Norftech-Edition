@@ -47,6 +47,9 @@ func listMaterials(dd *stingray.DataDir, name func(stingray.Hash) string, tname 
 	}
 	spawn := func(p *prefab.Prefab) {
 		for i := range p.Units {
+			if m := p.Units[i].Unk02; m != 0 {
+				fmt.Printf("PUNIT\t%s\t%s\t%d\n", name(p.Units[i].Hash), name(stingray.Hash{Value: m}), len(p.Swaps[i]))
+			}
 			place(p.Units[i].Hash, p.Swaps[i], stingray.Hash{})
 		}
 	}

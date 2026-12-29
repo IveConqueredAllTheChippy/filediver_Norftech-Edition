@@ -293,6 +293,7 @@ type UnitPreviewState struct {
 	bakeORM          uint32
 	bakeFBO          uint32
 	bakeRBO          uint32
+	decals           decalTarget // fork (FORK.md 155)
 	bakeIdx          int
 	bakeJobs         int32
 	bakeJobsMax      int32
@@ -409,6 +410,7 @@ func (pv *UnitPreviewState) Delete() {
 	pv.fb.Delete()
 	pv.background.Delete()
 	pv.sky.Delete()
+	pv.decals.delete()
 	pv.post.Delete()
 	for hash := range pv.objects {
 		for name := range pv.objects[hash] {
@@ -579,7 +581,10 @@ func helperShaderMesh(info *unit.Info, mi unit.MeshInfo, baseOf func(stingray.Fi
 			return false
 		}
 		base := baseOf(stingray.NewFileID(matHash, stingray.Sum("material")))
-		if !strings.HasSuffix(base, "/m_collision") && !strings.HasSuffix(base, "/m_shadow") {
+		switch base[strings.LastIndexByte(base, '/')+1:] {
+		case "m_collision", "m_shadow",
+			"deformable_terrain_prevention", "water_height_generator": // fork (FORK.md 156)
+		default:
 			return false
 		}
 	}
@@ -782,6 +787,9 @@ func (pv *UnitPreviewState) getMaxZoom(node unitPreviewNode, nodeId stingray.Fil
 	calcDistance = func(curr unitPreviewNode, nodeId stingray.FileID, matrix mgl32.Mat4, useSkeleton bool) {
 		for _, childHash := range curr.children {
 			if child, contains := pv.nodes[childHash.Name]; contains && nodeId != childHash {
+				if pv.scene != nil && !child.shown { // fork: a layer that is off (FORK.md 156)
+					continue
+				}
 				calcDistance(child, childHash, matrix.Mul4(child.matrix), useSkeleton)
 			}
 			if _, contains := pv.objects[childHash]; contains && !pv.skyUnitSkipped(childHash) { // fork: FORK.md 93
@@ -1148,6 +1156,11 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 				//     or the material doesn't contain the correct textures
 				overrideLUTMaterial(mat, armorInfo, pv.selectedCamo)
 				applySkin(mat, pv.skin, matID)
+				if decal := pv.decalMaterial(fileID, materialID, name, mat); decal != nil { // fork (FORK.md 155)
+					object.materials = append(object.materials, decal)
+					object.seeThrough = append(object.seeThrough, seeThroughDecal)
+					continue
+				}
 
 				material := pv.ml.LoadMaterial(materialID, name, materialShown(name), mat, nil, fileID)
 				override := materialID
@@ -2552,6 +2565,7 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 	drawNode(pv.root, pv.rootHash)
 	pv.drawLists(size, sceneModel, view, projection, viewPosition)
 	if !pv.showWireframe {
+		pv.drawDecals(sceneModel, view, projection, viewPosition) // fork (FORK.md 155)
 		pv.drawSeeThrough(sceneModel, view, projection, viewPosition)
 	}
 	if pv.visualizeNormals {
@@ -3170,6 +3184,10 @@ func (pv *UnitPreviewState) reapplyArmorMaterialsFor(keep func(stingray.Hash) bo
 			armorInfo := pv.getArmorInfo(pv.objects[hash][name].name)
 			for group := range pv.objects[hash][name].materials {
 				material := pv.objects[hash][name].materials[group]
+				switch material.(type) { // fork: made by levels, see LoadTerrain and LoadDecal
+				case *preview_mats.TerrainMaterial, *preview_mats.DecalMaterial:
+					continue
+				}
 				mat, _ := loadMaterialInfo(pv.getResource, material.ID())
 				overrideLUTMaterial(mat, armorInfo, pv.selectedCamo)
 				material = pv.ml.LoadMaterial(material.ID(), material.Name(), material.Shown(), mat, material, hash)

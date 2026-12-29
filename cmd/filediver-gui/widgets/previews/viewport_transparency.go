@@ -52,6 +52,8 @@ const (
 	// seeThroughGlowFX: glow effects (FORK.md 114), drawn by materials.GlowFXMaterial, which
 	// outputs a premultiplied glow; always on like the critters.
 	seeThroughGlowFX
+	// seeThroughDecal: decal boxes of levels and prefabs (FORK.md 155), drawn by drawDecals.
+	seeThroughDecal
 )
 
 func (k seeThroughKind) String() string {
@@ -68,6 +70,8 @@ func (k seeThroughKind) String() string {
 		return "critter"
 	case seeThroughGlowFX:
 		return "glowfx"
+	case seeThroughDecal:
+		return "decal"
 	}
 	return "opaque"
 }
@@ -201,7 +205,7 @@ func (k seeThroughKind) active() bool {
 		return viewportSeeThrough && viewportSeeThroughFX
 	case seeThroughShield:
 		return viewportShields
-	case seeThroughCritter, seeThroughGlowFX:
+	case seeThroughCritter, seeThroughGlowFX, seeThroughDecal:
 		return true
 	}
 	return false
@@ -236,7 +240,7 @@ func (pv *UnitPreviewState) syncSeeThrough() {
 					if m == nil || i >= len(obj.seeThrough) || obj.seeThrough[i] == seeThroughNone {
 						continue
 					}
-					if obj.seeThrough[i] == seeThroughCritter || obj.seeThrough[i] == seeThroughGlowFX {
+					if k := obj.seeThrough[i]; k == seeThroughCritter || k == seeThroughGlowFX || k == seeThroughDecal {
 						continue // always drawn by the pass
 					}
 					if obj.seeThrough[i] == seeThroughShield {
@@ -265,7 +269,7 @@ func (pv *UnitPreviewState) activeSeeThroughMeshes(list []seeThroughItem) []seeT
 		for mesh, obj := range objs {
 			var blended, additive bool
 			for _, k := range obj.seeThrough {
-				if !k.active() {
+				if !k.active() || k == seeThroughDecal {
 					continue
 				}
 				if k == seeThroughAdditive {

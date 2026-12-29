@@ -157,6 +157,14 @@ func prefabRefs(p *prefab.Prefab, add func(name, typ stingray.Hash)) {
 	for _, n := range p.NestedPrefabs {
 		add(n.Path, TypePrefab)
 	}
+	for i := range p.Trees {
+		add(p.Trees[i].Path, TypeSpeedtree)
+	}
+	for _, slots := range p.Swaps {
+		for _, m := range slots {
+			add(m, TypeMaterial)
+		}
+	}
 }
 
 // Dep is a file added because another one uses it.

@@ -45,7 +45,8 @@ type scene struct {
 	missing    []string // what could not be loaded, and why
 	missingSet map[stingray.FileID]bool
 	roles      map[stingray.FileID]map[string]unit.MeshRole
-	loading    int // depth of nested levels being loaded
+	helpers    map[stingray.FileID]bool // units that are not there to be looked at
+	loading    int                      // depth of nested levels being loaded
 }
 
 // sceneMeshes picks which version of the units a scene shows.
@@ -126,6 +127,7 @@ func (pv *UnitPreviewState) finishScene(id stingray.FileID, children []stingray.
 	pv.applySceneMeshes()
 	pv.applyVariants()
 	pv.applyLayers()
+	pv.findSceneHelpers()
 	pv.classifySkyUnits() // fork: sky spheres (FORK.md 93)
 	pv.maxViewDistance = pv.getMaxZoom(pv.root, pv.rootHash, false)
 	return pv.finalizeObjectMaterials()

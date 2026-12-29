@@ -346,12 +346,12 @@ func (t *UnitThumbnails) frame() bool {
 	// with nothing but sky units frames them.
 	withSky := false
 again:
-	for nodeName, node := range pv.nodes {
-		if !node.shown {
+	for nodeName := range pv.nodes {
+		if !pv.nodeShown(nodeName) { // fork: nor in a layer that is off (FORK.md 156)
 			continue
 		}
-		for _, hash := range node.children {
-			if _, ok := pv.objects[hash]; !ok {
+		for _, hash := range pv.nodes[nodeName].children {
+			if _, ok := pv.objects[hash]; !ok || pv.sceneHelperHidden(hash) {
 				continue
 			}
 			if kind := pv.skyUnits[hash]; kind != skyUnitNone && (!withSky || kind == skyUnitDome) {

@@ -72,6 +72,12 @@ func (pv *UnitPreviewState) drawLevelView() {
 			pv.applyVariants()
 		}
 	}
+	if len(s.helpers) > 0 {
+		if imgui.Checkbox("Show markers", &showSceneHelpers) {
+			pv.refitZoom()
+		}
+		imgui.SetItemTooltip("Shows the boxes that mark where enemies, samples and weapons appear,\nand the areas for sound, damage and fog. The game never draws them")
+	}
 	pv.drawPlanetChoice()
 	if len(s.layers) > 0 {
 		pv.drawLayerChoice(s)
@@ -155,6 +161,7 @@ func (pv *UnitPreviewState) drawLayerChoice(s *scene) {
 	}
 	if changed {
 		pv.applyLayers()
+		pv.refitZoom()
 		pv.followPlanet(enemy != s.choice.Faction)
 	}
 }
@@ -181,7 +188,7 @@ func (pv *UnitPreviewState) SceneInfo() string {
 	for id, meshes := range pv.objects {
 		for mesh, object := range meshes {
 			for _, m := range object.materials {
-				if !pv.objectsShown[id][mesh] || m == nil || !m.Shown() {
+				if pv.sceneHelperHidden(id) || !pv.objectsShown[id][mesh] || m == nil || !m.Shown() {
 					continue
 				}
 				base := ""
