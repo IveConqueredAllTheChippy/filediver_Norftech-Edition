@@ -985,10 +985,10 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 			lodValue = slices.Index(lodNames, groupName)
 		}
 
-		var fbxConvertIdx, transformBoneIdxGeo int = -1, -1
+		var transformBoneIdxGeo int = -1
 		var transformMatrix mgl32.Mat4 = mgl32.Ident4()
 		var err error
-		_, fbxConvertIdx, transformBoneIdxGeo = GetMeshNameFbxConvertAndTransformBone(unitInfo, bones[i])
+		_, _, transformBoneIdxGeo = GetMeshNameFbxConvertAndTransformBone(unitInfo, bones[i])
 		vertexBuffer, contains := layoutToVertexBufferView[header.MeshLayoutIndex]
 		layout := meshLayouts[header.MeshLayoutIndex]
 		if !contains {
@@ -1105,22 +1105,30 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 					break
 				}
 			}
+			// fork (FORK.md 157): from the file's own matrices. AddSkeleton turns those of the
+			// bones into glTF axes, so without a skeleton everything came out lying on its side.
+			gameMatrix := func(bone int) mgl32.Mat4 {
+				if bone < len(unitInfo.JointTransformMatrices) {
+					m := unitInfo.JointTransformMatrices[bone]
+					return mgl32.Mat4FromCols(m[0], m[1], m[2], m[3])
+				}
+				return mgl32.Ident4()
+			}
+			transformMatrix = mgl32.Ident4()
 			if transformBoneIdxGeo != -1 {
-				transformMatrix = unitInfo.Bones[transformBoneIdxGeo].Matrix
+				transformMatrix = gameMatrix(transformBoneIdxGeo)
 			}
 			// If translation, rotation, and scale are identities, use the TransformIndex instead
 			if transformMatrix.ApproxEqual(mgl32.Ident4()) && transformBoneIdxMesh != -1 {
-				transformMatrix = unitInfo.Bones[transformBoneIdxMesh].Matrix
+				transformMatrix = gameMatrix(int(transformBoneIdxMesh))
 			}
 
 			if transformBoneIdxGeo == -1 && transformBoneIdxMesh == -1 && groupNameBoneIdx != -1 {
-				transformMatrix = unitInfo.Bones[groupNameBoneIdx].Matrix
+				transformMatrix = gameMatrix(int(groupNameBoneIdx))
 			}
 
 			// Transform coordinates into glTF ones
-			if fbxConvertIdx == -1 {
-				transformMatrix = stingray.ToGLTFMatrix.Mul4(transformMatrix)
-			}
+			transformMatrix = stingray.ToGLTFMatrix.Mul4(transformMatrix)
 
 			if positionAccessor, contains := groupAttr[gltf.POSITION]; contains {
 				addPositionMinMax(doc, transformMatrix, mgl32.Vec3(meshHeader.AABB.Min), mgl32.Vec3(meshHeader.AABB.Max), positionAccessor)
