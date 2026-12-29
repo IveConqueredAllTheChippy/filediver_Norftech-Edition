@@ -877,6 +877,14 @@ Then upstream master was merged in, and on top of that:
     and pieces that share a mesh name keep the same file names on every bake. The shared armour detail
     texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
     not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
+190. **Interface skins** (Settings > Preferences > Interface skin; stats viewer: View menu): besides Filediver's
+    own look, which stays the default and is unchanged, there are Field Console (dark olive, signal orange) and
+    Night Watch (blue-black, sea green). Both are original designs drawn from numbers in
+    `imgui_wrapper/skin.go`; they hold no pictures or fonts. The accent colour can be changed and the corner
+    marks turned off.
+191. **Own interface font**: any TTF/OTF on the user's disk can be used for the interface text. Only its path is
+    saved. The file is checked first (ImGui stops the program on a font it cannot read); a bad or missing
+    file falls back to the built-in font, which also fills in characters the font lacks.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

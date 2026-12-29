@@ -138,6 +138,8 @@ type State struct {
 	GUIScale              float32
 	LoadCJKFonts          bool
 	DarkWindowDecorations bool
+	// fork: skin and text font (FORK.md 190), can be changed anytime.
+	Look Look
 	// Close app on next frame.
 	WindowShouldClose bool
 
@@ -145,6 +147,7 @@ type State struct {
 	currGuiScale              float32
 	cjkFontsLoaded            bool
 	currDarkWindowDecorations bool
+	currLook                  Look
 }
 
 type Options struct {
@@ -273,6 +276,7 @@ func Main(title string, options Options) error {
 		imgui.PushFont(FontDefault(), 0)
 		options.OnDraw(&state)
 		imgui.PopFont()
+		drawFrames(state.currLook, state.currGuiScale)
 
 		imgui.Render()
 		C.ImGui_ImplOpenGL3_RenderDrawData(C.igGetDrawData())
@@ -308,6 +312,7 @@ func Main(title string, options Options) error {
 
 		if state.GUIScale != state.currGuiScale ||
 			state.LoadCJKFonts != state.cjkFontsLoaded ||
+			state.Look != state.currLook ||
 			state.DarkWindowDecorations != state.currDarkWindowDecorations {
 			if state.LoadCJKFonts != state.cjkFontsLoaded {
 				if state.LoadCJKFonts {
@@ -316,7 +321,12 @@ func Main(title string, options Options) error {
 					removeCjkFonts()
 				}
 			}
-			io.Ctx().SetStyle(*makeStyle(state.GUIScale))
+			if state.Look.FontFile != state.currLook.FontFile {
+				if err := setTextFont(state.Look.FontFile); err != nil {
+					log.Print(err)
+				}
+			}
+			io.Ctx().SetStyle(*makeStyle(state.GUIScale, state.Look))
 			implot.GetCurrentContext().SetStyle(*makeImplotStyle())
 			if state.DarkWindowDecorations {
 				C.setWindowsWindowDarkMode(state.glfwWindow, 1)
@@ -324,6 +334,7 @@ func Main(title string, options Options) error {
 				C.setWindowsWindowDarkMode(state.glfwWindow, 0)
 			}
 			state.currGuiScale = state.GUIScale
+			state.currLook = state.Look
 			state.cjkFontsLoaded = state.LoadCJKFonts
 			state.currDarkWindowDecorations = state.DarkWindowDecorations
 		}

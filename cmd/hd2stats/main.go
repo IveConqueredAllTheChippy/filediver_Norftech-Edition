@@ -34,6 +34,7 @@ import (
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imgui_wrapper"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
+	"github.com/xypwn/filediver/cmd/filediver-gui/widgets"
 	"github.com/xypwn/filediver/cmd/internal/statsview"
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
@@ -48,11 +49,12 @@ const sourceURL = "https://github.com/IveConqueredAllTheChippy/filediver_Norftec
 
 // prefs are kept in <config>/hd2stats/preferences.json.
 type prefs struct {
-	TableKeyFile   string  // path of the user's own table key file (only the path, never the key)
-	PatchNotesHTML bool    // patch notes as HTML instead of Markdown
-	PatchNotesDir  string  // folder the last patch notes were saved to
-	GameDir        string  // last game folder read
-	GUIScale       float32 // 0 = the screen's own scale
+	TableKeyFile   string             // path of the user's own table key file (only the path, never the key)
+	PatchNotesHTML bool               // patch notes as HTML instead of Markdown
+	PatchNotesDir  string             // folder the last patch notes were saved to
+	GameDir        string             // last game folder read
+	GUIScale       float32            // 0 = the screen's own scale
+	Look           imgui_wrapper.Look // interface skin and font (FORK.md 190)
 }
 
 func prefsPath() string { return filepath.Join(xdg.ConfigHome, "hd2stats", "preferences.json") }
@@ -156,6 +158,7 @@ func (s *statsApp) onInitWindow(state *imgui_wrapper.State) error {
 	if s.prefs.GUIScale > 0 {
 		state.GUIScale = s.prefs.GUIScale
 	}
+	state.Look = s.prefs.Look
 	return nil
 }
 
@@ -236,6 +239,17 @@ func (s *statsApp) drawMenu(state *imgui_wrapper.State) {
 		}
 		if imgui.IsItemDeactivatedAfterEdit() {
 			state.GUIScale = s.prefs.GUIScale
+			s.prefs.save()
+		}
+		imgui.Separator()
+		imgui.PushItemWidth(imutils.S(160))
+		changed, err := widgets.DrawLookEditor(&s.prefs.Look)
+		imgui.PopItemWidth()
+		if err != nil {
+			zenity.Error(err.Error(), zenity.Title("HD2 Game Stats"), zenity.ErrorIcon)
+		}
+		if changed {
+			state.Look = s.prefs.Look
 			s.prefs.save()
 		}
 		imgui.EndMenu()
