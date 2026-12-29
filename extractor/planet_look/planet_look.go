@@ -279,16 +279,20 @@ func (l *Look) loadGround(name stingray.Hash, size int) (*Ground, error) {
 		}
 		return 0
 	}
-	// The picture's alpha says how far a spot goes from the first colour group to the second.
-	first, second := setting("grading_group_id"), setting("grading_group_id_secondary_color")
+	tint, tw, err := l.pixels(pick("displacement_tex"), w)
+	if err != nil || tw != w {
+		tint = make([]uint8, 4*w*w)
+	}
+	// As the game's ground shader does it: the planet's first colours, then the second and
+	// third by the blue and alpha of the displacement picture. All of it in linear light.
+	first, second, third := setting("grading_group_id"), setting("grading_group_id_secondary_color"), setting("grading_group_id_masked_details")
 	for i := 0; i < len(color); i += 4 {
-		c := [3]float32{float32(color[i]) / 255, float32(color[i+1]) / 255, float32(color[i+2]) / 255}
-		a, b, share := l.Grade(c, first), l.Grade(c, second), float32(color[i+3])/255
-		if second <= 0 {
-			share = 0
-		}
-		for j := range c {
-			color[i+j] = display(a[j] + (b[j]-a[j])*share)
+		c := [3]float32{linear(color[i]), linear(color[i+1]), linear(color[i+2])}
+		out, b, d := l.Grade(c, first), l.Grade(c, second), l.Grade(c, third)
+		for j := range out {
+			out[j] += (b[j] - out[j]) * float32(tint[i+2]) / 255
+			out[j] += (d[j] - out[j]) * float32(tint[i+3]) / 255
+			color[i+j] = display(out[j])
 		}
 	}
 	return &Ground{name, w, color, nar}, nil

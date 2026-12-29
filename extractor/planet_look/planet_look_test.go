@@ -47,7 +47,9 @@ func TestProjectorOf(t *testing.T) {
 }
 
 func TestBake(t *testing.T) {
-	flat := func(r, nx uint8) *Ground { return &Ground{Size: 1, Color: []uint8{r, 0, 0, 255}, NAR: []uint8{nx, 128, 255, 200}} }
+	flat := func(r, nx uint8) *Ground {
+		return &Ground{Size: 1, Color: []uint8{r, 0, 0, 255}, NAR: []uint8{nx, 128, 255, 200}}
+	}
 	grounds := [32]*Ground{1: flat(200, 100), 2: flat(100, 200)}
 	p := &Paint{2, []unit.TerrainPaint{{A: 1, B: 2}, {A: 1, B: 2, Share: 255}, {A: 1, B: 2}, {A: 1, B: 2, Share: 255}}}
 	info := &unit.TerrainInfo{}

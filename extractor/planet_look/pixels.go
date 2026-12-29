@@ -20,6 +20,21 @@ func display(v float32) uint8 {
 	return uint8(min(1.055*math.Pow(float64(v), 1/2.4)-0.055, 1)*255 + 0.5)
 }
 
+var linears = func() (t [256]float32) {
+	for i := range t {
+		v := float64(i) / 255
+		if v <= 0.04045 {
+			t[i] = float32(v / 12.92)
+		} else {
+			t[i] = float32(math.Pow((v+0.055)/1.055, 2.4))
+		}
+	}
+	return t
+}()
+
+// linear is the opposite of display.
+func linear(v uint8) float32 { return linears[v] }
+
 func nrgba(img *dds.DDS) ([]uint8, int, error) {
 	if len(img.Images) == 0 {
 		return nil, 0, fmt.Errorf("texture without a picture")
