@@ -805,17 +805,42 @@ var glslMutex sync.Mutex
 func (s *Shader) GLSL(lookup func(stingray.ThinHash) string) (text string, err error) {
 	glslMutex.Lock() // the converter keeps state in package variables
 	defer glslMutex.Unlock()
+	d, err := s.DXBC(lookup)
+	if err == nil {
+		text, err = s.convert(d)
+	}
+	if err == nil || !s.hasOwnNames() {
+		return text, err
+	}
+	// Some name tables of old builds can't be used as they are (about 1 in 100 shaders of
+	// 2023): take the names from the material file, as for the live builds.
+	d, err2 := d3d.ParseDXBC(bytes.NewReader(withoutNames(s.Code)))
+	if err2 != nil {
+		return "", err
+	}
+	if lookup == nil {
+		lookup = func(h stingray.ThinHash) string { return h.String() }
+	}
+	d.ResourceDefinitions = s.resourceDefinitions(d, lookup)
+	if text, err2 = s.convert(d); err2 != nil {
+		return "", err
+	}
+	return text, nil
+}
+
+func (s *Shader) convert(d *d3d.DXBC) (text string, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			text, err = "", fmt.Errorf("convert %v shader: %v", s.Stage, r)
 		}
 	}()
-	d, err := s.DXBC(lookup)
-	if err != nil {
-		return "", err
-	}
 	if len(d.ShaderCode.Opcodes) == 0 {
 		return "", fmt.Errorf("convert %v shader: code not readable", s.Stage)
 	}
 	return d.ToGLSL(), nil
+}
+
+// withoutNames returns the code with its resource definition chunk renamed, so that it is skipped.
+func withoutNames(code []byte) []byte {
+	return bytes.Replace(code, []byte("RDEF"), []byte("XDEF"), 1)
 }

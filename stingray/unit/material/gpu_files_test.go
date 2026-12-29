@@ -6,6 +6,7 @@ package material
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,4 +75,56 @@ func TestShaderFiles(t *testing.T) {
 	for e, n := range fails {
 		t.Logf("not converted, %d x %s", n, e)
 	}
+}
+
+// TestMaterialFiles reads every *.main (material) and *.group (shader_library_group) file of the
+// same folder. Each material takes its shaders from exactly one place.
+func TestMaterialFiles(t *testing.T) {
+	dir := os.Getenv("FILEDIVER_SHADER_FILES")
+	if dir == "" {
+		t.Skip("FILEDIVER_SHADER_FILES not set")
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.main"))
+	sets := 0
+	versions := map[uint32]int{}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := LoadMain(bytes.NewReader(data))
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(f), err)
+			continue
+		}
+		versions[m.Version]++
+		if len(m.Set) > 0 {
+			sets++
+			continue
+		}
+		var hdr Header
+		if err := binary.Read(bytes.NewReader(data), binary.LittleEndian, &hdr); err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, has := range []bool{m.BaseMaterial.Value != 0, m.LibraryShader.Value != 0, hdr.SectionGPUSize != 0} {
+			if has {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: %d sources of shaders (parent %v, library %v, own %d bytes)", filepath.Base(f), n, m.BaseMaterial, m.LibraryShader, hdr.SectionGPUSize)
+		}
+	}
+	groups, _ := filepath.Glob(filepath.Join(dir, "*.group"))
+	for _, f := range groups {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseShaderLibraryGroup(data); err != nil {
+			t.Errorf("%s: %v", filepath.Base(f), err)
+		}
+	}
+	t.Logf("%d materials (%d sets, versions %v), %d groups", len(files), sets, versions, len(groups))
 }
