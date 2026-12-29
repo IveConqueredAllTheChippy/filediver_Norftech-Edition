@@ -36,8 +36,6 @@ import (
 	"github.com/xypwn/filediver/stingray/animation"
 	"github.com/xypwn/filediver/stingray/bones"
 	"github.com/xypwn/filediver/stingray/entity"
-	"github.com/xypwn/filediver/stingray/level"
-	"github.com/xypwn/filediver/stingray/prefab"
 	"github.com/xypwn/filediver/stingray/speedtree"
 	"github.com/xypwn/filediver/stingray/state_machine"
 	"github.com/xypwn/filediver/stingray/unit"
@@ -271,8 +269,11 @@ type UnitPreviewState struct {
 	skyUnits        map[stingray.FileID]skyUnitKind
 	skyUnitsVersion int
 	skyCamScene     mgl32.Vec3
-	skyAllowed      bool // fork: the interactive viewport, not Model Grid tiles
-	seeThroughDraws int  // fork: see-through draw calls in the last frame (they write no depth)
+	scene           *scene                                 // fork (FORK.md 152): the level or prefab shown, nil for units
+	sceneViewShown  bool                                   // fork: the Level view window is open
+	terrainOf       map[stingray.FileID][]unit.TerrainInfo // fork: the terrains of loaded units
+	skyAllowed      bool                                   // fork: the interactive viewport, not Model Grid tiles
+	seeThroughDraws int                                    // fork: see-through draw calls in the last frame (they write no depth)
 	// fork: meshes with see-through groups active (rebuilt by syncSeeThrough when stale)
 	// and the per-frame sort buffer of drawSeeThrough
 	seeThroughMeshes []seeThroughItem
@@ -418,11 +419,15 @@ func (pv *UnitPreviewState) UpdateAssetOverrides(entityInfo *entity.Entity) {
 			continue
 		}
 		overrideID := pv.getOverride(fileID)
+		sourceID := pv.sourceUnit(fileID) // fork (FORK.md 152): a unit with material swaps has its own id
+		if sourceID != fileID {
+			overrideID = pv.getOverride(sourceID)
+		}
 		if overrideID != pv.objectOverrides[fileID] && pv.rootHash.Name != fileID.Name {
 			switch fileID.Type {
 			case UNIT:
-				unitMainData, _, _ := pv.getResource(fileID, stingray.DataMain)
-				unitGpuData, _, _ := pv.getResource(fileID, stingray.DataGPU)
+				unitMainData, _, _ := pv.getResource(sourceID, stingray.DataMain)
+				unitGpuData, _, _ := pv.getResource(sourceID, stingray.DataGPU)
 				err := pv.loadUnit(fileID, unitMainData, unitGpuData)
 				if err != nil {
 					fmt.Printf("Failed to update override for %v.%v: %v\n", pv.lookupHash(fileID.Name), pv.lookupHash(fileID.Type), err)
@@ -508,12 +513,19 @@ var vistaMeshes = map[stingray.ThinHash]string{
 	{Value: 0x4101fd70}: "g_slice_nnw",
 }
 
-func (pv *UnitPreviewState) loadMeshes(info *unit.Info, meshInfos []unit.MeshInfo, meshLayouts []unit.MeshLayout, gpuData []byte) (map[string]unit.Mesh, map[string]bool, error) {
+func (pv *UnitPreviewState) loadMeshes(fileID stingray.FileID, info *unit.Info, meshInfos []unit.MeshInfo, meshLayouts []unit.MeshLayout, gpuData []byte) (map[string]unit.Mesh, map[string]bool, error) {
 	minLods, shownDefault, err := pickUnitMeshes(info, meshInfos, pv.lookupThinHash)
 	if err != nil {
 		return nil, nil, err
 	}
 	pv.hideHelperShaderMeshes(info, meshInfos, minLods, shownDefault)
+	if uses := unitMeshUses(info, meshInfos, pv.lookupThinHash); uses != nil {
+		roles := make(map[string]unit.MeshRole, len(minLods))
+		for object, idx := range minLods {
+			roles[object] = uses[idx].Role
+		}
+		pv.noteMeshRoles(fileID, roles)
+	}
 	meshesToLoad := make([]uint32, 0, len(minLods))
 	for _, idx := range minLods {
 		meshesToLoad = append(meshesToLoad, uint32(idx))
@@ -743,6 +755,8 @@ func (pv *UnitPreviewState) removeRenderedObject(nodeId stingray.Hash) {
 
 func (pv *UnitPreviewState) Clear() {
 	pv.capeOwn, pv.capeUnits = nil, nil // fork (FORK.md 98)
+	pv.scene, pv.terrainOf = nil, nil   // fork (FORK.md 152)
+	pv.riderAlias = nil
 	pv.unitMasks = nil
 	pv.unitUdims = nil
 	pv.bakedObjects, pv.bakeIdx, pv.bakeError = nil, -1, nil // fork: a running bake would look for meshes that are gone
@@ -828,343 +842,6 @@ func (pv *UnitPreviewState) getNodeUnitFileID(nodeId stingray.Hash) (stingray.Fi
 		_, contains = pv.objects[hash]
 	}
 	return hash, contains
-}
-
-func (pv *UnitPreviewState) LoadLevel(fileID stingray.Hash, mainData []byte, entityInfo *entity.Entity) error {
-	if pv.nodes == nil {
-		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
-	}
-	pv.ml.SetEntity(entityInfo)
-	pv.enableAnimation = false
-
-	pv.maxViewDistance = 0.001
-
-	children := make([]stingray.FileID, 0)
-
-	levelInfo, err := level.LoadLevel(bytes.NewReader(mainData), nil)
-	if err != nil {
-		return err
-	}
-
-	childrenRange := make(map[stingray.ThinHash][]stingray.FileID)
-	for idx, unit := range levelInfo.Units {
-		var collection *level.HashIndexRange
-		for _, hashRange := range levelInfo.UnitHashIndexRange {
-			if idx >= int(hashRange.End) || idx < int(hashRange.Start) || hashRange.Hash.Value == 0x0 {
-				continue
-			}
-			collection = &hashRange
-			if _, contains := childrenRange[collection.Hash]; !contains {
-				childrenRange[collection.Hash] = make([]stingray.FileID, 0)
-			}
-		}
-		childId := stingray.NewFileID(unit.UUID, stingray.Hash{})
-		if collection == nil {
-			children = append(children, childId)
-		} else {
-			childrenRange[collection.Hash] = append(childrenRange[collection.Hash], childId)
-		}
-		unitID := stingray.NewFileID(unit.Hash, UNIT)
-		pv.nodes[unit.UUID] = unitPreviewNode{
-			name:     pv.lookupHash(unit.Name),
-			shown:    true,
-			matrix:   unit.Matrix(),
-			children: []stingray.FileID{unitID},
-			parent:   fileID,
-		}
-		if _, contains := pv.objects[unitID]; contains {
-			continue
-		}
-		unitMainData, exists, err := pv.getResource(unitID, stingray.DataMain)
-		if err != nil {
-			return fmt.Errorf("loading %v.unit data in %v.level: %v", pv.lookupHash(unit.Hash), pv.lookupHash(fileID), err)
-		}
-		if !exists {
-			return fmt.Errorf("%v.unit in %v.level does not exist", pv.lookupHash(unit.Hash), pv.lookupHash(fileID))
-		}
-
-		// Some units won't have GPU data but will have terrain or geometry group info
-		unitGpuData, _, _ := pv.getResource(unitID, stingray.DataGPU)
-
-		err = pv.loadUnit(unitID, unitMainData, unitGpuData)
-		if err != nil {
-			return fmt.Errorf("loading %v.unit in %v.level for rendering: %v", pv.lookupHash(unit.Hash), pv.lookupHash(fileID), err)
-		}
-	}
-
-	for _, speedtree := range levelInfo.Speedtrees {
-		speedtreeID := stingray.NewFileID(speedtree.Hash, SPEEDTREE)
-		if _, contains := pv.objects[speedtreeID]; !contains {
-			speedtreeMainData, exists, err := pv.getResource(speedtreeID, stingray.DataMain)
-			if err != nil {
-				return fmt.Errorf("loading %v.speedtree data in %v.level: %v", pv.lookupHash(speedtree.Hash), pv.lookupHash(fileID), err)
-			}
-			if !exists {
-				return fmt.Errorf("%v.speedtree in %v.level does not exist", pv.lookupHash(speedtree.Hash), pv.lookupHash(fileID))
-			}
-
-			// Some units won't have GPU data but will have terrain or geometry group info
-			speedtreeGpuData, _, _ := pv.getResource(speedtreeID, stingray.DataGPU)
-
-			err = pv.loadSpeedtree(speedtreeID, speedtreeMainData, speedtreeGpuData)
-			if err != nil {
-				return fmt.Errorf("loading %v.speedtree in %v.level for rendering: %v", pv.lookupHash(speedtree.Hash), pv.lookupHash(fileID), err)
-			}
-		}
-		for idx, transform := range speedtree.Transforms {
-			var collection *level.HashIndexRange
-			for _, hashRange := range speedtree.Layers {
-				if idx >= int(hashRange.End) || idx < int(hashRange.Start) || hashRange.Hash.Value == 0x0 {
-					continue
-				}
-				collection = &hashRange
-				if _, contains := childrenRange[collection.Hash]; !contains {
-					childrenRange[collection.Hash] = make([]stingray.FileID, 0)
-				}
-			}
-			nodeHash := stingray.Sum(pv.lookupHash(speedtree.Hash) + fmt.Sprintf(" instance %v", idx))
-			childId := stingray.NewFileID(nodeHash, stingray.Hash{})
-			if collection == nil {
-				children = append(children, childId)
-			} else {
-				childrenRange[collection.Hash] = append(childrenRange[collection.Hash], childId)
-			}
-			quat := mgl32.QuatSlerp(transform.MinRotation.Quat(), transform.MaxRotation.Quat(), 0.5)
-			speedtreeTransform := stingray.Transform{
-				PositionVec: transform.Position.Vec3(),
-				RotationVec: quat.V.Vec4(quat.W),
-				ScaleVec:    mgl32.Vec3{1.0, 1.0, 1.0},
-			}
-			pv.nodes[childId.Name] = unitPreviewNode{
-				name:     pv.lookupHash(speedtree.Hash) + fmt.Sprintf(" instance %v", idx),
-				shown:    true,
-				matrix:   speedtreeTransform.Matrix(),
-				children: []stingray.FileID{speedtreeID},
-				parent:   fileID,
-			}
-		}
-	}
-
-	for idx, prefab := range levelInfo.Prefabs {
-		var collection *level.HashIndexRange
-		for _, hashRange := range levelInfo.PrefabHashIndexRange {
-			if idx >= int(hashRange.End) || idx < int(hashRange.Start) || hashRange.Hash.Value == 0x0 {
-				continue
-			}
-			collection = &hashRange
-			if _, contains := childrenRange[collection.Hash]; !contains {
-				childrenRange[collection.Hash] = make([]stingray.FileID, 0)
-			}
-		}
-		childId := stingray.NewFileID(prefab.Name, stingray.Hash{})
-		if collection == nil {
-			children = append(children, childId)
-		} else {
-			childrenRange[collection.Hash] = append(childrenRange[collection.Hash], childId)
-		}
-		if _, contains := pv.nodes[prefab.Name]; contains {
-			continue
-		}
-		prefabMainData, exists, err := pv.getResource(stingray.NewFileID(prefab.Path, stingray.Sum("prefab")), stingray.DataMain)
-		if err != nil {
-			return fmt.Errorf("loading %v.prefab data in %v.level: %v", pv.lookupHash(prefab.Path), pv.lookupHash(fileID), err)
-		}
-		if !exists {
-			return fmt.Errorf("%v.prefab in %v.level does not exist", pv.lookupHash(prefab.Path), pv.lookupHash(fileID))
-		}
-
-		prefabId := stingray.NewFileID(prefab.Path, PREFAB)
-		nestedChildren, err := pv.loadPrefab(prefabId, prefabMainData)
-		if err != nil {
-			return fmt.Errorf("loading %v.prefab in %v.level for rendering: %v", pv.lookupHash(prefab.Path), pv.lookupHash(fileID), err)
-		}
-		pv.nodes[prefab.Name] = unitPreviewNode{
-			name:     pv.lookupHash(prefab.Name),
-			shown:    true,
-			matrix:   prefab.Matrix(),
-			children: nestedChildren,
-			parent:   fileID,
-		}
-	}
-
-	for idx, prefab := range levelInfo.EmbeddedPrefabs {
-		var collection *level.HashIndexRange
-		for _, hashRange := range levelInfo.PrefabHashIndexRange {
-			if idx >= int(hashRange.End) || idx < int(hashRange.Start) || hashRange.Hash.Value == 0x0 {
-				continue
-			}
-			collection = &hashRange
-			if _, contains := childrenRange[collection.Hash]; !contains {
-				childrenRange[collection.Hash] = make([]stingray.FileID, 0)
-			}
-		}
-		childId := stingray.NewFileID(prefab.EmbeddedPrefabTransform.Hash, stingray.Hash{})
-		if collection == nil {
-			children = append(children, childId)
-		} else {
-			childrenRange[collection.Hash] = append(childrenRange[collection.Hash], childId)
-		}
-		if _, contains := pv.nodes[prefab.EmbeddedPrefabTransform.Hash]; contains {
-			continue
-		}
-		prefabId := stingray.NewFileID(prefab.EmbeddedPrefabTransform.Hash, PREFAB)
-		nestedChildren, err := pv.loadPrefabInfo(prefabId, &prefab.Prefab)
-		if err != nil {
-			return fmt.Errorf("loading embedded %v.prefab in %v.level for rendering: %v", pv.lookupHash(prefab.EmbeddedPrefabTransform.Hash), pv.lookupHash(fileID), err)
-		}
-		pv.nodes[prefab.EmbeddedPrefabTransform.Hash] = unitPreviewNode{
-			name:     pv.lookupHash(prefab.EmbeddedPrefabTransform.Hash),
-			shown:    true,
-			matrix:   prefab.Matrix(),
-			children: nestedChildren,
-			parent:   fileID,
-		}
-	}
-
-	for collectionHash, collectionChildren := range childrenRange {
-		name := pv.lookupThinHash(collectionHash)
-		collectionId := stingray.NewFileID(stingray.Sum(name), stingray.Sum("collection"))
-		if strings.HasPrefix(name, "0x") {
-			hash := stingray.Hash{
-				Value: uint64(collectionHash.Value) << 32,
-			}
-			collectionId = stingray.NewFileID(hash, stingray.Sum("collection"))
-		}
-		pv.nodes[collectionId.Name] = unitPreviewNode{
-			name:     name,
-			shown:    true,
-			matrix:   mgl32.Ident4(),
-			children: collectionChildren,
-			parent:   fileID,
-		}
-		children = append(children, collectionId)
-	}
-
-	pv.root = unitPreviewNode{
-		name:     pv.lookupHash(fileID),
-		shown:    true,
-		matrix:   mgl32.Ident4(),
-		children: children,
-		parent:   stingray.Hash{},
-	}
-	pv.rootHash = stingray.NewFileID(fileID, LEVEL)
-	pv.classifySkyUnits() // fork: sky spheres (FORK.md 93)
-	pv.maxViewDistance = pv.getMaxZoom(pv.root, pv.rootHash, false)
-
-	return pv.finalizeObjectMaterials()
-}
-
-func (pv *UnitPreviewState) LoadPrefab(fileID stingray.Hash, mainData []byte, entityInfo *entity.Entity) error {
-	if pv.nodes == nil {
-		pv.nodes = make(map[stingray.Hash]unitPreviewNode)
-	}
-	pv.ml.SetEntity(entityInfo)
-	pv.enableAnimation = false
-
-	pv.maxViewDistance = 0.001
-
-	prefabID := stingray.NewFileID(fileID, PREFAB)
-
-	children, err := pv.loadPrefab(prefabID, mainData)
-	pv.root = unitPreviewNode{
-		name:     pv.lookupHash(fileID),
-		shown:    true,
-		matrix:   mgl32.Ident4(),
-		children: children,
-		parent:   stingray.Hash{},
-	}
-	pv.rootHash = stingray.NewFileID(fileID, PREFAB)
-	pv.classifySkyUnits() // fork: sky spheres (FORK.md 93)
-	pv.maxViewDistance = pv.getMaxZoom(pv.root, pv.rootHash, false)
-
-	if err != nil {
-		return err
-	}
-	return pv.finalizeObjectMaterials()
-}
-
-func (pv *UnitPreviewState) loadPrefab(fileID stingray.FileID, mainData []byte) ([]stingray.FileID, error) {
-	info, err := prefab.Load(bytes.NewReader(mainData))
-	if err != nil {
-		return []stingray.FileID{}, err
-	}
-	return pv.loadPrefabInfo(fileID, info)
-}
-
-func (pv *UnitPreviewState) loadPrefabInfo(fileID stingray.FileID, info *prefab.Prefab) ([]stingray.FileID, error) {
-	contents := make([]stingray.FileID, 0)
-	for _, unit := range info.Units {
-		var err error
-		unitID := stingray.NewFileID(unit.Hash, UNIT)
-		nodeID := stingray.NewFileID(unit.UUID, stingray.Hash{})
-		if _, contains := pv.objects[unitID]; contains {
-			contents = append(contents, nodeID)
-			pv.nodes[unit.UUID] = unitPreviewNode{
-				name:     pv.lookupHash(unit.Name),
-				shown:    true,
-				matrix:   unit.Matrix(),
-				children: []stingray.FileID{unitID},
-				parent:   fileID.Name,
-			}
-			continue
-		}
-		unitMainData, exists, err := pv.getResource(unitID, stingray.DataMain)
-		if err != nil {
-			return contents, fmt.Errorf("loading %v.unit data in %v.prefab: %v", pv.lookupHash(unit.Hash), pv.lookupHash(fileID.Name), err)
-		}
-		if !exists {
-			return contents, fmt.Errorf("%v.unit in %v.prefab does not exist", pv.lookupHash(unit.Hash), pv.lookupHash(fileID.Name))
-		}
-
-		// Some units won't have GPU data but will have terrain or geometry group info
-		unitGpuData, _, _ := pv.getResource(unitID, stingray.DataGPU)
-
-		err = pv.loadUnit(unitID, unitMainData, unitGpuData)
-		if err != nil {
-			return contents, fmt.Errorf("loading %v.unit in %v.prefab for rendering: %v", pv.lookupHash(unit.Hash), pv.lookupHash(fileID.Name), err)
-		}
-		contents = append(contents, nodeID)
-		pv.nodes[unit.UUID] = unitPreviewNode{
-			name:     pv.lookupHash(unit.Name),
-			shown:    true,
-			matrix:   unit.Matrix(),
-			children: []stingray.FileID{unitID},
-			parent:   fileID.Name,
-		}
-	}
-
-	for _, prefab := range info.NestedPrefabs {
-		var err error
-		var nestedChildren []stingray.FileID
-		nodeID := stingray.NewFileID(prefab.Name, stingray.Hash{})
-		prefabID := stingray.NewFileID(prefab.Path, PREFAB)
-		if _, contains := pv.nodes[prefab.Name]; contains {
-			contents = append(contents, nodeID)
-			continue
-		}
-		prefabMainData, exists, err := pv.getResource(prefabID, stingray.DataMain)
-		if err != nil {
-			return contents, fmt.Errorf("loading %v.prefab data in %v.prefab: %v", pv.lookupHash(prefab.Path), pv.lookupHash(fileID.Name), err)
-		}
-		if !exists {
-			return contents, fmt.Errorf("%v.prefab in %v.prefab does not exist", pv.lookupHash(prefab.Path), pv.lookupHash(fileID.Name))
-		}
-
-		nestedChildren, err = pv.loadPrefab(prefabID, prefabMainData)
-		if err != nil {
-			return contents, fmt.Errorf("loading %v.unit in %v.prefab for rendering: %v", pv.lookupHash(prefab.Path), pv.lookupHash(fileID.Name), err)
-		}
-		contents = append(contents, nodeID)
-		pv.nodes[prefab.Name] = unitPreviewNode{
-			name:     pv.lookupHash(prefab.Name),
-			shown:    true,
-			matrix:   prefab.Matrix(),
-			children: nestedChildren,
-			parent:   fileID.Name,
-		}
-	}
-
-	return contents, nil
 }
 
 func (pv *UnitPreviewState) LoadUnit(fileID stingray.Hash, mainData, gpuData []byte, entityInfo *entity.Entity) error {
@@ -1283,11 +960,15 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 	var meshes map[string]unit.Mesh
 	var defaultShown map[string]bool
 	if len(info.MeshInfos) > 0 && info.GeometryGroup.Value == 0x0 {
-		meshes, defaultShown, err = pv.loadMeshes(info, info.MeshInfos, info.MeshLayouts, gpuData)
+		meshes, defaultShown, err = pv.loadMeshes(fileID, info, info.MeshInfos, info.MeshLayouts, gpuData)
 		if err != nil {
 			return err
 		}
 	} else if len(info.TerrainInfos) > 0 {
+		if pv.terrainOf == nil {
+			pv.terrainOf = map[stingray.FileID][]unit.TerrainInfo{}
+		}
+		pv.terrainOf[fileID] = info.TerrainInfos
 		mesh, err := unit.LoadTerrain(info.TerrainInfos[0])
 		if err != nil {
 			return err
@@ -1301,18 +982,15 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		}
 		meshes = make(map[string]unit.Mesh)
 		meshes["terrain"] = mesh
-		info.Materials[stingray.Sum("terrain").Thin()] = fileID.Name
+		info.Materials[stingray.Sum("terrain").Thin()] = pv.sourceUnit(fileID).Name
 		defaultShown = map[string]bool{"terrain": true}
 	} else if info.GeometryGroup.Value != 0x0 && info.GeometryGroup.Value != devGeometryGroup {
-		geoID := fileID
-		if src, ok := pv.riderAlias[fileID]; ok {
-			geoID = src // fork: a seated diver is stored under its own id, its geometry is the avatar's
-		}
+		geoID := pv.sourceUnit(fileID) // fork: a seated diver is stored under its own id, its geometry is the avatar's
 		meshInfos, layouts, geoGPU, err := geometryGroupMeshInfos(pv.getResource, info, geoID, true)
 		if err != nil {
 			return err
 		}
-		meshes, defaultShown, err = pv.loadMeshes(info, meshInfos, layouts, geoGPU)
+		meshes, defaultShown, err = pv.loadMeshes(fileID, info, meshInfos, layouts, geoGPU)
 		if err != nil {
 			return err
 		}
@@ -1331,7 +1009,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		pv.objectsShownDefault[fileID] = defaultShown
 		pv.objectsShown[fileID] = maps.Clone(defaultShown)
 		pv.objectsSelected[fileID] = maps.Clone(defaultShown)
-		pv.objectOverrides[fileID] = fileID
+		pv.objectOverrides[fileID] = pv.sourceUnit(fileID)
 	} else {
 		// If a user has hidden a mesh, don't unhide it when we update the asset overrides
 		// but also make sure the correct mesh names are being used
@@ -1406,7 +1084,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 
 		object := unitPreviewObject{}
 		object.matrix = info.Bones[mesh.Info.Header.TransformIdx].Matrix
-		object.name = fileID.Name
+		object.name = pv.sourceUnit(fileID).Name
 		object.skinMap = int(mesh.Info.Header.SkeletonMapIdx)
 		wireframe := preview_mats.NewWireframeMaterial()
 		err = wireframe.Generate()
@@ -3309,6 +2987,8 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 	}
 	imgui.SetItemTooltip(show + " Object Hierarchy")
 	imgui.SameLine()
+	pv.drawLevelViewButton() // fork (FORK.md 152)
+	imgui.SameLine()
 
 	imgui.BeginDisabledV(pv.numUdims <= 1)
 	if imgui.Button(fnt.I.FolderEye) {
@@ -3796,6 +3476,9 @@ func (pv *UnitPreviewState) DrawSettings() {
 	if pv.treeViewShown {
 		pv.drawTreeViewEditor()
 	}
+	if pv.scene != nil && pv.sceneViewShown {
+		pv.drawLevelView() // fork (FORK.md 152)
+	}
 	if pv.stateMachineShown {
 		pv.drawAnimationSelector()
 		pv.drawKeyframes()
@@ -3971,7 +3654,7 @@ func (pv *UnitPreviewState) drawNodeTree(curr unitPreviewNode, nodeId stingray.F
 				continue
 			}
 			object := pv.objects[unit]
-			if !imgui.TreeNodeExStrV(fmt.Sprintf("%v %v", fnt.I.Box, filepath.Base(pv.lookupHash(unit.Name))), flags) {
+			if !imgui.TreeNodeExStrV(fmt.Sprintf("%v %v", fnt.I.Box, filepath.Base(pv.lookupHash(pv.sourceUnit(unit).Name))), flags) {
 				continue
 			}
 			pv.drawUnitMaterialSettings(unit, object, flags)

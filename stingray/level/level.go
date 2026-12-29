@@ -16,10 +16,22 @@ type Unit struct {
 	UUID stingray.Hash // hm yes, today I'll represent a 128 bit number as a 64 bit hash of the string representation of the 128 bit number
 	Name stingray.Hash
 	stingray.Hash
-	_ [8]uint8
+	Material stingray.Hash // fork (FORK.md 152): put on every mesh of the unit; rarely set
 	stingray.Transform
-	UnkFloats [6]float32 // Maybe a bounding box?
+	_ [2]uint32
+	Grounding
 }
+
+// Grounding says whether the game moves a placed object onto the terrain (fork, FORK.md 152).
+type Grounding struct {
+	Mode uint32 // bit 0: the height is counted from the terrain; bit 1: also tilt to its slope
+	Up   mgl32.Vec3
+}
+
+const (
+	GroundHeight uint32 = 1 << iota
+	GroundTilt
+)
 
 func (p *Unit) Path() stingray.Hash {
 	return p.Hash
@@ -29,7 +41,18 @@ type Prefab struct {
 	Name stingray.Hash
 	Path stingray.Hash
 	stingray.Transform
-	UnkExtraRotation mgl32.Vec4
+	Up         mgl32.Vec3 // fork (FORK.md 152): with GroundMode, see Grounding
+	GroundMode uint32
+}
+
+// Grounding is the prefab's, in the form the units have it.
+func (p *Prefab) Grounding() Grounding { return Grounding{Mode: p.GroundMode, Up: p.Up} }
+
+// NestedLevel is a level placed in a level (fork, FORK.md 152). Its layers are its own.
+type NestedLevel struct {
+	Name stingray.Hash
+	Path stingray.Hash
+	stingray.Transform
 }
 
 type SpeedtreeTransform struct {
@@ -190,7 +213,14 @@ type HashIndexRange struct {
 type EmbeddedPrefabTransform struct {
 	Hash stingray.Hash
 	stingray.Transform
-	UnkFloats [6]float32
+	Up         mgl32.Vec3 // fork (FORK.md 152): as for Prefab
+	GroundMode uint32
+	_          [2]uint32
+}
+
+// Grounding is the embedded prefab's, in the form the units have it.
+func (p *EmbeddedPrefabTransform) Grounding() Grounding {
+	return Grounding{Mode: p.GroundMode, Up: p.Up}
 }
 
 type EmbeddedPrefab struct {
@@ -225,9 +255,11 @@ type RawLevel struct {
 	UnkHashIndexRangeOffset1       uint32
 	UnkHashIndexRangeOffset2       uint32
 	PrefabHashIndexRangeOffset     uint32
-	UnkHashIndexRangeOffset3       uint32
+	UnkHashIndexRangeOffset3       uint32 // the embedded prefabs'
 	UnkHashIndexRangeOffset4       uint32
-	UnkOffsets03                   [3]uint32
+	NestedLevelCount               uint32 // fork (FORK.md 152)
+	NestedLevelOffset              uint32
+	UnkOffsets03                   [1]uint32
 	EntityOffset                   uint32
 	UnkOffsets06                   [1]uint32
 	MaterialOffset                 uint32
@@ -258,7 +290,8 @@ type Level struct {
 	EmbeddedPrefabHashIndexRange []HashIndexRange
 	UnkHashIndexRange5           []HashIndexRange
 	Layers                       []Layer // fork (FORK.md 150)
-	BackgroundUnits              int     // fork (FORK.md 150): how many of the last units are background
+	NestedLevels                 []NestedLevel
+	BackgroundUnits              int // fork (FORK.md 150): how many of the last units are background
 }
 
 func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (*Level, error) {
@@ -521,6 +554,20 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		})
 	}
 
+	const maxNestedLevels = 4096
+	if raw.NestedLevelCount > maxNestedLevels {
+		return nil, fmt.Errorf("nested level count too big: %v", raw.NestedLevelCount)
+	}
+	nestedLevels := make([]NestedLevel, raw.NestedLevelCount)
+	if raw.NestedLevelCount != 0 {
+		if _, err := r.Seek(int64(raw.NestedLevelOffset), io.SeekStart); err != nil {
+			return nil, fmt.Errorf("seek nested levels: %v", err)
+		}
+		if err := binary.Read(r, binary.LittleEndian, nestedLevels); err != nil {
+			return nil, fmt.Errorf("read nested levels: %v", err)
+		}
+	}
+
 	layers, err := readLayers(r, raw.LayerTableOffset)
 	if err != nil {
 		return nil, err
@@ -544,6 +591,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		EmbeddedPrefabHashIndexRange: unkHashIndexRangeList3,
 		UnkHashIndexRange5:           unkHashIndexRangeList4,
 		Layers:                       layers,
+		NestedLevels:                 nestedLevels,
 		BackgroundUnits:              int(raw.BackgroundUnitCount),
 	}, nil
 }

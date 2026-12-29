@@ -36,15 +36,18 @@ type SimplePrefab struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
 	stingray.Transform
-	UnkExtraRotation mgl32.Vec4 `json:"extra_rotation"`
+	Up         mgl32.Vec3 `json:"up"`
+	GroundMode uint32     `json:"ground_mode"`
 }
 
 type SimpleUnit struct {
-	UUID string `json:"uuid"`
-	Name string `json:"name"`
-	Path string `json:"path"`
+	UUID     string `json:"uuid"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Material string `json:"material,omitempty"`
 	stingray.Transform
-	UnkFloats [6]float32 `json:"unk_floats"`
+	Up         mgl32.Vec3 `json:"up"`
+	GroundMode uint32     `json:"ground_mode"`
 }
 
 type SimpleParticle struct {
@@ -74,7 +77,8 @@ type SimpleSpeedtree struct {
 type SimpleEmbeddedPrefabTransform struct {
 	Hash string `json:"hash"`
 	stingray.Transform
-	UnkFloats [6]float32 `json:"unk_floats"`
+	Up         mgl32.Vec3 `json:"up"`
+	GroundMode uint32     `json:"ground_mode"`
 }
 
 type SimpleHashIndexRange struct {
@@ -143,10 +147,11 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 	prefabs := make([]SimplePrefab, 0)
 	for _, prefab := range levelData.Prefabs {
 		prefabs = append(prefabs, SimplePrefab{
-			Name:             ctx.LookupHash(prefab.Name),
-			Path:             ctx.LookupHash(prefab.Path),
-			Transform:        prefab.Transform,
-			UnkExtraRotation: prefab.UnkExtraRotation,
+			Name:       ctx.LookupHash(prefab.Name),
+			Path:       ctx.LookupHash(prefab.Path),
+			Transform:  prefab.Transform,
+			Up:         prefab.Up,
+			GroundMode: prefab.GroundMode,
 		})
 	}
 
@@ -189,12 +194,18 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 
 	units := make([]SimpleUnit, 0)
 	for _, unit := range levelData.Units {
+		material := ""
+		if unit.Material.Value != 0 {
+			material = ctx.LookupHash(unit.Material)
+		}
 		units = append(units, SimpleUnit{
-			UUID:      ctx.LookupHash(unit.UUID),
-			Name:      ctx.LookupHash(unit.Name),
-			Path:      ctx.LookupHash(unit.Path()),
-			Transform: unit.Transform,
-			UnkFloats: unit.UnkFloats,
+			UUID:       ctx.LookupHash(unit.UUID),
+			Name:       ctx.LookupHash(unit.Name),
+			Path:       ctx.LookupHash(unit.Path()),
+			Transform:  unit.Transform,
+			Material:   material,
+			Up:         unit.Up,
+			GroundMode: unit.Mode,
 		})
 	}
 
@@ -217,9 +228,10 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 	for _, item := range levelData.EmbeddedPrefabs {
 		embeddedPrefabs = append(embeddedPrefabs, SimpleEmbeddedPrefab{
 			Transform: SimpleEmbeddedPrefabTransform{
-				Hash:      ctx.LookupHash(item.Hash),
-				Transform: item.Transform,
-				UnkFloats: item.UnkFloats,
+				Hash:       ctx.LookupHash(item.Hash),
+				Transform:  item.Transform,
+				Up:         item.Up,
+				GroundMode: item.GroundMode,
 			},
 			Prefab: extr_prefab.ToSimple(ctx, item.Prefab),
 		})

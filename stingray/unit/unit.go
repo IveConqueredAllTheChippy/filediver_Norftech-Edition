@@ -555,7 +555,7 @@ type Header struct {
 	UnkOffset02           uint32
 	Unk03                 [12]byte
 	UnkOffset03           uint32
-	UnkOffset04           uint32
+	VisibilityGroupOffset uint32 // fork (FORK.md 151): see visibility_groups.go
 	Unk04                 [4]byte
 	SkeletonMapListOffset uint32
 	MeshLayoutListOffset  uint32
@@ -594,6 +594,8 @@ type Info struct {
 	TerrainInfos           []TerrainInfo
 	GroupBones             []stingray.ThinHash
 	MeshLayouts            []MeshLayout
+	VisibilityGroups       []VisibilityGroup // fork (FORK.md 151)
+	HiddenAtSpawn          []bool            // fork (FORK.md 151): per mesh, nil when the unit hides none
 }
 
 func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayout, boneMap map[stingray.ThinHash]uint8) (Mesh, error) {
@@ -944,6 +946,9 @@ func guessUnmappedSkin(mesh *Mesh, unitInfo *Info, boneMap map[stingray.ThinHash
 }
 
 func LoadTerrain(terrainInfo TerrainInfo) (Mesh, error) {
+	if len(terrainInfo.Textures) == 0 || terrainInfo.Textures[0].Resolution < 2 {
+		return Mesh{}, fmt.Errorf("loading terrain: no heightmap")
+	}
 	if uint32(math.Sqrt(float64(len(terrainInfo.HeightmapData)/2))) != terrainInfo.Textures[0].Resolution {
 		return Mesh{}, fmt.Errorf("loading terrain: heightmap resolution mismatch")
 	}
@@ -963,15 +968,20 @@ func LoadTerrain(terrainInfo TerrainInfo) (Mesh, error) {
 	tangents := make([][4]float32, 0)
 	bitangents := make([][3]float32, 0)
 	up := mgl32.Vec3{0, 1, 1}
-	var maxHeight float32 = -math.MaxFloat32
+	var maxHeight, minHeight float32 = -math.MaxFloat32, math.MaxFloat32
+	// fork (FORK.md 152): the samples are the grid's corners, so there is one step less than
+	// samples (0.5 m each); it was scaled by the sample count, and the slopes came out halved.
+	last := terrainInfo.Textures[0].Resolution - 1
+	stepX := (terrainInfo.Max[0] - terrainInfo.Min[0]) / float32(last)
+	stepY := (terrainInfo.Max[1] - terrainInfo.Min[1]) / float32(last)
 	for y := range terrainInfo.Textures[0].Resolution {
 		for x := range terrainInfo.Textures[0].Resolution {
 			center := decompressHeight(terrainValues[y*terrainInfo.Textures[0].Resolution+x], terrainInfo.Min[2], terrainInfo.Max[2])
-			maxHeight = max(maxHeight, center)
+			maxHeight, minHeight = max(maxHeight, center), min(minHeight, center)
 			vertices = append(vertices, [3]float32{
-				(terrainInfo.Max[0]-terrainInfo.Min[0])*(float32(x)/float32(terrainInfo.Textures[0].Resolution)) + terrainInfo.Min[0],
+				(terrainInfo.Max[0]-terrainInfo.Min[0])*(float32(x)/float32(terrainInfo.Textures[0].Resolution-1)) + terrainInfo.Min[0],
 				center,
-				-((terrainInfo.Max[1]-terrainInfo.Min[1])*(float32(y)/float32(terrainInfo.Textures[0].Resolution)) + terrainInfo.Min[1]),
+				-((terrainInfo.Max[1]-terrainInfo.Min[1])*(float32(y)/float32(terrainInfo.Textures[0].Resolution-1)) + terrainInfo.Min[1]),
 			})
 			uvs = append(uvs, [2]float32{
 				float32(x) / float32(terrainInfo.Textures[0].Resolution),
@@ -991,7 +1001,7 @@ func LoadTerrain(terrainInfo TerrainInfo) (Mesh, error) {
 			if y < terrainInfo.Textures[0].Resolution-1 {
 				bottom = decompressHeight(terrainValues[(y+1)*terrainInfo.Textures[0].Resolution+x], terrainInfo.Min[2], terrainInfo.Max[2])
 			}
-			normal := mgl32.Vec3{-2 * (right - left), 4, -2 * (top - bottom)}.Normalize()
+			normal := mgl32.Vec3{-(right - left) / (stepX * float32(min(x, 1)+min(last-x, 1))), 1, -(top - bottom) / (stepY * float32(min(y, 1)+min(last-y, 1)))}.Normalize()
 			normals = append(normals, normal)
 			tangent := normal.Cross(up)
 			if tangent.Len() > 0.0001 {
@@ -1024,7 +1034,7 @@ func LoadTerrain(terrainInfo TerrainInfo) (Mesh, error) {
 	mesh.Info = MeshInfo{
 		Header: MeshHeader{
 			AABB: AABB{
-				Min: mgl32.Vec3{terrainInfo.Min[0], terrainInfo.Min[1], 0.0},
+				Min: mgl32.Vec3{terrainInfo.Min[0], terrainInfo.Min[1], minHeight},
 				Max: mgl32.Vec3{terrainInfo.Max[0], terrainInfo.Max[1], maxHeight},
 			},
 		},
@@ -1393,6 +1403,7 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		}
 	}
 
+	var hiddenAtSpawn []bool
 	if hdr.MeshDataOffset != 0 {
 		if _, err := mainR.Seek(int64(hdr.MeshDataOffset), io.SeekStart); err != nil {
 			return nil, err
@@ -1404,6 +1415,11 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		if int(count) != len(meshInfos) {
 			return nil, fmt.Errorf("expected mesh data count (%v) to equal mesh info count (%v)", count, len(meshInfos))
 		}
+		hidden, err := readHiddenAtSpawn(mainR, int(count)) // fork (FORK.md 151)
+		if err != nil {
+			return nil, err
+		}
+		hiddenAtSpawn = hidden
 		for _, meshInfo := range meshInfos {
 			if meshInfo.Header.LayoutIdx < 0 {
 				continue
@@ -1471,6 +1487,11 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		}
 	}
 
+	visibilityGroups, err := readVisibilityGroups(mainR, hdr.VisibilityGroupOffset, len(meshInfos))
+	if err != nil {
+		return nil, err
+	}
+
 	return &Info{
 		BonesHash:              hdr.Bones,
 		StateMachine:           hdr.StateMachine,
@@ -1486,6 +1507,8 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		GroupBones:             groupBones,
 		MeshLayouts:            meshLayouts,
 		TerrainInfos:           terrains,
+		VisibilityGroups:       visibilityGroups,
+		HiddenAtSpawn:          hiddenAtSpawn,
 	}, nil
 }
 

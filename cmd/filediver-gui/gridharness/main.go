@@ -84,7 +84,11 @@ func main() {
 	flag.StringVar(&previews.HarnessBakeDir, "bake", "", "with -kits: also bake each kit's textures (colour, normal, AO/roughness/metal) into <dir>/<kit id>")
 	flag.BoolVar(&previews.HarnessBakeFlip, "bakeflip", false, "with -bake: bake the back of the faces (capes: the outside)")
 	skinTone := flag.Int("skintone", 0, "skin tone of armour with bare skin, 0 = the default (FORK.md 138)")
+	biome := flag.String("biome", "", "with -files level: show the levels for this biome instead of their default (FORK.md 152)")
+	destroyed := flag.Bool("destroyed", false, "with -files level,prefab: show things destroyed instead of intact (FORK.md 151)")
+	sceneInfo := flag.Bool("sceneinfo", false, "with -files level,prefab: print each scene's layers and what was left out")
 	flag.Parse()
+	previews.SetSceneDefaults(*biome, *destroyed)
 	if *out != "" {
 		if err := os.MkdirAll(*out, 0o777); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -410,7 +414,7 @@ func main() {
 				os.Exit(0)
 			}
 			if *files != "" {
-				renderFiles(th, a, *files, *match, *out)
+				renderFiles(th, a, *files, *match, *out, *sceneInfo)
 				os.Exit(0)
 			}
 			if *assemblies != "" {
@@ -629,7 +633,7 @@ func mustWritePNG(path string, img image.Image) {
 
 // renderFiles renders every file of the given types (levels, prefabs, SpeedTree
 // plants) as the Model Grid's non-unit tabs do, and prints a RESULT row each.
-func renderFiles(th *previews.UnitThumbnails, a *app.App, types, match, out string) {
+func renderFiles(th *previews.UnitThumbnails, a *app.App, types, match, out string, sceneInfo bool) {
 	want := map[stingray.Hash]bool{}
 	for _, t := range strings.Split(types, ",") {
 		want[stingray.Sum(strings.TrimSpace(t))] = true
@@ -654,6 +658,9 @@ func renderFiles(th *previews.UnitThumbnails, a *app.App, types, match, out stri
 			main, err := a.DataDir.Read(id, stingray.DataMain)
 			if err != nil {
 				return err
+			}
+			if sceneInfo {
+				defer func() { fmt.Print(pv.SceneInfo()) }()
 			}
 			switch id.Type {
 			case stingray.Sum("level"):
