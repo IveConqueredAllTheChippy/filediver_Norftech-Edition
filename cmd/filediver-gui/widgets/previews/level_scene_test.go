@@ -20,16 +20,16 @@ func TestStandOnTerrain(t *testing.T) {
 	for _, h := range []uint16{0, 65535, 0, 65535} { // 45 degrees up along the file's +x
 		info.HeightmapData = binary.LittleEndian.AppendUint16(info.HeightmapData, h)
 	}
-	ground := sceneGround{info: info, matrix: mgl32.Translate3D(10, 5, 0)}
-	object := mgl32.Translate3D(10.5, 5, 0)
+	ground := sceneGround{info: info, matrix: mgl32.Translate3D(10, 0, 5)}
+	object := mgl32.Translate3D(10.5, 0, 5)
 
 	m, ok := ground.stand(object, level.Grounding{Mode: level.GroundHeight})
-	if !ok || m.Col(3).Vec3().Sub(mgl32.Vec3{10.5, 5.5, 0}).Len() > 0.001 {
+	if !ok || m.Col(3).Vec3().Sub(mgl32.Vec3{10.5, 0, 5.5}).Len() > 0.001 {
 		t.Errorf("stands at %v", m.Col(3))
 	}
 	m, ok = ground.stand(object, level.Grounding{Mode: level.GroundHeight | level.GroundTilt})
-	up := m.Col(1).Vec3()
-	if s := float32(math.Sqrt2 / 2); !ok || up.Sub(mgl32.Vec3{-s, s, 0}).Len() > 0.001 {
+	up := m.Col(2).Vec3()
+	if s := float32(math.Sqrt2 / 2); !ok || up.Sub(mgl32.Vec3{-s, 0, s}).Len() > 0.001 {
 		t.Errorf("tilted up is %v", up)
 	}
 	if _, ok := ground.stand(mgl32.Translate3D(20, 0, 0), level.Grounding{Mode: level.GroundHeight}); ok {

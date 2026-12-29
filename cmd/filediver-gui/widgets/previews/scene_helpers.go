@@ -11,30 +11,10 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/stingray"
+	"github.com/xypwn/filediver/stingray/level"
 )
 
-// Helper units in levels and prefabs (FORK.md 156): about 40,000 of the units placed in the
-// game's levels are not things to look at. They mark where enemies, samples and weapons
-// appear, or are areas for sound, damage, water and fog. The editor drew them as boxes.
-
-// isHelperUnit says from a unit's name whether it is such a helper. swapped is set when the
-// level gives it a material of its own, which makes the plain shapes real scenery.
-func isHelperUnit(name string, swapped bool) bool {
-	base := name[strings.LastIndexByte(name, '/')+1:]
-	switch {
-	case strings.HasPrefix(name, "core/units/primitives/"):
-		return !swapped
-	case strings.HasPrefix(name, "core/units/"), strings.Contains(name, "/markers/"),
-		strings.HasPrefix(base, "wwise_"), strings.HasPrefix(base, "water_remove_"),
-		strings.Contains(base, "marker"), strings.Contains(base, "_volume"):
-		return true
-	}
-	switch base {
-	case "cube_navmesh_cutter", "trigger_box", "tutorial_trigger_area", "fog_plane", "fog_circle":
-		return true
-	}
-	return false
-}
+// Helper units in levels and prefabs (FORK.md 156, level.IsHelperUnit) are hidden unless asked for.
 
 // showSceneHelpers draws the helpers of levels and prefabs too.
 var showSceneHelpers bool
@@ -47,7 +27,7 @@ func (pv *UnitPreviewState) findSceneHelpers() {
 	pv.scene.helpers = nil
 	helpers, others := map[stingray.FileID]bool{}, 0
 	for id := range pv.objects {
-		if id.Type == UNIT && isHelperUnit(pv.lookupHash(pv.sourceUnit(id).Name), len(pv.materialSwaps[id]) != 0) {
+		if id.Type == UNIT && level.IsHelperUnit(pv.lookupHash(pv.sourceUnit(id).Name), len(pv.materialSwaps[id]) != 0) {
 			helpers[id] = true
 		} else {
 			others++

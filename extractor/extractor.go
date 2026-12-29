@@ -180,6 +180,7 @@ func SaveDocument(ctx *Context, doc *gltf.Document, stingrayFormat, fileFormat s
 		}
 		doc.Extras = extras
 	}
+	compactDocument(doc) // fork (FORK.md 157)
 	ctx.Statusf("Creating %v file...", fileFormat)
 	if fileFormat == "glb" {
 		name, err := ctx.AllocateFile(fmt.Sprintf(".%v.glb", stingrayFormat))

@@ -9,6 +9,8 @@ import (
 	"maps"
 	"math"
 	"math/rand"
+	"path"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -313,6 +315,10 @@ func AddMaterials(ctx *extractor.Context, doc *gltf.Document, imgOpts *extr_mate
 		resID = ctx.OverrideMaterial(id, resID)
 		materialId := ctx.OverrideAsset(stingray.NewFileID(resID, stingray.Sum("material")))
 		matR, err := ctx.Open(materialId, stingray.DataMain)
+		if err != nil && inScene(ctx) { // fork: one missing file does not take the thing out of the scene
+			ctx.Warnf("material %v of %v: %v", ctx.LookupHash(materialId.Name), ctx.LookupHash(ctx.FileID().Name), err)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -646,10 +652,24 @@ func findBone(ctx *extractor.Context, doc *gltf.Document, parent *uint32, nameha
 }
 
 func AddLights(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.Info, parent *uint32) {
-	if len(unitInfo.Lights) == 0 {
-		return
+	for _, light := range unitInfo.Lights {
+		if light.BoneIndex >= uint32(len(unitInfo.Bones)) {
+			ctx.Warnf("light %v has bone index exceeding length of unit bones list", ctx.LookupThinHash(light.NameHash))
+			continue
+		}
+		boneGltfIdx := findBone(ctx, doc, parent, unitInfo.Bones[light.BoneIndex].NameHash)
+		if boneGltfIdx == nil {
+			ctx.Warnf("could not find bone %v to attach light %v", ctx.LookupThinHash(unitInfo.Bones[light.BoneIndex].NameHash), ctx.LookupThinHash(light.NameHash))
+			continue
+		}
+		node := AddLight(ctx, doc, light)
+		doc.Nodes[*boneGltfIdx].Children = append(doc.Nodes[*boneGltfIdx].Children, node)
 	}
+}
 
+// AddLight adds a light and a node for it that shines along its parent's +y, as the game's
+// lights do, and returns the node (fork: split from AddLights, FORK.md 157).
+func AddLight(ctx *extractor.Context, doc *gltf.Document, light unit.Light) uint32 {
 	if !slices.Contains(doc.ExtensionsUsed, "KHR_lights_punctual") {
 		doc.ExtensionsUsed = append(doc.ExtensionsUsed, "KHR_lights_punctual")
 	}
@@ -668,57 +688,36 @@ func AddLights(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.Info, 
 			}
 		}
 	}
-	for _, light := range unitInfo.Lights {
-		if light.BoneIndex >= uint32(len(unitInfo.Bones)) {
-			ctx.Warnf("light %v has bone index exceeding length of unit bones list", ctx.LookupThinHash(light.NameHash))
-			return
+	maxColor := float32(math.Max(math.Max(float64(light.Color[0]), float64(light.Color[1])), float64(light.Color[2])))
+	intensity := light.Intensity
+	if maxColor > 1.0 {
+		light.Color[0] /= maxColor
+		light.Color[1] /= maxColor
+		light.Color[2] /= maxColor
+		intensity *= maxColor
+	}
+	gltfLight := map[string]any{
+		"name":      ctx.LookupThinHash(light.NameHash),
+		"type":      light.Type.ToGLTF(),
+		"color":     light.Color,
+		"intensity": intensity * 100.0,
+	}
+	if light.Type != unit.LightDirectional {
+		gltfLight["range"] = light.FalloffEnd
+	}
+	if light.Type == unit.LightSpot {
+		// fork (FORK.md 157): the file has the full angles, glTF wants half of them.
+		outer := min(max(light.SpotOuterAngle/2, 0.001), math.Pi/2)
+		spot := map[string]any{
+			"innerConeAngle": min(max(light.SpotInnerAngle/2, 0), outer*0.999),
+			"outerConeAngle": outer,
 		}
+		gltfLight["spot"] = spot
+	}
 
-		boneGltfIdx := findBone(ctx, doc, parent, unitInfo.Bones[light.BoneIndex].NameHash)
-		if boneGltfIdx == nil {
-			ctx.Warnf("could not find bone %v to attach light %v", ctx.LookupThinHash(unitInfo.Bones[light.BoneIndex].NameHash), ctx.LookupThinHash(light.NameHash))
-			return
-		}
-
-		lightGltfIdx := len(gltfLights)
-		lightNodeIdx := len(doc.Nodes)
-		quat := mgl32.QuatRotate(mgl32.DegToRad(90), mgl32.Vec3{1.0, 0.0, 0.0})
-		doc.Nodes = append(doc.Nodes, &gltf.Node{
-			Name:     ctx.LookupThinHash(light.NameHash),
-			Rotation: quat.V.Vec4(quat.W),
-			Extensions: map[string]any{
-				"KHR_lights_punctual": map[string]any{
-					"light": lightGltfIdx,
-				},
-			},
-		})
-
-		doc.Nodes[*boneGltfIdx].Children = append(doc.Nodes[*boneGltfIdx].Children, uint32(lightNodeIdx))
-
-		maxColor := float32(math.Max(math.Max(float64(light.Color[0]), float64(light.Color[1])), float64(light.Color[2])))
-		intensity := light.Intensity
-		if maxColor > 1.0 {
-			light.Color[0] /= maxColor
-			light.Color[1] /= maxColor
-			light.Color[2] /= maxColor
-			intensity *= maxColor
-		}
-		gltfLight := map[string]any{
-			"name":      ctx.LookupThinHash(light.NameHash),
-			"type":      light.Type.ToGLTF(),
-			"color":     light.Color,
-			"intensity": intensity * 100.0,
-		}
-		if light.Type != unit.LightDirectional {
-			gltfLight["range"] = light.FalloffEnd
-		}
-		if light.Type == unit.LightSpot {
-			spot := map[string]any{
-				"innerConeAngle": light.SpotInnerAngle,
-				"outerConeAngle": light.SpotOuterAngle,
-			}
-			gltfLight["spot"] = spot
-		}
+	lightGltfIdx := slices.IndexFunc(gltfLights, func(l map[string]any) bool { return reflect.DeepEqual(l, gltfLight) })
+	if lightGltfIdx < 0 {
+		lightGltfIdx = len(gltfLights)
 		gltfLights = append(gltfLights, gltfLight)
 	}
 	if doc.Extensions == nil {
@@ -727,6 +726,17 @@ func AddLights(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.Info, 
 	doc.Extensions["KHR_lights_punctual"] = map[string]any{
 		"lights": gltfLights,
 	}
+	quat := mgl32.QuatRotate(mgl32.DegToRad(90), mgl32.Vec3{1.0, 0.0, 0.0})
+	doc.Nodes = append(doc.Nodes, &gltf.Node{
+		Name:     ctx.LookupThinHash(light.NameHash),
+		Rotation: quat.V.Vec4(quat.W),
+		Extensions: map[string]any{
+			"KHR_lights_punctual": map[string]any{
+				"light": lightGltfIdx,
+			},
+		},
+	})
+	return uint32(len(doc.Nodes) - 1)
 }
 
 func chooseRandomSubregion(subregions []datalib.SubRegionSettings) datalib.SubRegionSettings {
@@ -1023,22 +1033,28 @@ func AddTerrainMaterial(ctx *extractor.Context, doc *gltf.Document, imgOpts *ext
 	return &matIdx
 }
 
-func AddTerrain(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.Info, meshNodes *[]uint32) []uint32 {
+func AddTerrain(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.Info, meshNodes *[]uint32, on *TerrainScene) []uint32 {
 	terrainNodes := make([]uint32, 0)
-	var matIdx *uint32
-	terrainMaterialID := stingray.NewFileID(ctx.FileID().Name, stingray.Sum("material"))
-	if ctx.Exists(terrainMaterialID, stingray.DataMain) {
-		opts, err := extr_material.GetImageOpts(ctx)
-		if err != nil {
-			return terrainNodes
-		}
-		matIdx = AddTerrainMaterial(ctx, doc, opts, terrainMaterialID)
+	opts, err := extr_material.GetImageOpts(ctx)
+	if err != nil {
+		return terrainNodes
+	}
+	scene, err := terrainScene(ctx, on)
+	if err != nil {
+		ctx.Warnf("terrain ground: %v", err)
 	}
 	for _, terrainInfo := range unitInfo.TerrainInfos {
 		mesh, err := unit.LoadTerrain(terrainInfo)
 		if err != nil {
 			ctx.Warnf("Error loading terrain: %v", err)
 			return terrainNodes
+		}
+		// fork (FORK.md 158): the painted ground, instead of a random mix made up in Blender.
+		var matIdx *uint32
+		if scene.Look != nil {
+			if matIdx, err = bakeTerrain(ctx, doc, opts, &terrainInfo, &mesh, scene); err != nil {
+				ctx.Warnf("terrain ground: %v", err)
+			}
 		}
 		terrainMesh := uint32(len(doc.Meshes))
 		doc.Meshes = append(doc.Meshes, &gltf.Mesh{
@@ -1047,7 +1063,6 @@ func AddTerrain(ctx *extractor.Context, doc *gltf.Document, unitInfo *unit.Info,
 				Attributes: gltf.Attribute{
 					gltf.POSITION:   modeler.WritePosition(doc, mesh.Positions),
 					gltf.NORMAL:     modeler.WriteNormal(doc, mesh.Normals),
-					gltf.TANGENT:    modeler.WriteTangent(doc, mesh.Tangents),
 					gltf.TEXCOORD_0: modeler.WriteTextureCoord(doc, mesh.UVCoords[0]),
 				},
 				Material: matIdx,
@@ -1069,6 +1084,12 @@ func GetUnitExtrasID(fileId stingray.FileID) string {
 }
 
 func ConvertOpts(ctx *extractor.Context, imgOpts *extr_material.ImageOptions, gltfDoc *gltf.Document) error {
+	return ConvertIn(ctx, imgOpts, gltfDoc, nil)
+}
+
+// ConvertIn is ConvertOpts for a unit of a level or prefab, whose terrain lies on the planet
+// given. The scene exporter adds the lights, which a level can change (fork, FORK.md 157).
+func ConvertIn(ctx *extractor.Context, imgOpts *extr_material.ImageOptions, gltfDoc *gltf.Document, terrain *TerrainScene) error {
 	fMain, err := ctx.Open(ctx.FileID(), stingray.DataMain)
 	if err != nil {
 		return err
@@ -1146,7 +1167,7 @@ func ConvertOpts(ctx *extractor.Context, imgOpts *extr_material.ImageOptions, gl
 
 	var skin *uint32 = nil
 	var parent *uint32 = nil
-	if bonesEnabled && len(unitInfo.Bones) > 2 {
+	if bonesEnabled && len(unitInfo.Bones) > 2 && (!inScene(ctx) || len(unitInfo.SkeletonMaps) > 0) {
 		skin = gltf.Index(AddSkeleton(ctx, doc, unitInfo, armorSetName, passive))
 		parent = doc.Skins[*skin].Skeleton
 		if cfg.Model.EnableAnimations {
@@ -1163,11 +1184,13 @@ func ConvertOpts(ctx *extractor.Context, imgOpts *extr_material.ImageOptions, gl
 				doc.Nodes[*parent].Extras = extras
 			}
 		}
-		AddLights(ctx, doc, unitInfo, parent)
+		if !inScene(ctx) {
+			AddLights(ctx, doc, unitInfo, parent)
+		}
 	} else {
 		parent = gltf.Index(uint32(len(doc.Nodes)))
 		doc.Nodes = append(doc.Nodes, &gltf.Node{
-			Name: ctx.FileID().Name.String(),
+			Name: path.Base(ctx.LookupHash(ctx.FileID().Name)),
 		})
 		doc.Scenes[0].Nodes = append(doc.Scenes[0].Nodes, *parent)
 		if armorSetName != nil {
@@ -1215,14 +1238,16 @@ func ConvertOpts(ctx *extractor.Context, imgOpts *extr_material.ImageOptions, gl
 			})
 		}
 
-		err := geometry.LoadGLTF(ctx, fGPU, doc, meshInfos, unitInfo.GroupBones, unitInfo.MeshLayouts, unitInfo, &meshNodes, materialIdxs, *parent, skin)
+		picked, meshInfos, meshNames, roles := pickMeshes(ctx, unitInfo, meshInfos, unitInfo.GroupBones)
+		err := geometry.LoadGLTF(picked, fGPU, doc, meshInfos, meshNames, unitInfo.MeshLayouts, unitInfo, &meshNodes, materialIdxs, *parent, skin)
 		if err != nil {
 			return err
 		}
+		markMeshRoles(ctx, doc, meshNodes, roles)
 	}
 
 	if len(unitInfo.TerrainInfos) > 0 {
-		doc.Nodes[*parent].Children = append(doc.Nodes[*parent].Children, AddTerrain(ctx, doc, unitInfo, &meshNodes)...)
+		doc.Nodes[*parent].Children = append(doc.Nodes[*parent].Children, AddTerrain(ctx, doc, unitInfo, &meshNodes, terrain)...)
 	}
 
 	AddPrefabMetadata(ctx, doc, parent, skin, meshNodes, armorSetName)
@@ -1276,7 +1301,13 @@ func loadGeometryGroupMeshes(ctx *extractor.Context, doc *gltf.Document, unitInf
 		})
 	}
 
-	return geometry.LoadGLTF(ctx, gpuR, doc, meshInfos, geoInfo.MeshNames, geoGroup.MeshLayouts, unitInfo, meshNodes, materialIndices, parent, skin)
+	picked, meshInfos, meshNames, roles := pickMeshes(ctx, unitInfo, meshInfos, geoInfo.MeshNames)
+	err = geometry.LoadGLTF(picked, gpuR, doc, meshInfos, meshNames, geoGroup.MeshLayouts, unitInfo, meshNodes, materialIndices, parent, skin)
+	if err != nil {
+		return err
+	}
+	markMeshRoles(ctx, doc, *meshNodes, roles)
+	return nil
 }
 
 func Convert(currDoc *gltf.Document) func(ctx *extractor.Context) error {

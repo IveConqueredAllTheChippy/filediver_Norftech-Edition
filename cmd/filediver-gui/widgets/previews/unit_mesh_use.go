@@ -22,27 +22,14 @@ func unitMeshUses(info *unit.Info, meshInfos []unit.MeshInfo, lookupThinHash fun
 	if info == nil || len(info.MeshInfos) == 0 {
 		return nil
 	}
-	own := info.MeshUses(lookupThinHash)
 	if len(meshInfos) == len(info.MeshInfos) && &meshInfos[0] == &info.MeshInfos[0] {
-		return own
+		return info.MeshUses(lookupThinHash)
 	}
-	byName := make(map[stingray.ThinHash]unit.MeshUse, len(own))
-	for i, u := range own {
-		byName[info.MeshInfos[i].Header.MeshName] = u
-	}
-	uses := make([]unit.MeshUse, len(meshInfos))
-	found := false
+	names := make([]stingray.ThinHash, len(meshInfos))
 	for i := range meshInfos {
-		u, ok := byName[meshInfos[i].Header.MeshName]
-		if !ok {
-			u.Role = unit.MeshHelper
-		}
-		uses[i], found = u, found || ok
+		names[i] = meshInfos[i].Header.MeshName
 	}
-	if !found {
-		return nil
-	}
-	return uses
+	return info.MeshUsesOf(names, lookupThinHash)
 }
 
 // meshObjectName is the name of the object a mesh belongs to: the mesh's name without g_

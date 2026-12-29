@@ -37,3 +37,24 @@ func (t *TerrainInfo) HeightAt(x, y float32) (height float32, normal mgl32.Vec3,
 	dy := ((h01-h00)*(1-fx) + (h11-h10)*fx) * float32(n-1) / d
 	return height, mgl32.Vec3{-dx, -dy, 1}.Normalize(), true
 }
+
+// Stand is how an object at a point of the scene has to move, and turn if it tilts to the
+// slope, to stand on the terrain; false if it is not over it. matrix takes the terrain to the
+// scene; up is the slope the object was placed on. All in the game's axes, z up.
+func (t *TerrainInfo) Stand(matrix mgl32.Mat4, at, up mgl32.Vec3, tilts bool) (lift mgl32.Vec3, tilt mgl32.Quat, ok bool) {
+	tilt = mgl32.QuatIdent()
+	local := matrix.Inv().Mul4x1(at.Vec4(1)).Vec3()
+	height, normal, ok := t.HeightAt(local.X(), local.Y())
+	if !ok {
+		return lift, tilt, false
+	}
+	lift = matrix.Mul4x1(mgl32.Vec4{0, 0, height, 0}).Vec3()
+	if tilts {
+		from := mgl32.Vec3{0, 0, 1}
+		if up.Len() > 0.5 {
+			from = up.Normalize()
+		}
+		tilt = mgl32.QuatBetweenVectors(from, matrix.Mul4x1(normal.Vec4(0)).Vec3().Normalize())
+	}
+	return lift, tilt, true
+}

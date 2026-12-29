@@ -1,17 +1,14 @@
 package level
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
 	"github.com/xypwn/filediver/extractor"
 	"github.com/xypwn/filediver/extractor/entity"
-	extr_material "github.com/xypwn/filediver/extractor/material"
 	extr_prefab "github.com/xypwn/filediver/extractor/prefab"
+	"github.com/xypwn/filediver/extractor/scene"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/level"
 )
@@ -342,198 +339,12 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 	return nil
 }
 
-type SpeedtreeTransformed struct {
-	level.Speedtree
-	stingray.Transform
-}
-
-func GetLevelExtrasID(fileId stingray.FileID) string {
-	return fileId.Name.String() + ".level"
-}
-
+// ConvertOpts exports a level. fork (FORK.md 157): package scene makes the model.
 func ConvertOpts(ctx *extractor.Context, gltfDoc *gltf.Document) error {
-	cfg := ctx.Config()
-	if cfg.Level.Format == "json" {
+	if ctx.Config().Level.Format == "json" {
 		return ExtractLevelJSON(ctx)
 	}
-	r, err := ctx.Open(ctx.FileID(), stingray.DataMain)
-	if err != nil {
-		return err
-	}
-	levelData, err := level.LoadLevel(r, ctx.EntityVarMapping())
-	if err != nil {
-		return err
-	}
-	imgOpts, err := extr_material.GetImageOpts(ctx)
-	if err != nil {
-		return err
-	}
-
-	doc := extractor.GetDocument(ctx, gltfDoc)
-
-	extras, ok := doc.Extras.(map[string]any)
-	if !ok {
-		extras = make(map[string]any)
-	}
-
-	levelIdx := uint32(len(doc.Nodes))
-	doc.Nodes = append(doc.Nodes, &gltf.Node{
-		Name:     ctx.LookupHash(ctx.FileID().Name) + ".level",
-		Children: make([]uint32, 0),
-		Extras: map[string]any{
-			"node": levelIdx,
-			"hash": GetLevelExtrasID(ctx.FileID()),
-		},
-	})
-	doc.Scenes[0].Nodes = append(doc.Scenes[0].Nodes, levelIdx)
-	extras[GetLevelExtrasID(ctx.FileID())] = map[string]any{
-		"parent": nil,
-	}
-	doc.Extras = extras
-
-	totalObjectCount := float32(len(levelData.Units) + len(levelData.EmbeddedPrefabs) + len(levelData.Prefabs) + len(levelData.Speedtrees))
-	for idx, prefab := range levelData.Prefabs {
-		if ctxErr := ctx.Ctx().Err(); errors.Is(ctxErr, context.Canceled) {
-			return ctxErr
-		}
-		if ctx.FileID() == ctx.RootFileID() {
-			percentComplete := 100 * float32(idx+1) / totalObjectCount
-			ctx.Statusf("%.2f%% - %v.prefab", percentComplete, ctx.LookupHash(prefab.Path))
-		}
-		prefabId := ctx.OverrideAsset(stingray.NewFileID(prefab.Path, stingray.Sum("prefab")))
-		node, err := extr_prefab.AddPrefab(ctx.WithFileID(prefabId), doc, imgOpts)
-		if err != nil {
-			return err
-		}
-		extras, ok := doc.Extras.(map[string]any)
-		if !ok {
-			return fmt.Errorf("prefab export did not add extras? (should not happen)")
-		}
-		prefabMetadataIface, contains := extras[extr_prefab.GetPrefabExtrasID(prefabId)]
-		if !contains {
-			return fmt.Errorf("prefab export did not add metadata? (should not happen)")
-		}
-		prefabMetadata, ok := prefabMetadataIface.(map[string]any)
-		if !ok {
-			return fmt.Errorf("prefab metadata could not be converted? (should not happen)")
-		}
-		parentIface, contains := prefabMetadata["parent"]
-		if !contains {
-			return fmt.Errorf("prefab parent was not added? (should not happen)")
-		}
-		if _, ok := parentIface.(uint32); !ok {
-			// parent was nil
-			prefabMetadata["parent"] = levelIdx
-			extras[extr_prefab.GetPrefabExtrasID(prefabId)] = prefabMetadata
-			doc.Extras = extras
-		}
-
-		position, rotation, scale := prefab.ToGLTF()
-		doc.Nodes[node].Translation = position
-		doc.Nodes[node].Rotation = rotation
-		doc.Nodes[node].Scale = scale
-
-		doc.Nodes[levelIdx].Children = append(doc.Nodes[levelIdx].Children, node)
-	}
-
-	for idx, embedded := range levelData.EmbeddedPrefabs {
-		if ctxErr := ctx.Ctx().Err(); errors.Is(ctxErr, context.Canceled) {
-			return ctxErr
-		}
-		if ctx.FileID() == ctx.RootFileID() {
-			percentComplete := 100 * float32(idx+1) / totalObjectCount
-			ctx.Statusf("%.2f%% - %v.prefab (embedded)", percentComplete, ctx.LookupHash(embedded.EmbeddedPrefabTransform.Hash))
-		}
-		prefabId := ctx.OverrideAsset(stingray.NewFileID(embedded.EmbeddedPrefabTransform.Hash, stingray.Sum("prefab")))
-		node, err := extr_prefab.AddPrefabData(ctx.WithFileID(prefabId), doc, imgOpts, &embedded.Prefab)
-		if err != nil {
-			return err
-		}
-		extras, ok := doc.Extras.(map[string]any)
-		if !ok {
-			return fmt.Errorf("prefab export did not add extras? (should not happen)")
-		}
-		prefabMetadataIface, contains := extras[extr_prefab.GetPrefabExtrasID(prefabId)]
-		if !contains {
-			return fmt.Errorf("prefab export did not add metadata? (should not happen)")
-		}
-		prefabMetadata, ok := prefabMetadataIface.(map[string]any)
-		if !ok {
-			return fmt.Errorf("prefab metadata could not be converted? (should not happen)")
-		}
-		parentIface, contains := prefabMetadata["parent"]
-		if !contains {
-			return fmt.Errorf("prefab parent was not added? (should not happen)")
-		}
-		if _, ok := parentIface.(uint32); !ok {
-			// parent was nil
-			prefabMetadata["parent"] = levelIdx
-			extras[extr_prefab.GetPrefabExtrasID(prefabId)] = prefabMetadata
-			doc.Extras = extras
-		}
-
-		position, rotation, scale := embedded.ToGLTF()
-		doc.Nodes[node].Translation = position
-		doc.Nodes[node].Rotation = rotation
-		doc.Nodes[node].Scale = scale
-
-		doc.Nodes[levelIdx].Children = append(doc.Nodes[levelIdx].Children, node)
-	}
-
-	for idx, unit := range levelData.Units {
-		if ctxErr := ctx.Ctx().Err(); errors.Is(ctxErr, context.Canceled) {
-			return ctxErr
-		}
-		if ctx.FileID() == ctx.RootFileID() {
-			percentComplete := 100 * float32(idx+1+len(levelData.Prefabs)) / totalObjectCount
-			ctx.Statusf("%.2f%% - %v.unit", percentComplete, ctx.LookupHash(unit.Path()))
-		}
-		materialOverrides, ok := levelData.MaterialOverrides[idx]
-		if !ok {
-			materialOverrides = nil
-		}
-		metadata := make(map[string]any)
-		for _, entry := range levelData.Metadata[idx] {
-			metadata[entry.Key(ctx.LookupThinHash)] = entry.Value()
-		}
-		unitId := ctx.OverrideAsset(stingray.NewFileID(unit.Path(), stingray.Sum("unit")))
-		err := extr_prefab.AddOrDuplicateModel(ctx.WithFileID(unitId), doc, imgOpts, &unit, levelIdx, materialOverrides, metadata)
-		if err != nil {
-			return err
-		}
-	}
-
-	for idx, speedtree := range levelData.Speedtrees {
-		if ctxErr := ctx.Ctx().Err(); errors.Is(ctxErr, context.Canceled) {
-			return ctxErr
-		}
-		if ctx.FileID() == ctx.RootFileID() {
-			percentComplete := 100 * float32(idx+1+len(levelData.Prefabs)+len(levelData.Units)) / totalObjectCount
-			ctx.Statusf("%.2f%% - %v.speedtree", percentComplete, ctx.LookupHash(speedtree.Path()))
-		}
-		speedtreeId := ctx.OverrideAsset(stingray.NewFileID(speedtree.Path(), stingray.Sum("speedtree")))
-		for _, transform := range speedtree.Transforms {
-			speedtreeTransformed := SpeedtreeTransformed{
-				Speedtree: speedtree,
-				Transform: transform.Placement(),
-			}
-			err := extr_prefab.AddOrDuplicateModel(ctx.WithFileID(speedtreeId), doc, imgOpts, &speedtreeTransformed, levelIdx, nil, nil)
-			if err != nil {
-				return err
-			}
-		}
-	}
-
-	extractor.ClearChildNodesFromScene(ctx, doc)
-
-	if gltfDoc == nil {
-		err := extractor.SaveDocument(ctx, doc, "level", cfg.Model.Format)
-		if err != nil {
-			return err
-		}
-	}
-	ctx.Statusf("Done")
-	return nil
+	return scene.Convert(ctx, gltfDoc)
 }
 
 func Convert(currDoc *gltf.Document) func(ctx *extractor.Context) error {

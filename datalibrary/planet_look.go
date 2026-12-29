@@ -121,3 +121,15 @@ func (p *PlanetData) AssetOverrides(regions PlanetOverridesMap, city bool) map[s
 	}
 	return overrides
 }
+
+// BiomesOfSetup are the biomes, by their layer tags, that a planet setup shows.
+func BiomesOfSetup(setup string) []string {
+	var biomes []string
+	for biome, s := range planetSetups {
+		if s == setup {
+			biomes = append(biomes, biome)
+		}
+	}
+	slices.Sort(biomes)
+	return biomes
+}

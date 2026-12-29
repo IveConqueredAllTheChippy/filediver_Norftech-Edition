@@ -70,7 +70,7 @@ type sceneLayer struct {
 type sceneGround struct {
 	layer  stingray.ThinHash
 	info   unit.TerrainInfo
-	matrix mgl32.Mat4 // terrain to scene, both in glTF axes (y up)
+	matrix mgl32.Mat4 // terrain to scene, in the game's axes (z up)
 }
 
 // groundedNode is an object whose height the game counts from the terrain.
@@ -565,22 +565,12 @@ func (pv *UnitPreviewState) applyLayers() {
 
 // stand moves an object to the terrain below it; false if it is not over the terrain.
 func (t *sceneGround) stand(object mgl32.Mat4, g level.Grounding) (mgl32.Mat4, bool) {
-	local := t.matrix.Inv().Mul4x1(object.Col(3)).Vec3()
-	height, normal, ok := t.info.HeightAt(local.X(), -local.Z())
+	pos := object.Col(3).Vec3()
+	lift, tilt, ok := t.info.Stand(t.matrix, pos, g.Up, g.Mode&level.GroundTilt != 0)
 	if !ok {
 		return object, false
 	}
-	lift := t.matrix.Mul4x1(mgl32.Vec4{0, height, 0, 0}).Vec3()
-	if g.Mode&level.GroundTilt == 0 {
-		return mgl32.Translate3D(lift.Elem()).Mul4(object), true
-	}
-	up := mgl32.Vec3{0, 1, 0}
-	if g.Up.Len() > 0.5 {
-		up = stingray.ToGLTFMatrix.Mul4x1(g.Up.Vec4(0)).Vec3().Normalize()
-	}
-	slope := t.matrix.Mul4x1(mgl32.Vec4{normal[0], normal[2], -normal[1], 0}).Vec3().Normalize()
-	pos := object.Col(3).Vec3()
-	return mgl32.Translate3D(pos.Add(lift).Elem()).Mul4(mgl32.QuatBetweenVectors(up, slope).Mat4()).
+	return mgl32.Translate3D(pos.Add(lift).Elem()).Mul4(tilt.Mat4()).
 		Mul4(mgl32.Translate3D(pos.Mul(-1).Elem())).Mul4(object), true
 }
 

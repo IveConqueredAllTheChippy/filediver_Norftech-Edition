@@ -623,7 +623,8 @@ func flipNormals(buffer *gltf.Buffer, componentType gltf.ComponentType, indexCou
 	} else {
 		indexSlice = make([]uint32, indexCount)
 	}
-	if _, err := binary.Decode(buffer.Data[bufferOffset:], binary.LittleEndian, &indexSlice); err != nil {
+	// fork (FORK.md 157): given a pointer to the interface, Decode always failed
+	if _, err := binary.Decode(buffer.Data[bufferOffset:], binary.LittleEndian, indexSlice); err != nil {
 		return err
 	}
 	if componentType == gltf.ComponentUshort {
@@ -1206,7 +1207,8 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 
 			if transformMatrix.Det() < 0 {
 				// The transform flipped the winding order of our vertices, so we need to flip the index order to compensate
-				bufferOffset := indexAccessor.ByteOffset + doc.BufferViews[*indexAccessor.BufferView].ByteOffset
+				// fork (FORK.md 157): this group's indices, not the first ones of the whole layout
+				bufferOffset := doc.Accessors[*groupIndices].ByteOffset + doc.BufferViews[*indexAccessor.BufferView].ByteOffset
 				buffer := doc.Buffers[doc.BufferViews[*indexAccessor.BufferView].Buffer]
 				flipNormals(buffer, indexAccessor.ComponentType, group.NumIndices, bufferOffset)
 			}

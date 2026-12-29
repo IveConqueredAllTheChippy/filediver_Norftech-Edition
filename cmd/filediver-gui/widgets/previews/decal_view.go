@@ -65,7 +65,7 @@ func (t *decalTarget) copyDepth(right, top int32) bool {
 
 // decalMaterial is the picture a decal box of a level or prefab throws, nil for other units.
 func (pv *UnitPreviewState) decalMaterial(unitID, materialID stingray.FileID, name string, mat *material.Material) preview_mats.Material {
-	if pv.scene == nil || !preview_mats.IsDecalBox(pv.lookupHash(pv.sourceUnit(unitID).Name)) {
+	if pv.scene == nil || !material.IsDecalBox(pv.lookupHash(pv.sourceUnit(unitID).Name)) {
 		return nil
 	}
 	decal, err := pv.ml.LoadDecal(materialID, name, mat)

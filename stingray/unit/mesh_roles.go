@@ -140,3 +140,25 @@ func (info *Info) MeshUses(name func(stingray.ThinHash) string) []MeshUse {
 	}
 	return uses
 }
+
+// MeshUsesOf is MeshUses for the unit's meshes in its geometry group, by their names. A
+// mesh the unit does not list is a helper. nil: the unit does not say.
+func (info *Info) MeshUsesOf(meshes []stingray.ThinHash, name func(stingray.ThinHash) string) []MeshUse {
+	byName := make(map[stingray.ThinHash]MeshUse, len(info.MeshInfos))
+	for i, u := range info.MeshUses(name) {
+		byName[info.MeshInfos[i].Header.MeshName] = u
+	}
+	uses := make([]MeshUse, len(meshes))
+	found := false
+	for i, m := range meshes {
+		u, ok := byName[m]
+		if !ok {
+			u.Role = MeshHelper
+		}
+		uses[i], found = u, found || ok
+	}
+	if !found {
+		return nil
+	}
+	return uses
+}
