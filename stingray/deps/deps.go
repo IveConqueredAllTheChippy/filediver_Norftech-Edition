@@ -44,8 +44,8 @@ type ReadMain func(id stingray.FileID) ([]byte, error)
 
 // Refs lists the files a file references, as far as the readers know its type
 // (unit, material, state machine, level, prefab, SpeedTree plant); other types reference
-// nothing here. A level's references are the units, SpeedTree plants and
-// prefabs it places (and their material overrides).
+// nothing here. A level's references are the units, SpeedTree plants, prefabs and
+// levels it places (and their material overrides).
 func Refs(read ReadMain, id stingray.FileID) ([]stingray.FileID, error) {
 	switch id.Type {
 	case TypeUnit, TypeMaterial, TypeStateMachine, TypeLevel, TypePrefab, TypeSpeedtree:
@@ -74,6 +74,14 @@ func Refs(read ReadMain, id stingray.FileID) ([]stingray.FileID, error) {
 		for _, m := range info.Materials {
 			add(m, TypeMaterial)
 		}
+		if len(info.TerrainInfos) != 0 { // fork (FORK.md 153): the ground's material has the unit's name
+			add(id.Name, TypeMaterial)
+			for _, t := range info.TerrainInfos {
+				for _, tex := range t.Textures {
+					add(tex.Path, TypeTexture)
+				}
+			}
+		}
 	case TypeMaterial:
 		m, err := material.LoadMain(bytes.NewReader(main))
 		if err != nil {
@@ -90,6 +98,10 @@ func Refs(read ReadMain, id stingray.FileID) ([]stingray.FileID, error) {
 		}
 		for _, u := range lv.Units {
 			add(u.Hash, TypeUnit)
+			add(u.Material, TypeMaterial)
+		}
+		for _, n := range lv.NestedLevels {
+			add(n.Path, TypeLevel)
 		}
 		for _, t := range lv.Speedtrees {
 			add(t.Hash, TypeSpeedtree)
@@ -144,6 +156,14 @@ func prefabRefs(p *prefab.Prefab, add func(name, typ stingray.Hash)) {
 	}
 	for _, n := range p.NestedPrefabs {
 		add(n.Path, TypePrefab)
+	}
+	for i := range p.Trees {
+		add(p.Trees[i].Path, TypeSpeedtree)
+	}
+	for _, slots := range p.Swaps {
+		for _, m := range slots {
+			add(m, TypeMaterial)
+		}
 	}
 }
 

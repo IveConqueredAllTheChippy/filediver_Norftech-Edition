@@ -572,11 +572,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 			},
 			getOverride,
 			a.runner,
-			previews.ExtractorPlanetParameters{
-				Name:                 &a.extractorConfig.Planet.Name,
-				UseCity:              &a.extractorConfig.Planet.City,
-				UpdateAssetOverrides: a.gameData.UpdateAssetOverrides,
-			},
+			a.planetParameters(),
 			preview_common.ExtractorArmorParameters{
 				ArmorSets:        a.gameData.ArmorSets,
 				SelectedArchives: func() []stingray.Hash { return slices.SortedFunc(maps.Keys(a.selectedArchives), stingray.Hash.Cmp) },
@@ -591,6 +587,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 		// Model grid gets its own renderer so it never disturbs the main preview.
 		a.modelGrid, a.modelGridErr = a.newGridThumbnails()
 		if a.modelGrid != nil {
+			a.modelGrid.SetPlanets(a.planetParameters())
 			a.modelGrid.SetEntityData(func() *datalib.BuildEntityData { return a.entityDataFor(a.gridReadOld) })
 			a.modelGrid.BeforeRender = a.liveGridBeforeRender
 			a.modelGrid.CanRender = a.liveGridCanRender
@@ -626,6 +623,17 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 
 // newGridThumbnails makes a Model Grid renderer reading the browsed build
 // (or a removed unit's older build while a.gridReadOld is set).
+// planetParameters are the planets and the extractor config's choice, for the previews.
+func (a *guiApp) planetParameters() previews.ExtractorPlanetParameters {
+	return previews.ExtractorPlanetParameters{
+		Name:                 &a.extractorConfig.Planet.Name,
+		UseCity:              &a.extractorConfig.Planet.City,
+		UpdateAssetOverrides: a.gameData.UpdateAssetOverrides,
+		Planets:              a.gameData.Planets,
+		EntityVars:           a.gameData.EntityVarMapping,
+	}
+}
+
 // assetOverride is the file the planet's asset overrides put in place of fileID.
 func (a *guiApp) assetOverride(fileID stingray.FileID) stingray.FileID {
 	if a.gameData != nil && a.gameData.AssetOverrides != nil && *a.gameData.AssetOverrides != nil {

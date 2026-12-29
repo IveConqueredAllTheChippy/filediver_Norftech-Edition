@@ -31,7 +31,7 @@ func TestBakeLUTBaseColorPicksRows(t *testing.T) {
 	l0.SetNRGBA(0, 0, color.NRGBA{0, 255, 0, 0}) // layer 0 green channel -> row 1
 	l1.SetNRGBA(1, 0, color.NRGBA{0, 255, 0, 0}) // layer 1 green -> row 5
 	l1.SetNRGBA(2, 0, color.NRGBA{0, 0, 255, 0}) // layer 1 blue -> row 6
-	img := bakeLUTBaseColorImage([]image.Image{l0, l1}, lut)
+	img, _ := lutPictures(&lutSource{masks: []image.Image{l0, l1}, table: lut})
 
 	want := []color.NRGBA{{255, 0, 0, 255}, {0, 0, 255, 255}, {0, 255, 0, 255}}
 	for x, w := range want {
@@ -41,9 +41,30 @@ func TestBakeLUTBaseColorPicksRows(t *testing.T) {
 	}
 }
 
+func TestLUTLookWear(t *testing.T) {
+	lut := testLUT(1)
+	set := func(col int, v [4]float32) { lut.px[col] = v }
+	set(0, [4]float32{0.2, 0.2, 0.2, 0})
+	set(2, [4]float32{1, 0, 0, 0})
+	set(3, [4]float32{0, 0, 2, 0}) // wear on edges only
+	set(6, [4]float32{0, 0, 0, 0.75})
+	set(10, [4]float32{0.5, 0, 0, 0})
+	px := lutLook(lut, 0, 0.5, 1, 0, nil, lutSample{})
+	if c, metal, rough := px.color, px.metal, px.rough; c != [3]float32{0.2, 0.2, 0.2} || metal != 0.75 || rough != 0.5 {
+		t.Errorf("flat: %v", px)
+	}
+	if c := lutLook(lut, 0, 1, 1, 0, nil, lutSample{}).color; c != [3]float32{1, 0, 0} {
+		t.Errorf("edge: %v", c)
+	}
+	pat := &lutPattern{color: [3]float32{0, 1, 0}, wear: [4]float32{0, 0, 0, 1}}
+	if px := lutLook(lut, 0, 0.5, 1, 1, pat, lutSample{}); px.color != [3]float32{0, 1, 0} || px.metal != 0 {
+		t.Errorf("pattern: %v", px)
+	}
+}
+
 func TestBakeLUTCapsSize(t *testing.T) {
 	big := image.NewNRGBA(image.Rect(0, 0, 4096, 2048))
-	img := bakeLUTBaseColorImage([]image.Image{big}, testLUT(1))
+	img, _ := lutPictures(&lutSource{masks: []image.Image{big}, table: testLUT(1)})
 	if b := img.Bounds(); b.Dx() > lutBakeMaxSize || b.Dy() > lutBakeMaxSize {
 		t.Errorf("baked size %v exceeds %v", b.Size(), lutBakeMaxSize)
 	}

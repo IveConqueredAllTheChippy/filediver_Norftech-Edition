@@ -896,6 +896,42 @@ Then upstream master was merged in, and on top of that:
     texture is handed over between threads safely. A glTF export no longer reads a skeleton map a mesh does
     not have. `legacyanim` reads raw bone indices again (FORK 119's guess had replaced them).
 
+150. **Layers of a level**: the table that says which placed things belong to which layer and tag is read
+    (`stingray/level/layers.go`), 60 layer and tag names added. The game itself only spawns the layer
+    "Default" and picks the others by their tags. `cmd/tools/levelsurvey` lists the layers, ground numbers,
+    planet setups and shaders of all levels of a build, or packs what a level needs into a small game folder.
+151. **What each mesh of a unit is for**: a mesh's flags say if it is drawn, only casts a shadow or only hides
+    what is behind it, its visibility groups say if it is the intact thing or the wreck, and the distance table
+    says which version is the near one (`stingray/unit/mesh_roles.go`). The preview no longer goes by mesh
+    names, so shadow and occluder shapes, far versions and wrecks no longer sit inside the model. They can
+    still be switched on.
+152. **Level options in the preview**: intact or destroyed, biome, enemy, difficulty and single layers
+    (`level_view.go`, rules in `stingray/level/layer_rules.go`). Things that stand on the ground are
+    lifted to its height and tilted with it, as the file asks. Materials a level swaps are used.
+153. **Levels look as on their planet**: ground painted with the planet's own ground textures and colours, its
+    rocks and plants in place of the general ones, and its colour grading; a planet picker
+    (`extractor/planet_look`, `datalibrary/planet_look.go`, `planet_view.go`).
+154. **Prefabs with choices**: a prefab can pick one of several things by weight, hold trees and swap
+    materials (`stingray/prefab/choices.go`). The preview rolls again on request and remembers the roll.
+155. **Decals**: signs, dirt, blood and road marks are thrown on whatever is inside their box, as in the
+    game (`decal_view.go`, `stingray/unit/material/decal_look.go`).
+156. **Helpers hidden**: spawn markers, trigger, sound and water boxes, and shapes the game never draws
+    (collision, shadow, "keep the ground from being dented") are off unless asked for.
+157. **Level and prefab export rewritten** (`extractor/scene`): everything above in one file, with lights and
+    their level changes, bodies in the pose the level gave them, each model stored once and placed often,
+    and a list of what was missing. Settings: destroyed, enemy, difficulty, no decals, markers, all layers.
+    Exported files no longer carry geometry nothing uses. An internal planet name (planet_forest_swamp_base)
+    works as planet name too. Units exported without their skeleton no longer lie on their side.
+    The planet region and subregion settings are gone: they picked a random ground, the painted one is known now.
+158. **Painted ground baked into pictures**: colour, normal and roughness, 40 pixels a metre, so any
+    program shows the ground.
+159. **Plain pictures for .glb and .gltf** (`extractor/plainlook`, `extractor/material/lut_bake.go`): rocks,
+    houses, wall kits, rubble, weapons, vehicles and armour mix their look from masks and tables, and came
+    out white, grey or as mirror-like metal in other programs. They now get ordinary colour, normal, roughness
+    and metal pictures with edge wear, painted patterns, snow and moss. Colour tables were read as linear and
+    came out too pale. Lamps and fences get their one colour. The game's vertex colours are masks: they are
+    kept as `_MASKS`, so that programs do not dye the model with them. The .blend route is unchanged, it has
+    node groups for all this. Level files drop the masks and tables and keep their names.
 160. **Shader reading follows the file**: the reader for a base material's own shaders guessed where lists
     end and stopped with "not a DXBC file" on newer builds. It now follows the counts in the file, knows
     both pass sizes and that newer builds store a repeated shader once (`stingray/unit/material/gpu.go`).

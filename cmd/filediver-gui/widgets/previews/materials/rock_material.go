@@ -105,6 +105,12 @@ func (ml *MaterialManager) updateRockMaterial(material *RockMaterial, mat *mater
 		mat.Textures[stingray.Sum("snow_pnrb_array").Thin()] = snowPNRBHash
 		snowGlintsHash := stingray.Sum("content/art_shared/textures/glitter_tiler")
 		mat.Textures[stingray.Sum("snow_glints_tiler").Thin()] = snowGlintsHash
+		// Ordinary snow, for when no planet's own snow is known: unset, it would be black.
+		snowSettings["snow_base_color"] = []float32{0.4669422, 0.5879246, 0.7099357}
+		snowSettings["snow_fuzz_color"] = []float32{0.75, 0.78, 0.8}
+		snowSettings["snow_subsurface_color"] = []float32{0.3873605, 0.5387121, 0.7084765}
+		snowSettings["snow_roughness"] = []float32{0.8}
+		snowSettings["snow_specular"] = []float32{0.233}
 
 		if ml.entityInfo != nil {
 			var snow_control entity.Component

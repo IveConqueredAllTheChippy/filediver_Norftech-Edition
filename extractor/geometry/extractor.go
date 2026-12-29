@@ -623,7 +623,8 @@ func flipNormals(buffer *gltf.Buffer, componentType gltf.ComponentType, indexCou
 	} else {
 		indexSlice = make([]uint32, indexCount)
 	}
-	if _, err := binary.Decode(buffer.Data[bufferOffset:], binary.LittleEndian, &indexSlice); err != nil {
+	// fork (FORK.md 157): given a pointer to the interface, Decode always failed
+	if _, err := binary.Decode(buffer.Data[bufferOffset:], binary.LittleEndian, indexSlice); err != nil {
 		return err
 	}
 	if componentType == gltf.ComponentUshort {
@@ -984,10 +985,10 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 			lodValue = slices.Index(lodNames, groupName)
 		}
 
-		var fbxConvertIdx, transformBoneIdxGeo int = -1, -1
+		var transformBoneIdxGeo int = -1
 		var transformMatrix mgl32.Mat4 = mgl32.Ident4()
 		var err error
-		_, fbxConvertIdx, transformBoneIdxGeo = GetMeshNameFbxConvertAndTransformBone(unitInfo, bones[i])
+		_, _, transformBoneIdxGeo = GetMeshNameFbxConvertAndTransformBone(unitInfo, bones[i])
 		vertexBuffer, contains := layoutToVertexBufferView[header.MeshLayoutIndex]
 		layout := meshLayouts[header.MeshLayoutIndex]
 		if !contains {
@@ -1104,22 +1105,30 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 					break
 				}
 			}
+			// fork (FORK.md 157): from the file's own matrices. AddSkeleton turns those of the
+			// bones into glTF axes, so without a skeleton everything came out lying on its side.
+			gameMatrix := func(bone int) mgl32.Mat4 {
+				if bone < len(unitInfo.JointTransformMatrices) {
+					m := unitInfo.JointTransformMatrices[bone]
+					return mgl32.Mat4FromCols(m[0], m[1], m[2], m[3])
+				}
+				return mgl32.Ident4()
+			}
+			transformMatrix = mgl32.Ident4()
 			if transformBoneIdxGeo != -1 {
-				transformMatrix = unitInfo.Bones[transformBoneIdxGeo].Matrix
+				transformMatrix = gameMatrix(transformBoneIdxGeo)
 			}
 			// If translation, rotation, and scale are identities, use the TransformIndex instead
 			if transformMatrix.ApproxEqual(mgl32.Ident4()) && transformBoneIdxMesh != -1 {
-				transformMatrix = unitInfo.Bones[transformBoneIdxMesh].Matrix
+				transformMatrix = gameMatrix(int(transformBoneIdxMesh))
 			}
 
 			if transformBoneIdxGeo == -1 && transformBoneIdxMesh == -1 && groupNameBoneIdx != -1 {
-				transformMatrix = unitInfo.Bones[groupNameBoneIdx].Matrix
+				transformMatrix = gameMatrix(int(groupNameBoneIdx))
 			}
 
 			// Transform coordinates into glTF ones
-			if fbxConvertIdx == -1 {
-				transformMatrix = stingray.ToGLTFMatrix.Mul4(transformMatrix)
-			}
+			transformMatrix = stingray.ToGLTFMatrix.Mul4(transformMatrix)
 
 			if positionAccessor, contains := groupAttr[gltf.POSITION]; contains {
 				addPositionMinMax(doc, transformMatrix, mgl32.Vec3(meshHeader.AABB.Min), mgl32.Vec3(meshHeader.AABB.Max), positionAccessor)
@@ -1206,7 +1215,8 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 
 			if transformMatrix.Det() < 0 {
 				// The transform flipped the winding order of our vertices, so we need to flip the index order to compensate
-				bufferOffset := indexAccessor.ByteOffset + doc.BufferViews[*indexAccessor.BufferView].ByteOffset
+				// fork (FORK.md 157): this group's indices, not the first ones of the whole layout
+				bufferOffset := doc.Accessors[*groupIndices].ByteOffset + doc.BufferViews[*indexAccessor.BufferView].ByteOffset
 				buffer := doc.Buffers[doc.BufferViews[*indexAccessor.BufferView].Buffer]
 				flipNormals(buffer, indexAccessor.ComponentType, group.NumIndices, bufferOffset)
 			}

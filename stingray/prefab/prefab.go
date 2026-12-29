@@ -9,15 +9,16 @@ import (
 )
 
 type Header struct {
-	Unk00               uint64
-	PrefabHash          stingray.Hash
-	UnitListOffset      uint32
-	UnkListOffset0      uint32
-	PrefabListOffset    uint32
-	UnkListOffset2      uint32
-	UnkListOffset3      uint32
-	HierarchyListOffset uint32
-	UnkListOffset4      uint32
+	Unk00            uint64
+	PrefabHash       stingray.Hash
+	UnitListOffset   uint32
+	UnkListOffset0   uint32
+	PrefabListOffset uint32
+	TreeListOffset   uint32 // fork (FORK.md 154): from here on see choices.go
+	DataOffset       uint32
+	ChoiceListOffset uint32
+	GroupListOffset  uint32
+	SwapListOffset   uint32
 }
 
 type Unit struct {
@@ -48,6 +49,11 @@ type Prefab struct {
 	NameHash      stingray.Hash
 	Units         []Unit
 	NestedPrefabs []NestedPrefab
+	Trees         []Tree // fork (FORK.md 154): this and the rest, see choices.go
+	Random        bool   // the root group spawns one of its choices
+	Choices       []Choice
+	Groups        []Group
+	Swaps         map[int]map[stingray.ThinHash]stingray.Hash // by unit: material slot, material
 }
 
 func Load(r io.ReadSeeker) (*Prefab, error) {
@@ -97,9 +103,13 @@ func Load(r io.ReadSeeker) (*Prefab, error) {
 	if err := binary.Read(r, binary.LittleEndian, prefabs); err != nil {
 		return nil, err
 	}
-	return &Prefab{
+	p := &Prefab{
 		NameHash:      hdr.PrefabHash,
 		Units:         units,
 		NestedPrefabs: prefabs,
-	}, nil
+	}
+	if err := p.loadChoices(r, base, hdr); err != nil { // fork (FORK.md 154)
+		return nil, err
+	}
+	return p, nil
 }

@@ -315,7 +315,7 @@ func (t *UnitThumbnails) HarnessUDIMs(id stingray.Hash) string {
 	if err != nil || len(info.MeshInfos) == 0 || info.GeometryGroup.Value != 0 {
 		return fmt.Sprintf("  udims: skipped (%v)\n", err)
 	}
-	meshes, _, err := pv.loadMeshes(info, info.MeshInfos, info.MeshLayouts, gpuData)
+	meshes, _, err := pv.loadMeshes(stingray.NewFileID(id, UNIT), info, info.MeshInfos, info.MeshLayouts, gpuData)
 	if err != nil {
 		return err.Error()
 	}

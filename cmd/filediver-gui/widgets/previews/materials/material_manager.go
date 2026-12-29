@@ -82,6 +82,8 @@ type MaterialManager struct {
 
 	iblLutTexture uint32
 
+	grounds groundArrays // fork (FORK.md 153): see terrain_material.go
+
 	detailerLoadState   atomic.Uint32 // fork: a DetailerLoadState, set by the loading goroutine
 	detailerTextureData textureData
 
@@ -101,6 +103,7 @@ func (ml *MaterialManager) Sweep() {
 
 func (ml *MaterialManager) Delete() {
 	ml.DeleteAssetGradingLut()
+	ml.ReleaseGrounds()
 	ml.ReleaseMaterialDetailer()
 	ml.ReleaseIBLLookup()
 	for _, block := range ml.globalBlocks {

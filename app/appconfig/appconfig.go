@@ -7,15 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 
 	"github.com/xypwn/filediver/config"
-	"github.com/xypwn/filediver/datalibrary/enum"
 )
 
 //go:embed planets.txt
@@ -33,21 +30,6 @@ func init() {
 		ConfigFields.ByName["Planet.Name"].Options = append(ConfigFields.ByName["Planet.Name"].Options, planetsScanner.Text())
 	}
 
-	ConfigFields.ByName["Planet.Region"].Options = slices.Sorted(maps.Keys(enum.LevelGenerationRegionVariantFriendlyMap))
-	ConfigFields.ByName["Planet.SubRegion"].Options = slices.SortedFunc(maps.Keys(enum.SubRegionFriendlyMap), func(a, b string) int {
-		if a == "<random>" {
-			return -1
-		}
-		if b == "<random>" {
-			return 1
-		}
-		if len(a) == 1 && len(b) > 1 {
-			return -1
-		} else if len(b) == 1 && len(a) > 1 {
-			return 1
-		}
-		return strings.Compare(a, b)
-	})
 }
 
 // This is the central config structure used in the GUI
@@ -102,9 +84,16 @@ type Config struct {
 		State        string `cfg:"tags=advanced help='Glob format - select all states matching the given glob' default=*"`
 		GroupMask    uint32 `cfg:"tags=advanced help='Select all states that have group ids with all bits in this mask set' default=0"`
 	} `cfg:"tags=t:animation,t:state_machine help='see unit options'"`
+	// fork (FORK.md 157): all but Format
 	Level struct {
-		Format string `cfg:"options=model,json,raw"`
-	} `cfg:"tags=t:level help='Level specific settings'"`
+		Format     string `cfg:"options=model,json,raw"`
+		Destroyed  bool   `cfg:"help='export the wrecked version of the things that have one'"`
+		Enemy      string `cfg:"options=auto,none,bugs,bots,illuminate help='whose things to export where the level has some for several enemies'"`
+		Difficulty int    `cfg:"range=1...10 default=7 help='mission difficulty; some levels have more things on higher ones'"`
+		NoDecals   bool   `cfg:"help='leave out the blood, scorch marks, dirt and signs lying on the walls and the ground'"`
+		Markers    bool   `cfg:"tags=advanced help='also export the shapes of hidden helpers, such as trigger boxes and spawn markers'"`
+		AllLayers  bool   `cfg:"tags=advanced help='export every layer, also those for other planets, enemies and difficulties, on top of each other'"`
+	} `cfg:"tags=t:level help='how levels are exported; prefabs too, but for Format'"`
 	Prefab struct {
 		Format string `cfg:"options=model,json,raw"`
 	} `cfg:"tags=t:prefab help='Prefab specific settings'"`
@@ -135,10 +124,8 @@ type Config struct {
 		Format string `cfg:"options=separate,combined,main,stream,gpu help='how to handle the different file sub-types (each file may have a main, stream and GPU file)'"`
 	} `cfg:"help='applies to any file without an available extractor or \"raw\" as the selected format'"`
 	Planet struct {
-		Name      string `cfg:"help='Name of planet to use for asset customization' truncate"`
-		City      bool   `cfg:"help='Use city-specific overrides'"`
-		Region    string `cfg:"help='Planet region to use for asset customization' truncate"`
-		SubRegion string `cfg:"help='Subregion to use for asset customization' truncate"`
+		Name string `cfg:"help='Name of planet to use for asset customization' truncate"`
+		City bool   `cfg:"help='Use city-specific overrides'"`
 	} `cfg:"help='Apply overrides from a specific planet to the exported assets'"`
 }
 

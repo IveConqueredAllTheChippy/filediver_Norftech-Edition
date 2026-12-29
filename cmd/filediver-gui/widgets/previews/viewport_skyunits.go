@@ -135,7 +135,7 @@ func (pv *UnitPreviewState) classifySkyUnits() {
 				}
 			}
 		}
-		if kind := classifySkyUnit(pv.lookupHash(fileID.Name), meshes, mats); kind != skyUnitNone {
+		if kind := classifySkyUnit(pv.lookupHash(pv.sourceUnit(fileID).Name), meshes, mats); kind != skyUnitNone {
 			if pv.skyUnits == nil {
 				pv.skyUnits = make(map[stingray.FileID]skyUnitKind)
 			}
@@ -147,6 +147,9 @@ func (pv *UnitPreviewState) classifySkyUnits() {
 
 // skyUnitSkipped says whether the unit is left out of normal drawing, framing and zoom.
 func (pv *UnitPreviewState) skyUnitSkipped(fileID stingray.FileID) bool {
+	if pv.sceneHelperHidden(fileID) { // fork: FORK.md 156
+		return true
+	}
 	if len(pv.skyUnits) == 0 || viewportSkyUnitsMode == SkyUnitsPlaced {
 		return false
 	}
