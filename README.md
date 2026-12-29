@@ -91,6 +91,8 @@ anti-cheat.
 - **Game version archives**: open any archived game build straight from a deduplicated chunk store
   (`--build`, `--list-builds` in the CLI, a build picker in the GUI) and step through the versions of one
   file across builds with a version slider. `cmd/tools/archive-check` checks an archive.
+- **All builds** (Tools menu): search every file of every archived build at once and see in which builds it
+  is; filters for files that are gone, new, resized or came back. `--find-builds PATTERN` in the CLI.
 - **Diff from last build**: lists only the files that differ between the browsed build and the one before
   it (or any build you pick): added, removed and changed, each with its own filter, plus "Copy list".
   Click a row to preview it; removed files preview from the older build.
