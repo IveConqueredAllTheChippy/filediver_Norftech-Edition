@@ -110,6 +110,12 @@ layout(shared, binding = 1) uniform DebugBlock {
     uint debug;
 };
 
+// fork (FORK.md 169): colour pictures hold screen values, the shader mixes them with linear colours.
+// That the game converts them when it reads them is our reading; the files don't say it.
+vec4 pictureToLinear(vec4 c) {
+    return vec4(mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, c.rgb)), c.a);
+}
+
 vec3 emissive(vec3 base_color, float roughness, float ao, float obj_height) {
     float luminance = dot(base_color, vec3(0.2127, 0.7152, 0.0721)) - emissive_base_color_luminance_range.x;
     luminance = clamp(luminance / max(emissive_base_color_luminance_range.y - emissive_base_color_luminance_range.x, 0.001), 0.0, 1.0);
@@ -196,9 +202,9 @@ void main() {
 
     vec2 uvs = getCustomTriplanarUVs(combined_normal);
 
-    vec4 detail_albedo_x = texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.x, 0.0));
-    vec4 detail_albedo_y = texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.y, 1.0));
-    vec4 detail_albedo_z = texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.z, 2.0));
+    vec4 detail_albedo_x = pictureToLinear(texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.x, 0.0)));
+    vec4 detail_albedo_y = pictureToLinear(texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.y, 1.0)));
+    vec4 detail_albedo_z = pictureToLinear(texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.z, 2.0)));
 
     float detail_mix_y = dot(details.xx, details.xx) - 3.0 * details.x + 2.0;
     detail_mix_y = dot(vec2(detail_mix_y), details.xx);
@@ -324,7 +330,7 @@ void main() {
 
     if (dirt_mix != 0.0 && rock_type != 2 /*not snowy*/) {
         vec2 weathering_uvs = getCustomTriplanarUVs(combined_normal) * weathering_tiling;
-        vec3 weathering_color = texture(weathering_albedo, weathering_uvs).xyz;
+        vec3 weathering_color = pictureToLinear(texture(weathering_albedo, weathering_uvs)).xyz;
         vec4 weathering_nar_sample = texture(weathering_nar, weathering_uvs);
 
         vec3 weathering_normal = vec3(weathering_nar_sample.xy * 2.0 - 1.0, 0.0);
@@ -401,7 +407,8 @@ void main() {
     float view_align = max(dot(tangentCombinedNormal, viewDirection), 0.0001);
     float presnow_view_align = view_align;
 
-    float metallic = material_wetness;
+    // fork (FORK.md 169): the game writes "no metal" here; wetness raises the specular level on every second pixel
+    float metallic = 0.0;
     roughness = clamp(roughness, 0.0, 1.0) * 0.955 + 0.045;
 
     float subsurface = 0.0;
@@ -419,7 +426,6 @@ void main() {
         subsurface = pow(abs(subsurface), abs(subsurface_wrap - 0.5) * 2.0 + 1.0);
         subsurface = (subsurface - abs(subsurface_wrap - 0.5) + 0.5) * subsurface_intensity;
         base_color = subsurface * (subsurface_color - base_color) + base_color;
-        metallic = subsurface * (metallic - specular) + specular;
         break;
     case 3: // ice
         base_color = ice_fuzz_subsurface(base_color, view_align, inv_ao);
@@ -455,7 +461,7 @@ void main() {
         fragColor = vec4(vec3(obj_height), 1.0);
         break;
     default:
-        fragColor = calculateLighting(vec4(sqrt(base_color), 1.0), roughness, metallic, 0.0, ao, tangentCombinedNormal, 1.0, 1.0);
+        fragColor = calculateLighting(vec4(sqrt(base_color), 1.0), roughness, metallic, wetSpecular(specular, material_wetness), ao, tangentCombinedNormal, 1.0, 1.0);
         fragColor += vec4(emissive_color, 0.0);
     }
 }
