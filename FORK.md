@@ -1309,7 +1309,7 @@ Then upstream master was merged in, and on top of that:
 261. **Our own Blender exporter in the release**: ScriptsDist is built from this repository and downloaded from
     the fork's release (`scripts_dist.go`); upstream's v0.7.74 stops at levels, lamps and baked ground. A copy
     that is out of date is pointed out at the start, one that was never installed is not.
-262. **33,611 more names** (name guessing of 29 and 30 December 2026): 2,609 file and shader names, 12,370 sound
+262. **33,689 more names** (name guessing of 29 and 30 December 2026): 2,609 file and shader names, 12,448 sound
     events, and 18,632 text keys and ids. Every name matches its hash, the sounds match their second id too, and
     none shares a hash with a name that was there before. The backwards solving of letters follows an idea of
     Payton Rogers (paytonrog, stingray-murmurhash64a-cracker), who also found 69 of the sounds, and swapping
