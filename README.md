@@ -20,7 +20,7 @@ Details of every change, in order: [FORK.md](FORK.md).
 
 **Simply download and run. It's highly recommended to install all extensions when prompted.**
 The GUI checks this fork's releases for updates (never upstream's, which lack the fork's tools) and
-downloads the Blender helper scripts from the upstream release the fork is based on.
+offers the Blender helper scripts that belong to it.
 
 <details>
   <summary>Manually installing extensions</summary>
