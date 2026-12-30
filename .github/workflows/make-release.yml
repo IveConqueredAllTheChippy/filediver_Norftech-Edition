@@ -156,8 +156,50 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  # The Blender exporter (ScriptsDist, FORK.md 261): the importer script with Blender's own engine inside.
+  scripts:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            file: scripts-dist-windows.zip
+          - os: ubuntu-latest
+            file: scripts-dist-linux.tar.xz
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build
+        run: |
+          set -e
+          python -m pip install -r scripts/requirements.txt pyinstaller==6.16.0
+          python -m PyInstaller -y -D --distpath ./scripts_dist scripts/hd2_accurate_blender_importer.py \
+            --add-data "scripts/resources:resources" --collect-all bpy --collect-submodules logging
+          cp LICENSE scripts_dist/
+          cp -r LICENSES scripts_dist/
+      - name: Check that it starts
+        run: ./scripts_dist/hd2_accurate_blender_importer/hd2_accurate_blender_importer --help
+      - name: Pack
+        run: |
+          mkdir out
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "out/${{ matrix.file }}" ./scripts_dist >/dev/null
+          else tar cJf "out/${{ matrix.file }}" ./scripts_dist; fi
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scripts-${{ runner.os }}
+          path: out/
+          compression-level: 0
+          if-no-files-found: error
+
   release:
-    needs: [windows, linux]
+    needs: [windows, linux, scripts]
     runs-on: ubuntu-latest
     permissions:
       contents: write

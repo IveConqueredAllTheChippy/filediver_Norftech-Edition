@@ -157,6 +157,11 @@ func (ex *Extension) HaveRequestedVersion() bool {
 	return ex.presentVersion == ex.ghAsset.ResolvedVersion
 }
 
+// OutOfDate returns true if another version than the requested one is downloaded (fork).
+func (ex *Extension) OutOfDate() bool {
+	return !ex.HaveRequestedVersion() && ex.presentVersion != ""
+}
+
 func (ex *Extension) DrawAndUpdate(title, description string) {
 	imgui.PushIDStr(title)
 	defer imgui.PopID()

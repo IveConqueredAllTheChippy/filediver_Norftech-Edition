@@ -85,12 +85,12 @@ void addDirectionalLight(vec3 lightDirection, vec3 color, vec3 normal, vec3 view
     diffuseLight += (vec3(1.0) - specularFresnel) * (1.0 / 3.1415926) * NdL * color;
 }
 
-// Normal is expected to be in tangent space
 // fork (FORK.md 169): the game's specular level (0.5 = ordinary 4 percent) with wetness on every second pixel, averaged.
 float wetSpecular(float specular, float wetness) {
     return 0.08 * mix(clamp(specular, 0.0, 1.0), clamp(wetness, 0.0, 1.0), 0.5);
 }
 
+// Normal is expected to be in tangent space
 vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
     if (!studio_lighting) {
         return calculateLightingClassic(base_color, roughness, metallic, specular, ambient_occlusion, normal, saturation, contrast);

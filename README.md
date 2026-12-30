@@ -37,7 +37,7 @@ downloads the Blender helper scripts from the upstream release the fork is based
   - Helper scripts
 	- Download [scripts_dist](#helper-scripts-scripts_dist)
 	- Place the `hd2_accurate_blender_importer` folder in `scripts-dist-windows.zip/scripts_dist` into the `filediver-scripts` directory you just created
-	- Create a new text file called `filediver-scripts_version` (NO EXTENSION). Edit the file with notepad, type in the upstream version the fork is based on (e.g. `v0.7.74`) and hit save.
+	- Create a new text file called `filediver-scripts_version` (NO EXTENSION). Edit the file with notepad, type in the version it came from (`v0.7.74-hd2tools.43`) and hit save.
 </details>
 
 ### Name guesser add-on (optional)
@@ -61,9 +61,10 @@ The CLI is in the release zip. The program is called `filediver.exe` (or just `f
 See [usage](#usage).
 
 ### Helper scripts (scripts_dist)
-From upstream's releases:
-- [Windows (64-bit)](https://github.com/xypwn/filediver/releases/latest/download/scripts-dist-windows.zip)
-- [Linux (64-bit)](https://github.com/xypwn/filediver/releases/latest/download/scripts-dist-linux.tar.xz)
+Needed to export straight to .blend. The fork has its own since v43, because upstream's can't open levels
+(about 400 MB to download, Blender's own engine is inside):
+- [Windows (64-bit)](https://github.com/IveConqueredAllTheChippy/filediver_Norftech-Edition/releases/download/v0.7.74-hd2tools.43/scripts-dist-windows.zip)
+- [Linux (64-bit)](https://github.com/IveConqueredAllTheChippy/filediver_Norftech-Edition/releases/download/v0.7.74-hd2tools.43/scripts-dist-linux.tar.xz)
 
 **CLI Only: Extract the helper scripts archive into the `filediver` folder (the same folder containing the executable, e.g. `filediver.exe`).**
 

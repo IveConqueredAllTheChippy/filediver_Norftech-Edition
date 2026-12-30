@@ -375,18 +375,10 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 			a.showErrorPopup(err)
 		}
 
-		scriptsDistAsset := github.ReleaseAsset{}
-		scriptsDistAsset.User = "xypwn"
-		scriptsDistAsset.Repo = "filediver"
-		if runtime.GOOS == "windows" {
-			scriptsDistAsset.Filename = "scripts-dist-windows.zip"
-		} else {
-			scriptsDistAsset.Filename = "scripts-dist-linux.tar.xz"
-		}
 		var scriptsDistInfo github.ReleaseAssetInfo
 		if version != "" {
 			var err error
-			scriptsDistInfo, err = scriptsDistAsset.FetchInfo(upstreamVersion(version))
+			scriptsDistInfo, err = scriptsDistAsset().FetchInfo(scriptsDistVersion)
 			if err != nil {
 				a.showErrorPopup(err)
 			}
@@ -433,9 +425,10 @@ func (a *guiApp) onInitWindow(state *imgui_wrapper.State) error {
 	a.prevScriptsDistDownloaded = a.scriptsDistExtensionWidget.HaveRequestedVersion()
 	a.redetectRunnerProgs()
 	if version != "" {
-		// Fork: ScriptsDist (.blend export) is not recommended any more (glTF is the route),
-		// so only a missing FFmpeg opens this popup. ScriptsDist stays in Settings->Extensions.
-		a.popupManager.Open["Missing or out of date extensions"] = !a.ffmpegExtensionWidget.HaveRequestedVersion()
+		// Fork: ScriptsDist (.blend export) is optional, so a missing one does not open this popup
+		// (FORK.md 86). An old one does: it can't read levels (FORK.md 261).
+		a.popupManager.Open["Missing or out of date extensions"] = !a.ffmpegExtensionWidget.HaveRequestedVersion() ||
+			a.scriptsDistExtensionWidget.OutOfDate()
 		a.popupManager.Open["Welcome to Filediver GUI"] = true
 	}
 
@@ -1703,6 +1696,12 @@ func (a *guiApp) drawExtensionsWarningPopup() {
 			imgui.TextWrapped("FFmpeg")
 			imgui.Indent()
 			imgui.TextWrapped(ffmpegFeatures)
+			imgui.Unindent()
+		}
+		if a.scriptsDistExtensionWidget.OutOfDate() { // fork (FORK.md 261)
+			imgui.TextWrapped("ScriptsDist")
+			imgui.Indent()
+			imgui.TextWrapped(scriptsDistFeatures)
 			imgui.Unindent()
 		}
 		imgui.TextUnformatted("You can download these extensions by clicking \"Manage extensions\", or by going to Settings->Extensions.")

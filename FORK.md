@@ -540,7 +540,7 @@ Then upstream master was merged in, and on top of that:
 86. **No ScriptsDist popup at start**: the "Missing or out of date extensions" popup no longer
     lists ScriptsDist (the upstream .blend export, frozen in this fork in favour of glTF), so it only
     opens when FFmpeg is missing or out of date. ScriptsDist can still be downloaded and used from
-    Settings -> Extensions.
+    Settings -> Extensions. (Since 261 an outdated copy opens it too.)
 87. **Cape emblems and gradient**: capes now show their emblems, stickers and colour fades. Each cape
     kit's `cape_lut` has a row per colour region (the row the id mask picks; a short LUT leaves the
     higher regions plain). Column 3 is a tint that the region fades towards by `cape_gradient` (top to
@@ -1306,6 +1306,9 @@ Then upstream master was merged in, and on top of that:
     marked "guess" in the code. The map of a mission somebody played cannot be made: it comes from the server.
     Not in it: water surfaces, fog, objectives, enemies, cities. `levelsurvey -missions all -pictures dir`
     makes one map for every kind of planet; `gridharness -mission planet:seed:size` draws one.
+261. **Our own Blender exporter in the release**: ScriptsDist is built from this repository and downloaded from
+    the fork's release (`scripts_dist.go`); upstream's v0.7.74 stops at levels, lamps and baked ground. A copy
+    that is out of date is pointed out at the start, one that was never installed is not.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
