@@ -1315,6 +1315,10 @@ Then upstream master was merged in, and on top of that:
     Payton Rogers (paytonrog, stingray-murmurhash64a-cracker), who also found 69 of the sounds, and swapping
     words in known sound names follows bnnm's wwiser-utils; the code used is our own. `addnames` now reads names
     with spaces when their hash is on the line.
+263. **Vertex colours are masks, not paint**: exports of Helldivers 2 models multiplied the pictures with the
+    mesh's vertex colours. The game keeps masks there, often all zero: balcony plants came out black and two
+    kinds of flag invisible. They are now called `_MASKS` in every format; the Blender importer names them
+    `Color` again for the snow material.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

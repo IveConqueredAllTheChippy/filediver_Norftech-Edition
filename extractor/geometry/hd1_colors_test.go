@@ -29,7 +29,7 @@ func TestHD1Colors(t *testing.T) {
 		name string
 		want [4]uint8 // of the first vertex
 	}{
-		{gltf.COLOR_0, [4]uint8{255, 51, 0, 51}}, // another game
+		{MasksAttribute, [4]uint8{255, 51, 0, 51}}, // Helldivers 2
 		{gltf.COLOR_0, [4]uint8{255, 10, 0, 255}},
 		{gltf.COLOR_0, [4]uint8{51, 10, 0, 255}},
 		{hd1ColorAttribute, [4]uint8{255, 51, 0, 51}},
