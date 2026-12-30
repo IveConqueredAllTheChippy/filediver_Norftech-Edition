@@ -331,6 +331,10 @@ func AddMaterials(ctx *extractor.Context, doc *gltf.Document, imgOpts *extr_mate
 			return nil, err
 		}
 
+		if inScene(ctx) && unit.IsHelperShader(unit.ShaderName(ctx.LookupHash(materialId.Name), ctx.LookupHash(mat.BaseMaterial))) {
+			continue // fork (FORK.md 156): its shapes stay out too
+		}
+
 		has_grading := slices.ContainsFunc(slices.Collect(maps.Keys(mat.Settings)), func(name stingray.ThinHash) bool {
 			return strings.Contains(ctx.LookupThinHash(name), "grading_group_id")
 		})

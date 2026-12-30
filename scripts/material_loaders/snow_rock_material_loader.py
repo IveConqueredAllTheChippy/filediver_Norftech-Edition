@@ -1,4 +1,4 @@
-from .filediver_material_loader_interface import FilediverMaterialLoaderInterface
+from .filediver_material_loader_interface import FilediverMaterialLoaderInterface, no_metal
 
 from typing import Dict, Optional
 
@@ -84,6 +84,7 @@ class SnowRockMaterialLoader(FilediverMaterialLoaderInterface):
             elif name == "base_normal_intensity":
                 config_nodes["Normal Map"].inputs["Strength"].default_value = setting[0]
 
+        no_metal(object_mat)  # the node group hands over how wet the rock is
         object_mat["needsBakeUVs"] = False
         return object_mat
 

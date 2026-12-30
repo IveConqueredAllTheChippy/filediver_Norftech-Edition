@@ -158,6 +158,7 @@ func convert(ctx *extractor.Context, gltfDoc *gltf.Document, name string, lv *le
 		extras["planet"] = look.Planet.Setup()
 	}
 	if isLevel {
+		extras["filediver_daylight"] = 1 // for the Blender importer
 		extras["biome"], extras["enemy"], extras["difficulty"] = b.choice.Biome, b.choice.Faction, b.choice.Difficulty
 	}
 	root := b.node(path.Base(name), nil, nil, extras)

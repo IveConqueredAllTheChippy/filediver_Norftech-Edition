@@ -1,4 +1,4 @@
-from .filediver_material_loader_interface import FilediverMaterialLoaderInterface
+from .filediver_material_loader_interface import FilediverMaterialLoaderInterface, no_metal
 
 from typing import Dict, Optional
 
@@ -75,6 +75,7 @@ class SpeedtreeMaterialLoader(FilediverMaterialLoaderInterface):
             config_nodes["Speedtree Color Grading"].inputs["grading_group_id_secondworld"].default_value = grading_group_id
             config_nodes["Speedtree Color Grading"].inputs["grading_group_id_thirdworld"].default_value = grading_group_id
 
+        no_metal(object_mat)  # the node group hands over how much light comes through the leaf
         object_mat["needsBakeUVs"] = False
         return object_mat
 

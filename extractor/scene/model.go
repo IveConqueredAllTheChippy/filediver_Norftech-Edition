@@ -7,11 +7,13 @@ package scene
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/qmuntal/gltf"
 	"github.com/xypwn/filediver/extractor"
+	extr_material "github.com/xypwn/filediver/extractor/material"
 	extr_speedtree "github.com/xypwn/filediver/extractor/speedtree"
 	extr_unit "github.com/xypwn/filediver/extractor/unit"
 	"github.com/xypwn/filediver/stingray"
@@ -222,6 +224,7 @@ func (b *builder) blenderCopies(m *model) bool {
 }
 
 func (b *builder) placeModel(m *model, in place, at pose, name string, extras map[string]any) {
+	m = b.screens(m, in.world.Mul4(at.matrix()))
 	b.placed = append(b.placed, placed{m, in.world.Mul4(at.matrix())})
 	if len(m.meshes) == 0 {
 		b.node(name, &in, &at, extras)
@@ -250,6 +253,66 @@ func (b *builder) placeModel(m *model, in place, at pose, name string, extras ma
 		b.doc.Nodes = append(b.doc.Nodes, node)
 		b.doc.Nodes[n.node].Children = append(b.doc.Nodes[n.node].Children, uint32(len(b.doc.Nodes)-1))
 	}
+}
+
+// screens gives a model with screens the pictures the game shows on them at that place: the
+// adverts of a whole street are on one sheet (FORK.md 159). Each set of pictures is a model of
+// its own that shares everything but the material.
+func (b *builder) screens(m *model, world mgl32.Mat4) *model {
+	if m.skeleton != nil {
+		return m
+	}
+	at := stingray.ToGLTFMatrix.Inv().Mul4x1(world.Col(3))
+	turned := map[uint32]uint32{} // material to material
+	key := m.key
+	for _, part := range m.meshes {
+		for _, p := range b.doc.Meshes[part.mesh].Primitives {
+			if p.Material == nil {
+				continue
+			}
+			if _, done := turned[*p.Material]; done {
+				continue
+			}
+			from := b.doc.Materials[*p.Material]
+			cell, ok := extr_material.ScreenCell(from, at[0], at[1])
+			if !ok {
+				continue
+			}
+			show := extr_material.ScreenShowing(from, cell)
+			idx := slices.IndexFunc(b.doc.Materials, func(m *gltf.Material) bool { return m.Name == show.Name })
+			if idx < 0 {
+				idx = len(b.doc.Materials)
+				b.doc.Materials = append(b.doc.Materials, show)
+			}
+			turned[*p.Material] = uint32(idx)
+			key += fmt.Sprintf(" %v>%v", *p.Material, idx)
+		}
+	}
+	if len(turned) == 0 {
+		return m
+	}
+	if made, ok := b.models[key]; ok {
+		return made
+	}
+	c := &model{key: key, meshes: slices.Clone(m.meshes)}
+	for i := range c.meshes {
+		data := *b.doc.Meshes[c.meshes[i].mesh]
+		data.Primitives = slices.Clone(data.Primitives)
+		for j, p := range data.Primitives {
+			if p.Material == nil {
+				continue
+			}
+			if to, ok := turned[*p.Material]; ok {
+				q := *p
+				q.Material = gltf.Index(to)
+				data.Primitives[j] = &q
+			}
+		}
+		b.doc.Meshes = append(b.doc.Meshes, &data)
+		c.meshes[i].mesh = uint32(len(b.doc.Meshes) - 1)
+	}
+	b.models[key] = c
+	return c
 }
 
 // copyOf is a skeleton with its meshes, copied from the second use on: a skin moves its

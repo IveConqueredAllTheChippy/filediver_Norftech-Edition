@@ -228,7 +228,7 @@ type rock struct {
 	dirtAO, dirtAOSharp, dirtDetailAO, dirtDetailSharp, dirtMask            float32
 	dirtMetal, dirtRough, dirtRoughBlend                                    float32
 	group, group2, groupCover                                               float32
-	upDistance, upCurve, wet                                                float32
+	upDistance, upCurve                                                     float32
 	coverage, coverHeight, coverCurve, coverNormal, coverOnDirt, coverThick float32
 	coverTiling, coverAO, coverAOCut, snowRough, snowLayer                  float32
 }
@@ -263,7 +263,7 @@ func newRock(s *source, grade Grade) (surface, error) {
 		"dirt_detail_mask": &r.dirtMask, "dirt_metallic": &r.dirtMetal, "dirt_roughness": &r.dirtRough,
 		"dirt_roughness_blend": &r.dirtRoughBlend, "grading_group_id": &r.group, "grading_secondary_group_id": &r.group2,
 		"grading_group_id_weathering": &r.groupCover, "up_fade_distance": &r.upDistance, "up_fade_curve": &r.upCurve,
-		"material_wetness": &r.wet, "weathering_coverage": &r.coverage, "weathering_height": &r.coverHeight,
+		"weathering_coverage": &r.coverage, "weathering_height": &r.coverHeight,
 		"weathering_height_curve": &r.coverCurve, "weathering_normal_mult": &r.coverNormal, "weathering_on_dirt_amount": &r.coverOnDirt,
 		"weathering_thickness": &r.coverThick, "weathering_tiling": &r.coverTiling, "weathering_ao_amount": &r.coverAO,
 		"weathering_ao_cutoff": &r.coverAOCut, "snow_roughness": &r.snowRough, "snow_index0": &r.snowLayer,
@@ -296,7 +296,7 @@ func (r *rock) at(s *spot) look {
 	var albedo, data [3]color4
 	for i := range 3 {
 		uv, step := scale(at, r.tiler[i]), s.pixel*r.tiler[i]
-		albedo[i], data[i] = r.albedo.at(i, uv, step), r.data.at(i, uv, step)
+		albedo[i], data[i] = light(r.albedo.at(i, uv, step)), r.data.at(i, uv, step)
 	}
 	// how much of the second and third ground there is, by the mask and their heights
 	d := mask[0]
@@ -362,7 +362,7 @@ func (r *rock) at(s *spot) look {
 				n = normal(mixv(n, normal(n.Add(f)), c*c))
 				ao += c * 0.5 * (1 - ao)
 			} else {
-				t, nar := r.cover.at(0, uv, step), r.covNAR.at(0, uv, step)
+				t, nar := light(r.cover.at(0, uv, step)), r.covNAR.at(0, uv, step)
 				f := boxBend2(nar[0], nar[1], side)
 				f = normal(f.Sub(n.Mul(f.Dot(n))).Mul(r.coverNormal).Add(n))
 				color = mixv(color, r.grade.of(rgb(t), r.groupCover), c)
@@ -372,7 +372,7 @@ func (r *rock) at(s *spot) look {
 			}
 		}
 	}
-	return look{clampv(color), n, sat(rough)*0.955 + 0.045, sat(r.wet), sat(ao)}
+	return look{clampv(color), n, sat(rough)*0.955 + 0.045, 0, sat(ao)}
 }
 
 func boxBend2(r, g float32, axis int) mgl32.Vec3 {

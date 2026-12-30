@@ -945,6 +945,30 @@ def add_hd1_decals(gltf: Dict):
     for object in clear:
         object.hide_viewport = False
 
+def add_daylight(gltf: Dict):
+    """
+    A level holds only its own lamps: in the game sun and sky come from the planet. Without them
+    everything away from the lamps is black in the rendered view (fork, FORK.md 157).
+    """
+    if not any(node.get("extras", {}).get("filediver_daylight") for node in gltf.get("nodes", [])):
+        return
+    print("Adding daylight")
+    sun = bpy.data.lights.new("Daylight (added, not in the game file)", "SUN")
+    sun.energy = 3.0
+    sun.angle = math.radians(1.0)
+    sun.color = (1.0, 0.95, 0.88)
+    lamp = bpy.data.objects.new(sun.name, sun)
+    lamp.rotation_euler = (math.radians(40.0), 0.0, math.radians(35.0))
+    lamp.location = (0.0, 0.0, 50.0)
+    bpy.context.scene.collection.objects.link(lamp)
+    world = bpy.context.scene.world or bpy.data.worlds.new("World")
+    bpy.context.scene.world = world
+    world.use_nodes = True
+    background = next((node for node in world.node_tree.nodes if node.type == "BACKGROUND"), None)
+    if background is not None:
+        background.inputs["Color"].default_value = (0.45, 0.6, 0.85, 1.0)
+        background.inputs["Strength"].default_value = 0.7
+
 def main():
     parser = ArgumentParser("hd2_accurate_blender_importer")
     parser.add_argument("input_model", type=Path, help="Path to filediver-exported .glb to import into a .blend file")
@@ -1038,6 +1062,7 @@ def main():
             object.hide_set(True)
 
     add_level_groups(gltf, nodes_to_objects)
+    add_daylight(gltf)
 
     def convert_loc(x): return Vector([x[0], -x[2], x[1]])
     def convert_quat(q): return Quaternion([q[3], q[0], -q[2], q[1]])

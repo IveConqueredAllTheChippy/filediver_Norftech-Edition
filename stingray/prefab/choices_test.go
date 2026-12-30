@@ -5,8 +5,11 @@
 package prefab
 
 import (
+	"bytes"
 	"slices"
 	"testing"
+
+	"github.com/xypwn/filediver/stingray"
 )
 
 func TestSpawn(t *testing.T) {
@@ -35,5 +38,14 @@ func TestSpawn(t *testing.T) {
 	p.Groups = nil // a prefab without groups spawns all it holds
 	if s := p.Spawn(func() float32 { return 0 }); slices.Contains(s.Units, false) || slices.Contains(s.Trees, false) {
 		t.Errorf("no groups: %+v", s)
+	}
+}
+
+func TestAllPostersIsRandom(t *testing.T) {
+	for name, want := range map[string]bool{"content/env_super_earth/prefabs/se_posters_all_01": true, "content/other": false} {
+		p := &Prefab{}
+		if err := p.loadChoices(bytes.NewReader(nil), 0, Header{PrefabHash: stingray.Sum(name)}); err != nil || p.Random != want {
+			t.Errorf("%v: random %v, %v", name, p.Random, err)
+		}
 	}
 }

@@ -65,8 +65,12 @@ func (t *Tree) Placement() stingray.Transform {
 // maxItems is a sanity limit for list lengths.
 const maxItems = 1 << 16
 
+// allPosters holds 13 posters on one spot and is not marked as random, unlike its twin
+// se_posters_all_random with the same posters. In the game one covers the rest.
+var allPosters = stingray.Sum("content/env_super_earth/prefabs/se_posters_all_01")
+
 func (p *Prefab) loadChoices(r io.ReadSeeker, base int64, hdr Header) error {
-	p.Random = hdr.Unk00>>32 != 0
+	p.Random = hdr.Unk00>>32 != 0 || hdr.PrefabHash == allPosters
 	// list goes to the first item of a {count, offset} section.
 	list := func(section uint32) (uint32, error) {
 		if section == 0 {

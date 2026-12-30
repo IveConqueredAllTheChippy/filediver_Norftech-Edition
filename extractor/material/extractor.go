@@ -41,6 +41,8 @@ type ImageOptions struct {
 	// from package plainlook, and which ones those are. They are added without pictures.
 	Sources map[uint32]*material.Material
 	Bakes   func(*material.Material) bool
+
+	unused map[string]bool // kinds of pictures the user was told about
 }
 
 // Adds back in the truncated Z component of a normal map.
@@ -1613,7 +1615,7 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			}
 		default:
 			if cfg.Unit.AllTextures {
-				ctx.Warnf("addMaterial: unknown/unhandled texture usage %v in material %v", ctx.LookupThinHash(texUsage), matName)
+				imgOpts.warnUnused(ctx, texUsageStr, matName) // fork: once, and only what matters
 				index, err := writeTexture(ctx, doc, mat.Textures[texUsage], postProcess, imgOpts, "")
 				if err != nil {
 					ctx.Warnf("writeTexture: %v: %v", ctx.LookupThinHash(texUsage), err)
@@ -1953,6 +1955,22 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 		}
 	}
 
+	// fork (FORK.md 159)
+	if isPoster(mat) {
+		if err := addPoster(ctx, doc, mat, gltfMat, origImgOpts); err != nil {
+			ctx.Warnf("material %v: %v", matName, err)
+		}
+	} else if gltfMat.PBRMetallicRoughness.MetallicRoughnessTexture == nil {
+		if err := addSeparateMaps(ctx, doc, mat, gltfMat, origImgOpts); err != nil {
+			ctx.Warnf("material %v: %v", matName, err)
+		}
+	}
+	if _, ok := mat.Textures[stingray.Sum("input_image").Thin()]; ok {
+		addScreen(mat, gltfMat)
+		useTransforms(doc, gltfMat)
+	}
+	setMetal(mat, gltfMat)
+
 	if look, ok := baseLook(ctx, mat); ok {
 		applyLook(gltfMat, mat, look) // fork (FORK.md 161)
 	}
@@ -1976,7 +1994,8 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 func wantsLUTColorBake(ctx *extractor.Context) bool {
 	cfg := ctx.Config()
 	format := cfg.Model.Format
-	if ctx.FileID().Type == stingray.Sum("material") {
+	// (the root: here ctx is always about a material, also when a model is exported)
+	if ctx.RootFileID().Type == stingray.Sum("material") {
 		format = cfg.Material.Format
 	}
 	return format != "blend"

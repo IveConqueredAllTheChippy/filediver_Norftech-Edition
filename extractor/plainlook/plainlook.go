@@ -422,6 +422,20 @@ var displays = func() (t [4096]uint8) {
 	return
 }()
 
+// light turns a colour picture's pixel from what a screen shows into linear values, and
+// leaves its fourth channel. The rock shaders mix it with linear colours as it comes, so the
+// game's graphics driver has done this by then.
+func light(c color4) color4 {
+	for k := range 3 {
+		if v := float64(c[k]); v <= 0.04045 {
+			c[k] = float32(v / 12.92)
+		} else {
+			c[k] = float32(math.Pow((v+0.055)/1.055, 2.4))
+		}
+	}
+	return c
+}
+
 // Document bakes every mesh from the given one on.
 func (b *Baker) Document(ctx *extractor.Context, from int) {
 	if b == nil {

@@ -989,6 +989,9 @@ Then upstream master was merged in, and on top of that:
     and a list of what was missing. Settings: destroyed, enemy, difficulty, no decals, markers, all layers.
     Exported files no longer carry geometry nothing uses. An internal planet name (planet_forest_swamp_base)
     works as planet name too. Units exported without their skeleton no longer lie on their side.
+    A level's .blend also gets a sun and a sky ("Daylight", added by the importer): the file holds only its
+    own lamps, and everything away from them was black. Each advert screen shows the one picture the game
+    picks for its place, not the whole sheet of 16. The block `se_posters_all_01` spawns one of its 13 posters, like its twin.
     The planet region and subregion settings are gone: they picked a random ground, the painted one is known now.
     Levels and prefabs open as .blend too: the importer stopped at the first plain material (lamps, baked ground) and at
     pictures no material shows (Blender 5.3).
@@ -1004,6 +1007,12 @@ Then upstream master was merged in, and on top of that:
     came out too pale. Lamps and fences get their one colour. The game's vertex colours are masks: they are
     kept as `_MASKS`, so that programs do not dye the model with them. The .blend route is unchanged, it has
     node groups for all this. Level files drop the masks and tables and keep their names.
+    Only real metal is metal now: rocks and plants had their wetness and light-through-the-leaf values read as metal
+    (in .blend too), and materials without a metal picture (posters, lamps, screens) took glTF's
+    default, which is fully metallic. Rock pictures are turned into linear colour before mixing, they came out too pale.
+    A .glb of a model checked the format chosen for materials, not for models, so cars and armour stayed white
+    unless both were set. Posters have their torn edges and screens glow (`flat_things.go`, .blend too).
+    With "all textures" on, a kind of picture the exporter does not use is reported once, and only if it matters.
 160. **Shader reading follows the file**: the reader for a base material's own shaders guessed where lists
     end and stopped with "not a DXBC file" on newer builds. It now follows the counts in the file, knows
     both pass sizes and that newer builds store a repeated shader once (`stingray/unit/material/gpu.go`).

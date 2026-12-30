@@ -2,6 +2,16 @@ from abc import ABC, abstractmethod
 from typing import Dict, Optional
 import bpy.types
 
+def no_metal(material: bpy.types.Material) -> None:
+    """Rock and plants are never metal in the game's shaders (fork, FORK.md 159)"""
+    for node in material.node_tree.nodes:
+        if node.type != "BSDF_PRINCIPLED":
+            continue
+        metallic = node.inputs["Metallic"]
+        for link in list(metallic.links):
+            material.node_tree.links.remove(link)
+        metallic.default_value = 0.0
+
 class FilediverMaterialLoaderInterface(ABC):
     """Interface for material loaders"""
 
