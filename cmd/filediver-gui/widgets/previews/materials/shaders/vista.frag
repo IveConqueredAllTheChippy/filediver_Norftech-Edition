@@ -234,7 +234,8 @@ void main() {
     combined_normal = normalize(combined_normal);
     combined_normal.z = -combined_normal.z;
     roughness = roughness * 0.955 + 0.045;
-    float metallic = material_wetness;
+    // fork (FORK.md 169): the game writes "no metal" here; wetness raises the specular level on every second pixel
+    float metallic = 0.0;
 
     vec3 tangentCombinedNormal = dbg_fragITBN * combined_normal;
 
@@ -290,7 +291,7 @@ void main() {
         fragColor = vec4(vec3(result), 1.0);
         break;
     default:
-        fragColor = calculateLighting(vec4(sqrt(albedo), 1.0), roughness, metallic, 0.0, ao, tangentCombinedNormal, 1.0, 1.0);
+        fragColor = calculateLighting(vec4(sqrt(albedo), 1.0), roughness, metallic, wetSpecular(0.5, material_wetness), ao, tangentCombinedNormal, 1.0, 1.0);
         fragColor += vec4(emissive_color, 0.0);
     }
 }

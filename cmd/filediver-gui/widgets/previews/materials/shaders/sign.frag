@@ -46,7 +46,8 @@ void main() {
     //dirt = clamp(dirt.x * dirt_amount * dirt_color.xyz, 0.0, 1.0);
 
     float roughness = clamp(texture(roughness_map, fragUV0).x, 0.0, 1.0) * 0.955 + 0.045;
-    float metallic = clamp(material_wetness - 0.5, 0.0, 1.0);
+    // fork (FORK.md 169): the game writes "no metal" here; wetness raises the specular level on every second pixel
+    float metallic = 0.0;
 
     vec2 screen_rect_uvs = ((fragUV0 - 0.5) * resolution_multiplier + 0.5) * screen_rect.zw + screen_rect.xy;
     vec2 atlas_uvs = floor((instanceModel[3].x + instanceModel[3].z + fd_world_offset.x + fd_world_offset.z) * vec2(123.321, 321.123)) / Atlas_size;
@@ -77,5 +78,5 @@ void main() {
         color = max(color, dropshadow);
     }
 
-    fragColor = calculateLighting(vec4(color, 1.0), roughness, metallic, 0.0, 1.0, normal, 1.0, 1.0);
+    fragColor = calculateLighting(vec4(color, 1.0), roughness, metallic, wetSpecular(0.5, material_wetness), 1.0, normal, 1.0, 1.0);
 }

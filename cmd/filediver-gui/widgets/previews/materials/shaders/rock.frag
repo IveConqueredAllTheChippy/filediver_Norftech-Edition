@@ -401,7 +401,8 @@ void main() {
     float view_align = max(dot(tangentCombinedNormal, viewDirection), 0.0001);
     float presnow_view_align = view_align;
 
-    float metallic = material_wetness;
+    // fork (FORK.md 169): the game writes "no metal" here; wetness raises the specular level on every second pixel
+    float metallic = 0.0;
     roughness = clamp(roughness, 0.0, 1.0) * 0.955 + 0.045;
 
     float subsurface = 0.0;
@@ -419,7 +420,6 @@ void main() {
         subsurface = pow(abs(subsurface), abs(subsurface_wrap - 0.5) * 2.0 + 1.0);
         subsurface = (subsurface - abs(subsurface_wrap - 0.5) + 0.5) * subsurface_intensity;
         base_color = subsurface * (subsurface_color - base_color) + base_color;
-        metallic = subsurface * (metallic - specular) + specular;
         break;
     case 3: // ice
         base_color = ice_fuzz_subsurface(base_color, view_align, inv_ao);
@@ -455,7 +455,7 @@ void main() {
         fragColor = vec4(vec3(obj_height), 1.0);
         break;
     default:
-        fragColor = calculateLighting(vec4(sqrt(base_color), 1.0), roughness, metallic, 0.0, ao, tangentCombinedNormal, 1.0, 1.0);
+        fragColor = calculateLighting(vec4(sqrt(base_color), 1.0), roughness, metallic, wetSpecular(specular, material_wetness), ao, tangentCombinedNormal, 1.0, 1.0);
         fragColor += vec4(emissive_color, 0.0);
     }
 }
