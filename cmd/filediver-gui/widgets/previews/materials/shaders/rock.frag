@@ -110,6 +110,12 @@ layout(shared, binding = 1) uniform DebugBlock {
     uint debug;
 };
 
+// fork (FORK.md 169): colour pictures hold screen values, the shader mixes them with linear colours.
+// That the game converts them when it reads them is our reading; the files don't say it.
+vec4 pictureToLinear(vec4 c) {
+    return vec4(mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, c.rgb)), c.a);
+}
+
 vec3 emissive(vec3 base_color, float roughness, float ao, float obj_height) {
     float luminance = dot(base_color, vec3(0.2127, 0.7152, 0.0721)) - emissive_base_color_luminance_range.x;
     luminance = clamp(luminance / max(emissive_base_color_luminance_range.y - emissive_base_color_luminance_range.x, 0.001), 0.0, 1.0);
@@ -196,9 +202,9 @@ void main() {
 
     vec2 uvs = getCustomTriplanarUVs(combined_normal);
 
-    vec4 detail_albedo_x = texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.x, 0.0));
-    vec4 detail_albedo_y = texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.y, 1.0));
-    vec4 detail_albedo_z = texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.z, 2.0));
+    vec4 detail_albedo_x = pictureToLinear(texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.x, 0.0)));
+    vec4 detail_albedo_y = pictureToLinear(texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.y, 1.0)));
+    vec4 detail_albedo_z = pictureToLinear(texture(triplanar_detail_albedo, vec3(uvs * triplanar_detail_tiler.z, 2.0)));
 
     float detail_mix_y = dot(details.xx, details.xx) - 3.0 * details.x + 2.0;
     detail_mix_y = dot(vec2(detail_mix_y), details.xx);
@@ -324,7 +330,7 @@ void main() {
 
     if (dirt_mix != 0.0 && rock_type != 2 /*not snowy*/) {
         vec2 weathering_uvs = getCustomTriplanarUVs(combined_normal) * weathering_tiling;
-        vec3 weathering_color = texture(weathering_albedo, weathering_uvs).xyz;
+        vec3 weathering_color = pictureToLinear(texture(weathering_albedo, weathering_uvs)).xyz;
         vec4 weathering_nar_sample = texture(weathering_nar, weathering_uvs);
 
         vec3 weathering_normal = vec3(weathering_nar_sample.xy * 2.0 - 1.0, 0.0);
