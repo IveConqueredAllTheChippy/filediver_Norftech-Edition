@@ -19,7 +19,7 @@
 // A line is used like this:
 //   - Lines starting with "#" or "//" and empty lines are skipped.
 //   - If the line has a 16-digit hex field, a field of the line whose
-//     MurmurHash64A equals it is taken as a 64-bit name.
+//     MurmurHash64A equals it is taken as a 64-bit name (it may contain spaces).
 //   - Else, if the line has a 32-bit id (8-digit hex or decimal), a field
 //     whose thin hash (upper 32 bits of MurmurHash64A) equals it is taken
 //     as a thin name.
@@ -46,6 +46,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/xypwn/filediver/hashes"
 	"github.com/xypwn/filediver/stingray"
@@ -66,6 +67,12 @@ type stats struct {
 
 func isName(s string) bool {
 	return reName.MatchString(s) && strings.ContainsAny(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
+}
+
+// isChecked is the wider rule for a field that has to match a hash on its line: spaces and
+// other signs are fine, there only has to be a letter.
+func isChecked(s string) bool {
+	return strings.ContainsFunc(s, unicode.IsLetter) && !strings.HasPrefix(s, "#") && !strings.HasPrefix(s, "//")
 }
 
 // candidates returns s and, if different, its lower-case form.
@@ -123,7 +130,7 @@ func readFile(path string, asThin bool, require string, wide, thin map[string]bo
 		found := false
 		if len(h64) > 0 {
 			for _, fl := range fields {
-				if !isName(fl) || reHex64.MatchString(fl) {
+				if !isChecked(fl) || reHex64.MatchString(fl) {
 					continue
 				}
 				for _, c := range candidates(fl) {
@@ -139,7 +146,7 @@ func readFile(path string, asThin bool, require string, wide, thin map[string]bo
 		if !found && len(h32) > 0 {
 			// also when a 64-bit field (e.g. an entity id) matched no name
 			for _, fl := range fields {
-				if !isName(fl) || reHex32.MatchString(fl) || reDec.MatchString(fl) {
+				if !isChecked(fl) || reHex32.MatchString(fl) || reDec.MatchString(fl) {
 					continue
 				}
 				for _, c := range candidates(fl) {
