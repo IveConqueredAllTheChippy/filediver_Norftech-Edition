@@ -2,6 +2,7 @@ package geometrygroup
 
 import (
 	"encoding/binary"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/xypwn/filediver/stingray"
@@ -47,18 +48,19 @@ type GeometryGroup struct {
 	MeshInfos map[stingray.Hash]MeshInfo
 }
 
-func LoadGeometryGroup(mainR io.ReadSeeker) (*GeometryGroup, error) {
+func LoadGeometryGroup(mainR io.ReadSeeker) (_ *GeometryGroup, err error) {
+	defer damaged.Recover(&err)
 	var hdr GeometryGroupHeader
 	if err := binary.Read(mainR, binary.LittleEndian, &hdr); err != nil {
 		return nil, err
 	}
 
-	unitEntries := make([]UnitEntry, hdr.ModelCount)
+	unitEntries := damaged.Make[UnitEntry](mainR, hdr.ModelCount)
 	if err := binary.Read(mainR, binary.LittleEndian, &unitEntries); err != nil {
 		return nil, err
 	}
 
-	meshInfoOffsets := make([]uint32, hdr.ModelCount)
+	meshInfoOffsets := damaged.Make[uint32](mainR, hdr.ModelCount)
 	if err := binary.Read(mainR, binary.LittleEndian, &meshInfoOffsets); err != nil {
 		return nil, err
 	}
@@ -72,15 +74,15 @@ func LoadGeometryGroup(mainR io.ReadSeeker) (*GeometryGroup, error) {
 		if err := binary.Read(mainR, binary.LittleEndian, &count); err != nil {
 			return nil, err
 		}
-		boneHashes := make([]stingray.ThinHash, count)
+		boneHashes := damaged.Make[stingray.ThinHash](mainR, count)
 		if err := binary.Read(mainR, binary.LittleEndian, &boneHashes); err != nil {
 			return nil, err
 		}
-		meshInfoItemOffsets := make([]uint32, count)
+		meshInfoItemOffsets := damaged.Make[uint32](mainR, count)
 		if err := binary.Read(mainR, binary.LittleEndian, &meshInfoItemOffsets); err != nil {
 			return nil, err
 		}
-		meshHeaders := make([]MeshHeader, 0, count)
+		meshHeaders := make([]MeshHeader, 0, min(count, 1<<16))
 		for _, itemOffset := range meshInfoItemOffsets {
 			if _, err := mainR.Seek(int64(itemOffset+offset), io.SeekStart); err != nil {
 				return nil, err
@@ -92,8 +94,8 @@ func LoadGeometryGroup(mainR io.ReadSeeker) (*GeometryGroup, error) {
 
 			meshHeader := MeshHeader{
 				MeshLayoutIndex: meshInfoItem.MeshLayoutIndex,
-				Materials:       make([]stingray.ThinHash, meshInfoItem.HashCount),
-				Groups:          make([]unit.MeshGroup, meshInfoItem.GroupCount),
+				Materials:       damaged.Make[stingray.ThinHash](mainR, meshInfoItem.HashCount),
+				Groups:          damaged.Make[unit.MeshGroup](mainR, meshInfoItem.GroupCount),
 			}
 
 			if _, err := mainR.Seek(int64(meshInfoItem.HashOffset+itemOffset+offset), io.SeekStart); err != nil {
@@ -127,12 +129,12 @@ func LoadGeometryGroup(mainR io.ReadSeeker) (*GeometryGroup, error) {
 		return nil, err
 	}
 
-	layoutOffsets := make([]uint32, layoutCount)
+	layoutOffsets := damaged.Make[uint32](mainR, layoutCount)
 	if err := binary.Read(mainR, binary.LittleEndian, &layoutOffsets); err != nil {
 		return nil, err
 	}
 
-	meshLayouts := make([]unit.MeshLayout, 0, layoutCount)
+	meshLayouts := make([]unit.MeshLayout, 0, min(layoutCount, 1<<16))
 	for _, offset := range layoutOffsets {
 		if _, err := mainR.Seek(int64(offset+hdr.MeshLayoutListOffset), io.SeekStart); err != nil {
 			return nil, err

@@ -2744,10 +2744,14 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		},
 		func(pos, size imgui.Vec2) {
 			dl := imgui.WindowDrawList()
-			if pv.levelVariations != nil { // fork (FORK.md 251)
+			if outlines := pv.scene != nil && showSceneOutlines; outlines || pv.levelVariations != nil { // fork (FORK.md 251, 268)
 				modelPos, _, view, projection := pv.computeMVP(size.X/size.Y, true)
-				pv.drawLevelOverlay(dl, pos, size,
-					projection.Mul4(view).Mul4(pv.model).Mul4(mgl32.Translate3D(modelPos.Vec3().Elem())))
+				transform := projection.Mul4(view).Mul4(pv.model).Mul4(mgl32.Translate3D(modelPos.Vec3().Elem()))
+				if outlines {
+					pv.drawSceneOutlines(dl, pos, size, transform)
+				} else {
+					pv.drawLevelOverlay(dl, pos, size, transform)
+				}
 			}
 
 			// Scale indicator

@@ -320,6 +320,7 @@ func (b *builder) level(lights map[int][]unit.Light, lv *level.Level, in place) 
 	if b.depth >= maxDepth {
 		return nil
 	}
+	b.outlines(lv, in)
 	fits := map[stingray.ThinHash]bool{}
 	nodes := map[stingray.ThinHash]place{}
 	layers := map[stingray.ThinHash]*level.Layer{}

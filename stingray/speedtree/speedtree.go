@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -144,7 +145,7 @@ func readSDKNode(r io.ReadSeeker) (*SpeedTreeSDKNode, error) {
 		return nil, err
 	}
 
-	offsets := make([]uint32, count)
+	offsets := damaged.Make[uint32](r, count)
 	if err := binary.Read(r, binary.LittleEndian, offsets); err != nil {
 		return nil, err
 	}
@@ -184,7 +185,7 @@ func readSDKTexture(r io.ReadSeeker) (*SpeedTreeTexture, error) {
 	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	nameData := make([]byte, size)
+	nameData := damaged.Make[byte](r, size)
 	if err := binary.Read(r, binary.LittleEndian, nameData); err != nil {
 		return nil, err
 	}
@@ -248,7 +249,7 @@ func readSDKMaterial(r io.ReadSeeker) (*SpeedTreeMaterial, error) {
 	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	nameData := make([]byte, size)
+	nameData := damaged.Make[byte](r, size)
 	if err := binary.Read(r, binary.LittleEndian, nameData); err != nil {
 		return nil, err
 	}
@@ -301,7 +302,8 @@ func readSDKMaterials(r io.ReadSeeker) ([]SpeedTreeMaterial, error) {
 	return toReturn, nil
 }
 
-func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
+func LoadSpeedTree(r io.ReadSeeker) (_ *SpeedTreeInfo, err error) {
+	defer damaged.Recover(&err)
 	var header Header
 	if err := binary.Read(r, binary.LittleEndian, &header); err != nil {
 		return nil, err
@@ -310,7 +312,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if _, err := r.Seek(int64(header.MaterialDefinitionOffset), io.SeekStart); err != nil {
 		return nil, err
 	}
-	materialDefs := make([]MaterialDefinition, header.MaterialDefinitionCount)
+	materialDefs := damaged.Make[MaterialDefinition](r, header.MaterialDefinitionCount)
 	if err := binary.Read(r, binary.LittleEndian, &materialDefs); err != nil {
 		return nil, err
 	}
@@ -318,7 +320,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if _, err := r.Seek(int64(header.IndexDefinitionOffset), io.SeekStart); err != nil {
 		return nil, err
 	}
-	indexDefs := make([]IndexDefinition, header.IndexDefinitionCount)
+	indexDefs := damaged.Make[IndexDefinition](r, header.IndexDefinitionCount)
 	if err := binary.Read(r, binary.LittleEndian, &indexDefs); err != nil {
 		return nil, err
 	}
@@ -326,7 +328,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if _, err := r.Seek(int64(header.VertexDefinitionOffset), io.SeekStart); err != nil {
 		return nil, err
 	}
-	vertexDefs := make([]VertexDefinition, header.VertexDefinitionCount)
+	vertexDefs := damaged.Make[VertexDefinition](r, header.VertexDefinitionCount)
 	if err := binary.Read(r, binary.LittleEndian, &vertexDefs); err != nil {
 		return nil, err
 	}
@@ -334,7 +336,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if _, err := r.Seek(int64(header.MeshDefinitionOffset), io.SeekStart); err != nil {
 		return nil, err
 	}
-	meshDefs := make([]MeshDefinition, header.MeshDefinitionCount)
+	meshDefs := damaged.Make[MeshDefinition](r, header.MeshDefinitionCount)
 	if err := binary.Read(r, binary.LittleEndian, &meshDefs); err != nil {
 		return nil, err
 	}
@@ -401,7 +403,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	stringData := make([]byte, size)
+	stringData := damaged.Make[byte](r, size)
 	if err := binary.Read(r, binary.LittleEndian, stringData); err != nil {
 		return nil, err
 	}
@@ -413,7 +415,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	stringData = make([]byte, size)
+	stringData = damaged.Make[byte](r, size)
 	if err := binary.Read(r, binary.LittleEndian, stringData); err != nil {
 		return nil, err
 	}
@@ -431,7 +433,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	stringData = make([]byte, size)
+	stringData = damaged.Make[byte](r, size)
 	if err := binary.Read(r, binary.LittleEndian, stringData); err != nil {
 		return nil, err
 	}
@@ -443,7 +445,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	stringData = make([]byte, size)
+	stringData = damaged.Make[byte](r, size)
 	if err := binary.Read(r, binary.LittleEndian, stringData); err != nil {
 		return nil, err
 	}
@@ -461,7 +463,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	stringData = make([]byte, size)
+	stringData = damaged.Make[byte](r, size)
 	if err := binary.Read(r, binary.LittleEndian, stringData); err != nil {
 		return nil, err
 	}
@@ -473,7 +475,7 @@ func LoadSpeedTree(r io.ReadSeeker) (*SpeedTreeInfo, error) {
 	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
 		return nil, err
 	}
-	stringData = make([]byte, size)
+	stringData = damaged.Make[byte](r, size)
 	if err := binary.Read(r, binary.LittleEndian, stringData); err != nil {
 		return nil, err
 	}

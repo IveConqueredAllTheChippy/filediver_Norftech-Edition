@@ -433,14 +433,41 @@ func newBuilding(s *source) (surface, error) {
 		p.layerNormal, p.layerRough, p.layerValue = s.num(name+"surface_normal"), s.num(name+"surface_roughness"), s.num(name+"surface_value")
 		p.wear, p.tiling = s.vec(name+"wear_cavity_edge"), s.num(fmt.Sprintf("material_%02d_tile_multiplier", i+1))
 		copy(p.roughParts[:], s.values(name+"roughness_build_up"))
-		// the first of the table's columns; the game picks one by where in the world a thing stands
-		t := b.table[0][0]
-		o := 4 * (min(i*t.h/8, t.h-1) * t.w)
+	}
+	b.paint(0)
+	return b, nil
+}
+
+// columns is how many sets of colours the table has.
+func (b *building) columns() int { return b.table[0][0].w }
+
+// paint takes the parts' colours from a column of the table.
+func (b *building) paint(column int) {
+	t := b.table[0][0]
+	for i := range b.parts {
+		o := 4 * (min(i*t.h/8, t.h-1)*t.w + column)
 		for k := range 4 {
-			p.color[k] = float32(t.pix[o+k]) / 255
+			b.parts[i].color[k] = float32(t.pix[o+k]) / 255
 		}
 	}
-	return b, nil
+}
+
+// column is the set of colours a house gets that stands at x, y in the game's axes: the sets
+// follow each other every 150 metres to the north-east (FORK.md 269). Sets that are the same
+// count as the first of them.
+func (b *building) column(x, y float32) int {
+	n := b.columns()
+	u := float64(x+y) / 150
+	c := min(int((u-math.Floor(u))*float64(n)), n-1)
+	at := *b
+	at.paint(c)
+	for i := range c {
+		other := *b
+		if other.paint(i); other.parts == at.parts {
+			return i
+		}
+	}
+	return c
 }
 
 func (b *building) at(s *spot) look {

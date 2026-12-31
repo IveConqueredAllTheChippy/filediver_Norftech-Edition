@@ -47,6 +47,7 @@ type scene struct {
 	roles      map[stingray.FileID]map[string]unit.MeshRole
 	helpers    map[stingray.FileID]bool // units that are not there to be looked at
 	loading    int                      // depth of nested levels being loaded
+	outlines   []sceneOutline           // splines and trigger boxes (FORK.md 268)
 }
 
 // sceneMeshes picks which version of the units a scene shows.
@@ -182,6 +183,7 @@ func (pv *UnitPreviewState) loadLevelInfo(fileID, scope stingray.Hash, info *lev
 		}
 	}
 
+	pv.addSceneOutlines(info)
 	for idx, placed := range info.Units {
 		swaps := info.MaterialOverrides[idx]
 		if placed.Material.Value != 0 {
@@ -279,7 +281,9 @@ func (pv *UnitPreviewState) loadLevelInfo(fileID, scope stingray.Hash, info *lev
 			continue
 		}
 		pv.scene.loading++
+		outlinesBefore := len(pv.scene.outlines)
 		nestedChildren := pv.loadLevelInfo(placed.Path, placed.Name, nested)
+		moveOutlines(pv.scene.outlines[outlinesBefore:], placed.Matrix())
 		pv.scene.loading--
 		children = append(children, stingray.NewFileID(placed.Name, stingray.Hash{}))
 		pv.nodes[placed.Name] = unitPreviewNode{

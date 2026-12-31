@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 	"math"
 
@@ -611,7 +612,8 @@ type Info struct {
 	HiddenAtSpawn          []bool            // fork (FORK.md 151): per mesh, nil when the unit hides none
 }
 
-func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayout, boneMap map[stingray.ThinHash]uint8) (Mesh, error) {
+func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayout, boneMap map[stingray.ThinHash]uint8) (_ Mesh, err error) {
+	defer damaged.Recover(&err)
 	var mesh Mesh
 	var skinSlots []int
 	if boneMap != nil {
@@ -636,6 +638,11 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 			}
 		}
 	}
+	// fork (FORK.md 264): the numbers below come from the file; a damaged one can hold any
+	const maxLayers = 64
+	if uvCoordLayers > maxLayers || boneIdxLayers > maxLayers || colorLayers > maxLayers {
+		return Mesh{}, fmt.Errorf("mesh layout has too many layers (%v UV, %v bone index, %v color)", uvCoordLayers, boneIdxLayers, colorLayers)
+	}
 	mesh.Info = info
 	vertexOffsets := make([]uint32, 0)
 	totalVertices := 0
@@ -648,6 +655,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 		if _, err := gpuR.Seek(int64(offset), io.SeekStart); err != nil {
 			return Mesh{}, err
 		}
+		damaged.Check(gpuR, uint64(group.NumIndices), int(indexStride))
 		for i := uint32(0); i < group.NumIndices; i++ {
 			var val uint32
 			switch indexStride {
@@ -686,6 +694,7 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 			totalVertices += int(actualGroupVertexCount[grp])
 		}
 		totalIndices += int(group.NumIndices)
+		damaged.Check(gpuR, uint64(actualGroupVertexCount[grp]), int(layout.VertexStride))
 	}
 	mesh.Positions = make([][3]float32, 0, totalVertices)
 	mesh.UVCoords = make([][][2]float32, uvCoordLayers)
@@ -1066,7 +1075,8 @@ func LoadTerrain(terrainInfo TerrainInfo) (Mesh, error) {
 	return mesh, nil
 }
 
-func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
+func LoadInfo(mainR io.ReadSeeker) (_ *Info, err error) {
+	defer damaged.Recover(&err)
 	var hdr Header
 	if err := binary.Read(mainR, binary.LittleEndian, &hdr); err != nil {
 		return nil, err
@@ -1081,13 +1091,13 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		if err := binary.Read(mainR, binary.LittleEndian, &count); err != nil {
 			return nil, err
 		}
-		lodGroupOffsets := make([]uint32, count)
+		lodGroupOffsets := damaged.Make[uint32](mainR, count)
 		for i := range lodGroupOffsets {
 			if err := binary.Read(mainR, binary.LittleEndian, &lodGroupOffsets[i]); err != nil {
 				return nil, err
 			}
 		}
-		lodGroups = make([]LODGroup, count)
+		lodGroups = damaged.Make[LODGroup](mainR, count)
 		for i, lodGroupOffset := range lodGroupOffsets {
 			if _, err := mainR.Seek(int64(hdr.LODGroupListOffset+lodGroupOffset), io.SeekStart); err != nil {
 				return nil, err
@@ -1107,13 +1117,13 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			// if err := binary.Read(mainR, binary.LittleEndian, &otherCount); err != nil {
 			// 	return nil, err
 			// }
-			entryOffsets := make([]uint32, entryCount)
+			entryOffsets := damaged.Make[uint32](mainR, entryCount)
 			for j := range entryOffsets {
 				if err := binary.Read(mainR, binary.LittleEndian, &entryOffsets[j]); err != nil {
 					return nil, err
 				}
 			}
-			footerOffsets := make([]uint32, footerCount)
+			footerOffsets := damaged.Make[uint32](mainR, footerCount)
 			for j := range footerOffsets {
 				if err := binary.Read(mainR, binary.LittleEndian, &footerOffsets[j]); err != nil {
 					return nil, err
@@ -1125,7 +1135,7 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			// 		return nil, err
 			// 	}
 			// }
-			lodGroups[i].Entries = make([]LODEntry, entryCount)
+			lodGroups[i].Entries = damaged.Make[LODEntry](mainR, entryCount)
 			for j, entryOffset := range entryOffsets {
 				if _, err := mainR.Seek(int64(hdr.LODGroupListOffset+lodGroupOffset+entryOffset), io.SeekStart); err != nil {
 					return nil, err
@@ -1137,7 +1147,7 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 				if err := binary.Read(mainR, binary.LittleEndian, &count); err != nil {
 					return nil, err
 				}
-				data := make([]uint32, count)
+				data := damaged.Make[uint32](mainR, count)
 				for k := range data {
 					if err := binary.Read(mainR, binary.LittleEndian, &data[k]); err != nil {
 						return nil, err
@@ -1145,7 +1155,7 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 				}
 				lodGroups[i].Entries[j].Indices = data
 			}
-			lodGroups[i].Footers = make([]LODFooter, footerCount)
+			lodGroups[i].Footers = damaged.Make[LODFooter](mainR, footerCount)
 			for j, footerOffset := range footerOffsets {
 				if _, err := mainR.Seek(int64(hdr.LODGroupListOffset+lodGroupOffset+footerOffset), io.SeekStart); err != nil {
 					return nil, err
@@ -1175,11 +1185,11 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		if err := binary.Read(mainR, binary.LittleEndian, &count); err != nil {
 			return nil, err
 		}
-		skeletonMapOffsets := make([]uint32, count)
+		skeletonMapOffsets := damaged.Make[uint32](mainR, count)
 		if err := binary.Read(mainR, binary.LittleEndian, &skeletonMapOffsets); err != nil {
 			return nil, err
 		}
-		skeletonMapList = make([]SkeletonMap, count)
+		skeletonMapList = damaged.Make[SkeletonMap](mainR, count)
 		for i, skeletonMapOffset := range skeletonMapOffsets {
 			if _, err := mainR.Seek(int64(hdr.SkeletonMapListOffset+skeletonMapOffset), io.SeekStart); err != nil {
 				return nil, err
@@ -1202,14 +1212,14 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			if _, err := mainR.Seek(int64(hdr.SkeletonMapListOffset+skeletonMapOffset+matricesOffset), io.SeekStart); err != nil {
 				return nil, err
 			}
-			skeletonMapList[i].Matrices = make([][4][4]float32, skeletonMapList[i].Count)
+			skeletonMapList[i].Matrices = damaged.Make[[4][4]float32](mainR, skeletonMapList[i].Count)
 			if err := binary.Read(mainR, binary.LittleEndian, &skeletonMapList[i].Matrices); err != nil {
 				return nil, err
 			}
 			if _, err := mainR.Seek(int64(hdr.SkeletonMapListOffset+skeletonMapOffset+indicesOffset), io.SeekStart); err != nil {
 				return nil, err
 			}
-			skeletonMapList[i].BoneIndices = make([]uint32, skeletonMapList[i].Count)
+			skeletonMapList[i].BoneIndices = damaged.Make[uint32](mainR, skeletonMapList[i].Count)
 			if err := binary.Read(mainR, binary.LittleEndian, &skeletonMapList[i].BoneIndices); err != nil {
 				return nil, err
 			}
@@ -1220,13 +1230,13 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			if err := binary.Read(mainR, binary.LittleEndian, &remapListCount); err != nil {
 				return nil, err
 			}
-			var remapListItems []RemapItem = make([]RemapItem, remapListCount)
+			var remapListItems []RemapItem = damaged.Make[RemapItem](mainR, remapListCount)
 			if err := binary.Read(mainR, binary.LittleEndian, &remapListItems); err != nil {
 				return nil, err
 			}
-			skeletonMapList[i].RemapList = make([][]uint32, remapListCount)
+			skeletonMapList[i].RemapList = damaged.Make[[]uint32](mainR, remapListCount)
 			for j := range remapListItems {
-				skeletonMapList[i].RemapList[j] = make([]uint32, remapListItems[j].IndexCount)
+				skeletonMapList[i].RemapList[j] = damaged.Make[uint32](mainR, remapListItems[j].IndexCount)
 				if _, err := mainR.Seek(int64(hdr.SkeletonMapListOffset+skeletonMapOffset+remapOffset+remapListItems[j].IndexDataOffset), io.SeekStart); err != nil {
 					return nil, err
 				}
@@ -1250,31 +1260,31 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		if err := binary.Read(mainR, binary.LittleEndian, &jointListHdr); err != nil {
 			return nil, err
 		}
-		jointTransforms = make([]JointTransform, jointListHdr.NumJoints)
+		jointTransforms = damaged.Make[JointTransform](mainR, jointListHdr.NumJoints)
 		for i := range jointTransforms {
 			if err := binary.Read(mainR, binary.LittleEndian, &jointTransforms[i]); err != nil {
 				return nil, err
 			}
 		}
-		jointTransformMatrices = make([][4][4]float32, jointListHdr.NumJoints)
+		jointTransformMatrices = damaged.Make[[4][4]float32](mainR, jointListHdr.NumJoints)
 		for i := range jointTransformMatrices {
 			if err := binary.Read(mainR, binary.LittleEndian, &jointTransformMatrices[i]); err != nil {
 				return nil, err
 			}
 		}
-		jointMap = make([]JointMapEntry, jointListHdr.NumJoints)
+		jointMap = damaged.Make[JointMapEntry](mainR, jointListHdr.NumJoints)
 		for i := range jointMap {
 			if err := binary.Read(mainR, binary.LittleEndian, &jointMap[i]); err != nil {
 				return nil, err
 			}
 		}
-		nameHashes = make([]stingray.ThinHash, jointListHdr.NumJoints)
+		nameHashes = damaged.Make[stingray.ThinHash](mainR, jointListHdr.NumJoints)
 		for i := range nameHashes {
 			if err := binary.Read(mainR, binary.LittleEndian, &nameHashes[i]); err != nil {
 				return nil, err
 			}
 		}
-		bones = make([]Bone, jointListHdr.NumJoints)
+		bones = damaged.Make[Bone](mainR, jointListHdr.NumJoints)
 		for i := range bones {
 			bones[i].Index = uint32(i)
 			bones[i].ParentIndex = uint32(jointMap[i].Parent)
@@ -1302,7 +1312,7 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			return nil, err
 		}
 
-		lights = make([]Light, count)
+		lights = damaged.Make[Light](mainR, count)
 		if err := binary.Read(mainR, binary.LittleEndian, &lights); err != nil {
 			return nil, err
 		}
@@ -1317,13 +1327,13 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		if err := binary.Read(mainR, binary.LittleEndian, &count); err != nil {
 			return nil, err
 		}
-		meshLayoutOffsets := make([]uint32, count)
+		meshLayoutOffsets := damaged.Make[uint32](mainR, count)
 		for i := range meshLayoutOffsets {
 			if err := binary.Read(mainR, binary.LittleEndian, &meshLayoutOffsets[i]); err != nil {
 				return nil, err
 			}
 		}
-		meshLayouts = make([]MeshLayout, count)
+		meshLayouts = damaged.Make[MeshLayout](mainR, count)
 		for i := range meshLayouts {
 			offset := hdr.MeshLayoutListOffset + meshLayoutOffsets[i]
 			if _, err := mainR.Seek(int64(offset), io.SeekStart); err != nil {
@@ -1346,15 +1356,15 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		if err := binary.Read(mainR, binary.LittleEndian, &count); err != nil {
 			return nil, err
 		}
-		offsets := make([]uint32, count)
+		offsets := damaged.Make[uint32](mainR, count)
 		if err := binary.Read(mainR, binary.LittleEndian, &offsets); err != nil {
 			return nil, err
 		}
-		groupBones = make([]stingray.ThinHash, count)
+		groupBones = damaged.Make[stingray.ThinHash](mainR, count)
 		if err := binary.Read(mainR, binary.LittleEndian, &groupBones); err != nil {
 			return nil, err
 		}
-		meshInfos = make([]MeshInfo, 0, count)
+		meshInfos = make([]MeshInfo, 0, min(count, 1<<16))
 		for i := uint32(0); i < count; i++ {
 			offset := hdr.MeshInfoListOffset + offsets[i]
 			if _, err := mainR.Seek(int64(offset), io.SeekStart); err != nil {
@@ -1367,7 +1377,7 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			if _, err := mainR.Seek(int64(offset+hdr.MaterialOffset), io.SeekStart); err != nil {
 				return nil, err
 			}
-			materials := make([]stingray.ThinHash, hdr.NumMaterials)
+			materials := damaged.Make[stingray.ThinHash](mainR, hdr.NumMaterials)
 			for j := range materials {
 				if err := binary.Read(mainR, binary.LittleEndian, &materials[j]); err != nil {
 					return nil, err
@@ -1376,7 +1386,7 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			if _, err := mainR.Seek(int64(offset+hdr.GroupOffset), io.SeekStart); err != nil {
 				return nil, err
 			}
-			groups := make([]MeshGroup, hdr.NumGroups)
+			groups := damaged.Make[MeshGroup](mainR, hdr.NumGroups)
 			for j := range groups {
 				if err := binary.Read(mainR, binary.LittleEndian, &groups[j]); err != nil {
 					return nil, err
@@ -1399,13 +1409,13 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 		if err := binary.Read(mainR, binary.LittleEndian, &count); err != nil {
 			return nil, err
 		}
-		keys := make([]stingray.ThinHash, count)
+		keys := damaged.Make[stingray.ThinHash](mainR, count)
 		for i := range keys {
 			if err := binary.Read(mainR, binary.LittleEndian, &keys[i]); err != nil {
 				return nil, err
 			}
 		}
-		values := make([]stingray.Hash, count)
+		values := damaged.Make[stingray.Hash](mainR, count)
 		for i := range values {
 			if err := binary.Read(mainR, binary.LittleEndian, &values[i]); err != nil {
 				return nil, err
@@ -1468,21 +1478,21 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 			if _, err := mainR.Seek(int64(base+rawTerrain.QuadtreeOffset), io.SeekStart); err != nil {
 				return nil, err
 			}
-			quadtreeNodes := make([]QuadtreeNode, rawTerrain.QuadtreeNodeCount)
+			quadtreeNodes := damaged.Make[QuadtreeNode](mainR, rawTerrain.QuadtreeNodeCount)
 			if err := binary.Read(mainR, binary.LittleEndian, quadtreeNodes); err != nil {
 				return nil, err
 			}
 			if _, err := mainR.Seek(int64(base+rawTerrain.HeightmapOffset), io.SeekStart); err != nil {
 				return nil, err
 			}
-			heightmapData := make([]uint8, rawTerrain.HeightmapBytes)
+			heightmapData := damaged.Make[uint8](mainR, rawTerrain.HeightmapBytes)
 			if err := binary.Read(mainR, binary.LittleEndian, heightmapData); err != nil {
 				return nil, err
 			}
 			if _, err := mainR.Seek(int64(base+rawTerrain.TexturesOffset), io.SeekStart); err != nil {
 				return nil, err
 			}
-			textures := make([]TerrainTexture, rawTerrain.TexturesCount)
+			textures := damaged.Make[TerrainTexture](mainR, rawTerrain.TexturesCount)
 			if err := binary.Read(mainR, binary.LittleEndian, textures); err != nil {
 				return nil, err
 			}
@@ -1527,7 +1537,8 @@ func LoadInfo(mainR io.ReadSeeker) (*Info, error) {
 
 // idsToLoad contains the mesh IDs (=indices) of the meshes which should be loaded.
 // To load all meshes, pass a slice with value {0,1,...,info.NumMeshes-1}.
-func LoadMeshes(gpuR io.ReadSeeker, unitInfo *Info, meshInfos []MeshInfo, meshLayouts []MeshLayout, boneMap map[stingray.ThinHash]uint8, idsToLoad []uint32) (map[uint32]Mesh, error) {
+func LoadMeshes(gpuR io.ReadSeeker, unitInfo *Info, meshInfos []MeshInfo, meshLayouts []MeshLayout, boneMap map[stingray.ThinHash]uint8, idsToLoad []uint32) (_ map[uint32]Mesh, err error) {
+	defer damaged.Recover(&err)
 	meshes := make(map[uint32]Mesh)
 	for _, id := range idsToLoad {
 		if _, ok := meshes[id]; ok {

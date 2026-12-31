@@ -84,6 +84,8 @@ type Index struct {
 	dd    *stingray.DataDir
 	names map[uint32]string
 	meta  map[uint32]inspect.WwiseMetaRow
+
+	sources *sourceScan // FORK.md 267
 }
 
 func (ix *Index) load(dd *stingray.DataDir, thinNames map[stingray.ThinHash]string) {
@@ -129,15 +131,34 @@ func (ix *Index) load(dd *stingray.DataDir, thinNames map[stingray.ThinHash]stri
 	}
 }
 
-// BankEvents lists, for the sounds of a wwise_bank file, the events that play them. The keys
-// are the ids [stingray_wwise.BnkGetAllReferencedStreamData] gives the sounds: the source id,
-// or the id of the bank's Sound object.
-func (ix *Index) BankEvents(dd *stingray.DataDir, thinNames map[stingray.ThinHash]string, bank []byte) (map[uint32][]Event, error) {
+func readHirc(bank []byte) (*wwise.Hirc, error) {
 	raw, err := stingray_wwise.OpenRawBnk(bytes.NewReader(bank))
 	if err != nil {
 		return nil, err
 	}
-	h, err := wwise.ReadHirc(raw, &stingray_wwise.BkhdKey)
+	return wwise.ReadHirc(raw, &stingray_wwise.BkhdKey)
+}
+
+// event tells what is known about an event. ix.mu is held and the index loaded.
+func (ix *Index) event(id uint32) Event {
+	ev := Event{ID: id, Name: ix.names[id]}
+	if r, ok := ix.meta[id]; ok {
+		ev.Info = &r
+	}
+	return ev
+}
+
+func sortEvents(evs []Event) {
+	slices.SortFunc(evs, func(a, b Event) int {
+		return cmp.Or(cmp.Compare(a.Label(), b.Label()), cmp.Compare(a.ID, b.ID))
+	})
+}
+
+// BankEvents lists, for the sounds of a wwise_bank file, the events that play them. The keys
+// are the ids [stingray_wwise.BnkGetAllReferencedStreamData] gives the sounds: the source id,
+// or the id of the bank's Sound object.
+func (ix *Index) BankEvents(dd *stingray.DataDir, thinNames map[stingray.ThinHash]string, bank []byte) (map[uint32][]Event, error) {
+	h, err := readHirc(bank)
 	if err != nil {
 		return nil, err
 	}
@@ -147,19 +168,14 @@ func (ix *Index) BankEvents(dd *stingray.DataDir, thinNames map[stingray.ThinHas
 
 	bySource := map[uint32][]Event{}
 	for id, sources := range h.EventSources() {
-		ev := Event{ID: id, Name: ix.names[id]}
-		if r, ok := ix.meta[id]; ok {
-			ev.Info = &r
-		}
+		ev := ix.event(id)
 		slices.Sort(sources)
 		for _, s := range slices.Compact(sources) {
 			bySource[s] = append(bySource[s], ev)
 		}
 	}
 	for _, evs := range bySource {
-		slices.SortFunc(evs, func(a, b Event) int {
-			return cmp.Or(cmp.Compare(a.Label(), b.Label()), cmp.Compare(a.ID, b.ID))
-		})
+		sortEvents(evs)
 	}
 	for _, e := range h.Entries {
 		if e.Type != wwise.BnkHircObjectSound {

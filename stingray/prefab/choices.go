@@ -7,6 +7,7 @@ package prefab
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -116,7 +117,7 @@ func (p *Prefab) loadChoices(r io.ReadSeeker, base int64, hdr Header) error {
 	if err := binary.Read(r, binary.LittleEndian, &count); err != nil || count > maxItems {
 		return fmt.Errorf("prefab material swaps: %v sets, %v", count, err)
 	}
-	offsets := make([]uint32, count)
+	offsets := damaged.Make[uint32](r, count)
 	if err := binary.Read(r, binary.LittleEndian, offsets); err != nil {
 		return err
 	}

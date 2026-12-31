@@ -1319,11 +1319,24 @@ Then upstream master was merged in, and on top of that:
     mesh's vertex colours. The game keeps masks there, often all zero: balcony plants came out black and two
     kinds of flag invisible. They are now called `_MASKS` in every format; the Blender importer names them
     `Color` again for the snow material.
-264. **Game tables read with the right entry size** (upstream bug): ten component structs were a few bytes
-    shorter than the game's type library says, and they are read as one array, so every entry after the
-    first was read shifted. Visible in the Kit Assembler: the oil rig's extra tank sat 3 m too high. Five
-    more (avatar, beam weapon, explosive, projectile weapon, weapon data) and the interact zones have
-    changed inside and still do not fit; nothing in Filediver shows them.
+264. **Damaged files no longer eat the memory**: the readers of units, geometry groups, bones, levels, prefabs, plants,
+    state machines, animations, entities, materials, shading environments, packages, texts and archives believed
+    every number in a file. One broken number could ask for tens of gigabytes and end Filediver. A list that would
+    be longer than the file itself is now refused with a message (package `stingray/damaged`), and a broken file
+    gives an error where it crashed. 40,000 randomly damaged files: no crash, 19 MB at most (before: out of memory).
+265. **Cloths as .obj**: exporting a `.cloth` also writes `.cloth.obj` with every simulated cloth in it (near, far, with a
+    backpack), to be opened in Blender. Points that hang on the body are red (vertex colours).
+266. **Armour tiles with capes**: the Model Grid's Armour tab has "With capes" and "From behind". The cape has the
+    colours picked in the Kit Assembler, or the set's own.
+267. **Who plays a sound file**: a single `wwise_stream` now shows, as banks do (238), which events play it, how far it is heard
+    and how long it lasts, and the sound banks they are in. The first one you open reads all sound banks of the build in
+    the background, which takes a few seconds or more. In the build of 2026-12-10, 16,114 of 17,008 sound files have an answer.
+268. **Paths and triggers in levels**: the splines (curves things move along; 270 levels have some) and trigger boxes
+    (one level has one) of Helldivers 2 levels are read. "Show paths and triggers" in the Level view window draws them; .json
+    exports list them, and models carry them for the Blender importer, which puts them in hidden collections.
+269. **Coloured houses in .glb levels**: the game picks a house's colours by where it stands (east + north, all sets of its
+    colour table once every 150 metres). Exports with plain pictures always took the first set, so all houses were
+    grey. Now they match the preview and .blend. A house that stands in several places is in the file once per colour set.
 270. **Clear coat, rainbow sheen and fuzz on armour in the Preview** (`lut.frag`, `lighting.frag`): helmet
     visors get the glossy layer the armour table describes (amount, roughness and fine bumps of their own;
     those bumps were mixed into the paint before), painted plates the thin blue-white sheen seen in the
@@ -1375,6 +1388,11 @@ Then upstream master was merged in, and on top of that:
     that leave out faces with negative UVs (mirrored parts were painted over). Kept ours: the lighting, the
     glow picture of bakes, the packed and planet materials in the Preview, emission strength in glTF (upstream turns
     values below 1 upside down). A build without the planet model gets the flat square, as before.
+282. **Game tables read with the right entry size** (upstream bug): ten component structs were a few bytes
+    shorter than the game's type library says, and they are read as one array, so every entry after the
+    first was read shifted. Visible in the Kit Assembler: the oil rig's extra tank sat 3 m too high. Five
+    more (avatar, beam weapon, explosive, projectile weapon, weapon data) and the interact zones have
+    changed inside and still do not fit; nothing in Filediver shows them.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

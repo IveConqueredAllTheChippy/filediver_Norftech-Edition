@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/gob"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -169,7 +170,7 @@ func parseMetadataEntry(r io.ReadSeeker) (*MetadataEntry, error) {
 		return nil, err
 	}
 
-	variableNames := make([]stingray.ThinHash, hashCount)
+	variableNames := damaged.Make[stingray.ThinHash](r, hashCount)
 	if err = binary.Read(r, binary.LittleEndian, variableNames); err != nil {
 		return nil, err
 	}
@@ -196,7 +197,7 @@ func parseMetadataEntry(r io.ReadSeeker) (*MetadataEntry, error) {
 		if err = binary.Read(r, binary.LittleEndian, &length); err != nil {
 			return nil, err
 		}
-		strData := make([]byte, length)
+		strData := damaged.Make[byte](r, length)
 		if _, err = r.Read(strData); err != nil {
 			return nil, err
 		}
@@ -249,10 +250,15 @@ type RawLevel struct {
 	DataCount                      uint32
 	BackgroundUnitCount            uint32 // fork (FORK.md 150): the last units of the list
 	MetadataOffset                 uint32
-	UnkOffsets01                   [13]uint32
+	UnkOffsets01                   [6]uint32
+	TriggerBoxCount                uint32 // fork (FORK.md 268)
+	TriggerBoxOffset               uint32
+	UnkOffsets07                   [5]uint32
 	ParticleCount                  uint32
 	ParticleOffset                 uint32
-	UnkOffsets02                   [7]uint32
+	SplineCount                    uint32 // fork (FORK.md 268)
+	SplineOffset                   uint32
+	UnkOffsets02                   [5]uint32
 	PrefabCount                    uint32
 	PrefabOffset                   uint32
 	EmbeddedPrefabsCount           uint32
@@ -300,16 +306,19 @@ type Level struct {
 	UnkHashIndexRange5           []HashIndexRange
 	Layers                       []Layer // fork (FORK.md 150)
 	NestedLevels                 []NestedLevel
-	BackgroundUnits              int    // fork (FORK.md 150): how many of the last units are background
-	Extra                        *Extra // fork (FORK.md 251), nil for Helldivers 2
+	BackgroundUnits              int      // fork (FORK.md 150): how many of the last units are background
+	Extra                        *Extra   // fork (FORK.md 251), nil for Helldivers 2
+	Splines                      []Spline // fork (FORK.md 268)
+	TriggerBoxes                 []TriggerBox
 }
 
-func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (*Level, error) {
+func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (_ *Level, err error) {
+	defer damaged.Recover(&err)
 	var raw RawLevel
 	if err := binary.Read(r, binary.LittleEndian, &raw); err != nil {
 		return nil, fmt.Errorf("read raw level: %v", err)
 	}
-	units := make([]Unit, raw.UnitCount)
+	units := damaged.Make[Unit](r, raw.UnitCount)
 	if err := binary.Read(r, binary.LittleEndian, units); err != nil {
 		return nil, fmt.Errorf("read units: %v", err)
 	}
@@ -317,7 +326,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 	if _, err := r.Seek(int64(raw.MetadataOffset), io.SeekStart); err != nil {
 		return nil, fmt.Errorf("seek metadata offset values: %v", err)
 	}
-	metadataOffsets := make([]uint32, raw.DataCount)
+	metadataOffsets := damaged.Make[uint32](r, raw.DataCount)
 	if err := binary.Read(r, binary.LittleEndian, metadataOffsets); err != nil {
 		return nil, fmt.Errorf("read metadata offsets: %v", err)
 	}
@@ -343,7 +352,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		}
 	}
 
-	prefabs := make([]Prefab, raw.PrefabCount)
+	prefabs := damaged.Make[Prefab](r, raw.PrefabCount)
 	if _, err := r.Seek(int64(raw.PrefabOffset), io.SeekStart); err != nil {
 		return nil, fmt.Errorf("seek prefab offset: %v", err)
 	}
@@ -372,7 +381,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 			if err := binary.Read(r, binary.LittleEndian, &layersCount); err != nil {
 				return nil, fmt.Errorf("read speedtree: %v", err)
 			}
-			layers := make([]HashIndexRange, layersCount)
+			layers := damaged.Make[HashIndexRange](r, layersCount)
 			if err := binary.Read(r, binary.LittleEndian, layers); err != nil {
 				return nil, fmt.Errorf("read speedtree: %v", err)
 			}
@@ -381,7 +390,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 			if err := binary.Read(r, binary.LittleEndian, &transformCount); err != nil {
 				return nil, fmt.Errorf("read speedtree: %v", err)
 			}
-			transforms := make([]SpeedtreeTransform, transformCount)
+			transforms := damaged.Make[SpeedtreeTransform](r, transformCount)
 			if err := binary.Read(r, binary.LittleEndian, transforms); err != nil {
 				return nil, fmt.Errorf("read speedtree transforms: %v", err)
 			}
@@ -423,7 +432,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 			if err := binary.Read(r, binary.LittleEndian, &count); err != nil {
 				return nil, fmt.Errorf("read material override count: %v", err)
 			}
-			materials := make([]Material, count)
+			materials := damaged.Make[Material](r, count)
 			if err := binary.Read(r, binary.LittleEndian, materials); err != nil {
 				return nil, fmt.Errorf("read material overrides: %v", err)
 			}
@@ -440,7 +449,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		if _, err := r.Seek(int64(raw.EmbeddedPrefabTransformsOffset), io.SeekStart); err != nil {
 			return nil, err
 		}
-		embeddedPrefabOffsets := make([]uint32, raw.EmbeddedPrefabsCount)
+		embeddedPrefabOffsets := damaged.Make[uint32](r, raw.EmbeddedPrefabsCount)
 		if err := binary.Read(r, binary.LittleEndian, embeddedPrefabOffsets); err != nil {
 			return nil, err
 		}
@@ -464,6 +473,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		if _, err := r.Seek(int64(raw.EmbeddedPrefabsOffset), io.SeekStart); err != nil {
 			return nil, err
 		}
+		damaged.Check(r, uint64(raw.EmbeddedPrefabsCount), 8)
 		pairs := make([]struct {
 			Offset uint32
 			Size   uint32
@@ -490,7 +500,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		}
 	}
 
-	particles := make([]Particle, raw.ParticleCount)
+	particles := damaged.Make[Particle](r, raw.ParticleCount)
 	if raw.ParticleCount != 0 {
 		if _, err := r.Seek(int64(raw.ParticleOffset), io.SeekStart); err != nil {
 			return nil, err
@@ -568,7 +578,7 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 	if raw.NestedLevelCount > maxNestedLevels {
 		return nil, fmt.Errorf("nested level count too big: %v", raw.NestedLevelCount)
 	}
-	nestedLevels := make([]NestedLevel, raw.NestedLevelCount)
+	nestedLevels := damaged.Make[NestedLevel](r, raw.NestedLevelCount)
 	if raw.NestedLevelCount != 0 {
 		if _, err := r.Seek(int64(raw.NestedLevelOffset), io.SeekStart); err != nil {
 			return nil, fmt.Errorf("seek nested levels: %v", err)
@@ -579,6 +589,15 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 	}
 
 	layers, err := readLayers(r, raw.LayerTableOffset)
+	if err != nil {
+		return nil, err
+	}
+
+	splines, err := readSplines(r, raw.SplineCount, raw.SplineOffset)
+	if err != nil {
+		return nil, err
+	}
+	triggerBoxes, err := readTriggerBoxes(r, raw.TriggerBoxCount, raw.TriggerBoxOffset)
 	if err != nil {
 		return nil, err
 	}
@@ -595,6 +614,8 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 
 	return &Level{
 		Extra:                        extra,
+		Splines:                      splines,
+		TriggerBoxes:                 triggerBoxes,
 		Name:                         raw.Name,
 		Metadata:                     metadata,
 		Prefabs:                      prefabs,

@@ -119,6 +119,17 @@ func (t *UnitThumbnails) KitTile(id stingray.Hash, kitType datalib.Customization
 	return t.RenderKit(uint32(id.Value), w, h, 2, yaw, pitch, false)
 }
 
+// CapedKitTile renders an armour kit (a KitTileID) as KitTile does, with its cape on (FORK.md
+// 266), in the colours of that cape kit (0: the set's own).
+func (t *UnitThumbnails) CapedKitTile(id stingray.Hash, capeKit uint32, behind bool) (*image.NRGBA, error) {
+	size := int(t.renderSize)
+	yaw, pitch := float32(math.Pi+0.45), float32(-0.08)
+	if behind {
+		yaw, pitch = 0.4, -0.05
+	}
+	return t.RenderAssembly([]uint32{uint32(id.Value)}, capeKit, size*2/3, size, 2, yaw, pitch, false)
+}
+
 // AssemblyTile is a TileLoad loader for an assembly (Kit Assembler mounted parts).
 func AssemblyTile(id stingray.Hash, name string, parts []AssemblyPart, skin *datalib.UnitSkinOverride) func(pv *UnitPreviewState) error {
 	return func(pv *UnitPreviewState) error {

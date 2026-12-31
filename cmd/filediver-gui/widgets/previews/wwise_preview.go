@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -36,9 +37,12 @@ type wwiseStream struct {
 type loadableWwiseStream struct {
 	title  string
 	events []soundinfo.Event // that play this sound (FORK.md 238)
-	start  func()            // set until loading starts, for sounds only loaded when played
-	loaded atomic.Bool
-	cancel atomic.Bool
+	banks  []string          // names of the banks these are in, for single sound files (FORK.md 267)
+	// set until it is known what plays a single sound file
+	findSource func() (events []soundinfo.Event, banks []string, ok bool)
+	start      func() // set until loading starts, for sounds only loaded when played
+	loaded     atomic.Bool
+	cancel     atomic.Bool
 	*wwiseStream
 }
 
@@ -281,6 +285,38 @@ func (pv *WwisePreview) SetLastStreamEvents(events []soundinfo.Event) {
 	}
 }
 
+// SetLastStreamSource gives the stream loaded last a function that finds what plays it; it is
+// asked until it knows (FORK.md 267).
+func (pv *WwisePreview) SetLastStreamSource(find func() (events []soundinfo.Event, banks []string, ok bool)) {
+	if n := len(pv.streams); n > 0 {
+		pv.streams[n-1].findSource = find
+	}
+}
+
+// drawSource draws what plays a single sound file, once it is known.
+func (s *loadableWwiseStream) drawSource() {
+	if s.findSource != nil {
+		events, banks, ok := s.findSource()
+		if !ok {
+			imgui.TextDisabled("Looking up what plays it...")
+			return
+		}
+		s.events, s.banks, s.findSource = events, banks, nil
+	}
+	drawSoundEvents(s.events)
+	if len(s.banks) == 0 {
+		return
+	}
+	imgui.PushTextWrapPos()
+	label := "in " + s.banks[0]
+	if n := len(s.banks) - 1; n > 0 {
+		label += fmt.Sprintf(" and %d more", n)
+	}
+	imgui.TextDisabled(label)
+	imgui.PopTextWrapPos()
+	imgui.SetItemTooltip("Sound banks that play it:\n" + strings.Join(s.banks[:min(len(s.banks), 40)], "\n"))
+}
+
 // drawSoundEvents lists the events that play a sound under its name.
 func drawSoundEvents(events []soundinfo.Event) {
 	const shown = 3
@@ -383,7 +419,7 @@ func (pv *WwisePreview) Draw(name string) {
 				imgui.PushIDInt(int32(i))
 				imgui.TableNextColumn()
 				imutils.CopyableTextf("%v", stream.title)
-				drawSoundEvents(stream.events)
+				stream.drawSource()
 				imgui.TableNextColumn()
 				if stream.loaded.Load() {
 					if stream.err == nil {

@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/xml"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 	"strconv"
 )
@@ -160,12 +161,13 @@ func (x XAML) MarshalText() ([]byte, error) {
 	return x.Data, nil
 }
 
-func LoadXAML(r io.Reader) (*XAML, error) {
+func LoadXAML(r io.Reader) (_ *XAML, err error) {
+	defer damaged.Recover(&err)
 	var hdr Header
 	if err := binary.Read(r, binary.LittleEndian, &hdr); err != nil {
 		return nil, err
 	}
-	data := make([]byte, hdr.Size)
+	data := damaged.Make[byte](r, hdr.Size)
 	if err := binary.Read(r, binary.LittleEndian, data); err != nil {
 		return nil, err
 	}

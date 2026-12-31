@@ -2,6 +2,7 @@ package prefab
 
 import (
 	"encoding/binary"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/go-gl/mathgl/mgl32"
@@ -56,7 +57,8 @@ type Prefab struct {
 	Swaps         map[int]map[stingray.ThinHash]stingray.Hash // by unit: material slot, material
 }
 
-func Load(r io.ReadSeeker) (*Prefab, error) {
+func Load(r io.ReadSeeker) (_ *Prefab, err error) {
+	defer damaged.Recover(&err)
 	base, err := r.Seek(0, io.SeekCurrent)
 	if err != nil {
 		return nil, err
@@ -74,11 +76,11 @@ func Load(r io.ReadSeeker) (*Prefab, error) {
 			return nil, err
 		}
 	}
-	offsets := make([]uint32, length)
+	offsets := damaged.Make[uint32](r, length)
 	if err := binary.Read(r, binary.LittleEndian, &offsets); err != nil {
 		return nil, err
 	}
-	units := make([]Unit, 0, length)
+	units := make([]Unit, 0, min(length, 1<<16))
 	for _, offset := range offsets {
 		if _, err := r.Seek(base+int64(hdr.UnitListOffset+offset), io.SeekStart); err != nil {
 			return nil, err
@@ -99,7 +101,7 @@ func Load(r io.ReadSeeker) (*Prefab, error) {
 			return nil, err
 		}
 	}
-	prefabs := make([]NestedPrefab, prefabsLength)
+	prefabs := damaged.Make[NestedPrefab](r, prefabsLength)
 	if err := binary.Read(r, binary.LittleEndian, prefabs); err != nil {
 		return nil, err
 	}

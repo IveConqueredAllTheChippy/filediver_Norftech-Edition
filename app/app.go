@@ -997,8 +997,10 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 		case "havok_physics_properties": // fork (FORK.md 215)
 			extr = extr_gamedata.Both(extr_gamedata.Tables(typ, getSourceExtractFunc(extrCfg, typ), false),
 				extr_gamedata.Havok(typ, getSourceExtractFunc(extrCfg, typ)))
-		case "havok_ai_properties", "ik_skeleton", "cloth":
+		case "havok_ai_properties", "ik_skeleton":
 			extr = extr_gamedata.Havok(typ, getSourceExtractFunc(extrCfg, typ))
+		case "cloth": // fork (FORK.md 265)
+			extr = extr_gamedata.Both(extr_gamedata.ClothOBJ, extr_gamedata.Havok(typ, getSourceExtractFunc(extrCfg, typ)))
 		case "config", "render_config": // fork (FORK.md 102)
 			extr = extr_inspect.ExtractConfigJSON(typ)
 		case "mouse_cursor":

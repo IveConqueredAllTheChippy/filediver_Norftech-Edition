@@ -3,6 +3,7 @@ package entity
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 	"reflect"
 
@@ -323,13 +324,14 @@ func (e Entity) MarshalBinary() ([]byte, error) {
 	return output, nil
 }
 
-func LoadEntity(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (*Entity, error) {
+func LoadEntity(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (_ *Entity, err error) {
+	defer damaged.Recover(&err)
 	var header Header
 	if err := binary.Read(r, binary.LittleEndian, &header); err != nil {
 		return nil, fmt.Errorf("reading header: %v", err)
 	}
 
-	unkInts := make([]int32, header.SignedIntsCount)
+	unkInts := damaged.Make[int32](r, header.SignedIntsCount)
 	if err := binary.Read(r, binary.LittleEndian, unkInts); err != nil {
 		return nil, fmt.Errorf("reading unk ints: %v", err)
 	}
@@ -342,7 +344,7 @@ func LoadEntity(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnv
 			return nil, fmt.Errorf("reading info: %v", err)
 		}
 
-		componentPadding := make([]uint32, info.NumComponents)
+		componentPadding := damaged.Make[uint32](r, info.NumComponents)
 		if err := binary.Read(r, binary.LittleEndian, componentPadding); err != nil {
 			return nil, fmt.Errorf("reading componentPadding: %v", err)
 		}
@@ -361,7 +363,7 @@ func LoadEntity(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnv
 					return nil, fmt.Errorf("reading component category count: %v", err)
 				}
 
-				categoryNames := make([]stingray.ThinHash, categoryCount)
+				categoryNames := damaged.Make[stingray.ThinHash](r, categoryCount)
 				if err := binary.Read(r, binary.LittleEndian, categoryNames); err != nil {
 					return nil, fmt.Errorf("reading component category names: %v", err)
 				}
@@ -376,12 +378,12 @@ func LoadEntity(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnv
 					return nil, fmt.Errorf("reading raw component data: %v", err)
 				}
 
-				settingsNames := make([]stingray.ThinHash, data.SettingsCount)
+				settingsNames := damaged.Make[stingray.ThinHash](r, data.SettingsCount)
 				if err := binary.Read(r, binary.LittleEndian, settingsNames); err != nil {
 					return nil, fmt.Errorf("reading component settings names: %v", err)
 				}
 
-				settingsData := make([]rawSettingData, data.SettingsCount)
+				settingsData := damaged.Make[rawSettingData](r, data.SettingsCount)
 				if err := binary.Read(r, binary.LittleEndian, settingsData); err != nil {
 					return nil, fmt.Errorf("reading component raw settings data: %v", err)
 				}
@@ -495,7 +497,7 @@ func LoadEntity(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnv
 					UnkInts:  unkInts,
 				})
 			case InfoTypeString:
-				unkString := make([]byte, info.Size-uint32(binary.Size(info))-uint32(binary.Size(componentThinHashes))-uint32(binary.Size(componentPadding)))
+				unkString := damaged.Make[byte](r, info.Size-uint32(binary.Size(info))-uint32(binary.Size(componentThinHashes))-uint32(binary.Size(componentPadding)))
 				if _, err := r.Read(unkString); err != nil {
 					return nil, fmt.Errorf("reading component unknown string: %v", err)
 				}

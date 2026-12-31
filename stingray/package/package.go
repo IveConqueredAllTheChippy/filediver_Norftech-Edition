@@ -2,6 +2,7 @@ package stingray_package
 
 import (
 	"encoding/binary"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/xypwn/filediver/stingray"
@@ -24,12 +25,13 @@ type Package struct {
 	Items []Item
 }
 
-func LoadPackage(r io.Reader) (*Package, error) {
+func LoadPackage(r io.Reader) (_ *Package, err error) {
+	defer damaged.Recover(&err)
 	header := Header{}
 	if err := binary.Read(r, binary.LittleEndian, &header); err != nil {
 		return nil, err
 	}
-	items := make([]Item, header.FileCount)
+	items := damaged.Make[Item](r, header.FileCount)
 	if err := binary.Read(r, binary.LittleEndian, items); err != nil {
 		return nil, err
 	}
