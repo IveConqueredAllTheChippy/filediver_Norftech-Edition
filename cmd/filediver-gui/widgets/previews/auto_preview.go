@@ -321,15 +321,28 @@ func (pv *AutoPreview) LoadFile(ctx context.Context, fileID stingray.FileID, max
 			return
 		}
 		pv.previews.audio.Title = fileID.Name.String()
+		var sourceID uint32
 		if name, ok := pv.hashes[fileID.Name]; ok {
 			// Streams are named <bank dir>/<source id>: label a video's sound (FORK.md item 88).
 			if id, err := strconv.ParseUint(path.Base(name), 10, 32); err == nil {
+				sourceID = uint32(id)
 				if label, ok := videosound.SourceLabel(uint32(id)); ok {
 					pv.previews.audio.Title += " - " + label
 				}
 			}
 		}
 		pv.previews.audio.LoadStream(fileID.Name.String(), data[stingray.DataStream], nil, true)
+		if sourceID != 0 && pv.DataDir != nil { // FORK.md 267
+			dd := pv.DataDir()
+			pv.previews.audio.SetLastStreamSource(func() ([]soundinfo.Event, []string, bool) {
+				src, ok := pv.soundInfo.Source(dd, pv.thinhashes, sourceID)
+				var banks []string
+				for _, b := range src.Banks {
+					banks = append(banks, pv.lookupHash(b))
+				}
+				return src.Events, banks, ok
+			})
+		}
 	case stingray.Sum("wwise_bank"):
 		pv.previews.audio.ClearStreams()
 		pv.activeType = AutoPreviewAudio
