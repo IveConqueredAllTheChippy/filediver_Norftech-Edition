@@ -40,8 +40,8 @@ func TestHeightAt(t *testing.T) {
 }
 
 func TestMeshUses(t *testing.T) {
-	names := []string{"g_body", "g_body_LOD1", "g_wreck", "g_shadow", "g_occluder", "g_volume", "g_body_LOD3", "g_hidden"}
-	flags := []MeshHeaderType{1 | 2, 1 | 2, 1 | 2, 2, MeshFlagOccluder, MeshFlagVolume, 1, 1}
+	names := []string{"g_body", "g_body_LOD1", "g_wreck", "g_shadow", "g_trample", "g_volume", "g_body_LOD3", "g_hidden"}
+	flags := []MeshHeaderType{1 | 2, 1 | 2, 1 | 2, 2, MeshFlagTrample, MeshFlagVolume, 1, 1}
 	info := &Info{HiddenAtSpawn: make([]bool, len(names))}
 	byHash := map[stingray.ThinHash]string{}
 	for i, name := range names {
@@ -56,7 +56,7 @@ func TestMeshUses(t *testing.T) {
 	near.Detail.Max, far.Detail.Max = 2, 1
 	info.LODGroups = []LODGroup{{Entries: []LODEntry{far, near}}}
 	want := []MeshUse{{MeshVisual, false}, {MeshVisual, true}, {MeshDestroyed, false}, {MeshShadow, false},
-		{MeshOccluder, false}, {MeshHelper, false}, {MeshVisual, true}, {MeshDestroyed, false}}
+		{MeshTrample, false}, {MeshHelper, false}, {MeshVisual, true}, {MeshDestroyed, false}}
 	for i, got := range info.MeshUses(func(h stingray.ThinHash) string { return byHash[h] }) {
 		if got != want[i] {
 			t.Errorf("%v: %v, want %v", names[i], got, want[i])

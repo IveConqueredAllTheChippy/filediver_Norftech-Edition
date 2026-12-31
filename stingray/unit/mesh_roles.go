@@ -14,10 +14,10 @@ import (
 // Bits of a mesh header's flags (MeshHeader.MeshType). fork (FORK.md 151): worked out from
 // the meshes' names, checked on every unit of the test levels.
 const (
-	MeshFlagVisible  MeshHeaderType = 0x001 // drawn in the picture
-	MeshFlagShadow   MeshHeaderType = 0x002 // casts a shadow; without MeshFlagVisible: only that
-	MeshFlagVolume   MeshHeaderType = 0x004 // boxes around things (trigger and avoidance volumes, fog, the sky dome)
-	MeshFlagOccluder MeshHeaderType = 0x100 // hides what is behind it from the renderer
+	MeshFlagVisible MeshHeaderType = 0x001 // drawn in the picture
+	MeshFlagShadow  MeshHeaderType = 0x002 // casts a shadow; without MeshFlagVisible: only that
+	MeshFlagVolume  MeshHeaderType = 0x004 // boxes around things (trigger and avoidance volumes, fog, the sky dome)
+	MeshFlagTrample MeshHeaderType = 0x100 // tramples grass and snow and stirs the wind (from the 2023 engine)
 )
 
 // MeshRole is what a mesh of a unit is for.
@@ -27,7 +27,7 @@ const (
 	MeshVisual    MeshRole = iota // the intact thing
 	MeshDestroyed                 // the wreck and its pieces, hidden until the thing breaks
 	MeshShadow                    // only casts a shadow
-	MeshOccluder                  // only hides things from the renderer
+	MeshTrample                   // only tramples grass and stirs the wind
 	MeshHelper                    // neither drawn nor casting a shadow
 )
 
@@ -39,8 +39,8 @@ func (r MeshRole) String() string {
 		return "destroyed"
 	case MeshShadow:
 		return "shadow"
-	case MeshOccluder:
-		return "occluder"
+	case MeshTrample:
+		return "trample"
 	default:
 		return "helper"
 	}
@@ -149,8 +149,8 @@ func (info *Info) MeshUses(name func(stingray.ThinHash) string) []MeshUse {
 			uses[i].Role = MeshVisual
 		case flags&MeshFlagShadow != 0:
 			uses[i].Role = MeshShadow
-		case flags&MeshFlagOccluder != 0:
-			uses[i].Role = MeshOccluder
+		case flags&MeshFlagTrample != 0:
+			uses[i].Role = MeshTrample
 		default:
 			uses[i].Role = MeshHelper
 		}

@@ -25,7 +25,7 @@ func inScene(ctx *extractor.Context) bool {
 }
 
 // pickMeshes leaves out the meshes that are not for looking at: far-away versions, shadow
-// and occluder shapes, trigger boxes, and leftovers in the geometry file that the unit does
+// and grass-trampling shapes, trigger boxes, and leftovers in the geometry file that the unit does
 // not list. The wreck of a thing is left out too, or exported instead of the intact thing if the
 // config says so; the .blend of a single unit has both, the wreck hidden. With "include LODs" everything stays.
 //

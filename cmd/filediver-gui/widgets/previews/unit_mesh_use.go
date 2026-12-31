@@ -56,7 +56,7 @@ func meshObjectName(h stingray.ThinHash, lookupThinHash func(stingray.ThinHash) 
 }
 
 // pickMeshesByUse picks the near version of every mesh that is ever drawn, and of the shadow
-// and occluder meshes (hidden, but there to be switched on). It returns nil when the unit
+// and grass-trampling meshes (hidden, but there to be switched on). It returns nil when the unit
 // does not say what its meshes are for, or when nothing would show: the name rules are used
 // then.
 func pickMeshesByUse(info *unit.Info, meshInfos []unit.MeshInfo, lookupThinHash func(stingray.ThinHash) string) (picks map[string]int, shownDefault map[string]bool) {

@@ -37,7 +37,7 @@ offers the Blender helper scripts that belong to it.
   - Helper scripts
 	- Download [scripts_dist](#helper-scripts-scripts_dist)
 	- Place the `hd2_accurate_blender_importer` folder in `scripts-dist-windows.zip/scripts_dist` into the `filediver-scripts` directory you just created
-	- Create a new text file called `filediver-scripts_version` (NO EXTENSION). Edit the file with notepad, type in the version it came from (`v0.7.74-hd2tools.43`) and hit save.
+	- Create a new text file called `filediver-scripts_version` (NO EXTENSION). Edit the file with notepad, type in the version it came from (`v0.7.74-hd2tools.44`) and hit save.
 </details>
 
 ### Name guesser add-on (optional)
@@ -63,8 +63,8 @@ See [usage](#usage).
 ### Helper scripts (scripts_dist)
 Needed to export straight to .blend. The fork has its own since v43, because upstream's can't open levels
 (about 400 MB to download, Blender's own engine is inside):
-- [Windows (64-bit)](https://github.com/IveConqueredAllTheChippy/filediver_Norftech-Edition/releases/download/v0.7.74-hd2tools.43/scripts-dist-windows.zip)
-- [Linux (64-bit)](https://github.com/IveConqueredAllTheChippy/filediver_Norftech-Edition/releases/download/v0.7.74-hd2tools.43/scripts-dist-linux.tar.xz)
+- [Windows (64-bit)](https://github.com/IveConqueredAllTheChippy/filediver_Norftech-Edition/releases/download/v0.7.74-hd2tools.44/scripts-dist-windows.zip)
+- [Linux (64-bit)](https://github.com/IveConqueredAllTheChippy/filediver_Norftech-Edition/releases/download/v0.7.74-hd2tools.44/scripts-dist-linux.tar.xz)
 
 **CLI Only: Extract the helper scripts archive into the `filediver` folder (the same folder containing the executable, e.g. `filediver.exe`).**
 
@@ -229,6 +229,14 @@ anti-cheat.
   the Bile Titan's area attacks no longer tear its body.
 - Clips of the release-day builds play on the right bones too (the resupply and support weapon pods);
   `cmd/tools/legacyanim` checks a build's units for the two causes.
+
+### Sample Mission (Tools menu)
+- Makes a mission map from the game's own recipe for any planet: countryside, Super Earth city, Automaton megafactory
+  or Super Earth colony, with or without a fight, and exports it. It is a map like the game's, not one you played on.
+
+### Open a mod (Tools menu)
+- Shows a mod (.zip, .7z, .rar, folder or patch file) over the game's files with the options you tick, in the Browser,
+  the Preview and exports. The mod and the game are only read. Ask the author before you share what you export.
 
 ### Planets (Tools menu)
 - Galaxy: the war table's map with sectors, supply lines, planets and black holes, on any day since March 2024.

@@ -13,7 +13,7 @@ import (
 // scriptsDistVersion is the fork's release with the newest Blender exporter (ScriptsDist).
 // Raise it only when something under scripts/ changed that .blend exports need: it is a
 // download of some 400 MB. Upstream's own can't read levels, FORK.md 261.
-const scriptsDistVersion = "v0.7.74-hd2tools.43"
+const scriptsDistVersion = "v0.7.74-hd2tools.44"
 
 func scriptsDistAsset() github.ReleaseAsset {
 	asset := github.ReleaseAsset{

@@ -970,7 +970,7 @@ Then upstream master was merged in, and on top of that:
 151. **What each mesh of a unit is for**: a mesh's flags say if it is drawn, only casts a shadow or only hides
     what is behind it, its visibility groups say if it is the intact thing or the wreck, and the distance table
     says which version is the near one (`stingray/unit/mesh_roles.go`). The preview no longer goes by mesh
-    names, so shadow and occluder shapes, far versions and wrecks no longer sit inside the model. They can
+    names, so shadow and grass-trampling shapes, far versions and wrecks no longer sit inside the model. They can
     still be switched on.
 152. **Level options in the preview**: intact or destroyed, biome, enemy, difficulty and single layers
     (`level_view.go`, rules in `stingray/level/layer_rules.go`). Things that stand on the ground are
