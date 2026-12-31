@@ -14,6 +14,7 @@ import (
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	preview_mats "github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/materials"
 	datalib "github.com/xypwn/filediver/datalibrary"
+	"github.com/xypwn/filediver/extractor/mission"
 	"github.com/xypwn/filediver/extractor/planet_look"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
@@ -102,6 +103,9 @@ func (pv *UnitPreviewState) usePlanet(biome, file string) {
 		read = m.read
 	}
 	city := pv.planets.UseCity != nil && *pv.planets.UseCity
+	if m := pv.mission.Load(); m != nil {
+		city = m.Kind == mission.City
+	}
 	look := catalog.Look(planet, city, planet_look.Read(read), pv.planets.EntityVars)
 	pv.ml.ClearTextureData() // it is kept by the names of the stand-ins
 	pv.look.Store(look)

@@ -35,6 +35,8 @@ type sampleMissionWin struct {
 	size     int32 // index into missionSizes
 	enemy    int32
 	hard     int32
+	sort     mission.Kind
+	plan     string // of a city; "": any
 
 	mu      sync.Mutex
 	busy    string             // what is going on, "" for nothing
@@ -48,7 +50,7 @@ type sampleMissionWin struct {
 }
 
 var (
-	missionSizes   = []int{192, 256, 384, 512}
+	missionSizes   = []int{192, 256, 384, 512, 768}
 	missionEnemies = []struct{ name, tag string }{{"None", ""}, {"Terminids", "bugs"}, {"Automatons", "cyborg"}, {"Illuminate", "illuminate"}}
 )
 
@@ -95,6 +97,7 @@ func (a *guiApp) drawSampleMissionWindow() {
 		}
 		imgui.EndCombo()
 	}
+	w.drawKind(a, width)
 	imgui.SetNextItemWidth(width)
 	if imgui.BeginCombo("Enemy", missionEnemies[w.enemy].name) {
 		for i, e := range missionEnemies {
@@ -104,7 +107,11 @@ func (a *guiApp) drawSampleMissionWindow() {
 		}
 		imgui.EndCombo()
 	}
-	imgui.SetItemTooltip("Whose things lie around in the places of interest")
+	if w.sort == mission.City {
+		imgui.SetItemTooltip("Who the city was fought over with. None: nothing is broken yet")
+	} else {
+		imgui.SetItemTooltip("Whose things lie around in the places of interest")
+	}
 	imgui.SetNextItemWidth(width)
 	imgui.SliderInt("Difficulty", &w.hard, 1, 10)
 	imgui.SetNextItemWidth(width)
@@ -116,7 +123,7 @@ func (a *guiApp) drawSampleMissionWindow() {
 		}
 		imgui.EndCombo()
 	}
-	imgui.SetItemTooltip("Larger maps take longer to show and export")
+	imgui.SetItemTooltip("A real mission is about 800 m across or more. Larger maps take longer to show and export.\nCities are full of things: start small, and go up if your PC keeps up")
 	imgui.SetNextItemWidth(width)
 	if imgui.InputInt("Map number", &w.seed) {
 		w.seed = max(w.seed, 1)
@@ -164,6 +171,49 @@ func (a *guiApp) drawSampleMissionWindow() {
 	}
 }
 
+// drawKind lets the user pick countryside or a city, and which city plan (fork, FORK.md 285).
+func (w *sampleMissionWin) drawKind(a *guiApp, width float32) {
+	imgui.SetNextItemWidth(width)
+	if imgui.BeginCombo("Map type", mission.Kinds[w.sort].Label) {
+		for i, k := range mission.Kinds {
+			if imgui.SelectableBoolV(k.Label, i == int(w.sort), 0, imgui.NewVec2(0, 0)) {
+				w.sort, w.plan = mission.Kind(i), ""
+			}
+		}
+		imgui.EndCombo()
+	}
+	imgui.SetItemTooltip("The game can build any of these on nearly every planet")
+	if w.sort == mission.Countryside {
+		return
+	}
+	catalog, err := planet_look.LoadCatalog()
+	if err != nil {
+		return // making the map says so
+	}
+	imgui.SetNextItemWidth(width)
+	if imgui.BeginCombo("City plan", planLabel(w.plan)) {
+		if imgui.SelectableBoolV(planLabel(""), w.plan == "", 0, imgui.NewVec2(0, 0)) {
+			w.plan = ""
+		}
+		for _, p := range mission.PlansOf(catalog, w.kinds[w.kind].Planet, w.sort) {
+			if imgui.SelectableBoolV(planLabel(p.Name), w.plan == p.Name, 0, imgui.NewVec2(0, 0)) {
+				w.plan = p.Name
+			}
+		}
+		imgui.EndCombo()
+	}
+	imgui.SetItemTooltip("The game's cities are not random: their streets were drawn by hand, and it picks one of these.\nThe buildings along them are random")
+}
+
+// planLabel makes the game's name of a city plan ("factory_2b") look like a name.
+func planLabel(name string) string {
+	if name == "" {
+		return "Any"
+	}
+	name = strings.ReplaceAll(name, "_", " ")
+	return strings.ToUpper(name[:1]) + name[1:]
+}
+
 // showMission puts the map made last into the preview.
 func (a *guiApp) showMission(w *sampleMissionWin) error {
 	gd := w.madeOf
@@ -185,14 +235,14 @@ func (a *guiApp) missionAgain(id stingray.FileID) {
 }
 
 func missionID(o mission.Options) stingray.Hash {
-	return stingray.Sum(fmt.Sprintf("sample mission %v %v %v %v %v", o.Planet.Setup(), o.Seed, o.Size, o.Enemy, o.Difficulty))
+	return stingray.Sum(fmt.Sprintf("sample mission %v %v %v %v %v %v %v", o.Planet.Setup(), o.Seed, o.Size, o.Enemy, o.Difficulty, o.Kind, o.Plan))
 }
 
 func (w *sampleMissionWin) options(a *guiApp) mission.Options {
 	gd := a.gameData
 	return mission.Options{
 		Planet: w.kinds[w.kind].Planet, Seed: uint64(w.seed), Size: missionSizes[w.size], Places: -1,
-		Enemy: missionEnemies[w.enemy].tag, Difficulty: int(w.hard), Names: gd.LookupHash,
+		Enemy: missionEnemies[w.enemy].tag, Difficulty: int(w.hard), Names: gd.LookupHash, Kind: w.sort, Plan: w.plan,
 	}
 }
 
@@ -225,6 +275,9 @@ func (a *guiApp) makeMission(w *sampleMissionWin) {
 		}
 		w.made, w.madeAs, w.madeOf, w.unshown, w.busy = m, o, gd, 2, "Loading its models..."
 		w.msg = fmt.Sprintf("%v building blocks, %v places of interest.", m.Stamps, len(m.Places))
+		if m.Plan != "" {
+			w.msg = fmt.Sprintf("City plan %v, %v building blocks.", planLabel(m.Plan), m.Stamps)
+		}
 		if len(m.Missing) != 0 {
 			w.msg += fmt.Sprintf(" %v kinds of block are not in these game files and were left out.", len(m.Missing))
 		}

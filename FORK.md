@@ -1401,6 +1401,14 @@ Then upstream master was merged in, and on top of that:
     Weapon paints without a name in the opened build got one shared material; each has its own again.
 284. **344 more names** (name guessing of 31 December 2026): 211 file paths and 133 sound events. Every name matches
     its hash; the sounds match their second id too.
+285. **Cities in Sample Mission** (`extractor/mission/city.go`, `city_plans.txt`): new "Map type" (countryside, Super
+    Earth city, Automaton megafactory) and "City plan"; on the command line `--sample-mission SEED:SIZE:city` or
+    `:megafactory`, and `:PLAN` after it. The game does not invent its cities: it picks one of 15 plans drawn by hand
+    (block middles, street widths, a map of districts) and fills the blocks by chance. The plans are carried in a text
+    file of our own, made from the 8.0.0 settings, because the table they are in is not part of `datalibrary`. How the
+    blocks are filled follows the game's steps where they are known; what is a guess says so in the code. Size 768 m is
+    new. Same map numbers still give the same countryside maps. Also fixes `datalibrary/region_settings.go`: only the
+    first of a region's recipes was read right, now all are, with the districts and district maps of its cities.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

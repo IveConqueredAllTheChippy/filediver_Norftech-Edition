@@ -29,6 +29,7 @@ var (
 	typeLevel   = stingray.Sum("level")
 	typeUnit    = stingray.Sum("unit")
 	typeTexture = stingray.Sum("texture")
+	typePrefab  = stingray.Sum("prefab")
 )
 
 // block is a building block: a level the generator puts down whole ("stamp").
@@ -57,7 +58,9 @@ type placement struct {
 	overlap  float32
 	flatten  float32
 	location bool
-	height   float32 // of its origin
+	half     mgl32.Vec2 // of its rectangle, in a city
+	built    bool       // part of a city: square, and stands on flat ground
+	height   float32    // of its origin
 }
 
 // local takes a point of the map to the block.
@@ -186,6 +189,9 @@ func (m *maker) placeLocations() {
 			if m.regions[m.zone[m.sample(at)]].AllowsLocation == enum.AllowLocationMode_None {
 				continue
 			}
+			if m.city != nil && (m.isBuilt(at) || m.inside[m.sample(at)] < b.radius) {
+				continue // guess: not across a street
+			}
 			lo, hi := float32(math.Inf(1)), float32(math.Inf(-1))
 			for i := range 8 {
 				turn := float64(i) * math.Pi / 4
@@ -243,11 +249,17 @@ func (m *maker) placeGroup(r int, g *datalib.StampGroup, half float32) {
 		if s < 0 || max(at[0], -at[0], at[1], -at[1]) > half || int(m.zone[m.sample(at)]) != r {
 			continue
 		}
+		if m.city != nil && m.isBuilt(at) {
+			continue
+		}
 		info := &g.Stamps[s]
 		b := m.load(info.Path, m.radiusOf(info.Path))
 		if b == nil {
 			m.out.Missing[info.Path]++
 			continue
+		}
+		if m.city != nil && m.inside[m.sample(at)] < b.radius*0.8 {
+			continue // guess: nature does not grow into the streets
 		}
 		if m.roomFor(b, at, g) {
 			m.placed = append(m.placed, placement{
@@ -306,6 +318,14 @@ func (m *maker) fill() error {
 		s := &m.placed[i]
 		matrix := mover{s.at.Vec3(s.height), mgl32.QuatRotate(float32(s.turn), mgl32.Vec3{0, 0, 1})}
 		m.unpack(s.block, matrix, 0, !s.location)
+	}
+	for _, o := range m.loose {
+		o.PositionVec[2] += m.height[m.sample(o.PositionVec.Vec2())]
+		if o.prefab {
+			m.out.Level.Prefabs = append(m.out.Level.Prefabs, level.Prefab{Name: m.id(), Path: o.name, Transform: o.Transform})
+		} else {
+			m.out.Level.Units = append(m.out.Level.Units, level.Unit{UUID: m.id(), Name: o.name, Hash: o.name, Transform: o.Transform})
+		}
 	}
 	return nil
 }

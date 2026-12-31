@@ -120,20 +120,30 @@ type SubRegionSettingsOverride struct {
 
 type rawSubRegionVariationSomething struct {
 	UnkHash                     stingray.Hash
-	_                           [764]uint8
+	HasCity                     uint8 // fork (FORK.md 285): this and the next two, of the 764 unknown bytes
+	_                           [3]uint8
+	CityDistricts               [34]enum.SubRegionType
+	_                           [280]uint8
+	CityMaps                    [16][4]uint8
+	_                           [280]uint8
 	SubRegionVariations         [24]rawSubRegionSettings
 	_                           [224]uint8
 	SubRegionVariationOverrides [32]SubRegionSettingsOverride
+	_                           [4]uint8 // fork (FORK.md 285): was missing, so only the first variation was read
 }
 
 type SubRegionVariationSomething struct {
 	UnkHash                     stingray.Hash
+	CityDistricts               []enum.SubRegionType // what the numbers of a city's district map stand for
+	CityMaps                    []string             // codes of the district maps it can have
 	SubRegionVariations         []SubRegionSettings
 	SubRegionVariationOverrides []SubRegionSettingsOverride
 }
 
 type SimpleSubRegionVariationSomething struct {
 	UnkHash                     string                      `json:"unk_hash"`
+	CityDistricts               []enum.SubRegionType        `json:"city_districts,omitempty"`
+	CityMaps                    []string                    `json:"city_maps,omitempty"`
 	SubRegionVariations         []SubRegionSettings         `json:"sub_region_variations"`
 	SubRegionVariationOverrides []SubRegionSettingsOverride `json:"sub_region_variation_overrides"`
 }
@@ -154,8 +164,26 @@ func (g rawSubRegionVariationSomething) Deserialize() SubRegionVariationSomethin
 		subregionSettingsOverrides = append(subregionSettingsOverrides, subregion)
 	}
 
+	var districts []enum.SubRegionType
+	var cityMaps []string
+	if g.HasCity&1 != 0 {
+		for _, d := range g.CityDistricts {
+			if d == enum.SubRegionType_None {
+				break
+			}
+			districts = append(districts, d)
+		}
+		for _, code := range g.CityMaps {
+			if code[0] != 0 {
+				cityMaps = append(cityMaps, string(bytes.TrimRight(code[:], "\x00")))
+			}
+		}
+	}
+
 	return SubRegionVariationSomething{
 		UnkHash:                     g.UnkHash,
+		CityDistricts:               districts,
+		CityMaps:                    cityMaps,
 		SubRegionVariations:         subregionSettings,
 		SubRegionVariationOverrides: subregionSettingsOverrides,
 	}
@@ -164,6 +192,8 @@ func (g rawSubRegionVariationSomething) Deserialize() SubRegionVariationSomethin
 func (s SubRegionVariationSomething) ToSimple(lookupHash HashLookup, _ ThinHashLookup, _ StringsLookup) SimpleSubRegionVariationSomething {
 	return SimpleSubRegionVariationSomething{
 		UnkHash:                     lookupHash(s.UnkHash),
+		CityDistricts:               s.CityDistricts,
+		CityMaps:                    s.CityMaps,
 		SubRegionVariations:         s.SubRegionVariations,
 		SubRegionVariationOverrides: s.SubRegionVariationOverrides,
 	}
@@ -206,11 +236,11 @@ type rawGenerationRegionSettings struct {
 	UnkRegionHash              stingray.Hash
 	_                          [576]uint8
 	SubregionSettings          [24]rawSubRegionSettings
-	_                          [712]uint8
+	_                          [704]uint8 // fork (FORK.md 285): was 712, so everything below was read 8 bytes off
 	GenerationVariations       [10]rawGenerationVariationSettings
 	GenerationVariationType    enum.GenerationVariationType
 	SubregionSettingsOverrides [32]SubRegionSettingsOverride
-	_                          [12]uint8
+	_                          [20]uint8
 }
 
 type GenerationRegionSettings struct {

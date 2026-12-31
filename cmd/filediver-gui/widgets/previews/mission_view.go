@@ -45,6 +45,9 @@ func (pv *UnitPreviewState) LoadMission(id stingray.Hash, planet *datalib.Planet
 	pv.mission.Store(&shownMission{m, planet, read})
 	pv.startScene(id, nil)
 	pv.scene.choice = m.Choice
+	if m.Kind == mission.Megafactory { // its grounds go by the name of the level
+		pv.scene.path = "sample mission/megafactory"
+	}
 	pv.usePlanet(m.Choice.Biome, pv.scene.path)
 	children := pv.loadLevelInfo(id, stingray.Hash{}, m.Level)
 	if len(pv.objects) == 0 {

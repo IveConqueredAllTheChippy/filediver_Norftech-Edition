@@ -26,6 +26,13 @@ func (a *App) ExtractSampleMission(ctx context.Context, o mission.Options, outDi
 	} else if extrCfg.Planet.Name != "" {
 		planet = extrCfg.Planet.Name
 	}
+	if o.Kind != mission.Countryside {
+		planet += "_" + mission.Kinds[o.Kind].Name
+		if o.Plan != "" {
+			planet += "_" + o.Plan
+		}
+	}
+	extrCfg.Planet.City = o.Kind == mission.City
 	name := strings.ReplaceAll(fmt.Sprintf("sample_missions/%v_%v", strings.ToLower(planet), o.Seed), " ", "_")
 	id := stingray.NewFileID(stingray.Sum(name), stingray.Sum("level"))
 	named := *a

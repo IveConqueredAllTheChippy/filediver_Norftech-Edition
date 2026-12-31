@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-gl/mathgl/mgl32"
 	datalib "github.com/xypwn/filediver/datalibrary"
+	"github.com/xypwn/filediver/datalibrary/enum"
 	"github.com/xypwn/filediver/extractor/planet_look"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
@@ -97,6 +98,18 @@ func (m *maker) heightNoise(r recipe, p mgl32.Vec2, routeDist float32) float32 {
 	return 0
 }
 
+// Grounds of Super Earth's streets.
+const (
+	asphalt       = 19
+	brokenAsphalt = 20
+)
+
+// isStreet says whether a sample is on a street of a Super Earth city. Guess: those are asphalt
+// all over, also next to a park, and the paving of a district belongs to its blocks.
+func (m *maker) isStreet(i int) bool {
+	return m.Kind == City && m.blockIn[i] <= 0 && m.regions[m.zone[i]].zone.CityPlacementHeuristic != enum.CityPlacementHeuristic_Value_0_Len_46
+}
+
 const (
 	regionCell   = 130 // guess: metres between the middles of regions
 	regionBlend  = 14  // guess: metres over which one region turns into the next
@@ -153,6 +166,11 @@ func (m *maker) layRegions() {
 			m.weights[i*nr+r] = near[r] / total
 		}
 	}
+	m.measureRegions()
+}
+
+// measureRegions finds how deep in its region every sample is, and how high that makes it.
+func (m *maker) measureRegions() {
 	m.inside = make([]float32, m.n*m.n)
 	for r := range m.regions {
 		d := distances(m.n, func(i int) bool { return int(m.zone[i]) != r })
@@ -268,7 +286,11 @@ func (m *maker) shape() {
 		for r := range recipes {
 			if w := m.weights[i*nr+r]; w > 0 {
 				for _, g := range recipes[r] {
-					rough[i] += w * m.heightNoise(g, p, m.routeDist[i])
+					h := w * m.heightNoise(g, p, m.routeDist[i])
+					if m.city != nil { // its regions do not blend: level where they meet
+						h *= smooth(m.inside[i] / regionBlend)
+					}
+					rough[i] += h
 				}
 			}
 		}
@@ -277,7 +299,7 @@ func (m *maker) shape() {
 	// ground anyway. Places of interest are built on level ground.
 	for i := range m.placed {
 		s := &m.placed[i]
-		if s.location {
+		if s.location || s.built {
 			continue
 		}
 		level := rough[m.sample(s.at)]
@@ -287,6 +309,11 @@ func (m *maker) shape() {
 	}
 	for i := range rough {
 		m.height[i] += rough[i]
+	}
+	if m.city != nil {
+		for i := range m.height {
+			m.height[i] += m.pavement(i)
+		}
 	}
 	for i := range m.placed {
 		s := &m.placed[i]
@@ -366,6 +393,9 @@ func (m *maker) paint() []unit.TerrainPaint {
 			if n <= 0 || n >= numbers {
 				n = unit.PaintNone
 			}
+			if m.isStreet(index[i]) {
+				n = asphalt
+			}
 			share[i][n] += m.weights[index[i]*nr+r]
 		}
 	}
@@ -388,6 +418,9 @@ func (m *maker) paint() []unit.TerrainPaint {
 					at := index[i]
 					w := m.weights[at*nr+r]
 					if w <= 0 {
+						continue
+					}
+					if number != brokenAsphalt && m.isStreet(at) {
 						continue
 					}
 					mask, times := float32(1), float32(1)
@@ -433,10 +466,13 @@ func (m *maker) paint() []unit.TerrainPaint {
 				// Guess: many blocks are painted right up to the border, so the game must fade
 				// them out. Nature is round, what is built is square.
 				from := max(local[0], -local[0], local[1], -local[1])
-				if !s.location {
+				soft := max(t.reach*0.2, 1.5)
+				if s.built {
+					soft = 0.5 // guess: they are cut to size, and meet the kerbs
+				} else if !s.location {
 					from = local.Len()
 				}
-				cover := smooth((t.reach - from) / max(t.reach*0.2, 1.5))
+				cover := smooth((t.reach - from) / soft)
 				see := 1 - cover*(1-own[unit.PaintNone])
 				to := &share[lie[i]-1]
 				for n := range to {

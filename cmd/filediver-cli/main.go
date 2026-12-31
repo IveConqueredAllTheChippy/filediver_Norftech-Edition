@@ -156,7 +156,7 @@ func main() {
 			Help: "with a game version archive as game directory: list the builds that hold each matching file (name or hash; glob syntax, or a part of the name), then exit",
 		})
 		optSampleMission = argp.String("", "sample-mission", &argparse.Option{
-			Help: "make a map from the game's own recipe and export it: SEED or SEED:SIZE, e.g. 7:256 (size in metres); see also --planet-name, --level-enemy, --level-difficulty",
+			Help: "make a map from the game's own recipe and export it: SEED or SEED:SIZE, e.g. 7:256 (size in metres), or SEED:SIZE:KIND with countryside, city or megafactory, e.g. 7:384:city; see also --planet-name, --level-enemy, --level-difficulty",
 		})
 	}); err != nil {
 		log.Fatal(err)
@@ -365,13 +365,20 @@ Options:`)
 
 	if *optSampleMission != "" { // fork (FORK.md 260)
 		o := mission.Options{Size: 256, Places: -1}
-		seed, size, sized := strings.Cut(*optSampleMission, ":")
-		o.Seed, err = strconv.ParseUint(seed, 10, 64)
-		if err == nil && sized {
-			o.Size, err = strconv.Atoi(size)
+		parts := strings.Split(*optSampleMission, ":")
+		o.Seed, err = strconv.ParseUint(parts[0], 10, 64)
+		if err == nil && len(parts) > 1 {
+			o.Size, err = strconv.Atoi(parts[1])
 		}
-		if err != nil {
-			prt.Fatalf("--sample-mission: %q is not SEED or SEED:SIZE", *optSampleMission)
+		known := true
+		if len(parts) > 2 { // fork (FORK.md 285)
+			o.Kind, known = mission.KindOf(parts[2])
+		}
+		if len(parts) > 3 {
+			o.Plan = parts[3]
+		}
+		if err != nil || !known || len(parts) > 4 {
+			prt.Fatalf("--sample-mission: %q is not SEED, SEED:SIZE or SEED:SIZE:KIND[:PLAN] with KIND countryside, city or megafactory", *optSampleMission)
 		}
 		_, err := a.ExtractSampleMission(ctx, o, *optOutDir, cfg, runner, prt, func(format string, args ...any) { prt.Statusf(format, args...) })
 		prt.NoStatus()

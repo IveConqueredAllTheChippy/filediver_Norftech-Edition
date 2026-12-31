@@ -106,15 +106,16 @@ func (c *Catalog) defaultGround(p *datalib.PlanetData) uint8 {
 
 // RegionVariant is one of the ways the map generator can build a planet.
 type RegionVariant struct {
-	Weight  float32
-	Regions []datalib.SubRegionSettings
+	Weight   float32
+	Regions  []datalib.SubRegionSettings
+	Settings *datalib.GenerationRegionSettings // where they are from (fork, FORK.md 285)
 }
 
 // RegionVariants are the recipes the map generator picks from for a planet.
 func (c *Catalog) RegionVariants(p *datalib.PlanetData) (variants []RegionVariant) {
 	for _, v := range c.regions[p.RegionHighland.Id].Variants {
 		if i := int(v.Type) - 1; i >= 0 && i < len(c.settings) && len(c.settings[i].SubregionSettings) != 0 {
-			variants = append(variants, RegionVariant{v.Weight, c.settings[i].SubregionSettings})
+			variants = append(variants, RegionVariant{v.Weight, c.settings[i].SubregionSettings, &c.settings[i]})
 		}
 	}
 	return variants

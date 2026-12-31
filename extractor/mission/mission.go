@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"slices"
 
 	"github.com/go-gl/mathgl/mgl32"
 	datalib "github.com/xypwn/filediver/datalibrary"
@@ -37,6 +38,8 @@ type Options struct {
 	Difficulty int
 	Locations  []stingray.Hash // levels to pick places of interest from
 	Places     int             // how many of them; -1: as many as fit the size
+	Kind       Kind            // countryside, or one of the two sorts of city (FORK.md 285)
+	Plan       string          // name of a city plan; "": one of those the game picks from
 	Names      func(stingray.Hash) string
 }
 
@@ -48,7 +51,9 @@ type Mission struct {
 
 	files map[stingray.FileID]map[stingray.DataType][]byte
 
-	Size    int                   // metres each way
+	Size    int // metres each way
+	Kind    Kind
+	Plan    string                // the city plan, "" if it is no city
 	Zones   []int                 // the zones of its recipe, as the game numbers them
 	Stamps  int                   // building blocks placed
 	Places  []stingray.Hash       // places of interest placed
@@ -85,6 +90,11 @@ type maker struct {
 	height    []float32
 	routeDist []float32
 	routes    [][]mgl32.Vec2
+
+	city    *city     // nil in the countryside
+	blockIn []float32 // metres from the street into the block, below 0 outside of blocks
+	loose   []looseObject
+	found   map[stingray.FileID]bool
 }
 
 // Make builds a map.
@@ -97,10 +107,10 @@ func Make(catalog *planet_look.Catalog, read planet_look.Read, o Options) (*Miss
 	}
 	o.Size = min(max(o.Size, 64), 1024) / 2 * 2
 	m := &maker{
-		Options: o, read: read, rng: rand.New(rand.NewPCG(o.Seed, stingray.Sum(o.Planet.Setup()).Value)), blocks: map[stingray.Hash]*block{}, ground: map[stingray.Hash]bool{},
+		Options: o, read: read, rng: rand.New(rand.NewPCG(o.Seed, stingray.Sum(o.Planet.Setup()).Value)), blocks: map[stingray.Hash]*block{}, ground: map[stingray.Hash]bool{}, found: map[stingray.FileID]bool{},
 		out: &Mission{
 			Level:  &level.Level{Metadata: map[int][]level.MetadataEntry{}, MaterialOverrides: map[int]map[stingray.ThinHash]stingray.Hash{}},
-			Lights: map[int][]unit.Light{}, files: map[stingray.FileID]map[stingray.DataType][]byte{}, Missing: map[stingray.Hash]int{}, Size: o.Size,
+			Lights: map[int][]unit.Light{}, files: map[stingray.FileID]map[stingray.DataType][]byte{}, Missing: map[stingray.Hash]int{}, Size: o.Size, Kind: o.Kind,
 		},
 	}
 	m.out.Choice = level.Choice{Faction: o.Enemy, Difficulty: o.Difficulty}
@@ -117,12 +127,24 @@ func Make(catalog *planet_look.Catalog, read planet_look.Read, o Options) (*Miss
 	// The noise is fixed to the map, so the seed's part is mostly where on the map this is.
 	room := float32(mapSize/2 - o.Size/2 - margin)
 	m.centre = mgl32.Vec2{(m.rng.Float32()*2 - 1) * room, (m.rng.Float32()*2 - 1) * room}
+	if m.city != nil {
+		m.centre = m.cityCentre(room)
+	}
 	m.n = (o.Size+2*margin)*perMetre + 1
 
-	m.layRegions()
+	if m.city == nil {
+		m.layRegions()
+	} else {
+		m.layCity()
+	}
 	m.placeLocations()
 	m.placeStamps()
-	m.findRoutes()
+	if m.city == nil {
+		m.findRoutes()
+	} else { // its streets are its paths
+		m.buildCity()
+		m.routeDist = distances(m.n, func(int) bool { return false })
+	}
 	m.shape()
 	if err := m.fill(); err != nil {
 		return nil, err
@@ -155,6 +177,9 @@ type region struct {
 
 func (m *maker) pickRegions(catalog *planet_look.Catalog) error {
 	variants := catalog.RegionVariants(m.Planet)
+	if m.Kind != Countryside {
+		variants = slices.DeleteFunc(variants, func(v planet_look.RegionVariant) bool { return citySettings(v.Settings, m.Kind) == nil })
+	}
 	i := pick(m.rng, len(variants), func(i int) float32 { return variants[i].Weight })
 	if i < 0 {
 		return fmt.Errorf("the game has no map recipe for %v", m.Planet.Setup())
@@ -167,6 +192,9 @@ func (m *maker) pickRegions(catalog *planet_look.Catalog) error {
 	}
 	if len(m.regions) == 0 {
 		return fmt.Errorf("the map recipe for %v has no zones", m.Planet.Setup())
+	}
+	if m.Kind != Countryside {
+		return m.setCity(catalog, citySettings(variants[i].Settings, m.Kind))
 	}
 	return nil
 }
