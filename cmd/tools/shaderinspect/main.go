@@ -7,6 +7,7 @@
 //
 //	shaderinspect FILE...              contexts, variants, inputs, values and passes
 //	shaderinspect -glsl gbuffer FILE   the pixel shader of the first pass on that layer, as text
+//	shaderinspect -glsl gbuffer -vertex FILE   its vertex shader
 //	shaderinspect -looks FILE...       one line per file: blend, sides, depth, layer
 //	shaderinspect -unnamed FILE...     names the files use that no list knows, most used first
 //	shaderinspect -unnamed -try LIST FILE...   which names of a plain list are among those
@@ -47,6 +48,7 @@ func load(path string) (*material.ShaderSet, error) {
 
 func main() {
 	glsl := flag.String("glsl", "", "print the pixel shader of the first pass on this layer")
+	vertex := flag.Bool("vertex", false, "with -glsl: the vertex shader instead")
 	skip := flag.Int("skip", 0, "with -glsl: leave out this many shaders of that layer first")
 	looks := flag.Bool("looks", false, "one line per file: how it is drawn")
 	unnamed := flag.Bool("unnamed", false, "list the hashed names no list knows")
@@ -87,8 +89,12 @@ func main() {
 			}
 			fmt.Printf("%s\t%v\ttwosided=%v\tdepth=%v\temissive=%v\tclip=%v\t%s\t%s\n", id, l.Blend, l.TwoSided, l.DepthWrite, l.Emissive, l.Cutout, lookup(l.Layer), name)
 		case *glsl != "":
+			stage := material.StagePixel
+			if *vertex {
+				stage = material.StageVertex
+			}
 			set.AllShaders(func(v, p int, sh *material.Shader) bool {
-				if sh.Stage != material.StagePixel || lookup(set.Variants[v].Passes[p].Layer) != *glsl {
+				if sh.Stage != stage || lookup(set.Variants[v].Passes[p].Layer) != *glsl {
 					return true
 				}
 				if *skip > 0 {

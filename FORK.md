@@ -1315,6 +1315,24 @@ Then upstream master was merged in, and on top of that:
     Payton Rogers (paytonrog, stingray-murmurhash64a-cracker), who also found 69 of the sounds, and swapping
     words in known sound names follows bnnm's wwiser-utils; the code used is our own. `addnames` now reads names
     with spaces when their hash is on the line.
+275. **Clouds and haze on the planets seen from the ship** (`planet_space.glsl`): the planet models get the
+    game's cloud layer with its shadow, haze in the low places and lights that hide under the clouds, after
+    the game's shader. Air, clouds and rim take the colour of the planet's own air from the sky settings
+    (`extractor/planet_look/sky.go`): magma's is grey red, the desert moon's grey. The planet models also
+    looked grainy because the size of a pixel was reckoned for a ball of size 1; that is right now. Not in it:
+    drifting clouds, light and shadow of other planets.
+276. **Moons and asteroids** (`space_object_material.go`, `space_object.frag`): the moons, small planets and
+    asteroids of the skies are coloured the way their shader does it: two kinds of ground, a strip of
+    colours, craters, and lava that glows by its temperature. They used to show a data map.
+277. **Gas giants**: their bands and storms, from the game's flow maps and colour table. The wind stands still.
+278. **Rings, suns and the light around suns**, see-through where they are in the game. The two flat pictures of
+    a sun's glare are drawn as the shaders have them, without the game's bloom.
+279. **Planet skies and space behind the preview** (`planet_sky.go`, `planet_sky.frag`): the sky list has the sky
+    by day, at sunset and by night of the planet a level is shown on or that the extractor config names, or else
+    Super Earth's, and space. The air's settings are the game's, the scattering is the textbook way, so
+    colours are close rather than exact. Sun height, brightness and the stars are our choice (the game's
+    picture of space holds only its mist), and clouds are left out. For tests: `HARNESS_SKY` and
+    `HARNESS_PITCH` of gridharness, and `shaderinspect -glsl -vertex` for vertex shaders.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

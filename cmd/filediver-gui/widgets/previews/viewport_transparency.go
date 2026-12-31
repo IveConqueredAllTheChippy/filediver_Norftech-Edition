@@ -206,10 +206,10 @@ func materialSeeThroughKind(slot string, materialName stingray.Hash, mat *materi
 	if materials.IsCritterMaterial(mat) {
 		return seeThroughCritter
 	}
-	if materials.IsGlowFXMaterial(mat) || materials.IsPlanetGlow(mat) {
+	if materials.IsGlowFXMaterial(mat) || materials.IsPlanetGlow(mat) || materials.IsSpaceGlow(mat) {
 		return seeThroughGlowFX
 	}
-	if materials.IsPlanetMaterial(mat) {
+	if materials.IsPlanetMaterial(mat) || materials.IsSpaceObject(mat) {
 		return seeThroughNone // some have "hologram" in their name
 	}
 	var matName, baseName string
@@ -235,7 +235,7 @@ func (pv *UnitPreviewState) loadedSeeThroughKind(slot string, materialName sting
 		return seeThroughSurface
 	}
 	kind := materialSeeThroughKind(slot, materialName, mat, pv.lookupHash)
-	if mat == nil || materials.IsPlanetMaterial(mat) {
+	if mat == nil || materials.IsPlanetMaterial(mat) || materials.IsSpaceObject(mat) {
 		return kind // planets are drawn solid by their own shader (FORK.md 222)
 	}
 	if _, ok := materials.HD1Blend(mat); ok || materials.IsHD1Projector(mat) {

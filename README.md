@@ -150,7 +150,9 @@ anti-cheat.
 
 ### Viewport (Preview and grid tiles)
 - **Lighting presets**: Studio (default), Bright, Sunset, Dark or Classic, from the lightbulb button, with a
-  gradient background; optional **sky** behind the Preview, from the game's own sky pictures.
+  gradient background; optional **sky** behind the Preview: a planet's by day, at sunset or by night (worked
+  out from the game's settings of its air), space, or one of the engine's sky pictures.
+- **Planets, moons, gas giants, rings and suns** in their own colours, planets with their clouds and haze.
 - **See-through glass and effects**: glass, visors and windows blend at an adjustable opacity; water,
   smoke and glowing effects blend or glow instead of covering the model.
 - **Energy shields** glow see-through in their own colour (Illuminate shields, the champion's hand shield,

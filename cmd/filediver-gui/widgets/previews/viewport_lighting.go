@@ -220,7 +220,7 @@ func DrawViewportSkyCombo(label string) bool {
 		}
 		imgui.EndCombo()
 	}
-	imgui.SetItemTooltip("Sky behind the model (not in Model Grid tiles). Helldivers 2 draws its\nmission skies procedurally, so these are the engine's own sky pictures\nfrom the game data (the skydome_map of its shading environments).")
+	imgui.SetItemTooltip("Sky behind the model (not in Model Grid tiles).\nPlanet: worked out from the game's settings of the air, without clouds. It is the sky of\nthe planet a level is shown on or that the extractor config names, or else Super Earth's.\nSpace: the game's picture of it. The others are the engine's own sky pictures.")
 	if changed && OnViewportSkyChanged != nil {
 		OnViewportSkyChanged(preview_mats.SkyChoices[viewportSkyIdx].Name)
 	}

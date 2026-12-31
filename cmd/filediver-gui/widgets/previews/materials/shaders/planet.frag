@@ -8,6 +8,7 @@
 // window. The light hangs above the viewer's left shoulder and moves along with the camera.
 #define continents continents_texture_map // the slot's name
 #include "planet_surface.glsl"
+#include "planet_space.glsl"
 #include "planet_ball.glsl"
 #include "screencolor.glsl"
 
@@ -47,10 +48,11 @@ void main() {
 		if (planet_lines) {
 			c = planetSurface(q, view, sun, false, true);
 		} else { // its pictures repeat many times over, so several places a pixel
+			north_shift = 0.0;
 			for (int i = 0; i < 4; i++) {
 				vec2 o = vec2(i % 2, i / 2) - 0.5;
 				o = vec2(o.x - 0.5 * o.y, o.y + 0.5 * o.x) * 0.8;
-				c += planetSurface(Spot(normalize(q.p + q.dx * o.x + q.dy * o.y), q.dx * 0.5, q.dy * 0.5), view, sun, false, false) / 4.0;
+				c += planetFromSpace(Spot(normalize(q.p + q.dx * o.x + q.dy * o.y), q.dx * 0.5, q.dy * 0.5), view, sun) / 4.0;
 			}
 		}
 		fragColor = vec4(toScreen(c), 1.0);

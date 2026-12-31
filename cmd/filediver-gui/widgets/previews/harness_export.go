@@ -16,6 +16,8 @@ import (
 
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
+	datalib "github.com/xypwn/filediver/datalibrary"
+	"github.com/xypwn/filediver/extractor/planet_look"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit"
 )
@@ -427,3 +429,19 @@ func (t *UnitThumbnails) HarnessRenderArmorSet(kitID uint32, only string) (pix [
 
 // HarnessSetSkinTone picks the skin tone of the pictures (gridharness -skintone).
 func (t *UnitThumbnails) HarnessSetSkinTone(tone int) { t.pv.SetSkinTone(tone) }
+
+// HarnessSky shows a sky behind the renders, which tiles do not have: that of the planet with
+// this model, or the usual one for an unknown model.
+func (t *UnitThumbnails) HarnessSky(name string, planet stingray.Hash) {
+	SetViewportSky(name)
+	t.pv.skyAllowed = true
+	if c, err := planet_look.LoadCatalog(); err == nil {
+		for _, p := range c.Planets {
+			if p.MissionPlanetUnit == planet {
+				chosen := "sky"
+				t.pv.planets.Name, t.pv.planets.Planets = &chosen, map[string]datalib.PlanetData{chosen: p}
+				return
+			}
+		}
+	}
+}

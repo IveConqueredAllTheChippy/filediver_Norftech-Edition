@@ -34,8 +34,8 @@ struct Spot { vec3 p, dx, dy; };
 Spot spotOf(vec3 p) {
 	Spot s;
 	s.p = normalize(p);
-	s.dx = dFdx(p);
-	s.dy = dFdy(p);
+	s.dx = dFdx(p) / length(p); // the planet models are not 1 in size
+	s.dy = dFdy(p) / length(p);
 	// Across a cut of a flat map neighbouring pixels are far apart on the globe.
 	if (dot(s.dx, s.dx) > 0.02 || dot(s.dy, s.dy) > 0.02) { s.dx = vec3(0); s.dy = vec3(0); }
 	return s;
@@ -43,7 +43,8 @@ Spot spotOf(vec3 p) {
 
 // The surface is mapped with one round picture per hemisphere.
 vec2 southUV(vec3 p) { return p.xy / (length(vec3(p.xy, 1.0 - p.z)) + 1e-6); }
-vec2 northUV(vec3 p) { return p.xy / (length(vec3(p.xy, 1.0 + p.z)) + 1e-6) + 4.2235; }
+float north_shift = 4.2235; // the hologram reads its northern half elsewhere in the pictures than the real planet
+vec2 northUV(vec3 p) { return p.xy / (length(vec3(p.xy, 1.0 + p.z)) + 1e-6) + north_shift; }
 
 struct Hemi { vec2 s, sx, sy, n, nx, ny; float north; };
 
@@ -109,9 +110,11 @@ float gridLines(vec2 uv, vec2 gx, vec2 gy) {
 struct Ground {
 	vec3 color;  // linear
 	vec3 normal;
-	vec3 lights; // of cities, lava and the like
+	float glow;  // of cities, lava and the like
+	vec3 lights; // that in colour
 	float land, solid, occlusion; // solid: neither sea nor river
 	float coast;
+	float height; // 0 on the sea
 };
 
 Ground groundAt(Spot q, vec2 uv, vec2 gx, vec2 gy) {
@@ -147,12 +150,13 @@ Ground groundAt(Spot q, vec2 uv, vec2 gx, vec2 gy) {
 	w *= clamp(height * 1.2, 0.0, 0.5);
 	g.color = mix(w, c, L);
 	g.land = land;
+	g.height = height * land;
 	g.solid = L;
 	g.occlusion = mix(hi.a, lo.a, low);
 	g.coast = max(water * land, 0.5 * sat(fwidth(water)));
-	g.lights = min(emissive_color * emissive_intensity, vec3(6.0))
-		* sat(hemiSample(emissive_planet, h, emissive_planet_tiling, 0.0).r * L * lo.a
+	g.glow = sat(hemiSample(emissive_planet, h, emissive_planet_tiling, 0.0).r * L * lo.a
 		* sat(n.r - 0.25) * 6.0 - (1.0 - min(civilization_amount, 0.9)));
+	g.lights = min(emissive_color * emissive_intensity, vec3(6.0)) * g.glow;
 	return g;
 }
 

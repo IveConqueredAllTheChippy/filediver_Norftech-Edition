@@ -49,7 +49,7 @@ type textureData struct {
 
 func getTarget(slot string) uint32 {
 	switch slot {
-	case "customization_camo_tiler_array", "pattern_masks_array", "id_masks_array", "customization_material_detail_tiler_array", "surface_data_array", "snow_pnrb_array", "triplanar_detail_albedo", "triplanar_detail_data", "lut_color", "albedo_array", "normal_array", "color_roughness_lut", "surf_layers":
+	case "customization_camo_tiler_array", "pattern_masks_array", "id_masks_array", "customization_material_detail_tiler_array", "surface_data_array", "snow_pnrb_array", "triplanar_detail_albedo", "triplanar_detail_data", "lut_color", "albedo_array", "normal_array", "color_roughness_lut", "surf_layers", "noise_array":
 		return gl.TEXTURE_2D_ARRAY
 	}
 	return gl.TEXTURE_2D
@@ -916,7 +916,19 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 			err = toReturn.Generate()
 		}
 
-		ml.updatePlanetMaterial(toReturn, mat)
+		ml.updatePlanetMaterial(toReturn, mat, objectId.Name)
+		return toReturn
+	}
+
+	if IsSpaceObject(mat) {
+		// fork (FORK.md 276-278): moons, gas giants, rings and suns
+		toReturn, ok := existing.(*SpaceObjectMaterial)
+		if existing == nil || !ok {
+			toReturn = NewSpaceObjectMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateSpaceObjectMaterial(toReturn, mat)
 		return toReturn
 	}
 
