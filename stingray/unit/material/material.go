@@ -112,7 +112,7 @@ func (hdr *Header) loadBody(r io.ReadSeeker) (*Material, error) {
 		base, _ := r.Seek(0, io.SeekCurrent)
 		for _, definition := range definitions {
 			r.Seek(base+int64(definition.Offset), io.SeekStart)
-			data := []float32{}
+			var data []float32
 			switch definition.Type {
 			case SettingTypeScalar:
 				data = make([]float32, 1)
@@ -123,13 +123,16 @@ func (hdr *Header) loadBody(r io.ReadSeeker) (*Material, error) {
 			case SettingTypeVector4:
 				data = make([]float32, 4)
 			case SettingTypeOther:
-				// one odd setting is left empty, as when it cannot be read; the material still loads
-				if n := definition.Count * definition.Stride / 4; damaged.Fits(r, uint64(n), 4) {
-					data = make([]float32, n)
+				n := definition.Count * definition.Stride / 4
+				if !damaged.Fits(r, uint64(n), 4) {
+					continue
 				}
+				data = make([]float32, n)
 			}
+			// a setting that cannot be read is left out, the material still loads: who asks for one
+			// expects its numbers (FORK.md 283)
 			if err := binary.Read(r, binary.LittleEndian, &data); err != nil {
-				data = []float32{}
+				continue
 			}
 			settingsMap[definition.Usage] = data
 		}

@@ -107,7 +107,7 @@ func TestMaterialWithOneOddSetting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, ok := mat.Settings[odd.Usage]; !ok || len(v) != 0 {
-		t.Errorf("the setting is %v, want an empty one", v)
+	if v, ok := mat.Settings[odd.Usage]; ok {
+		t.Errorf("the setting is %v, want none", v)
 	}
 }

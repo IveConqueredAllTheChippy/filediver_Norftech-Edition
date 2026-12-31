@@ -1394,6 +1394,10 @@ Then upstream master was merged in, and on top of that:
     first was read shifted. Visible in the Kit Assembler: the oil rig's extra tank sat 3 m too high. Five
     more (avatar, beam weapon, explosive, projectile weapon, weapon data) and the interact zones have
     changed inside and still do not fit; nothing in Filediver shows them.
+283. **Audit of the merged branches** (2026-12-31): an entity picked in the Preview (280) counts for exports of that
+    model only; it was written into the export settings, so every other model got its skins too and the choice was
+    saved. Colours over 1 of suns and rings go into the strength, as glTF wants. One setting that does not fit in a
+    damaged file no longer costs the whole material, and a house without a valid place no longer stops a level export.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

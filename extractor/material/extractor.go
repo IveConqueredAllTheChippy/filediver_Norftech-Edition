@@ -1259,18 +1259,9 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			baseColorTexture = &gltf.TextureInfo{
 				Index: index,
 			}
-			emissiveStrengthSetting, ok := mat.Settings[stingray.Sum("emissive_strength").Thin()]
-			if !ok {
-				continue
+			if color := mat.Settings[stingray.Sum("emissive_color").Thin()]; len(color) >= 3 { // fork (FORK.md 283)
+				emissiveFactor, emissiveStrength = emissiveLight(color, settingOr(mat, "emissive_strength", 0))
 			}
-			emissiveStrength = emissiveStrengthSetting[0]
-			emissiveColorSetting, ok := mat.Settings[stingray.Sum("emissive_color").Thin()]
-			if !ok {
-				continue
-			}
-			emissiveFactor[0] = emissiveColorSetting[0]
-			emissiveFactor[1] = emissiveColorSetting[1]
-			emissiveFactor[2] = emissiveColorSetting[2]
 			metallicFactor = gltf.Float(0)
 			alphaMode = gltf.AlphaBlend
 			doubleSided = true
@@ -1897,17 +1888,11 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 		}
 
 		// Sun material
-		emissiveColor, ok := mat.Settings[stingray.Sum("self_emissive_color").Thin()]
-		if ok {
-			doc.Materials[len(doc.Materials)-1].EmissiveFactor[0] = emissiveColor[0]
-			doc.Materials[len(doc.Materials)-1].EmissiveFactor[1] = emissiveColor[1]
-			doc.Materials[len(doc.Materials)-1].EmissiveFactor[2] = emissiveColor[2]
-		}
-
-		emissiveIntensity, ok = mat.Settings[stingray.Sum("self_emissive_intensity").Thin()]
-		if ok {
+		if color := mat.Settings[stingray.Sum("self_emissive_color").Thin()]; len(color) >= 3 {
+			factor, brightness := emissiveLight(color, settingOr(mat, "self_emissive_intensity", 1)) // fork (FORK.md 283)
+			doc.Materials[len(doc.Materials)-1].EmissiveFactor = factor
 			strength := make(map[string]any)
-			strength["emissiveStrength"] = emissiveIntensity[0]
+			strength["emissiveStrength"] = brightness
 			if doc.Materials[len(doc.Materials)-1].Extensions == nil {
 				doc.Materials[len(doc.Materials)-1].Extensions = make(gltf.Extensions)
 			}

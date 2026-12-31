@@ -72,6 +72,9 @@ type GameData struct {
 	// OnFileExported (may be nil) is told, from the export goroutine, what each
 	// exported file wrote, for the export size estimate.
 	OnFileExported func(typ, format string, raw int64, outPaths []string)
+	// PreviewEntity (may be nil) returns the unit in the preview and the entity picked for
+	// it; exports of that unit take it (FORK.md 283).
+	PreviewEntity func() (unit stingray.FileID, entity string)
 }
 
 func NewGameData(a *app.App) *GameData {
@@ -203,6 +206,12 @@ func (gd *GameData) GoExport(extractCtx context.Context, files []stingray.FileID
 	extractCtx, cancel := context.WithCancel(extractCtx)
 	ex.Cancel = cancel
 
+	var entityUnit stingray.FileID
+	var entity string
+	if gd.PreviewEntity != nil {
+		entityUnit, entity = gd.PreviewEntity()
+	}
+
 	go func() {
 		defer func() {
 			if err := recover(); err != nil {
@@ -277,7 +286,11 @@ func (gd *GameData) GoExport(extractCtx context.Context, files []stingray.FileID
 			if doc, ok := documents[gd.LookupHash(fileID.Type)]; ok {
 				gltfDoc = doc
 			}
-			outPaths, err := gd.ExtractFile(extractCtx, fileID, outDir, cfg, runner, gltfDoc, archiveIDs, printer, statusf)
+			fileCfg := cfg
+			if entity != "" && fileID == entityUnit {
+				fileCfg.Unit.EntityName = entity
+			}
+			outPaths, err := gd.ExtractFile(extractCtx, fileID, outDir, fileCfg, runner, gltfDoc, archiveIDs, printer, statusf)
 			if err == nil && gd.OnFileExported != nil && !cfg.Unit.SingleFile {
 				typ := gd.LookupHash(fileID.Type)
 				gd.OnFileExported(typ, typeFormats[typ], sumSizes(partSizes(gd.DataDir.Files[fileID])), outPaths)

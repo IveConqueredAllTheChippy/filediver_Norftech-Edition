@@ -320,7 +320,6 @@ type UnitPreviewState struct {
 	reloadKit                func()   // fork (FORK.md 128): assembles the shown kit again, if one is shown
 	selectedCamo             enum.CamouflageType
 	selectedSet              int64
-	overrideEntity           *string    // the entity setting of the export
 	unitSkins                *unitSkins // fork (FORK.md 280)
 	getSelectedArchives      func() []stingray.Hash
 	previousSelectedArchives []stingray.Hash
@@ -368,7 +367,6 @@ func NewUnitPreview(
 	pv.getSelectedArchives = ArmorParams.SelectedArchives
 	pv.getOverride = getOverride
 	pv.getResource = getResource
-	pv.overrideEntity = &cfg.Unit.EntityName
 
 	pv.animation = NewAnimationPreview(lookupHash, lookupThinHash, AnimationController)
 	pv.stateMachine = NewStateMachinePreview(cfg, lookupHash, lookupThinHash)

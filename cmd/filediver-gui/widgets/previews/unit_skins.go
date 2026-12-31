@@ -45,7 +45,7 @@ type unitSkins struct {
 	swaps    map[stingray.ThinHash][]unitSwap // the first is the unit's own
 	swap     map[stingray.ThinHash]int
 	original map[string][]stingray.FileID // materials as loaded, by mesh and group
-	exportAs bool                         // the export's entity setting is ours
+	picked   bool                         // the entity was picked by hand, exports of the unit take it
 }
 
 // singleUnit says whether the preview shows one unit and nothing else.
@@ -78,12 +78,17 @@ func (pv *UnitPreviewState) skinsOfUnit() *unitSkins {
 	return s
 }
 
-// dropSkins forgets the shown unit's skins, and the entity they set for the export.
-func (pv *UnitPreviewState) dropSkins() {
-	if pv.unitSkins != nil && pv.unitSkins.exportAs && pv.overrideEntity != nil {
-		*pv.overrideEntity = ""
+// dropSkins forgets the shown unit's skins and the entity picked for it.
+func (pv *UnitPreviewState) dropSkins() { pv.unitSkins = nil }
+
+// ExportEntity returns the shown unit and the entity picked for it, "" if none was. Exports of
+// that unit take the entity's skins and masks. It is not the export's own entity setting: that
+// one counts for every file and is saved (FORK.md 283).
+func (pv *UnitPreviewState) ExportEntity() (unit stingray.FileID, entity string) {
+	if s := pv.unitSkins; s != nil && s.picked {
+		return s.unit, pv.lookupHash(s.entities[s.entity])
 	}
-	pv.unitSkins = nil
+	return stingray.FileID{}, ""
 }
 
 // entitiesOf returns the entities that use a unit in the opened build, by name.
@@ -336,10 +341,7 @@ func (pv *UnitPreviewState) setEntity(s *unitSkins, i int) {
 		pv.udimsSelected = pv.udimsShownDefault
 		pv.recordUnitMasks(s.unit)
 	}
-	if pv.overrideEntity != nil { // the export takes this entity's skins and masks too
-		*pv.overrideEntity = pv.lookupHash(entity)
-		s.exportAs = true
-	}
+	s.picked = true
 }
 
 // drawEntityCombo picks the entity in the settings tree.
@@ -359,7 +361,7 @@ func (pv *UnitPreviewState) drawEntityCombo() {
 		}
 		imgui.EndCombo()
 	}
-	imgui.SetItemTooltip("The things in the game that use this model.\nThey can have other skins, materials and hidden parts. Exports use the one you pick.")
+	imgui.SetItemTooltip("The things in the game that use this model.\nThey can have other skins, materials and hidden parts. Exports of this model use the one you pick.")
 }
 
 // drawSkinsCombo picks a skin or other materials next to the preview's buttons.

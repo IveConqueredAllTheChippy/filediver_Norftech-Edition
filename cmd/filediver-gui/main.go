@@ -945,6 +945,12 @@ func (a *guiApp) drawBrowserWindow() {
 					if a.gameData == nil {
 						a.gameData = a.gameDataLoad.Result
 						a.gameData.OnFileExported = a.exportSizes.record // fork item 53
+						a.gameData.PreviewEntity = func() (stingray.FileID, string) {
+							if a.preview == nil || a.preview.Unit() == nil {
+								return stingray.FileID{}, ""
+							}
+							return a.preview.Unit().ExportEntity()
+						}
 						a.versions.gameDataLoaded(a.gameData, func(err error) { a.logger.Errorf("%v", err) })
 						a.reloadPreview()
 						types := make(map[stingray.Hash]struct{})
