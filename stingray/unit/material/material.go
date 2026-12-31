@@ -2,6 +2,7 @@ package material
 
 import (
 	"encoding/binary"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/xypwn/filediver/stingray"
@@ -70,7 +71,8 @@ type NamedMaterial struct {
 	Material
 }
 
-func LoadMain(r io.ReadSeeker) (*Material, error) {
+func LoadMain(r io.ReadSeeker) (_ *Material, err error) {
+	defer damaged.Recover(&err)
 	var hdr Header
 	if err := binary.Read(r, binary.LittleEndian, &hdr); err != nil {
 		return nil, err
@@ -85,13 +87,13 @@ func LoadMain(r io.ReadSeeker) (*Material, error) {
 func (hdr *Header) loadBody(r io.ReadSeeker) (*Material, error) {
 	textureMap := make(map[stingray.ThinHash]stingray.Hash)
 	{
-		keys := make([]stingray.ThinHash, hdr.NumTextures)
+		keys := damaged.Make[stingray.ThinHash](r, hdr.NumTextures)
 		for i := range keys {
 			if err := binary.Read(r, binary.LittleEndian, &keys[i]); err != nil {
 				return nil, err
 			}
 		}
-		vals := make([]stingray.Hash, hdr.NumTextures)
+		vals := damaged.Make[stingray.Hash](r, hdr.NumTextures)
 		for i := range vals {
 			if err := binary.Read(r, binary.LittleEndian, &vals[i]); err != nil {
 				return nil, err
@@ -103,7 +105,7 @@ func (hdr *Header) loadBody(r io.ReadSeeker) (*Material, error) {
 	}
 	settingsMap := make(map[stingray.ThinHash][]float32)
 	{
-		definitions := make([]SettingDefinition, hdr.NumSettings)
+		definitions := damaged.Make[SettingDefinition](r, hdr.NumSettings)
 		if err := binary.Read(r, binary.LittleEndian, &definitions); err != nil {
 			return nil, err
 		}
@@ -121,7 +123,7 @@ func (hdr *Header) loadBody(r io.ReadSeeker) (*Material, error) {
 			case SettingTypeVector4:
 				data = make([]float32, 4)
 			case SettingTypeOther:
-				data = make([]float32, definition.Count*definition.Stride/4)
+				data = damaged.Make[float32](r, definition.Count*definition.Stride/4)
 			}
 			if err := binary.Read(r, binary.LittleEndian, &data); err != nil {
 				data = []float32{}

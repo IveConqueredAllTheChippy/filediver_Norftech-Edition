@@ -3,6 +3,7 @@ package bones
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/xypwn/filediver/stingray"
@@ -27,7 +28,8 @@ type Info struct {
 	return LoadBones(bonesMain)
 }*/
 
-func LoadBones(mainR io.ReadSeeker) (*Info, error) {
+func LoadBones(mainR io.ReadSeeker) (_ *Info, err error) {
+	defer damaged.Recover(&err)
 	var count uint32
 	if err := binary.Read(mainR, binary.LittleEndian, &count); err != nil {
 		return nil, err
@@ -38,22 +40,22 @@ func LoadBones(mainR io.ReadSeeker) (*Info, error) {
 		return nil, err
 	}
 
-	var floats []float32 = make([]float32, unkCount)
+	var floats []float32 = damaged.Make[float32](mainR, unkCount)
 	if err := binary.Read(mainR, binary.LittleEndian, &floats); err != nil {
 		return nil, err
 	}
 
-	var nameHashes []stingray.ThinHash = make([]stingray.ThinHash, count)
+	var nameHashes []stingray.ThinHash = damaged.Make[stingray.ThinHash](mainR, count)
 	if err := binary.Read(mainR, binary.LittleEndian, &nameHashes); err != nil {
 		return nil, err
 	}
 
-	var unkInts []uint32 = make([]uint32, unkCount)
+	var unkInts []uint32 = damaged.Make[uint32](mainR, unkCount)
 	if err := binary.Read(mainR, binary.LittleEndian, &unkInts); err != nil {
 		return nil, err
 	}
 
-	var names []string = make([]string, count)
+	var names []string = damaged.Make[string](mainR, count)
 	for i := range names {
 		var data []byte = make([]byte, 1)
 		for {

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 	"math"
 
@@ -548,7 +549,8 @@ func (a *Animation) IsAdditive() bool {
 	return 2*zero > len(a.Header.InitialTransforms)
 }
 
-func loadAnimationHeader(r io.ReadSeeker) (*AnimationHeader, error) {
+func loadAnimationHeader(r io.ReadSeeker) (_ *AnimationHeader, err error) {
+	defer damaged.Recover(&err)
 	var unk00, boneCount, size, hashesCount, beatCount uint32
 	var animationLength float32
 	var unk02 uint16
@@ -578,12 +580,12 @@ func loadAnimationHeader(r io.ReadSeeker) (*AnimationHeader, error) {
 	}
 
 	// fork (FORK.md 170): the beats come before the float track names
-	beats := make([]rawBeat, beatCount)
+	beats := damaged.Make[rawBeat](r, beatCount)
 	if err := binary.Read(r, binary.LittleEndian, &beats); err != nil {
 		return nil, err
 	}
 
-	hashes := make([]stingray.Hash, hashesCount)
+	hashes := damaged.Make[stingray.Hash](r, hashesCount)
 	if err := binary.Read(r, binary.LittleEndian, &hashes); err != nil {
 		return nil, err
 	}
@@ -597,11 +599,11 @@ func loadAnimationHeader(r io.ReadSeeker) (*AnimationHeader, error) {
 	if bytesToRead%2 == 1 {
 		bytesToRead += 1
 	}
-	compressionData := make([]uint8, bytesToRead)
+	compressionData := damaged.Make[uint8](r, bytesToRead)
 	if err := binary.Read(r, binary.BigEndian, &compressionData); err != nil {
 		return nil, err
 	}
-	transformCompressions := make([]InitialCompression, boneCount)
+	transformCompressions := damaged.Make[InitialCompression](r, boneCount)
 	for bone := uint32(0); bone < boneCount; bone += 1 {
 		bit := bone * 3
 		posByteIdx := bit / 8
@@ -650,7 +652,7 @@ func loadAnimationHeader(r io.ReadSeeker) (*AnimationHeader, error) {
 		initialTransforms = append(initialTransforms, initialTransform)
 	}
 
-	hashFloats := make([]float32, hashesCount)
+	hashFloats := damaged.Make[float32](r, hashesCount)
 	if err := binary.Read(r, binary.LittleEndian, &hashFloats); err != nil {
 		return nil, err
 	}
@@ -671,7 +673,8 @@ func loadAnimationHeader(r io.ReadSeeker) (*AnimationHeader, error) {
 	}, nil
 }
 
-func LoadAnimation(r io.ReadSeeker) (*Animation, error) {
+func LoadAnimation(r io.ReadSeeker) (_ *Animation, err error) {
+	defer damaged.Recover(&err)
 	animationHeader, err := loadAnimationHeader(r)
 	if err != nil {
 		return nil, err

@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/xypwn/filediver/stingray"
@@ -205,13 +206,14 @@ func (s ShadingEnvironmentMapping) ToEntityMap() ShadingEnvironmentEntityToShade
 	return result
 }
 
-func LoadShadingEnvironment(r io.ReadSeeker) (*ShadingEnvironment, error) {
+func LoadShadingEnvironment(r io.ReadSeeker) (_ *ShadingEnvironment, err error) {
+	defer damaged.Recover(&err)
 	var environment rawShadingEnvironment
 	if err := binary.Read(r, binary.LittleEndian, &environment); err != nil {
 		return nil, err
 	}
 
-	variableInfos1 := make([]VariableInfo1, environment.VariableInfo1Count)
+	variableInfos1 := damaged.Make[VariableInfo1](r, environment.VariableInfo1Count)
 	if _, err := r.Seek(int64(environment.VariableInfo1Offset), io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -219,7 +221,7 @@ func LoadShadingEnvironment(r io.ReadSeeker) (*ShadingEnvironment, error) {
 		return nil, err
 	}
 
-	variableInfos2 := make([]VariableInfo2, environment.VariableInfo2Count)
+	variableInfos2 := damaged.Make[VariableInfo2](r, environment.VariableInfo2Count)
 	if _, err := r.Seek(int64(environment.VariableInfo2Offset), io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -227,7 +229,7 @@ func LoadShadingEnvironment(r io.ReadSeeker) (*ShadingEnvironment, error) {
 		return nil, err
 	}
 
-	defaultData := make([]rawDefaultData, environment.DefaultDataCount)
+	defaultData := damaged.Make[rawDefaultData](r, environment.DefaultDataCount)
 	if _, err := r.Seek(int64(environment.DefaultDataOffset), io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -307,13 +309,14 @@ func LoadShadingEnvironment(r io.ReadSeeker) (*ShadingEnvironment, error) {
 	}, nil
 }
 
-func LoadShadingEnvironmentMapping(r io.ReadSeeker) (*ShadingEnvironmentMapping, error) {
+func LoadShadingEnvironmentMapping(r io.ReadSeeker) (_ *ShadingEnvironmentMapping, err error) {
+	defer damaged.Recover(&err)
 	var mapping rawShadingEnvironmentMapping
 	if err := binary.Read(r, binary.LittleEndian, &mapping); err != nil {
 		return nil, err
 	}
 
-	shaderVariables := make([]ShaderVariableMapping, mapping.ShaderVariableMappingCount)
+	shaderVariables := damaged.Make[ShaderVariableMapping](r, mapping.ShaderVariableMappingCount)
 	if _, err := r.Seek(int64(mapping.ShaderVariableMappingOffset), io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -321,7 +324,7 @@ func LoadShadingEnvironmentMapping(r io.ReadSeeker) (*ShadingEnvironmentMapping,
 		return nil, err
 	}
 
-	textureNames := make([]stingray.ThinHash, mapping.TextureNameCount)
+	textureNames := damaged.Make[stingray.ThinHash](r, mapping.TextureNameCount)
 	if _, err := r.Seek(int64(mapping.TextureNameOffset), io.SeekStart); err != nil {
 		return nil, err
 	}
@@ -329,7 +332,7 @@ func LoadShadingEnvironmentMapping(r io.ReadSeeker) (*ShadingEnvironmentMapping,
 		return nil, err
 	}
 
-	entitySettings := make([]EntitySettingMapping, mapping.EntitySettingMappingCount)
+	entitySettings := damaged.Make[EntitySettingMapping](r, mapping.EntitySettingMappingCount)
 	if _, err := r.Seek(int64(mapping.EntitySettingMappingOffset), io.SeekStart); err != nil {
 		return nil, err
 	}

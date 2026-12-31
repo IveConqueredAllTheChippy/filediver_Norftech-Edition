@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 	"maps"
 
@@ -92,7 +93,8 @@ func LoadHeader(r io.Reader) (Strings, error) {
 	return res, nil
 }
 
-func Load(r io.Reader) (*Strings, error) {
+func Load(r io.Reader) (_ *Strings, err error) {
+	defer damaged.Recover(&err)
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
@@ -106,8 +108,8 @@ func Load(r io.Reader) (*Strings, error) {
 		return nil, err
 	}
 
-	stringIDs := make([]uint32, res.Count)
-	stringOffsets := make([]uint32, res.Count)
+	stringIDs := damaged.Make[uint32](r, res.Count)
+	stringOffsets := damaged.Make[uint32](r, res.Count)
 	res.Strings = make(map[uint32]string)
 
 	if err := binary.Read(dataR, binary.LittleEndian, stringIDs); err != nil {

@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 )
 
@@ -217,7 +218,8 @@ func LoadArchiveSize(mainR io.Reader) (int, error) {
 		binary.Size(FileData{})*int(hdr.NumFiles), nil
 }
 
-func LoadArchive(mainFilename string, mainR io.Reader) (*Archive, error) {
+func LoadArchive(mainFilename string, mainR io.Reader) (_ *Archive, err error) {
+	defer damaged.Recover(&err)
 	r := bufio.NewReader(mainR)
 	id, err := ParseHash(mainFilename)
 	if err != nil {
@@ -233,12 +235,12 @@ func LoadArchive(mainFilename string, mainR io.Reader) (*Archive, error) {
 		return nil, errors.New("invalid magic number")
 	}
 
-	types := make([]TypeData, hdr.NumTypes)
+	types := damaged.Make[TypeData](mainR, hdr.NumTypes)
 	if err := binary.Read(r, binary.LittleEndian, types); err != nil {
 		return nil, fmt.Errorf("reading types: %v", err)
 	}
 
-	files := make([]FileData, hdr.NumFiles)
+	files := damaged.Make[FileData](mainR, hdr.NumFiles)
 	if err := binary.Read(r, binary.LittleEndian, files); err != nil {
 		return nil, fmt.Errorf("reading files: %v", err)
 	}

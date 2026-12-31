@@ -7,6 +7,7 @@ package unit
 import (
 	"encoding/binary"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 
 	"github.com/xypwn/filediver/stingray"
@@ -39,20 +40,20 @@ func readVisibilityGroups(r io.ReadSeeker, offset uint32, numMeshes int) ([]Visi
 	if count > maxVisibilityGroups {
 		return nil, fmt.Errorf("visibility group count too big: %v", count)
 	}
-	names := make([]stingray.ThinHash, count)
+	names := damaged.Make[stingray.ThinHash](r, count)
 	if err := binary.Read(r, binary.LittleEndian, names); err != nil {
 		return nil, fmt.Errorf("read visibility group names: %w", err)
 	}
-	ranges := make([]struct{ Offset, Count uint32 }, count)
+	ranges := damaged.Make[struct{ Offset, Count uint32 }](r, count)
 	if err := binary.Read(r, binary.LittleEndian, ranges); err != nil {
 		return nil, fmt.Errorf("read visibility groups: %w", err)
 	}
-	groups := make([]VisibilityGroup, count)
+	groups := damaged.Make[VisibilityGroup](r, count)
 	for i, rg := range ranges {
 		if int(rg.Count) > numMeshes {
 			return nil, fmt.Errorf("visibility group %v lists %v meshes, the unit has %v", names[i], rg.Count, numMeshes)
 		}
-		groups[i] = VisibilityGroup{Name: names[i], Meshes: make([]uint32, rg.Count)}
+		groups[i] = VisibilityGroup{Name: names[i], Meshes: damaged.Make[uint32](r, rg.Count)}
 		if _, err := r.Seek(int64(offset)+int64(rg.Offset), io.SeekStart); err != nil {
 			return nil, fmt.Errorf("seek visibility group %v: %w", names[i], err)
 		}
@@ -79,7 +80,7 @@ func readHiddenAtSpawn(r io.Reader, count int) ([]bool, error) {
 	for i := range count {
 		if words[i/32]>>(i%32)&1 != 0 {
 			if hidden == nil {
-				hidden = make([]bool, count)
+				hidden = damaged.Make[bool](r, count)
 			}
 			hidden[i] = true
 		}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"github.com/xypwn/filediver/stingray/damaged"
 	"io"
 	"math"
 	"math/rand"
@@ -835,14 +836,15 @@ func loadOffsetList(r io.Reader) ([]uint32, error) {
 	if err := binary.Read(r, binary.LittleEndian, &count); err != nil {
 		return nil, fmt.Errorf("read offset list count: %v", err)
 	}
-	offsets := make([]uint32, count)
+	offsets := damaged.Make[uint32](r, count)
 	if err := binary.Read(r, binary.LittleEndian, &offsets); err != nil {
 		return nil, fmt.Errorf("read offset list: %v", err)
 	}
 	return offsets, nil
 }
 
-func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
+func LoadStateMachine(in io.ReadSeeker) (_ *StateMachine, err error) {
+	defer damaged.Recover(&err)
 	// fork (FORK.md 171): the whole file is needed for the parts read in state_machine_extra.go
 	file, err := io.ReadAll(in)
 	if err != nil {
@@ -913,7 +915,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 				state.Unk07 = rawAnim.Unk07
 				state.RagdollName = rawAnim.RagdollName
 				state.BlendVariableIndex = rawAnim.BlendVariableIndex
-				state.AnimationHashes = make([]stingray.Hash, rawAnim.AnimationHashCount)
+				state.AnimationHashes = damaged.Make[stingray.Hash](r, rawAnim.AnimationHashCount)
 				if rawAnim.AnimationHashesOffset != 0 {
 					if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.AnimationHashesOffset), io.SeekStart); err != nil {
 						return nil, fmt.Errorf("seek animation hashes %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.AnimationHashesOffset, err)
@@ -923,7 +925,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 					}
 				}
 
-				state.AnimationWeights = make([]float32, rawAnim.AnimationWeightCount)
+				state.AnimationWeights = damaged.Make[float32](r, rawAnim.AnimationWeightCount)
 				if rawAnim.AnimationWeightListOffset != 0 {
 					if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.AnimationWeightListOffset), io.SeekStart); err != nil {
 						return nil, fmt.Errorf("seek animation weight list %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.AnimationWeightListOffset, err)
@@ -934,7 +936,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 				}
 
 				state.StateTransitions = make(map[stingray.ThinHash]Link)
-				rawAnimationEvents := make([]rawAnimationEvent, rawAnim.AnimationEventCount)
+				rawAnimationEvents := damaged.Make[rawAnimationEvent](r, rawAnim.AnimationEventCount)
 				if rawAnim.AnimationEventListOffset != 0 {
 					if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.AnimationEventListOffset), io.SeekStart); err != nil {
 						return nil, fmt.Errorf("seek animation event map %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.AnimationEventListOffset, err)
@@ -944,7 +946,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 					}
 				}
 
-				rawStateTransitionLinks := make([]rawLink, rawAnim.StateTransitionLinksCount)
+				rawStateTransitionLinks := damaged.Make[rawLink](r, rawAnim.StateTransitionLinksCount)
 				if rawAnim.StateTransitionLinksOffset != 0 {
 					if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.StateTransitionLinksOffset), io.SeekStart); err != nil {
 						return nil, fmt.Errorf("seek animation link list %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.StateTransitionLinksOffset, err)
@@ -954,7 +956,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 					}
 				}
 
-				state.UnkInts = make([]uint32, rawAnim.UnkIntsCount)
+				state.UnkInts = damaged.Make[uint32](r, rawAnim.UnkIntsCount)
 				if rawAnim.UnkIntsOffset != 0 {
 					if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.UnkIntsOffset), io.SeekStart); err != nil {
 						return nil, fmt.Errorf("seek animation link list %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.UnkIntsOffset, err)
@@ -964,7 +966,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 					}
 				}
 
-				state.UnkIntFloatMap = make([]IntFloatPair, rawAnim.UnkIntFloatCount)
+				state.UnkIntFloatMap = damaged.Make[IntFloatPair](r, rawAnim.UnkIntFloatCount)
 				if rawAnim.UnkIntFloatOffset != 0 {
 					if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.UnkIntFloatOffset), io.SeekStart); err != nil {
 						return nil, fmt.Errorf("seek animation link list %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.UnkIntFloatOffset, err)
@@ -998,7 +1000,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 					}
 				}
 
-				rawBlendFunctions := make([]uint32, rawAnim.CustomBlendFuncCount)
+				rawBlendFunctions := damaged.Make[uint32](r, rawAnim.CustomBlendFuncCount)
 				if rawAnim.CustomBlendFuncOffset != 0 {
 					if _, err := r.Seek(int64(rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.CustomBlendFuncOffset), io.SeekStart); err != nil {
 						return nil, fmt.Errorf("seek custom blend function offset %08x: %v", rawSM.AnimationGroupsOffset+groupOffset+animationOffset+rawAnim.CustomBlendFuncOffset, err)
@@ -1027,7 +1029,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 		}
 	}
 
-	animationEventHashes := make([]stingray.ThinHash, rawSM.AnimationEventHashCount)
+	animationEventHashes := damaged.Make[stingray.ThinHash](r, rawSM.AnimationEventHashCount)
 	if rawSM.AnimationEventHashesOffset != 0 {
 		if _, err := r.Seek(int64(rawSM.AnimationEventHashesOffset), io.SeekStart); err != nil {
 			return nil, fmt.Errorf("seek thin hashes offset %08x: %v", rawSM.AnimationEventHashesOffset, err)
@@ -1037,8 +1039,8 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 		}
 	}
 
-	animationVariableNames := make([]stingray.ThinHash, rawSM.AnimationVariableCount)
-	animationVariableValues := make([]float32, rawSM.AnimationVariableCount)
+	animationVariableNames := damaged.Make[stingray.ThinHash](r, rawSM.AnimationVariableCount)
+	animationVariableValues := damaged.Make[float32](r, rawSM.AnimationVariableCount)
 	if rawSM.AnimationVariableMapEntriesOffset != 0 {
 		if _, err := r.Seek(int64(rawSM.AnimationVariableMapEntriesOffset), io.SeekStart); err != nil {
 			return nil, fmt.Errorf("seek bone weights map offset %08x: %v", rawSM.AnimationVariableMapEntriesOffset, err)
@@ -1068,7 +1070,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 			if err := binary.Read(r, binary.LittleEndian, &count); err != nil {
 				return nil, fmt.Errorf("read bone opacity array count offset %08x: %v", rawSM.BoneOpacityArraysOffset+opacityArrayOffset, err)
 			}
-			opacities := make([]float32, count)
+			opacities := damaged.Make[float32](r, count)
 			if err := binary.Read(r, binary.LittleEndian, &opacities); err != nil {
 				return nil, fmt.Errorf("read bone opacity array offset %08x: %v", rawSM.BoneOpacityArraysOffset+opacityArrayOffset, err)
 			}
@@ -1076,7 +1078,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 		}
 	}
 
-	unkData00 := make([]byte, rawSM.UnkData00Count)
+	unkData00 := damaged.Make[byte](r, rawSM.UnkData00Count)
 	if rawSM.UnkData00Offset != 0 {
 		if _, err := r.Seek(int64(rawSM.UnkData00Offset), io.SeekStart); err != nil {
 			return nil, fmt.Errorf("seek unkdata00 offset %08x: %v", rawSM.UnkData00Offset, err)
@@ -1087,7 +1089,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 		}
 	}
 
-	unkData01 := make([]uint8, rawSM.UnkData01Count)
+	unkData01 := damaged.Make[uint8](r, rawSM.UnkData01Count)
 	if rawSM.UnkData00Offset != 0 {
 		if _, err := r.Seek(int64(rawSM.UnkData01Offset), io.SeekStart); err != nil {
 			return nil, fmt.Errorf("seek unkdata01 offset %08x: %v", rawSM.UnkData01Offset, err)
@@ -1098,7 +1100,7 @@ func LoadStateMachine(in io.ReadSeeker) (*StateMachine, error) {
 		}
 	}
 
-	unkData02 := make([]byte, rawSM.UnkData02Count)
+	unkData02 := damaged.Make[byte](r, rawSM.UnkData02Count)
 	if rawSM.UnkData02Offset != 0 {
 		if _, err := r.Seek(int64(rawSM.UnkData02Offset), io.SeekStart); err != nil {
 			return nil, fmt.Errorf("seek unkdata02 offset %08x: %v", rawSM.UnkData02Offset, err)
