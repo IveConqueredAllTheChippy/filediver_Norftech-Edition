@@ -97,6 +97,37 @@ func (a *guiApp) drawCapePicker(gd *GameData, w *kitAssemblerWindow) {
 	imgui.SetItemTooltip("Which cape kit colours the cape (base colours, gradient, emblems).\nThe armour decides the cape's shape; any cape kit can be put on it.\nThe choice stays for later assemblies and is applied at once.")
 }
 
+// kitTileCapes is how the Model Grid's Armour tab draws capes (FORK.md 266).
+type kitTileCapes struct {
+	shown, behind bool
+	kit           uint32 // id of the cape kit the tiles were made with, 0: each set's own
+}
+
+// drawKitTileCapes draws the Armour tab's cape switches, and has the tiles made again when
+// they or the cape picked in the Kit Assembler changed.
+func (a *guiApp) drawKitTileCapes() {
+	if a.isHD1() {
+		return // its capes are models of their own, not part of an armour
+	}
+	st := &a.gridTabs
+	want := st.capes
+	imgui.SameLine()
+	imgui.Checkbox("With capes##gridcapes", &want.shown)
+	imgui.SetItemTooltip("Show armours with their cape, in the colours picked in the Kit Assembler (\"Cape colours\")")
+	if want.shown {
+		imgui.SameLine()
+		imgui.Checkbox("From behind##gridcapes", &want.behind)
+	}
+	want.kit = 0
+	if k, ok := a.kitAssembler.capeKitByArchive(a.kitAssembler.capeKit); ok {
+		want.kit = k.Id.Value
+	}
+	if want != st.capes && (want.shown || st.capes.shown) && st.asm != nil {
+		st.asm.ClearCache()
+	}
+	st.capes = want
+}
+
 // capeFiles adds the picked cape kit's textures to a set's export selection when the cape is
 // shown (the cape mesh comes with the armour kit, which lists it). Files already listed are left out.
 func (w *kitAssemblerWindow) capeFiles(gd *GameData, have []stingray.FileID) []stingray.FileID {

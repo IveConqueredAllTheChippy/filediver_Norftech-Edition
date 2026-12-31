@@ -93,6 +93,7 @@ type gridTabsState struct {
 	largeMin   float32
 	pieces     [numGridTabs]bool // armour/capes/vehicles: single unit tiles
 	armourKind int               // 0 armour + helmets, 1 armour, 2 helmets
+	capes      kitTileCapes      // armour kits drawn with their capes (FORK.md 266)
 	noViewWhy  string            // No view tab: one reason only ("" all)
 	sizes      [numGridTabs]float32
 	counts     [numGridTabs]int
@@ -426,6 +427,7 @@ func (a *guiApp) drawGridTabBar(sourceIDs []stingray.Hash) {
 				}
 				imgui.EndCombo()
 			}
+			a.drawKitTileCapes()
 		}
 	case gridTabWeapons:
 		label := "Everything"
@@ -695,6 +697,9 @@ func (a *guiApp) gridAsmThumbs() *previews.UnitThumbnails {
 		k, ok := st.kitByID[uint32(id.Value)]
 		if !ok || id.Value>>32 != 0 {
 			return nil, nil // a vehicle
+		}
+		if k.Type == datalib.KitArmor && st.capes.shown && !a.isHD1() {
+			return g.CapedKitTile(id, st.capes.kit, st.capes.behind)
 		}
 		return g.KitTile(id, k.Type)
 	}
