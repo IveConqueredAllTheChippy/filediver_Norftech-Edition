@@ -1315,6 +1315,24 @@ Then upstream master was merged in, and on top of that:
     Payton Rogers (paytonrog, stingray-murmurhash64a-cracker), who also found 69 of the sounds, and swapping
     words in known sound names follows bnnm's wwiser-utils; the code used is our own. `addnames` now reads names
     with spaces when their hash is on the line.
+264. **Damaged files no longer eat the memory**: the readers of units, geometry groups, bones, levels, prefabs, plants,
+    state machines, animations, entities, materials, shading environments, packages, texts and archives believed
+    every number in a file. One broken number could ask for tens of gigabytes and end Filediver. A list that would
+    be longer than the file itself is now refused with a message (package `stingray/damaged`), and a broken file
+    gives an error where it crashed. 40,000 randomly damaged files: no crash, 19 MB at most (before: out of memory).
+265. **Cloths as .obj**: exporting a `.cloth` also writes `.cloth.obj` with every simulated cloth in it (near, far, with a
+    backpack), to be opened in Blender. Points that hang on the body are red (vertex colours).
+266. **Armour tiles with capes**: the Model Grid's Armour tab has "With capes" and "From behind". The cape has the
+    colours picked in the Kit Assembler, or the set's own.
+267. **Who plays a sound file**: a single `wwise_stream` now shows, as banks do (238), which events play it, how far it is heard
+    and how long it lasts, and the sound banks they are in. The first one you open reads all sound banks of the build in
+    the background, which takes a few seconds or more. In the build of 2026-12-10, 16,114 of 17,008 sound files have an answer.
+268. **Paths and triggers in levels**: the splines (curves things move along; 270 levels have some) and trigger boxes
+    (one level has one) of Helldivers 2 levels are read. "Show paths and triggers" in the Level view window draws them; .json
+    exports list them, and models carry them for the Blender importer, which puts them in hidden collections.
+269. **Coloured houses in .glb levels**: the game picks a house's colours by where it stands (east + north, all sets of its
+    colour table once every 150 metres). Exports with plain pictures always took the first set, so all houses were
+    grey. Now they match the preview and .blend. A house that stands in several places is in the file once per colour set.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -130,7 +130,7 @@ anti-cheat.
 - **Grid filters**: Animated only, Has decals, Named only, armour pieces only / none, Hide "no preview", and the
   diff's added / removed / changed boxes.
 - **Grid tabs**: Units, Levels, Buildings & large, Armour, Capes, Vehicles, Decals, Everything else and
-  No view. Armour, capes and vehicles are drawn whole (kits on a body, vehicles with their guns), with
+  No view. Armour (with or without its cape), capes and vehicles are drawn whole (kits on a body, vehicles with their guns), with
   bigger tiles; Levels has the `.level` files (whole stamps and prefab sets) and the terrain stamps;
   **Decals** shows every decal sheet of the build (found by hash) with the models that use it; Everything
   else has prefabs and SpeedTree plants; No view lists the units that cannot show anything and why. Only
@@ -179,7 +179,7 @@ anti-cheat.
 - **Physics info**: actors, mass, shapes and vehicle values (engine, gears, brakes, wheels), read only.
 - **State machines** as a readable tree: states, clips, transitions, blend variables and events.
 - **Lua** exports as `.luac` for outside decompilers plus a readable listing; **plain PCM audio** plays.
-- **Sound banks** show under each sound which of the game's events play it, how far they can be heard, how
+- **Sound banks and single sounds** show under each sound which of the game's events play it, how far they can be heard, how
   long they last and whether they loop.
 - **Video sound**: videos play with sound in sync (mute, volume, sound picker). Newer builds keep no
   sound in their videos: Filediver takes the sound the game's own video table names (ship ads and
