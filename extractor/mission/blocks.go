@@ -192,6 +192,9 @@ func (m *maker) placeLocations() {
 			if m.city != nil && (m.isBuilt(at) || m.inside[m.sample(at)] < b.radius) {
 				continue // guess: not across a street
 			}
+			if m.nearTown(at, b.radius+8) {
+				continue
+			}
 			lo, hi := float32(math.Inf(1)), float32(math.Inf(-1))
 			for i := range 8 {
 				turn := float64(i) * math.Pi / 4
@@ -249,7 +252,7 @@ func (m *maker) placeGroup(r int, g *datalib.StampGroup, half float32) {
 		if s < 0 || max(at[0], -at[0], at[1], -at[1]) > half || int(m.zone[m.sample(at)]) != r {
 			continue
 		}
-		if m.city != nil && m.isBuilt(at) {
+		if m.city != nil && m.isBuilt(at) || m.nearTown(at, 0) {
 			continue
 		}
 		info := &g.Stamps[s]
@@ -260,6 +263,9 @@ func (m *maker) placeGroup(r int, g *datalib.StampGroup, half float32) {
 		}
 		if m.city != nil && m.inside[m.sample(at)] < b.radius*0.8 {
 			continue // guess: nature does not grow into the streets
+		}
+		if m.nearTown(at, b.radius*0.8) {
+			continue
 		}
 		if m.roomFor(b, at, g) {
 			m.placed = append(m.placed, placement{

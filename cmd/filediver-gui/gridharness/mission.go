@@ -49,6 +49,7 @@ func renderMission(th *previews.UnitThumbnails, a *app.App, what, out string, sc
 	}
 	o := mission.Options{Seed: seed, Size: size, Places: -1, Names: a.LookupHash}
 	o.Locations = mission.FindLocations(a.Hashes, func(id stingray.FileID) bool { return len(a.DataDir.Files[id]) != 0 })
+	o.ColonyPlaces = mission.FindColonyPlaces(a.Hashes, func(id stingray.FileID) bool { return len(a.DataDir.Files[id]) != 0 })
 	for i := range catalog.Planets {
 		if catalog.Planets[i].Setup() == part[0] {
 			o.Planet = &catalog.Planets[i]

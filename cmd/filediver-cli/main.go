@@ -163,7 +163,7 @@ func main() {
 			Help: "with --mod: choices in its options, e.g. 1=2,3=off (option 1: second choice, option 3: off); they are listed when the mod is opened",
 		})
 		optSampleMission = argp.String("", "sample-mission", &argparse.Option{
-			Help: "make a map from the game's own recipe and export it: SEED or SEED:SIZE, e.g. 7:256 (size in metres), or SEED:SIZE:KIND with countryside, city or megafactory, e.g. 7:384:city; see also --planet-name, --level-enemy, --level-difficulty",
+			Help: "make a map from the game's own recipe and export it: SEED or SEED:SIZE, e.g. 7:256 (size in metres), or SEED:SIZE:KIND with countryside, city, megafactory or colony, e.g. 7:384:city; see also --planet-name, --level-enemy, --level-difficulty",
 		})
 	}); err != nil {
 		log.Fatal(err)
@@ -398,7 +398,7 @@ Options:`)
 			o.Plan = parts[3]
 		}
 		if err != nil || !known || len(parts) > 4 {
-			prt.Fatalf("--sample-mission: %q is not SEED, SEED:SIZE or SEED:SIZE:KIND[:PLAN] with KIND countryside, city or megafactory", *optSampleMission)
+			prt.Fatalf("--sample-mission: %q is not SEED, SEED:SIZE or SEED:SIZE:KIND[:PLAN] with KIND countryside, city, megafactory or colony", *optSampleMission)
 		}
 		_, err := a.ExtractSampleMission(ctx, o, *optOutDir, cfg, runner, prt, func(format string, args ...any) { prt.Statusf(format, args...) })
 		prt.NoStatus()

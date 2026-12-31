@@ -315,6 +315,7 @@ func (m *maker) shape() {
 			m.height[i] += m.pavement(i)
 		}
 	}
+	m.levelTowns(m.height)
 	for i := range m.placed {
 		s := &m.placed[i]
 		if s.location {

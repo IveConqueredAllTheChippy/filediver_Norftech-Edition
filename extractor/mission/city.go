@@ -32,13 +32,14 @@ const (
 	Countryside Kind = iota
 	City             // of Super Earth's colonies
 	Megafactory      // of the Automatons
+	Colony           // countryside with walled towns (colony.go)
 )
 
 // Kinds are all kinds of map, by the names the command line knows them by.
 var Kinds = []struct {
 	Name  string
 	Label string
-}{{"countryside", "Countryside"}, {"city", "Super Earth city"}, {"megafactory", "Automaton megafactory"}}
+}{{"countryside", "Countryside"}, {"city", "Super Earth city"}, {"megafactory", "Automaton megafactory"}, {"colony", "Super Earth colony"}}
 
 // KindOf finds a kind by its name.
 func KindOf(name string) (Kind, bool) {
@@ -142,6 +143,9 @@ var cityPlans = func() []CityPlan {
 	return plans
 }()
 
+// HasPlans says whether maps of a kind are made from the game's city plans.
+func (k Kind) HasPlans() bool { return k.variation() != enum.GenerationVariationType_None }
+
 // PlansOf are the plans the game can use for a kind of map on a planet.
 func PlansOf(catalog *planet_look.Catalog, planet *datalib.PlanetData, kind Kind) (plans []*CityPlan) {
 	for _, v := range catalog.RegionVariants(planet) {
@@ -160,7 +164,7 @@ func PlansOf(catalog *planet_look.Catalog, planet *datalib.PlanetData, kind Kind
 
 func citySettings(r *datalib.GenerationRegionSettings, kind Kind) *datalib.SubRegionVariationSomething {
 	for i := range r.GenerationVariations {
-		if g := &r.GenerationVariations[i]; kind != Countryside && g.Type == kind.variation() && len(g.Something.CityDistricts) != 0 {
+		if g := &r.GenerationVariations[i]; kind.HasPlans() && g.Type == kind.variation() && len(g.Something.CityDistricts) != 0 {
 			return &g.Something
 		}
 	}

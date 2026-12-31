@@ -21,6 +21,7 @@ const (
 
 func (m *maker) findRoutes() {
 	ground := append([]float32(nil), m.height...)
+	m.levelTowns(ground)
 	m.addBlocks(ground)
 	side := (m.Size+2*margin)/pathStep + 1
 	point := func(i int) mgl32.Vec2 {
@@ -44,6 +45,9 @@ func (m *maker) findRoutes() {
 				busy[i] = true
 			}
 		}
+		if m.nearTown(point(i), 6) {
+			effort[i] = 1000 // through its gates only
+		}
 	}
 
 	// Two ways off the map, on opposite sides, and one to each place from the path nearest to it.
@@ -60,10 +64,22 @@ func (m *maker) findRoutes() {
 		m.routes = append(m.routes, rounded(line))
 	}
 	join(node(out), node(out.Mul(-1)))
+	type end struct { // a place, or the gate of a town
+		at     mgl32.Vec2
+		radius float32
+	}
+	var ends []end
 	for _, s := range m.placed {
-		if !s.location {
-			continue
+		if s.location && !m.nearTown(s.at, 0) {
+			ends = append(ends, end{s.at, s.block.radius})
 		}
+	}
+	for _, w := range m.towns {
+		for _, d := range w.doors {
+			ends = append(ends, end{d, 0})
+		}
+	}
+	for _, s := range ends {
 		best, near := -1, float32(math.Inf(1))
 		for i := range used {
 			if d := point(i).Sub(s.at).Len(); d < near || d == near && i < best {
@@ -73,7 +89,7 @@ func (m *maker) findRoutes() {
 		if best < 0 {
 			continue
 		}
-		edge := s.at.Add(point(best).Sub(s.at).Normalize().Mul(s.block.radius * 0.8))
+		edge := s.at.Add(point(best).Sub(s.at).Normalize().Mul(s.radius * 0.8))
 		join(best, node(edge))
 	}
 

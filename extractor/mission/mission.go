@@ -31,16 +31,17 @@ const (
 
 // Options say what map to make.
 type Options struct {
-	Planet     *datalib.PlanetData
-	Seed       uint64
-	Size       int // metres each way, a multiple of 2
-	Enemy      string
-	Difficulty int
-	Locations  []stingray.Hash // levels to pick places of interest from
-	Places     int             // how many of them; -1: as many as fit the size
-	Kind       Kind            // countryside, or one of the two sorts of city (FORK.md 285)
-	Plan       string          // name of a city plan; "": one of those the game picks from
-	Names      func(stingray.Hash) string
+	Planet       *datalib.PlanetData
+	Seed         uint64
+	Size         int // metres each way, a multiple of 2
+	Enemy        string
+	Difficulty   int
+	Locations    []stingray.Hash // levels to pick places of interest from
+	ColonyPlaces []stingray.Hash // the same for the towns of a colony
+	Places       int             // how many of them; -1: as many as fit the size
+	Kind         Kind            // countryside, a sort of city (FORK.md 285) or a colony (286)
+	Plan         string          // name of a city plan; "": one of those the game picks from
+	Names        func(stingray.Hash) string
 }
 
 // Mission is a finished map.
@@ -95,6 +96,11 @@ type maker struct {
 	blockIn []float32 // metres from the street into the block, below 0 outside of blocks
 	loose   []looseObject
 	found   map[stingray.FileID]bool
+
+	towns      []*town // of a colony
+	townRegion int     // its number
+	townDist   []float32
+	townOf     []uint8 // the nearest town, where one is near
 }
 
 // Make builds a map.
@@ -137,8 +143,14 @@ func Make(catalog *planet_look.Catalog, read planet_look.Read, o Options) (*Miss
 	} else {
 		m.layCity()
 	}
+	if m.Kind == Colony {
+		m.layTowns()
+	}
 	m.placeLocations()
 	m.placeStamps()
+	if m.Kind == Colony {
+		m.buildTowns()
+	}
 	if m.city == nil {
 		m.findRoutes()
 	} else { // its streets are its paths
@@ -177,7 +189,7 @@ type region struct {
 
 func (m *maker) pickRegions(catalog *planet_look.Catalog) error {
 	variants := catalog.RegionVariants(m.Planet)
-	if m.Kind != Countryside {
+	if m.Kind.HasPlans() {
 		variants = slices.DeleteFunc(variants, func(v planet_look.RegionVariant) bool { return citySettings(v.Settings, m.Kind) == nil })
 	}
 	i := pick(m.rng, len(variants), func(i int) float32 { return variants[i].Weight })
@@ -193,7 +205,10 @@ func (m *maker) pickRegions(catalog *planet_look.Catalog) error {
 	if len(m.regions) == 0 {
 		return fmt.Errorf("the map recipe for %v has no zones", m.Planet.Setup())
 	}
-	if m.Kind != Countryside {
+	if m.Kind == Colony && !m.setColony(catalog, variants[i].Settings) {
+		return fmt.Errorf("the map recipe for %v has no colonies", m.Planet.Setup())
+	}
+	if m.Kind.HasPlans() {
 		return m.setCity(catalog, citySettings(variants[i].Settings, m.Kind))
 	}
 	return nil

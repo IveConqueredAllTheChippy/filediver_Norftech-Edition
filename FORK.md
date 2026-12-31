@@ -1409,6 +1409,14 @@ Then upstream master was merged in, and on top of that:
     blocks are filled follows the game's steps where they are known; what is a guess says so in the code. Size 768 m is
     new. Same map numbers still give the same countryside maps. Also fixes `datalibrary/region_settings.go`: only the
     first of a region's recipes was read right, now all are, with the districts and district maps of its cities.
+286. **Colonies in Sample Mission** (`extractor/mission/colony.go`): one more "Map type", on the command line
+    `--sample-mission SEED:SIZE:colony`: a countryside map with walled Super Earth towns. A colony has no plan. Its zone
+    (one more each for bugs and Automatons) was in `datalibrary` already: walls, gates, houses and road markings on a
+    grid of 32 m, with their order, chances and which part of the edge each wall is for. How a block lies on the
+    grid is read from the blocks, the steps that shape a town follow the game's. Guesses, marked in the code:
+    how many towns and how large, which places of interest they have (those with "colony" in their name; farms and other
+    "satellites" go outside), where each road marking goes, and the land round a town. Same map numbers still give the
+    same countryside and city maps.
 287. **Files for 3D printers** (`printstl`, `cmd/norftech-stl`): new model format "stl" with a print size in
     millimetres (`--model-format stl --model-print-size 150`). An .stl holds flat triangles only, so the smooth shading
     and the normal maps of a game model used to get lost, and its open, overlapping shells confused print programs.

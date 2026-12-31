@@ -38,6 +38,9 @@ func ConvertMission(o mission.Options) extractor.ExtractFunc {
 		if o.Locations == nil {
 			o.Locations = mission.FindLocations(ctx.Hashes(), func(id stingray.FileID) bool { return ctx.Exists(id, stingray.DataMain) })
 		}
+		if o.Kind == mission.Colony && o.ColonyPlaces == nil {
+			o.ColonyPlaces = mission.FindColonyPlaces(ctx.Hashes(), func(id stingray.FileID) bool { return ctx.Exists(id, stingray.DataMain) })
+		}
 		o.Names = ctx.LookupHash
 		ctx.Statusf("Making the map")
 		m, err := mission.Make(catalog, planet_look.ReadFrom(ctx), o)

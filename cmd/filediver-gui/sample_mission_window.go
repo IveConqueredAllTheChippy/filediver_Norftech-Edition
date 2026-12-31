@@ -183,7 +183,7 @@ func (w *sampleMissionWin) drawKind(a *guiApp, width float32) {
 		imgui.EndCombo()
 	}
 	imgui.SetItemTooltip("The game can build any of these on nearly every planet")
-	if w.sort == mission.Countryside {
+	if !w.sort.HasPlans() {
 		return
 	}
 	catalog, err := planet_look.LoadCatalog()
@@ -265,6 +265,7 @@ func (a *guiApp) makeMission(w *sampleMissionWin) {
 				return readFrom(gd.DataDir, id, typ)
 			}
 			o.Locations = mission.FindLocations(gd.Hashes, func(id stingray.FileID) bool { return len(gd.DataDir.Files[id]) != 0 })
+			o.ColonyPlaces = mission.FindColonyPlaces(gd.Hashes, func(id stingray.FileID) bool { return len(gd.DataDir.Files[id]) != 0 })
 			return mission.Make(catalog, read, o)
 		}()
 		w.mu.Lock()
