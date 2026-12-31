@@ -1327,6 +1327,18 @@ Then upstream master was merged in, and on top of that:
     bound as the wrong type of texture), so it had no weave. The recipe is checked against the game's
     shader; how the lights look in the coat (soft round panels) is our choice. Baked textures keep the
     paint only, a texture has no viewing angle.
+271. **Skin of the ship's crew in the Preview** (`head_material.go`, `head.frag`): the plain fallback took the
+    roughness in the picture's alpha for see-through and cut holes into the faces. Skin now has its
+    own roughness range and lets light spread below the surface, red the furthest, so shadow edges are
+    soft and warm; the bare skin on armour (138) does the same. How far it spreads is read from the
+    material's under-skin colours, the look itself is our approximation of the game's two highlights.
+272. **Eyes in the Preview** (`eye.frag`): iris colour from the game's table of irises, white and wet shine.
+273. **Skin and eyes in exports** (`extractor/material/heads.go`, `skin_material_loader.py`): crew heads came out
+    speckled black, bare skin on armour black (.glb) and all eyes white. They now carry pictures any glTF
+    program understands: colour, a proper normal picture, roughness, and the iris in its colour. The Blender
+    importer's skin shader was never chosen for heads (it asked for exactly two textures and nothing
+    else); it is now, with the roughness range and a little light below the skin. Armour skin in a
+    .glb has the first of the skin tones.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

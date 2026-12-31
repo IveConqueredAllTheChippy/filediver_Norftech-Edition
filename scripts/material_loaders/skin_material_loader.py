@@ -9,8 +9,6 @@ from bpy.types import (
 )
 import bpy
 
-from random import randint
-
 class SkinMaterialLoader(FilediverMaterialLoaderInterface):
     material: Material = None
 
@@ -37,11 +35,33 @@ class SkinMaterialLoader(FilediverMaterialLoaderInterface):
                 case "normal_specular_ao":
                     config_nodes["Image Texture.001"].image = image
         print("    Finalizing material")
-        # Set ethnicity to a random value
-        config_nodes["Value"].outputs[0].default_value = float(randint(0, 4))
+        # fork (FORK.md 273): the picture holds one face (this used to pick one of five at random)
+        config_nodes["Value"].outputs[0].default_value = 0.0
+        config_nodes["Mapping"].inputs["Location"].default_value = (0.0, 0.0, 0.0)
+        config_nodes["Mapping"].inputs["Scale"].default_value = (1.0, 1.0, 1.0)
+        self.add_skin_settings(object_mat, config["extras"])
 
         object_mat["needsBakeUVs"] = True
         return object_mat
+
+    def add_skin_settings(self, material: bpy.types.Material, extras: dict) -> None:
+        """fork (FORK.md 273): alpha is a position between two roughness settings, and light spreads below skin"""
+        def setting(name: str, fallback: float) -> float:
+            value = extras.get(name)
+            return float(value[0]) if value else fallback
+
+        nodes, links = material.node_tree.nodes, material.node_tree.links
+        bsdf, colour = nodes["Principled BSDF"], nodes["Image Texture"]
+        spread = nodes.new("ShaderNodeMapRange")
+        spread.name = spread.label = "Roughness range"
+        spread.location = (bsdf.location.x - 220, bsdf.location.y - 260)
+        spread.inputs["To Min"].default_value = setting("min_roughness", 0.0)
+        spread.inputs["To Max"].default_value = setting("max_roughness", 1.0)
+        links.new(colour.outputs["Alpha"], spread.inputs["Value"])
+        links.new(spread.outputs["Result"], bsdf.inputs["Roughness"])
+        bsdf.inputs["Subsurface Weight"].default_value = 0.15
+        bsdf.inputs["Subsurface Radius"].default_value = (1.0, 0.4, 0.3)
+        bsdf.inputs["Subsurface Scale"].default_value = 0.005
 
     def preprocess_config(self, data, gltf, materialTextures, config):
         _ = data
@@ -51,7 +71,7 @@ class SkinMaterialLoader(FilediverMaterialLoaderInterface):
 
     @classmethod
     def can_configure(cls, config: dict) -> bool:
-        return "color_roughness" in config["extras"] and "normal_specular_ao" in config["extras"] and len(config["extras"]) == 2
+        return "color_roughness" in config["extras"] and "normal_specular_ao" in config["extras"]
 
     @classmethod
     def key(cls) -> str:

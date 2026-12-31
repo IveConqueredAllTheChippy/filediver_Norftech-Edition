@@ -1765,11 +1765,28 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 		}
 	}
 
+	// fork (FORK.md 273): skin and eyes
+	var metallicFactor, roughnessFactor *float32
+	if skin, err := writeSkinPictures(ctx, doc, mat, origImgOpts); err != nil {
+		ctx.Warnf("skin of %v: %v", matName, err)
+	} else if skin != nil {
+		baseColorTexture = &gltf.TextureInfo{Index: *skin.baseColor}
+		metallicFactor, roughnessFactor = skin.metallic, skin.roughness
+		if skin.normal != nil {
+			normalTexture = &gltf.NormalTexture{Index: gltf.Index(*skin.normal), Scale: gltf.Float(1)}
+		}
+		if skin.orm != nil {
+			metallicRoughnessTexture = &gltf.TextureInfo{Index: *skin.orm}
+		}
+	}
+
 	doc.Materials = append(doc.Materials, &gltf.Material{
 		Name: matName,
 		PBRMetallicRoughness: &gltf.PBRMetallicRoughness{
 			BaseColorTexture:         baseColorTexture,
 			MetallicRoughnessTexture: metallicRoughnessTexture,
+			MetallicFactor:           metallicFactor,
+			RoughnessFactor:          roughnessFactor,
 		},
 		EmissiveTexture:  emissiveTexture,
 		EmissiveFactor:   emissiveFactor,

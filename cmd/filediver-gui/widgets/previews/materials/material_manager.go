@@ -932,6 +932,18 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		return toReturn
 	}
 
+	if kind := headKindOf(mat); kind != nil {
+		// fork (FORK.md 271, 272): skin and eyes of the crew's heads
+		toReturn, ok := existing.(*HeadMaterial)
+		if existing == nil || !ok || toReturn.kind != kind {
+			toReturn = NewHeadMaterial(id, name, shown, kind)
+			err = toReturn.Generate()
+		}
+
+		ml.updateHeadMaterial(toReturn, mat)
+		return toReturn
+	}
+
 	if isLutMaterial(mat) {
 		toReturn, ok := existing.(*LutMaterial)
 		if existing == nil || !ok {
