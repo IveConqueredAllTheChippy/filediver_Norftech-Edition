@@ -9,6 +9,7 @@ import (
 
 	"github.com/qmuntal/gltf"
 	"github.com/xypwn/filediver/extractor/blend_helper"
+	"github.com/xypwn/filediver/printstl"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -236,6 +237,24 @@ func SaveDocument(ctx *Context, doc *gltf.Document, stingrayFormat, fileFormat s
 		err = blend_helper.ExportBlend(doc, outPath, ctx.Runner())
 		if err != nil {
 			return err
+		}
+	} else if fileFormat == "stl" { // fork (FORK.md 287)
+		name, err := ctx.AllocateFile(fmt.Sprintf(".%v.stl", stingrayFormat))
+		if err != nil {
+			return err
+		}
+		r, err := printstl.SaveFile(name, doc, printstl.Options{
+			Size:   float64(ctx.Config().Model.PrintSize),
+			Status: func(s string) { ctx.Statusf("%v for the 3D printer...", s) },
+		})
+		if err != nil {
+			return err
+		}
+		for _, n := range r.Notes {
+			ctx.Warnf("%v", n)
+		}
+		if r.Parts > 1 {
+			ctx.Warnf("this print is made of %v parts that don't touch each other; the smaller ones may need supports or glue", r.Parts)
 		}
 	} else {
 		return fmt.Errorf("unknown model file format %q", fileFormat)

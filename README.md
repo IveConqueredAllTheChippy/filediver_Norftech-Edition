@@ -195,6 +195,7 @@ anti-cheat.
   (`.txt` + `.json`). Configs and render configs export as JSON, runtime fonts as `.ttf`/`.otf`, mouse
   cursors as PNG, shader libraries as `.dxbc` shaders, Wwise dependency and metadata tables as JSON / a
   table with Wwise names. The Browser's type filter lists the rest as "Raw + report only".
+- stl for 3D printers: one closed model in millimetres, with the fine detail of the textures as real shape
 - glTF/glb: armour, vehicle and weapon colours baked into a base colour texture; valid files, large glb
   files with their `.bin`, one failing file no longer ends a batch. A .blend export no longer hangs.
 

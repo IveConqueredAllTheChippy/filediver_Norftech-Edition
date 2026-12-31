@@ -213,6 +213,7 @@ func (gd *GameData) UpdateAssetOverrides(planetName string, city bool) {
 
 func (gd *GameData) GoExport(extractCtx context.Context, files []stingray.FileID, outDir string, cfg appconfig.Config, runner *exec.Runner, archiveIDs []stingray.Hash, printer app.Printer, allowMp4Export bool) *GameDataExport {
 	_ = cfg == cfg // make sure we can't create side effects
+	cfg = cfg.ForPrinting()
 
 	ex := &GameDataExport{}
 	ex.NumFiles = len(files)
