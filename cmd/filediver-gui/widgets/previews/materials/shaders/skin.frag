@@ -57,6 +57,7 @@ void main() {
 
     vec4 data = texture(normal_specular_ao, fragUV0);
     vec3 n = unpackNormal(data.rg);
+    vec3 soft = normalize(vec3(-n.x, n.yz));
     vec3 detail = unpackNormal(texture(detail_normals, fragUV0 * 5.0).rg);
     n = normalize(vec3(n.xy + detail.xy, n.z));
     n.x = -n.x;
@@ -64,5 +65,6 @@ void main() {
     float roughness = clamp(mix(min_specular_subdermal.x, max_specular_subdermal.x, data.b), 0.0, 1.0) * 0.955 + 0.045;
     float specular = clamp(mix(min_specular, max_specular, data.b), 0.0, 1.0) * 0.08;
 
-    fragColor = calculateLighting(vec4(clamp(color, 0.0, 1.0), 1.0), roughness, 0.0, specular, data.a, n, 1.0, 1.0);
+    // fork (FORK.md 271): light spreads below the skin; the reach is that of the crew's heads
+    fragColor = calculateSkinLighting(vec4(clamp(color, 0.0, 1.0), 1.0), roughness, specular, vec3(1.0, 0.45, 0.33), data.a, n, soft);
 }

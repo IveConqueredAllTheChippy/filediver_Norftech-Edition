@@ -20,8 +20,9 @@ var lutTextureNames = []string{
 	"pattern_masks_array",
 	"id_masks_array",
 	"ibl_brdf_lut",
-	"cape_lut",      // fork: cape emblem layers and gradient tint (lut.frag)
-	"cape_gradient", // fork: cape gradient (lut.frag applyCapeGradient)
+	"cape_lut",                    // fork: cape emblem layers and gradient tint (lut.frag)
+	"cape_gradient",               // fork: cape gradient (lut.frag applyCapeGradient)
+	"ibl_iridescence_generic_lut", // fork (FORK.md 270): the game's rainbow
 }
 
 var lutShaderSources = []string{
@@ -161,6 +162,9 @@ func (ml *MaterialManager) updateLutMaterial(material *LutMaterial, mat *materia
 	slot := "customization_material_detail_tiler_array"
 	materialDetailerHash := stingray.Sum("content/art_shared/textures/customization/material_library/detail_tilers/customization_detail_tiler_array")
 	mat.Textures[stingray.Sum(slot).Thin()] = materialDetailerHash
+
+	// fork (FORK.md 270): shared by the whole game, no material names it
+	mat.Textures[stingray.Sum("ibl_iridescence_generic_lut").Thin()] = stingray.Sum("content/art_shared/shading_global_lookups/ibl_iridescence_generic_lut")
 
 	if _, contains := mat.Textures[stingray.Sum("pattern_lut").Thin()]; !contains {
 		mat.Textures[stingray.Sum("pattern_lut").Thin()] = stingray.Hash{Value: 0xcf0cc31b981786c9}

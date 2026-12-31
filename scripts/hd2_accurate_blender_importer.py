@@ -945,6 +945,16 @@ def add_hd1_decals(gltf: Dict):
     for object in clear:
         object.hide_viewport = False
 
+def name_masks():
+    """
+    The vertex colours of Helldivers 2 are masks and come as _MASKS, so that Blender does not dye the
+    pictures with them (fork, FORK.md 263). The snow material looks for them under the name Color.
+    """
+    for mesh in bpy.data.meshes:
+        masks = mesh.attributes.get("_MASKS")
+        if masks is not None and "Color" not in mesh.attributes:
+            masks.name = "Color"
+
 def add_daylight(gltf: Dict):
     """
     A level holds only its own lamps: in the game sun and sky come from the planet. Without them
@@ -1061,6 +1071,7 @@ def main():
             object.hide_render = True
             object.hide_set(True)
 
+    name_masks()
     add_level_groups(gltf, nodes_to_objects)
     add_daylight(gltf)
 

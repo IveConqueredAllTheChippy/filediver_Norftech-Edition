@@ -39,16 +39,19 @@ type hd1ColorKey struct {
 // hd1Colors changes the vertex colours of a part of a mesh to what its material does with
 // them (FORK.md 252). glTF multiplies COLOR_0 with the surface's colour. Only some of the
 // first game's shaders do that; the others read a mask, the sway of a leaf or nothing.
-// done holds what was already changed. The attributes of other games come back as they are.
+// done holds what was already changed. Helldivers 2 only keeps masks there (masksNotColors).
 func hd1Colors(doc *gltf.Document, attributes map[string]uint32, material *uint32, done map[hd1ColorKey]uint32) map[string]uint32 {
 	colors, ok := attributes[gltf.COLOR_0]
-	if !ok || material == nil {
-		return attributes
-	}
-	extras, _ := doc.Materials[*material].Extras.(map[string]any)
-	use, ok := extras[extr_material.HD1VertexColorExtra].(string)
 	if !ok {
 		return attributes
+	}
+	var use string
+	if material != nil {
+		extras, _ := doc.Materials[*material].Extras.(map[string]any)
+		use, _ = extras[extr_material.HD1VertexColorExtra].(string)
+	}
+	if use == "" {
+		return masksNotColors(attributes)
 	}
 	attributes = maps.Clone(attributes)
 	delete(attributes, gltf.COLOR_0)
@@ -118,5 +121,19 @@ func hd1ProjectorBox(doc *gltf.Document, attributes map[string]uint32, material 
 	}
 	attributes = maps.Clone(attributes)
 	attributes["_HD1_BOX"] = modeler.WriteAccessor(doc, gltf.TargetArrayBuffer, positions)
+	return attributes
+}
+
+// MasksAttribute is what the vertex colours of Helldivers 2 are called in exports. The Blender
+// importer names them "Color" again, its snow material reads them.
+const MasksAttribute = "_MASKS"
+
+// masksNotColors renames the vertex colours (FORK.md 263). No shader of Helldivers 2 that was read
+// paints with them: they are the sway of a leaf, the flapping of a flag or snow, and often all
+// zero. As COLOR_0, other programs multiply them with the picture and the surface turns black.
+func masksNotColors(attributes map[string]uint32) map[string]uint32 {
+	attributes = maps.Clone(attributes)
+	attributes[MasksAttribute] = attributes[gltf.COLOR_0]
+	delete(attributes, gltf.COLOR_0)
 	return attributes
 }

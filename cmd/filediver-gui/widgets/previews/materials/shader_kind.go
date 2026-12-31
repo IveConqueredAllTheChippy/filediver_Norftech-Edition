@@ -29,6 +29,8 @@ func ShaderKind(mat *material.Material) string {
 		return "planet"
 	case isSkinMaterial(mat):
 		return "skin"
+	case headKindOf(mat) != nil:
+		return headKindOf(mat).name
 	case isLutMaterial(mat):
 		return "lut"
 	case isBugsMaterial(mat):

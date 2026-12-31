@@ -121,16 +121,6 @@ func (b *Baker) Mesh(ctx *extractor.Context, idx uint32) {
 	}
 	mesh := b.doc.Meshes[idx]
 	for _, p := range mesh.Primitives {
-		// The game keeps masks in the vertex colours. Other programs would dye the model with them.
-		if c, ok := p.Attributes["COLOR_0"]; ok {
-			attributes := gltf.Attribute{}
-			for k, v := range p.Attributes {
-				attributes[k] = v
-			}
-			delete(attributes, "COLOR_0")
-			attributes["_MASKS"] = c
-			p.Attributes = attributes
-		}
 		if p.Material == nil || p.Indices == nil || p.Mode != gltf.PrimitiveTriangles {
 			continue
 		}

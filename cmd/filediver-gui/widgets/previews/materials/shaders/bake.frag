@@ -23,6 +23,21 @@ vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float s
     return base_color;
 }
 
+// fork (FORK.md 270): a texture has no viewer: -1 leaves out what depends on the angle.
+float viewFacing(vec3 normal) {
+    return -1.0;
+}
+
+// fork (FORK.md 270): the pictures have no place for a clear coat, so they hold the paint below it.
+vec4 calculateCoatedLighting(vec4 base_color, float roughness, float metallic, float specular, vec3 specular_tint, float ambient_occlusion, vec3 normal, float coat, float coat_roughness, vec3 coat_normal, float saturation, float contrast) {
+    return calculateLighting(base_color, roughness, metallic, specular, ambient_occlusion, normal, saturation, contrast);
+}
+
+// fork (FORK.md 271): skin bakes its plain values.
+vec4 calculateSkinLighting(vec4 base_color, float roughness, float specular, vec3 scatter, float ambient_occlusion, vec3 normal, vec3 soft_normal) {
+    return calculateLighting(base_color, roughness, 0.0, specular, ambient_occlusion, normal, 1.0, 1.0);
+}
+
 // fork (FORK.md 167): the glow gets a picture of its own; its brightness is left to the user.
 vec4 addGlow(vec4 color, vec3 glow) {
     float top = max(glow.r, max(glow.g, glow.b));
