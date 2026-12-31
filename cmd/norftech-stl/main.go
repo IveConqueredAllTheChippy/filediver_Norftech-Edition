@@ -25,7 +25,7 @@ func main() {
 	flag.BoolVar(&o.Real, "real", false, "life size: 1 metre in the model becomes 1000 mm")
 	flag.Float64Var(&o.Relief, "relief", 1, "strength of the fine relief: 1 as drawn, 2 twice as deep, 0 none")
 	flag.Float64Var(&o.Wall, "wall", 0, "thinnest wall in millimetres; thinner ones are made thicker (normally 0.8)")
-	flag.IntVar(&o.Points, "points", 0, "about how many points the surface gets; the file has 100 bytes for each (normally 1250000)")
+	flag.IntVar(&o.Points, "points", 0, "about how many points the surface gets; the file has 100 bytes for each (normally 1250000, up to twice that for busy models)")
 	flag.BoolVar(&o.Fill, "fill", false, "give open shapes, such as a scanned face, a back and make them solid")
 	out := flag.String("o", "", "name of the .stl file (normally the model's own name, never replacing a file)")
 	plain := flag.Bool("json", false, "for other programs: answer with one line of JSON and don't wait for a key")

@@ -36,7 +36,7 @@ import (
 type Options struct {
 	Size   float64 // longest side in mm; 0 = 150
 	Real   bool    // life size instead of Size
-	Points int     // about how many points the skin may have; 0 = 1,250,000 (an .stl of 125 MB)
+	Points int     // about how many points the skin may have; 0 = 1,250,000 (an .stl of 125 MB), up to twice that for busy models
 	Relief float64 // how strong the drawn relief comes out, 1 = as drawn; 0 = 1, below 0 = none
 	Wall   float64 // thinnest wall in mm; 0 = 0.8, below 0 = leave thin walls out
 	Fill   bool    // open shapes, like the front of a face, get a back and become solid
@@ -50,6 +50,8 @@ const (
 	defaultWall   = .8
 	defaultPoints = 1_250_000
 	mostPoints    = 20_000_000
+	moreIfBusy    = 2.      // so many times the points if they would lie further apart than this:
+	coarse        = .18     // mm
 	firstGrid     = 200     // steps along the longest side in the first, rough go
 	mostGrid      = 1500    // and in the second
 	finest        = .05     // mm; no printer shows less
@@ -178,8 +180,10 @@ func longest(lo, hi vec) float64 {
 
 // solid does the work. mm is how many millimetres one of the model's units becomes.
 func solid(m *model, mm float64, o Options) (*skin, error) {
+	busy := 1.
 	if o.Points <= 0 {
 		o.Points = defaultPoints
+		busy = moreIfBusy
 	}
 	o.Points = min(max(o.Points, 1000), mostPoints)
 	if o.Relief == 0 {
@@ -204,6 +208,9 @@ func solid(m *model, mm float64, o Options) (*skin, error) {
 	}
 	// now it is known how much surface there is, so the points can be spent well
 	step := long / firstGrid * math.Sqrt(float64(len(s.pos))/float64(o.Points))
+	if coarse/mm < step { // much surface for its size, such as a vehicle with all its seats
+		step = max(coarse/mm, step/math.Sqrt(busy))
+	}
 	step = max(step, long/mostGrid, min(finest/mm, long/firstGrid))
 	room := 1.
 	for k := range 3 {
