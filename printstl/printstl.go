@@ -3,7 +3,7 @@
 // Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
 
 // Package printstl turns glTF models into .stl files that can go straight to a 3D printer
-// (fork, FORK.md 286). It knows nothing about the game, so other programs can use it too.
+// (fork, FORK.md 287). It knows nothing about the game, so other programs can use it too.
 //
 // An .stl file holds flat triangles and nothing else. What makes a game model look finely made
 // (smooth shading, the normal map) is only drawn on top and gets lost. And a game model is a pile of

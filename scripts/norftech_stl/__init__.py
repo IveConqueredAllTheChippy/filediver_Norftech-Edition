@@ -3,7 +3,7 @@
 """Blender add-on: File > Export > 3D print (.stl).
 
 Hands the scene as .glb to the small program norftech-stl (in bin), which does the work and is the
-same one that Filediver has inside. See FORK.md 286.
+same one that Filediver has inside. See FORK.md 287.
 """
 
 bl_info = {

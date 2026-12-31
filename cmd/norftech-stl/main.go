@@ -2,7 +2,7 @@
 // Copyright (C) 2026 IveConqueredAllTheChippy
 // Part of the HD2 tools fork of Filediver; see FORK.md and LICENSES/GPL-3.0-or-later.txt.
 
-// Command norftech-stl makes a file for 3D printers out of a .glb or .gltf model (fork, FORK.md 286).
+// Command norftech-stl makes a file for 3D printers out of a .glb or .gltf model (fork, FORK.md 287).
 // Dropping models on it is enough. The Blender add-on uses it too.
 package main
 

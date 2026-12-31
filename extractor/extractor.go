@@ -238,7 +238,7 @@ func SaveDocument(ctx *Context, doc *gltf.Document, stingrayFormat, fileFormat s
 		if err != nil {
 			return err
 		}
-	} else if fileFormat == "stl" { // fork (FORK.md 286)
+	} else if fileFormat == "stl" { // fork (FORK.md 287)
 		name, err := ctx.AllocateFile(fmt.Sprintf(".%v.stl", stingrayFormat))
 		if err != nil {
 			return err
