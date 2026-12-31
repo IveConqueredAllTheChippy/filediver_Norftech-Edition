@@ -293,6 +293,8 @@ func (a *guiApp) exportMission(w *sampleMissionWin) {
 	switch cfg.Model.Format {
 	case "raw", "":
 		cfg.Model.Format = "glb"
+	case "stl": // a whole map is no print (FORK.md 287)
+		cfg.Model.Format, note = "glb", " as .glb; .stl files for 3D printers are for single models"
 	case "blend":
 		if !a.runner.Has("hd2_accurate_blender_importer") { // say so now, not after minutes of work
 			cfg.Model.Format, note = "glb", " as .glb, which Blender opens with File > Import. For .blend files get ScriptsDist in Settings > Extensions first"
