@@ -15,6 +15,7 @@ type WoundableComponent struct {
 	MinRadius float32       `json:"min_radius"` // The minimum radius of a bullet wound. This is when damage is 0.
 	MaxRadius float32       `json:"max_radius"` // The maximum radius of a bullet wound. This is when damage is equal or greater than 'max_damage'.
 	MaxDamage float32       `json:"max_damage"` // The damage cap where the radius won't get larger.
+	_         [4]uint8      `json:"-"`
 }
 
 func (w WoundableComponent) ToSimple(lookupHash HashLookup, lookupThinHash ThinHashLookup, lookupStrings StringsLookup) any {

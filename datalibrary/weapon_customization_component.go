@@ -72,6 +72,8 @@ type WeaponCustomizationComponent struct {
 	IKAttachSetting                         enum.WeaponCustomizationIKAttach // What unit should we attach our left hand to? If set to None, it will default to the weapon
 	IKAttachAnimationEvent                  stingray.ThinHash                // [string]Animation event to call, if an attachment is specified for altering our left hand.
 	UnknownThinHash2                        stingray.ThinHash                // No clue. Name should be 22 characters long in snake_case
+	UnknownThinHash3                        stingray.ThinHash
+	_                                       [4]uint8
 }
 
 type SimpleWeaponDefaultAttachment struct {

@@ -1315,6 +1315,11 @@ Then upstream master was merged in, and on top of that:
     Payton Rogers (paytonrog, stingray-murmurhash64a-cracker), who also found 69 of the sounds, and swapping
     words in known sound names follows bnnm's wwiser-utils; the code used is our own. `addnames` now reads names
     with spaces when their hash is on the line.
+264. **Game tables read with the right entry size** (upstream bug): ten component structs were a few bytes
+    shorter than the game's type library says, and they are read as one array, so every entry after the
+    first was read shifted. Visible in the Kit Assembler: the oil rig's extra tank sat 3 m too high. Five
+    more (avatar, beam weapon, explosive, projectile weapon, weapon data) and the interact zones have
+    changed inside and still do not fit; nothing in Filediver shows them.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

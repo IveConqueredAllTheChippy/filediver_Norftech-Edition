@@ -27,6 +27,9 @@ type DepositComponent struct {
 	RefillStyle                  enum.DepositRefill    // How does this deposit gain charges? Ammo/Meds/None etc.
 	_                            [4]uint8
 	AssistedReloadWeaponPath     stingray.Hash // [string]If specified, the backpack will only work with the specified assist-reloadable weapon.
+	UnknownInt                   uint32
+	UnknownBool                  uint8 // [bool]
+	_                            [3]uint8
 }
 
 type SimpleDepositComponent struct {

@@ -51,6 +51,7 @@ type CameraShakeSettings struct {
 	OnDestroy enum.UnitEffectOrphanStrategy // The strategy on how to handle the camera shake when this entity is destroyed.
 	OnReplace enum.UnitEffectOrphanStrategy // The strategy on how to handle the camera shake when this entity is trying to play an effect that already exists.
 	OnDeath   enum.UnitEffectOrphanStrategy // The strategy on how to handle the camera shake when this entity dies.
+	_         [4]uint8
 }
 
 type SimpleCameraShakeSettings struct {

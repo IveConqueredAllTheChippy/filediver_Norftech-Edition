@@ -40,6 +40,8 @@ type WeaponRoundsComponent struct {
 	Magazine1WeaponAnim  stingray.ThinHash // [string]What weapon animation to play when switched to magazine 1
 	Magazine1WielderAnim stingray.ThinHash // [string]What wielder animation to play when switched to magazine 1
 	MagazineAnimVariable stingray.ThinHash // [string]Do we have an animation variable that we care about?
+	UnknownBool          uint8             // [bool]
+	_                    [3]uint8
 }
 
 type SimpleWeaponRoundsComponent struct {

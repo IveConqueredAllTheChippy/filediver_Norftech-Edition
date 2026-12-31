@@ -17,7 +17,8 @@ type WieldableComponent struct {
 	WieldStateAudioEvent           stingray.ThinHash // [wwise]Wwise event to set the currently-equipped weapon state
 	SelfWielderEnterAnimationEvent stingray.ThinHash // Maybe the animation event sent to the wielder on entry?
 	SelfWielderExitAnimationEvent  stingray.ThinHash // Maybe the animation event sent to the wielder on exit?
-	UnkBool                        uint8             // name length 42
+	UnknownThinHash                stingray.ThinHash
+	UnkBool                        uint8 // name length 42
 	_                              [3]uint8
 }
 

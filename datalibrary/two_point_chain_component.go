@@ -41,6 +41,7 @@ type TwoPointChainComponent struct {
 	UnknownThinHash19       stingray.ThinHash  // name length 30
 	Unknown3dVector2        mgl32.Vec3         // name length 46
 	UnknownFloat4           float32            // name length 24
+	_                       [4]uint8
 }
 
 type SimpleTwoPointChainComponent struct {

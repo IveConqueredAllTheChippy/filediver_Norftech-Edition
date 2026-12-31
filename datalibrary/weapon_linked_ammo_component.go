@@ -25,6 +25,7 @@ type WeaponLinkedAmmoComponent struct {
 	_                               [3]uint8
 	LinkedUnitDisplayMaterial       stingray.ThinHash
 	LinkedUnitDisplayMaterialVar    stingray.ThinHash
+	_                               [4]uint8
 }
 
 type SimpleWeaponLinkedAmmoComponent struct {

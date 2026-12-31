@@ -28,6 +28,7 @@ type AttachableComponent struct {
 	UnknownBool1                uint8             // [bool]Unknown, name length 21
 	UnknownBool2                uint8             // [bool]Unknown, name length 24
 	UnknownBool3                uint8             // [bool]Unknown, name length 24
+	_                           [2]uint8
 }
 
 type SimpleAttachableComponent struct {

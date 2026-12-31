@@ -12,6 +12,7 @@ import (
 type LocalUnitComponent struct {
 	UnitPath stingray.Hash // [unit]Path to the unit for this entity.
 	Scale    float32       // Scale value.
+	_        [4]uint8
 }
 
 type SimpleLocalUnitComponent struct {
