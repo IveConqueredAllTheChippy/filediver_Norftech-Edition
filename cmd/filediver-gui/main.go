@@ -1952,6 +1952,9 @@ func (a *guiApp) drawAboutPopup() {
 
 func detectAndMaybeDeleteLegacyExtensions(downloadsDir string) error {
 	dlDir, err := os.ReadDir(downloadsDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // first start on this computer
+	}
 	if err != nil {
 		return err
 	}
