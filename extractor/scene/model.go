@@ -29,6 +29,9 @@ type model struct {
 	root      uint32 // of the first placement
 	placed    bool
 	instances []map[string]any // the further placements, for the Blender importer
+	ctx       *extractor.Context
+	baked     bool // has the colours of its first placement
+	columns   string
 }
 
 // mesh is a mesh of a model.
@@ -96,7 +99,7 @@ func (b *builder) model(id stingray.FileID, info *unit.Info, swaps map[stingray.
 		doc.Nodes, doc.Skins, doc.Meshes = doc.Nodes[:nodes], doc.Skins[:skins], doc.Meshes[:meshes]
 		return nil, err
 	}
-	m := &model{key: key}
+	m := &model{key: key, ctx: ctx}
 	all, _ := doc.Extras.(map[string]any)
 	made, _ := all[extrasID].(map[string]any)
 	delete(all, extrasID) // finish writes what the Blender importer needs
@@ -125,21 +128,75 @@ func (b *builder) model(id stingray.FileID, info *unit.Info, swaps map[stingray.
 		b.poseSkinned(m, info)
 	}
 	for i := range m.meshes {
-		b.bake(ctx, &m.meshes[i])
+		m.meshes[i].keepPlain(doc)
 	}
 	b.models[key] = m
 	return m, nil
 }
 
-// bake gives a mesh the colours any program shows.
-func (b *builder) bake(ctx *extractor.Context, m *mesh) {
-	data := b.doc.Meshes[m.mesh]
+// keepPlain notes the mesh as it is before it gets the colours any program shows.
+func (m *mesh) keepPlain(doc *gltf.Document) {
+	data := doc.Meshes[m.mesh]
 	m.plain = make([]*gltf.Primitive, len(data.Primitives))
 	for i, p := range data.Primitives {
 		c := *p
 		m.plain[i] = &c
 	}
-	b.baker.Mesh(ctx, m.mesh)
+}
+
+// plainMeshes copies a model's meshes as they were before they got their colours.
+func (b *builder) plainMeshes(m *model) []mesh {
+	meshes := slices.Clone(m.meshes)
+	for i := range meshes {
+		part := &meshes[i]
+		data := *b.doc.Meshes[part.mesh]
+		data.Primitives = make([]*gltf.Primitive, len(part.plain))
+		for j, p := range part.plain {
+			q := *p
+			data.Primitives[j] = &q
+		}
+		b.doc.Meshes = append(b.doc.Meshes, &data)
+		part.mesh = uint32(len(b.doc.Meshes) - 1)
+	}
+	return meshes
+}
+
+// painted gives a model the colours any program shows. Houses get theirs by where they stand,
+// so a model that stands in several places may come out as several models (FORK.md 269).
+func (b *builder) painted(m *model, world mgl32.Mat4) *model {
+	if b.baker == nil {
+		return m
+	}
+	if m.baked && m.skeleton != nil {
+		return m // its nodes are there once
+	}
+	at := make([]mgl32.Vec4, len(m.meshes))
+	columns := ""
+	for i, part := range m.meshes {
+		at[i] = stingray.ToGLTFMatrix.Inv().Mul4x1(world.Mul4(part.matrix).Col(3))
+		for _, p := range part.plain {
+			if p.Material != nil {
+				columns += fmt.Sprintf(" %v", b.baker.Column(m.ctx, *p.Material, at[i][0], at[i][1]))
+			}
+		}
+	}
+	if m.baked && m.columns == columns {
+		return m
+	}
+	c := m
+	if m.baked {
+		key := m.key + " colours" + columns
+		if made, ok := b.models[key]; ok {
+			return made
+		}
+		c = &model{key: key, ctx: m.ctx, meshes: b.plainMeshes(m)}
+		b.models[key] = c
+	}
+	c.baked, c.columns = true, columns
+	for i := range c.meshes {
+		b.baker.MeshAt(c.ctx, c.meshes[i].mesh, at[i][0], at[i][1])
+	}
+	return c
 }
 
 // worlds is where the nodes below root are, relative to root.
@@ -177,6 +234,9 @@ func (b *builder) swapped(base *model, id stingray.FileID, info *unit.Info, swap
 	if len(only.Materials) == 0 {
 		m := *base
 		m.placed, m.instances = false, nil
+		if b.baker != nil { // each gets its own colours
+			m.baked, m.columns, m.meshes = false, "", b.plainMeshes(base)
+		}
 		return &m, nil
 	}
 	variants, err := extr_unit.AddMaterials(ctx, b.doc, b.opts, &only, nil)
@@ -187,7 +247,7 @@ func (b *builder) swapped(base *model, id stingray.FileID, info *unit.Info, swap
 	if len(variants) != 0 {
 		materials = variants[0].MaterialHashToIndex
 	}
-	m := &model{}
+	m := &model{ctx: ctx}
 	number := 2
 	for key := range b.models {
 		if strings.HasPrefix(key, swapKey(id, nil)+" ") {
@@ -212,7 +272,7 @@ func (b *builder) swapped(base *model, id stingray.FileID, info *unit.Info, swap
 			extras = maps.Clone(e)
 		}
 		m.meshes = append(m.meshes, mesh{fmt.Sprintf("%v look %v", old.name, number), uint32(len(b.doc.Meshes) - 1), old.matrix, extras, nil})
-		b.bake(ctx, &m.meshes[len(m.meshes)-1])
+		m.meshes[len(m.meshes)-1].keepPlain(b.doc)
 	}
 	return m, nil
 }
@@ -224,6 +284,7 @@ func (b *builder) blenderCopies(m *model) bool {
 }
 
 func (b *builder) placeModel(m *model, in place, at pose, name string, extras map[string]any) {
+	m = b.painted(m, in.world.Mul4(at.matrix()))
 	m = b.screens(m, in.world.Mul4(at.matrix()))
 	b.placed = append(b.placed, placed{m, in.world.Mul4(at.matrix())})
 	if len(m.meshes) == 0 {

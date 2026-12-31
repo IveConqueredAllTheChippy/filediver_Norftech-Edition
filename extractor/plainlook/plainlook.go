@@ -55,7 +55,10 @@ type Baker struct {
 	dirt func() []float32
 }
 
-type bakeKey struct{ position, index, material uint32 }
+type bakeKey struct {
+	position, index, material uint32
+	column                    int
+}
 
 type baked struct {
 	attributes      gltf.Attribute
@@ -114,8 +117,23 @@ func (b *Baker) surface(ctx *extractor.Context, idx uint32) surface {
 	return s
 }
 
+// Column is the set of colours a material has on a thing that stands at x, y in the game's
+// axes. Only houses have more than one (FORK.md 269).
+func (b *Baker) Column(ctx *extractor.Context, material uint32, x, y float32) int {
+	if b == nil {
+		return 0
+	}
+	if h, ok := b.surface(ctx, material).(*building); ok {
+		return h.column(x, y)
+	}
+	return 0
+}
+
 // Mesh bakes the materials of a mesh that need it.
-func (b *Baker) Mesh(ctx *extractor.Context, idx uint32) {
+func (b *Baker) Mesh(ctx *extractor.Context, idx uint32) { b.MeshAt(ctx, idx, 0, 0) }
+
+// MeshAt is Mesh for a mesh that stands at x, y in the game's axes.
+func (b *Baker) MeshAt(ctx *extractor.Context, idx uint32, x, y float32) {
 	if b == nil {
 		return
 	}
@@ -138,12 +156,20 @@ func (b *Baker) Mesh(ctx *extractor.Context, idx uint32) {
 		if s == nil {
 			continue
 		}
-		key := bakeKey{p.Attributes[gltf.POSITION], *p.Indices, *p.Material}
+		column := b.Column(ctx, *p.Material, x, y)
+		key := bakeKey{p.Attributes[gltf.POSITION], *p.Indices, *p.Material, column}
 		out, ok := b.done[key]
 		if !ok {
 			var err error
 			name := b.doc.Materials[*p.Material].Name
-			if out, err = b.bake(p, s, name+" "+path.Base(ctx.LookupHash(ctx.FileID().Name))); err != nil {
+			own := name + " " + path.Base(ctx.LookupHash(ctx.FileID().Name))
+			if column != 0 {
+				house := *s.(*building)
+				house.paint(column)
+				s = &house
+				own += fmt.Sprintf(" colours %d", column+1)
+			}
+			if out, err = b.bake(p, s, own); err != nil {
 				ctx.Warnf("colours of material %v: %v", name, err)
 			}
 			b.done[key] = out
