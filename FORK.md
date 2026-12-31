@@ -1319,6 +1319,14 @@ Then upstream master was merged in, and on top of that:
     mesh's vertex colours. The game keeps masks there, often all zero: balcony plants came out black and two
     kinds of flag invisible. They are now called `_MASKS` in every format; the Blender importer names them
     `Color` again for the snow material.
+270. **Clear coat, rainbow sheen and fuzz on armour in the Preview** (`lut.frag`, `lighting.frag`): helmet
+    visors get the glossy layer the armour table describes (amount, roughness and fine bumps of their own;
+    those bumps were mixed into the paint before), painted plates the thin blue-white sheen seen in the
+    game, cloth its fuzz at the edges. The specular level of the table is used. Also put right: the fine
+    bumps went in mirrored, and the woven kind of surface read an empty picture (`composite_array` was
+    bound as the wrong type of texture), so it had no weave. The recipe is checked against the game's
+    shader; how the lights look in the coat (soft round panels) is our choice. Baked textures keep the
+    paint only, a texture has no viewing angle.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -20,6 +20,7 @@ uniform sampler2DArray pattern_masks_array;
 uniform sampler2DArray id_masks_array;
 uniform sampler2D cape_lut;
 uniform sampler2D cape_gradient;
+uniform sampler2D ibl_iridescence_generic_lut; // fork (FORK.md 270): the game's rainbow, 1x1 when missing
 
 layout(shared, binding = 0) uniform LutSettingsBlock {
     uint seed;
@@ -60,6 +61,21 @@ vec3 rowColors[8] = {
     {0, 1, 1},
     {1, 1, 1},
 };
+
+// fork (FORK.md 270): slopes of a two-channel normal, turned the same way as the base normal.
+vec2 previewSlopes(vec2 xy) {
+    vec2 n = xy * 2.0 - 1.0;
+    vec2 sq = n * n;
+    float z2 = max(max(sq.x, sq.y) * 0.000061, 1.0 - sq.x - sq.y);
+    return vec2(-n.x, n.y) * inversesqrt(max(z2, 1e-6));
+}
+
+// fork (FORK.md 270): how the armour table steers a value by the fine layer (blue, alpha) and
+// the edges of the piece, all around 0. Edges make the first two weights grow.
+float tableSignal(vec4 weights, vec3 signals) {
+    float grow = 1.0 + 4.0 * max(signals.z * weights.z, 0.0);
+    return clamp(weights.w + dot(weights.xy, signals.xy) * grow + weights.z * signals.z, 0.0, 1.0);
+}
 
 uint getCapeLutRow() {
     vec4 m = texture(id_masks_array, vec3(fragUV0, 0.0));
@@ -231,9 +247,6 @@ void main() {
     vec4 material_detailing_zw = vec4(0);
     vec4 material_detail_sample = vec4(0);
 
-    // r12.w
-    float detail_normal_2_alignment;
-    vec4 material_detail_sample_2 = vec4(0);
     uvec2 random_detail_offset = uvec2(seed, seed >> 9);
     uvec2 bitmask = (((uvec2(1) << uvec2(23)) - uvec2(1)) << uvec2(0)) & 0xffffffff;
     random_detail_offset = (random_detail_offset & bitmask.xy) | (uvec2(0x3f800000) & ~bitmask.xy);
@@ -248,21 +261,20 @@ void main() {
         material_detailing_zw.xy = material_detail_sample.xy * vec2(-1, 1);
     }
 
+    // fork (FORK.md 270): clear coat, a thin glossy layer over the paint (surface kinds 2, 3 and
+    // 4; mostly helmet visors). It has a roughness and fine bumps of its own; upstream mixed
+    // those bumps into the paint below and drew no coat.
+    float coat = 0.0;
+    float coat_roughness = 0.0;
+    vec2 coat_slopes = vec2(0.0);
     if (base_color.w >= 2.0 && lut_10.z > 0.0) {
         vec3 detail_uvs_2 = vec3(detail_tiling.x * detail_tile_factor_mult * fragUV1 + detail_offset, float(uint(lut_10.y) % material_detail_len));
-        material_detail_sample_2 = texture(customization_material_detail_tiler_array, detail_uvs_2) - 0.5;
-        // r16.zw
-        material_detailing_zw.zw = material_detail_sample_2.xy * vec2(-2, 2);
-        vec2 temp_sq = material_detailing_zw.zw * material_detailing_zw.zw;
-        float material_detailing_normal_z = max(max(temp_sq.x, temp_sq.y) * 0.000061, reconstructNormalZ(material_detailing_zw.zw));
-        material_detailing_zw.zw = -inversesqrt(material_detailing_normal_z) * material_detailing_zw.zw * lut_10.w;
-        normal_modified = normalize(vec3(material_detailing_zw.zw + normal_modified.xy, normal_modified.z * material_detailing_normal_z));
-        material_detail_sample_2.xyz = vec3(material_detail_sample_2.zw, clamp((base_data_roughness - 0.5), 0.0, 1.0));
-        detail_normal_2_alignment = dot(lut_11.xyz, material_detail_sample_2.xyz) + lut_11.w;
-    } else {
-        lut_10.z = 0.0;
-        detail_normal_2_alignment = 0.0;
+        vec4 coat_sample = texture(customization_material_detail_tiler_array, detail_uvs_2);
+        coat = clamp(lut_10.z, 0.0, 1.0);
+        coat_slopes = previewSlopes(coat_sample.xy) * lut_10.w;
+        coat_roughness = clamp(lut_11.w + dot(lut_11.xyz, vec3(coat_sample.zw - 0.5, clamp(base_data_roughness - 0.5, 0.0, 1.0))), 0.0, 1.0);
     }
+    vec2 fine_slopes = vec2(0.0);
 
     if (base_color.w == 4.0) {
         vec3 composite_uvs = vec3(detail_tiling.x * detail_tile_factor_mult * 4.0 * fragUV1, float(uint(detail_layer.x) % material_detail_len /*not composite length, yes*/));
@@ -271,8 +283,10 @@ void main() {
         material_detailing_xy.w = -(composite_sample.x - 0.5);
         material_detailing_zw.zw = vec2(-(composite_sample.x - 0.5), composite_sample.y - 0.5);
         material_detailing_xy.y = 0.0;
+        fine_slopes = previewSlopes(composite_sample.xy);
     } else {
         material_detailing_zw.zw = material_detailing_zw.xy;
+        fine_slopes = previewSlopes(material_detail_sample.xy + 0.5);
     }
 
     vec4 scaled_lut_4 = vec4(lut_4.xy * max((base_data_roughness - 0.5) * lut_4.z, 0.0) * 4, 0.0, 0.0);
@@ -299,18 +313,24 @@ void main() {
     // r15.y
     float detail_specular = clamp(specular_detail_controls.w + dot(scaled_specular_detail_controls, material_detailing_xy.xyz), 0.0, 1.0);
 
-    vec2 temp_detailing;
-    if (base_color.w <= 3.0) {
-        lut_2.w = detail_intensity * (lut_2.w - 1.0) + 1.0;
-        lut_2.w = detail_roughness * (lut_5.w - lut_2.w) + lut_2.w;
+    // fork (FORK.md 270): the fine bumps are added to the base as slopes, both turned the same
+    // way (they went in mirrored, dents for bumps), and the woven kind 4 gets its weave.
+    vec2 base_slopes = normal.xy / max(normal.z, 0.0078);
+    lut_2.w = detail_intensity * (lut_2.w - 1.0) + 1.0;
+    lut_2.w = detail_roughness * (lut_5.w - lut_2.w) + lut_2.w;
+    vec2 paint_slopes = base_slopes + fine_slopes * detail_layer.y * lut_2.w;
+    normal_modified = normalize(vec3(paint_slopes, 1.0));
+    coat_slopes += base_slopes;
 
-        temp_detailing = material_detailing_zw.xy + material_detailing_zw.xy;
-        vec2 temp_detailing_sq = temp_detailing * temp_detailing;
-        float detailing_z = 1 - temp_detailing.x * temp_detailing.x - temp_detailing.y * temp_detailing.y;
-        detailing_z = inversesqrt(max(max(temp_detailing_sq.x, temp_detailing_sq.y) * 0.000061, detailing_z));
-        temp_detailing = temp_detailing * -detailing_z * detail_layer.y * lut_2.w;
-
-        normal_modified = normalize(vec3(temp_detailing + normal_modified.xy, normal_modified.z * detailing_z));
+    // the rainbow: thickness and strength (columns 14 and 15), start and end (column 13)
+    vec3 signals = vec3(material_detailing_xy.xy, base_data_roughness - 0.5);
+    vec4 lut_13 = vec4(0.0);
+    float rainbow = 0.0;
+    float rainbow_thickness = 0.0;
+    if (textureSize(material_lut, 0).x >= 16) {
+        lut_13 = texelFetch(material_lut, ivec2(13, material_lut_row), 0);
+        rainbow_thickness = tableSignal(texelFetch(material_lut, ivec2(14, material_lut_row), 0), signals);
+        rainbow = tableSignal(texelFetch(material_lut, ivec2(15, material_lut_row), 0), signals);
     }
 
     vec3 camo_sample = vec3(0);
@@ -339,6 +359,7 @@ void main() {
             camo_mix = clamp(dot(camo_combined_1, material_detailing_xy.xyz) - camo_control_extra, 0.0, 1.0);
             base_color.xyz = mix(camo_result.xyz, base_color.xyz, camo_mix);
             detail_metallic = max(detail_metallic - (1.0 - camo_mix), 0.0);
+            rainbow_thickness *= camo_mix;
             float camo_tiling = detail_tiling.w * (1.0 - camo_mix);
             roughness = camo_tiling * (camo_color_1.w - roughness) + roughness;
         } else {
@@ -370,6 +391,12 @@ void main() {
                     pattern_mix = max(pattern_mix * mask_sample - detail_roughness, 0.0) * (1.0 / (2.0 - roughness));
                     roughness = pattern_mix * (pattern_roughness - roughness) + roughness;
                     detail_specular = pattern_mix_masked * (0.5 - detail_specular) + detail_specular;
+                    // fork (FORK.md 270): painted over the coat and the rainbow
+                    coat *= 1.0 - pattern_mix_masked;
+                    rainbow_thickness *= 1.0 - pattern_mix_masked;
+                }
+                if (base_color.w == 4.0) {
+                    normal_modified = normalize(vec3(mix(paint_slopes, coat_slopes, pattern_mix_masked), 1.0));
                 }
             }
         }
@@ -469,6 +496,7 @@ void main() {
         vec3 temp_color = decal_sample.xyz - base_color.xyz;
         base_color.xyz = temp_color * decal_mix + base_color.xyz;
         detail_metallic = detail_metallic * (1.0 - decal_mix);
+        rainbow_thickness *= 1.0 - decal_mix;
         roughness = max(decal_mix - detail_intensity, 0.0) * (0.4 - roughness) + roughness;
     }
 
@@ -520,11 +548,36 @@ void main() {
         glow = max(base_color.xyz, vec3(0.0)) * (1.0 - roughness) * strength * 1000.0;
     }
 
-    base_color.xyz = sRGBFromIntensity(base_color.xyz);
-
     normal_modified = normalize(normal_modified);
 
-    // perform basic lighting calcs
-    fragColor = calculateLighting(vec4(base_color.xyz, 1.0), roughness, detail_metallic, 0.0, base_data_sample.z, normal_modified, 1.2, 1.0);
+    // fork (FORK.md 270): what depends on the viewing angle; bakes have none and skip it
+    float facing = viewFacing(normal_modified);
+    vec3 tint = vec3(1.0);
+    if (facing >= 0.0) {
+        if (textureSize(material_lut, 0).x >= 14 && abs(base_color.w - 1.0) < 0.5) {
+            // cloth: fuzz catches the light at the edges (column 12)
+            vec4 fuzz = texelFetch(material_lut, ivec2(12, material_lut_row), 0);
+            vec3 main_color = sqrt(max(texelFetch(material_lut, ivec2(0, material_lut_row), 0).rgb, vec3(0.0)));
+            vec3 fuzz_color = clamp(mix(fuzz.rgb, main_color, lut_13.x), 0.0, 1.0);
+            base_color.xyz = mix(base_color.xyz, fuzz_color, clamp(fuzz.a, 0.0, 1.0) * (1.0 - min(facing, 1.0)));
+        }
+        float amount = clamp(rainbow * rainbow_thickness, 0.0, 1.0);
+        ivec2 rainbow_size = textureSize(ibl_iridescence_generic_lut, 0);
+        if (amount > 0.0 && rainbow_size.x > 1) {
+            float start = clamp(lut_13.z, 0.0, 1.0);
+            float x = start + (1.0 - start) * clamp(lut_13.w, 0.0, 1.0) * rainbow_thickness;
+            x = x * x * x * x;
+            vec2 half_texel = 0.5 / vec2(rainbow_size);
+            vec3 film = textureLod(ibl_iridescence_generic_lut, clamp(vec2(x, facing), half_texel, 1.0 - half_texel), 0.0).rgb;
+            vec3 f0 = max(mix(vec3(detail_specular * 0.08), base_color.xyz, detail_metallic), vec3(0.01));
+            vec3 fresnel = f0 + (1.0 - f0) * pow(1.0 - min(facing, 1.0), 5.0);
+            float darkness = clamp(1.0 - dot(base_color.xyz, vec3(0.3, 0.59, 0.11)), 0.0, 1.0);
+            tint = mix(vec3(1.0), film / fresnel * darkness, amount);
+        }
+    }
+
+    base_color.xyz = sRGBFromIntensity(base_color.xyz);
+
+    fragColor = calculateCoatedLighting(vec4(base_color.xyz, 1.0), roughness, detail_metallic, detail_specular * 0.08, tint, base_data_sample.z, normal_modified, coat, coat_roughness, normalize(vec3(coat_slopes, 1.0)), 1.2, 1.0);
     fragColor = addGlow(fragColor, glow);
 }

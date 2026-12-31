@@ -25,12 +25,10 @@ layout(shared, binding = 10) uniform LightingBlock {
 };
 
 // Upstream lighting: one light at the camera.
-vec4 calculateLightingClassic(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
+vec4 calculateLightingClassic(vec4 base_color, float roughness, float metallic, vec3 specularColor, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
     vec3 ambient = ambient_color * ambient_occlusion;
     vec3 lightDirection = normalize(fragTangentLightPosition - fragTangentFragmentPosition);
     vec3 diffuse = max(dot(normal, lightDirection), 0) * light_color;
-
-    vec3 specularColor = mix(vec3(max(specular, 0.04)), base_color.rgb, metallic);
 
     vec3 viewDirection = normalize(fragTangentViewPosition - fragTangentFragmentPosition);
     vec3 reflectDirection = reflect(-lightDirection, normal);
@@ -91,12 +89,12 @@ float wetSpecular(float specular, float wetness) {
 }
 
 // Normal is expected to be in tangent space
-vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
+// fork: specularColor is the reflection straight on, metals included
+vec4 calculateLightingSpecular(vec4 base_color, float roughness, float metallic, vec3 specularColor, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
     if (!studio_lighting) {
-        return calculateLightingClassic(base_color, roughness, metallic, specular, ambient_occlusion, normal, saturation, contrast);
+        return calculateLightingClassic(base_color, roughness, metallic, specularColor, ambient_occlusion, normal, saturation, contrast);
     }
     vec3 viewDirection = normalize(fragTangentViewPosition - fragTangentFragmentPosition);
-    vec3 specularColor = mix(vec3(max(specular, 0.04)), base_color.rgb, metallic);
     float NdV = max(dot(normal, viewDirection), 0.001);
     float k = 1.999 / (roughness * roughness);
 
@@ -122,6 +120,61 @@ vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float s
     base_color.rgb = (base_color.rgb - 0.5) * contrast + 0.5;
 
     return vec4(diffuseLight * mix(base_color.rgb, vec3(0.0), metallic) + reflectedLight, 1.0);
+}
+
+vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, float saturation, float contrast) {
+    vec3 specularColor = mix(vec3(max(specular, 0.04)), base_color.rgb, metallic);
+    return calculateLightingSpecular(base_color, roughness, metallic, specularColor, ambient_occlusion, normal, saturation, contrast);
+}
+
+// fork (FORK.md 270): how far a surface faces the viewer, 0 at its edge to 1.
+float viewFacing(vec3 normal) {
+    return clamp(dot(normal, normalize(fragTangentViewPosition - fragTangentFragmentPosition)), 0.0001, 1.0);
+}
+
+float coatFresnel(float cosine) {
+    return 0.04 + 0.96 * pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0);
+}
+
+// fork (FORK.md 270): one light seen in a clear coat, linear. A point light would shrink to a dot
+// on a surface this smooth, so each light is a round panel about 30 degrees wide that gives the
+// same amount of light, with an edge as soft as the coat is rough.
+vec3 coatHighlight(vec3 lightDirection, vec3 color, vec3 normal, vec3 reflectDirection, float roughness) {
+    const float size = 0.26;
+    float spread = 0.05 + roughness * 0.9;
+    float angle = acos(clamp(dot(reflectDirection, lightDirection), -1.0, 1.0));
+    float shape = 1.0 - smoothstep(size - min(spread, size), size + spread, angle);
+    float radiance = 1.0 / (3.1415926 * (size * size + spread * spread));
+    return shape * radiance * step(0.0, dot(normal, lightDirection)) * color;
+}
+
+// fork (FORK.md 270): calculateLighting for the armour table. specular is the reflection straight
+// on (0.04 = ordinary), specular_tint colours it (the rainbow), and a clear coat of the given
+// amount lies on top with a roughness and normal of its own.
+vec4 calculateCoatedLighting(vec4 base_color, float roughness, float metallic, float specular, vec3 specular_tint, float ambient_occlusion, vec3 normal, float coat, float coat_roughness, vec3 coat_normal, float saturation, float contrast) {
+    // the metal colour is a display value here, so its tint is one too
+    vec3 metalColor = base_color.rgb * pow(max(specular_tint, vec3(0.0)), vec3(1.0 / 2.2));
+    vec3 specularColor = clamp(mix(specular * specular_tint, metalColor, metallic), 0.0, 1.0);
+    vec4 lit = calculateLightingSpecular(base_color, roughness, metallic, specularColor, ambient_occlusion, normal, saturation, contrast);
+    if (coat <= 0.0) {
+        return lit;
+    }
+    vec3 viewDirection = normalize(fragTangentViewPosition - fragTangentFragmentPosition);
+    vec3 reflectDirection = reflect(-viewDirection, coat_normal);
+    float cover = coat * coatFresnel(dot(coat_normal, viewDirection));
+    vec3 seen; // what the coat mirrors: the lights, and the sky and ground around
+    if (studio_lighting) {
+        seen = coatHighlight(normalize(fragTangentKeyDir), key_color, coat_normal, reflectDirection, coat_roughness)
+            + coatHighlight(normalize(fragTangentFillDir), fill_color, coat_normal, reflectDirection, coat_roughness)
+            + coatHighlight(normalize(fragTangentRimDir), rim_color, coat_normal, reflectDirection, coat_roughness)
+            + sRGBToIntensity(hemisphereAmbient(reflectDirection));
+    } else {
+        seen = coatHighlight(normalize(fragTangentLightPosition - fragTangentFragmentPosition), light_color, coat_normal, reflectDirection, coat_roughness)
+            + sRGBToIntensity(ambient_color);
+    }
+    // added as light, not as display values, or the 4 percent would hardly show on dark glass
+    vec3 mixed = sRGBToIntensity(max(lit.rgb, vec3(0.0))) * (1.0 - cover) + cover * ambient_occlusion * seen;
+    return vec4(sRGBFromIntensity(mixed), lit.a);
 }
 
 // fork (FORK.md 167): light the surface gives off. The game's values go far over 1; squeezing the
