@@ -91,7 +91,7 @@ func TestSaveBlendNoFileIsError(t *testing.T) {
 	}
 }
 
-// An .stl is one closed print of the size asked for (FORK.md 286).
+// An .stl is one closed print of the size asked for (FORK.md 287).
 func TestSaveStl(t *testing.T) {
 	doc := gltf.NewDocument()
 	doc.Meshes = []*gltf.Mesh{{Primitives: []*gltf.Primitive{{
