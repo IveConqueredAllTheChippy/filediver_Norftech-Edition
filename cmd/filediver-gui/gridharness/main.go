@@ -38,6 +38,7 @@ import (
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/extractor/vehicle_scene"
 	"github.com/xypwn/filediver/hashes"
+	"github.com/xypwn/filediver/modkit"
 	"github.com/xypwn/filediver/stingray"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
 	"github.com/xypwn/filediver/stingray/unit"
@@ -93,6 +94,7 @@ func main() {
 	helpers := flag.Bool("markers", false, "with -files level,prefab: also draw the helper units (FORK.md 156)")
 	focus := flag.String("focus", "", "with -files level,prefab: text[:n[:metres:yaw:pitch]]: look at the nth thing whose unit or material name holds the text")
 	missionFlag := flag.String("mission", "", "draw a sample mission instead: planet:seed:size, e.g. planet_forest_moor_base:1:256 (FORK.md 260)")
+	modFile := flag.String("mod", "", "lay this mod over the game's files (FORK.md 290); without -only, the mod's units are drawn")
 	flag.Parse()
 	previews.SetSceneDefaults(*biome, *destroyed)
 	previews.SetSceneHelpers(*helpers)
@@ -153,6 +155,24 @@ func main() {
 		}
 	}
 	var units []stingray.Hash
+	if *modFile != "" {
+		m, err := modkit.Open(*modFile, modkit.OpenOptions{})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		defer m.Close()
+		as, err := a.LayMod(m.View(m.Default()))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		for _, id := range a.DataDir.Archives[as] {
+			if *only == "" && id.Type == stingray.Sum("unit") {
+				units = append(units, id.Name)
+			}
+		}
+	}
 	if *only != "" {
 		for _, s := range strings.Split(*only, ",") {
 			h, err := stingray.ParseHash(s)
@@ -162,7 +182,7 @@ func main() {
 			}
 			units = append(units, h)
 		}
-	} else {
+	} else if *modFile == "" {
 		for id := range a.DataDir.Files {
 			if id.Type == stingray.Sum("unit") {
 				units = append(units, id.Name)

@@ -644,6 +644,14 @@ func loadMesh(gpuR io.ReadSeeker, unitInfo *Info, info MeshInfo, layout MeshLayo
 		return Mesh{}, fmt.Errorf("mesh layout has too many layers (%v UV, %v bone index, %v color)", uvCoordLayers, boneIdxLayers, colorLayers)
 	}
 	mesh.Info = info
+	if layout.NumIndices == 0 {
+		// fork (FORK.md 290): no triangles; mods take a piece away like that
+		mesh.UVCoords = make([][][2]float32, uvCoordLayers)
+		mesh.Colors = make([][][4]uint8, colorLayers)
+		mesh.BoneIndices = make([][][4]uint8, boneIdxLayers)
+		mesh.Indices = make([][]uint32, len(info.Groups))
+		return mesh, nil
+	}
 	vertexOffsets := make([]uint32, 0)
 	totalVertices := 0
 	totalIndices := 0

@@ -24,6 +24,7 @@ import (
 	"github.com/xypwn/filediver/extractor/blend_helper"
 	"github.com/xypwn/filediver/extractor/single_glb_helper"
 	"github.com/xypwn/filediver/hashes"
+	"github.com/xypwn/filediver/modkit"
 	"github.com/xypwn/filediver/stingray"
 	stingray_strings "github.com/xypwn/filediver/stingray/strings"
 )
@@ -68,6 +69,12 @@ type GameData struct {
 	// part is in the store (nil: not a lean download); OnlyHeld hides the rest.
 	Held     map[stingray.FileID]bool
 	OnlyHeld bool
+
+	// Mod (may be nil) lies over the game's files (FORK.md 290); they are
+	// listed under ModArchive, and OnlyMod hides the rest.
+	Mod        *modkit.View
+	ModArchive stingray.Hash
+	OnlyMod    bool
 
 	// OnFileExported (may be nil) is told, from the export goroutine, what each
 	// exported file wrote, for the export size estimate.
@@ -135,6 +142,12 @@ func (gd *GameData) UpdateSearchQuery(query string, allowedTypes map[stingray.Ha
 	filter := fileSearchFilter{types: allowedTypes}
 	if gd.OnlyHeld {
 		filter.held = gd.Held
+	}
+	if gd.OnlyMod && gd.Mod != nil {
+		filter.held = make(map[stingray.FileID]bool)
+		for _, id := range gd.DataDir.Archives[gd.ModArchive] {
+			filter.held[id] = true
+		}
 	}
 	if gd.FilterExpr != nil {
 		filter.matches = func(id stingray.FileID) (bool, error) {
@@ -326,9 +339,12 @@ type GameDataLoad struct {
 	Result       *GameData
 	Err          error
 	Done         bool
+
+	// Mod (may be nil) is laid over the files of whatever is loaded next.
+	Mod *modkit.View
 }
 
-func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheDir string) {
+func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheDir string, mod *modkit.View) {
 	if gameDir == "" {
 		var err error
 		gameDir, err = app.DetectGameDir()
@@ -359,10 +375,29 @@ func (gd *GameDataLoad) loadGameData(ctx context.Context, gameDir, build, cacheD
 		return
 	}
 
+	held := heldFiles(a.DataDir, archivedBuild)
+	var modArchive stingray.Hash
+	if mod != nil && !a.DataDir.IsHD1 {
+		if modArchive, err = a.LayMod(mod); err != nil {
+			gd.Lock()
+			gd.Err = err
+			gd.Done = true
+			gd.Unlock()
+			return
+		}
+	} else {
+		mod = nil
+	}
 	res := NewGameData(a)
 	res.ArchivedBuild = archivedBuild
-	if res.Held = heldFiles(a.DataDir, archivedBuild); res.Held != nil {
+	res.Mod, res.ModArchive, res.OnlyMod = mod, modArchive, mod != nil
+	if res.Held = held; res.Held != nil {
 		res.OnlyHeld = true
+		for _, id := range a.DataDir.Archives[modArchive] {
+			res.Held[id] = true
+		}
+	}
+	if res.OnlyHeld || res.OnlyMod {
 		res.UpdateSearchQuery("", nil, nil)
 	}
 	if kitBatchMode {
@@ -385,7 +420,7 @@ func (gd *GameDataLoad) GoLoadGameData(ctx context.Context, gameDir, build, cach
 	if gameDir == "<auto-detect>" {
 		gameDir = ""
 	}
-	go gd.loadGameData(ctx, gameDir, build, cacheDir)
+	go gd.loadGameData(ctx, gameDir, build, cacheDir, gd.Mod)
 }
 
 // nameGuessJobsDir is where the name guesser add-on keeps its jobs (set at start).

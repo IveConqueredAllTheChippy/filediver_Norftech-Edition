@@ -990,8 +990,11 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 		var transformMatrix mgl32.Mat4 = mgl32.Ident4()
 		var err error
 		_, _, transformBoneIdxGeo = GetMeshNameFbxConvertAndTransformBone(unitInfo, bones[i])
-		vertexBuffer, contains := layoutToVertexBufferView[header.MeshLayoutIndex]
 		layout := meshLayouts[header.MeshLayoutIndex]
+		if layout.NumIndices == 0 {
+			continue // fork (FORK.md 290): no triangles; mods take a piece away like that
+		}
+		vertexBuffer, contains := layoutToVertexBufferView[header.MeshLayoutIndex]
 		if !contains {
 			data, accessorInfo, err := ConvertVertices(gpuR, layout)
 			if err != nil {

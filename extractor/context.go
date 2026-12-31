@@ -371,6 +371,14 @@ func (c *Context) GuessFileArmorSet(fileID stingray.FileID) (datalib.ArmorSet, b
 	if archive.Value == 0 {
 		return datalib.ArmorSet{}, false
 	}
+	if c.dataDir.InLayer(fileID) && archive == c.dataDir.Files[fileID][0].ArchiveID {
+		// A file of a mod (FORK.md 290): the armour it takes the place of.
+		for _, file := range c.dataDir.Files[fileID][1:] {
+			if armorSet, ok := c.armorSets[file.ArchiveID]; ok {
+				return armorSet, true
+			}
+		}
+	}
 
 	armorSet, ok := c.armorSets[archive]
 	return armorSet, ok

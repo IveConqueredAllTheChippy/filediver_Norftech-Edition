@@ -1409,6 +1409,15 @@ Then upstream master was merged in, and on top of that:
     blocks are filled follows the game's steps where they are known; what is a guess says so in the code. Size 768 m is
     new. Same map numbers still give the same countryside maps. Also fixes `datalibrary/region_settings.go`: only the
     first of a region's recipes was read right, now all are, with the districts and district maps of its cities.
+290. **Open a mod** (Tools > Open a mod; or drop the mod on the window or on the program; `--mod` and
+    `--mod-options` in the command line version): a mod (.zip, .7z, .rar, an unpacked folder or one patch file)
+    is laid over the game's files with the options you tick, the way the game would load it. Its models,
+    textures and sounds take the place of the game's own in the Browser, Preview, Model Grid and export; one box
+    lists only the mod's files, one button takes it off again. The mod and the game are only read, and nothing of
+    the mod gets into the saved file lists of a build. The Used in window keeps an index of its own for each mod.
+    The Patch Exporter add-on still works on the game's files. Models without a triangle, which is how
+    many mods take a piece away, no longer crash the export and the Preview. Package `modkit` is the reading half of
+    the package that the Norftech tools use to change mods and save them again.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

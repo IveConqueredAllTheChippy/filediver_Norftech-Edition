@@ -202,8 +202,11 @@ type guiApp struct {
 	isUsedInOpen        bool
 	allBuilds           allBuildsWindow // FORK.md 202 (all_builds.go)
 	isAllBuildsOpen     bool
-	cachesPanel         cachesPanel // FORK.md 203 (caches_panel.go)
-	closeRequested      bool        // close Filediver at the next frame
+
+	mods            modWindow // FORK.md 290
+	isModWindowOpen bool
+	cachesPanel     cachesPanel // FORK.md 203 (caches_panel.go)
+	closeRequested  bool        // close Filediver at the next frame
 
 	gameFileSearchQuery     string
 	filesSelectedForExport  map[stingray.FileID]struct{}
@@ -550,6 +553,7 @@ func (a *guiApp) onPreDraw(state *imgui_wrapper.State) error {
 	imutils.GlobalScale = state.GUIScale
 	a.applyPendingBuildSwitch()
 	a.applyPendingGameSwitch()
+	a.applyPendingMod()
 	a.entityDataArrived()
 	if a.gameData != nil && a.preview == nil {
 		getOverride := a.assetOverride
@@ -754,6 +758,7 @@ func (a *guiApp) onDraw(state *imgui_wrapper.State) {
 	a.drawCompanionWindow()
 	a.drawUsedInWindow()
 	a.drawAllBuildsWindow()
+	a.drawModWindow()
 	if a.closeRequested {
 		state.WindowShouldClose = true
 	}
@@ -894,6 +899,7 @@ func (a *guiApp) drawMenuBar() {
 			imgui.MenuItemBoolPtrV(companionWindowTitle, "", &a.isCompanionOpen, true)
 			imgui.MenuItemBoolPtrV(usedInWindowTitle, "", &a.isUsedInOpen, true)
 			imgui.MenuItemBoolPtrV(allBuildsWindowTitle, "", &a.isAllBuildsOpen, true)
+			imgui.MenuItemBoolPtrV(modWindowTitle, "", &a.isModWindowOpen, true)
 			if imgui.MenuItemBool(fnt.I.LabResearch + " Run Unit Preview Test") {
 				a.allUnits = slices.Collect(func(yield func(stingray.Hash) bool) {
 					for file := range a.gameData.DataDir.Files {
@@ -1032,6 +1038,7 @@ func (a *guiApp) drawBrowserWindow() {
 		} else {
 			a.drawBuildPicker()
 			a.drawHeldToggle()
+			a.drawModBar()
 			if !a.diff.active && a.drawCutContentToggle() {
 				a.drawCutContentList()
 				imgui.End()
@@ -2049,6 +2056,8 @@ func main() {
 	}()
 
 	app := newGUIApp(onError)
+	app.openDropped(os.Args[1:]) // a mod dropped on the program (FORK.md 290)
+	defer app.mods.close()
 	defer app.Delete()
 	if err := imgui_wrapper.Main("Filediver GUI", imgui_wrapper.Options{
 		WindowSize:     imgui.NewVec2(800, 700),
@@ -2056,6 +2065,7 @@ func main() {
 		OnInitWindow:   app.onInitWindow,
 		OnPreDraw:      app.onPreDraw,
 		OnDraw:         app.onDraw,
+		OnDrop:         app.openDropped,
 		GLDebugContext: true,
 		Icons: []image.Image{
 			appicons.Icon128Img(),

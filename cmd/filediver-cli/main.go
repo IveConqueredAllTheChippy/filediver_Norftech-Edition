@@ -84,6 +84,7 @@ func main() {
 	var optListBuilds *bool
 	var optFindBuilds *string
 	var optSampleMission *string
+	var optMod, optModOptions *string
 	// Config common to CLI and GUI
 	cfg := appconfig.Config{}
 
@@ -155,6 +156,12 @@ func main() {
 		optFindBuilds = argp.String("", "find-builds", &argparse.Option{
 			Help: "with a game version archive as game directory: list the builds that hold each matching file (name or hash; glob syntax, or a part of the name), then exit",
 		})
+		optMod = argp.String("", "mod", &argparse.Option{
+			Help: "lay a mod (.zip, .7z, .rar, folder or patch file) over the game's files; without --include and --archives, only the mod's files are taken",
+		})
+		optModOptions = argp.String("", "mod-options", &argparse.Option{
+			Help: "with --mod: choices in its options, e.g. 1=2,3=off (option 1: second choice, option 3: off); they are listed when the mod is opened",
+		})
 		optSampleMission = argp.String("", "sample-mission", &argparse.Option{
 			Help: "make a map from the game's own recipe and export it: SEED or SEED:SIZE, e.g. 7:256 (size in metres), or SEED:SIZE:KIND with countryside, city or megafactory, e.g. 7:384:city; see also --planet-name, --level-enemy, --level-difficulty",
 		})
@@ -190,7 +197,7 @@ Options:`)
 		}
 		tabw.Flush()
 		os.Exit(0)
-	} else if !*optListBuilds && *optFindBuilds == "" && *optInclGlob == "" && *optInclArchives == "" && *optInclTriads == "" && *optSampleMission == "" && *optMetadataFilter == "" {
+	} else if !*optListBuilds && *optFindBuilds == "" && *optInclGlob == "" && *optInclArchives == "" && *optInclTriads == "" && *optMod == "" && *optSampleMission == "" && *optMetadataFilter == "" {
 		fmt.Println("\nExpected some specifier of which files to extract/list/search (--include, --archives or --filter-metadata).\nIf you wish to select all files, just pass -i \"*\".\nSee --help for help page")
 		os.Exit(1)
 	}
@@ -357,6 +364,17 @@ Options:`)
 		}
 	}
 	prt.NoStatus()
+
+	if *optMod != "" { // fork (FORK.md 290)
+		m, as, err := layMod(a, *optMod, *optModOptions, prt)
+		if err != nil {
+			prt.Fatalf("%v", err)
+		}
+		defer m.Close()
+		if *optInclGlob == "" && len(inclArchiveIDs) == 0 {
+			inclArchiveIDs = []stingray.Hash{as}
+		}
+	}
 
 	files, err := a.MatchingFiles(*optInclGlob, *optExclGlob, inclOnlyTypes, inclArchiveIDs, *optMetadataFilter, prt.Infof)
 	if err != nil {

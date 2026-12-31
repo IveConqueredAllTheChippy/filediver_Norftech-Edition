@@ -59,6 +59,9 @@ type DataDir struct {
 	SingleArchiveBundles map[Hash][NumDataType]DSARStructure // single-archive DSAR bundles that are non-NXA, e.g. localized audio
 	// === END                      === //
 
+	layer   Layer // lies over the files, see WithLayer; nil in caches
+	layerID Hash
+
 	// === HELLDIVERS 1 ONLY FIELDS === //
 	IsHD1      bool
 	HD1Bundles map[Hash]*HD1Bundle
@@ -142,6 +145,14 @@ func (d *DataDir) ReadAtMost(id FileID, typ DataType, nBytes int) ([]byte, error
 		nBytes = min(int(file.Files[typ].Size), nBytes)
 	}
 
+	if d.layer != nil && file.ArchiveID == d.layerID {
+		b, err := d.layer.ReadLayer(id, typ)
+		if err != nil {
+			return nil, err
+		}
+		return b[:min(len(b), nBytes)], nil
+	}
+
 	if d.IsHD1 {
 		return readConvertedHD1(d, id, file, typ, nBytes)
 	} else if d.IsSlimEdition {
@@ -188,6 +199,9 @@ type RawRange struct {
 func (d *DataDir) RawRanges(file FileInfo, typ DataType) ([]RawRange, error) {
 	if !file.Files[typ].Exists() || (d.IsHD1 && typ == DataGPU) {
 		return nil, nil
+	}
+	if d.layer != nil && file.ArchiveID == d.layerID {
+		return nil, errors.New("the file is in a mod, not in the game")
 	}
 	if d.IsSlimEdition {
 		return rawRangesSlim(d, file, typ)
