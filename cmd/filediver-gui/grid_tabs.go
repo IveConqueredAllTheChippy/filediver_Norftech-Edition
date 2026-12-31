@@ -385,7 +385,7 @@ func (a *guiApp) drawGridTabBar(sourceIDs []stingray.Hash) {
 				}
 				imgui.EndTabItem()
 			}
-			imgui.SetItemTooltip(gridTabTips[t])
+			imutils.SetItemTooltip(gridTabTips[t])
 		}
 		imgui.EndTabBar()
 	}
@@ -870,7 +870,7 @@ func (a *guiApp) drawAssembledGrid(t gridTab, units []stingray.Hash, all bool) {
 	if t == gridTabWeapons {
 		click = "Click: show in the Preview"
 	}
-	imgui.TextDisabled(fmt.Sprintf("%v tiles (%v rendered). %v", len(ids), g.NumCached(), click))
+	imutils.TextDisabled(fmt.Sprintf("%v tiles (%v rendered). %v", len(ids), g.NumCached(), click))
 	if len(ids) == 0 {
 		imgui.TextUnformatted("Nothing here for the Browser's current results and the tile filter.")
 		g.Update()

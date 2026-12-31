@@ -269,7 +269,7 @@ func (a *guiApp) drawCutContentToggle() bool {
 	if c.active {
 		imgui.SetItemTooltip("Show the files of the build picked above again")
 	} else {
-		imgui.SetItemTooltip("List only files that are gone from the newest build (from " + cutContentFileName + ").\n" +
+		imutils.SetItemTooltip("List only files that are gone from the newest build (from " + cutContentFileName + ").\n" +
 			"Clicking one previews it from the first build it was in.\nPreview only, for testing.")
 	}
 	return c.active
@@ -282,7 +282,7 @@ func (a *guiApp) drawCutContentList() {
 
 	if c.rows == nil {
 		imutils.Textf("No cut-content list loaded.")
-		imgui.TextWrapped("A " + cutContentFileName + " in the archive folder or next to filediver-gui.exe " +
+		imutils.TextWrapped("A " + cutContentFileName + " in the archive folder or next to filediver-gui.exe " +
 			"(or in a cut-content folder in either) is used instead of the built-in list. Or pick the file:")
 		for _, p := range a.cutContentCandidates() {
 			imutils.Textf("  %v", p)
@@ -358,7 +358,7 @@ func (a *guiApp) drawCutContentList() {
 						delete(c.exportSel, r.id)
 					}
 				}
-				imgui.SetItemTooltip("Tick for export (from " + r.first + ")")
+				imutils.SetItemTooltip("Tick for export (from " + r.first + ")")
 				imgui.TableSetColumnIndex(ccName)
 				label := c.cells.text(ri, ccName)
 				armor := c.armorLabel(*r)
@@ -395,7 +395,7 @@ func (a *guiApp) drawCutContentList() {
 					}
 					fmt.Fprintf(&t, "%v Left-click to preview from %v\n", fnt.I.Preview, r.first)
 					fmt.Fprintf(&t, "%v Right-click to copy the name hash", fnt.I.ContentCopy)
-					imgui.SetTooltip(t.String())
+					imutils.SetTooltip(t.String())
 				}
 				for col := ccType; col < len(cutListCols); col++ {
 					if !imgui.TableSetColumnIndex(int32(col)) {

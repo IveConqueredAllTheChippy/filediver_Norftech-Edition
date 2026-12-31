@@ -951,7 +951,7 @@ func (a *guiApp) drawAssemblyPartPicker(w *animationsWin, scene stingray.FileID)
 	}
 	if len(names) > 0 {
 		imgui.SameLine()
-		imgui.TextDisabled(fmt.Sprintf("%v playing along (?)", len(names)))
+		imutils.TextDisabled(fmt.Sprintf("%v playing along (?)", len(names)))
 		imgui.SetItemTooltip(strings.ReplaceAll(strings.Join(names, "\n"), "%", "%%"))
 	}
 	return w.asmPart

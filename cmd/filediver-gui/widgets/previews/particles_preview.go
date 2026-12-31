@@ -382,7 +382,7 @@ func (pv *ParticlesPreview) Draw(name string) {
 			}
 			if l.note != "" {
 				imgui.SameLine()
-				imgui.TextDisabled("(" + l.note + ")")
+				imutils.TextDisabled("(" + l.note + ")")
 			}
 			imgui.PopID()
 		}

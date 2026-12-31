@@ -25,6 +25,7 @@ import (
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/xypwn/filediver/app/appconfig"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -212,7 +213,7 @@ func drawExportTotals(t exportTotals, what string) {
 		tip += fmt.Sprintf("\n~: %v of them are of a type + format not exported yet, counted at their game data size.\n"+
 			"The estimate gets exact for a type after you export one file of it.", t.unmeas)
 	}
-	imgui.SetItemTooltip(tip)
+	imutils.SetItemTooltip(tip)
 }
 
 // exportCellText is the text of an export size cell ("~" when not measured yet).

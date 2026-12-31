@@ -89,7 +89,7 @@ func (w *Window) drawPatchNotesPopup(ci int) {
 
 	if to-from > 1 {
 		imgui.Checkbox("One section per patch in between", &n.each)
-		imgui.SetItemTooltip(fmt.Sprintf("Off: one list, %s against %s.\nOn: each of the %d builds in between against the build before it, newest first\n(builds where nothing changed are left out).", w.label(to), w.label(from), to-from))
+		imutils.SetItemTooltip(fmt.Sprintf("Off: one list, %s against %s.\nOn: each of the %d builds in between against the build before it, newest first\n(builds where nothing changed are left out).", w.label(to), w.label(from), to-from))
 	}
 	imgui.Checkbox("Stats new to an item", &n.newStats)
 	imgui.SetItemTooltip("Also list stats an existing item did not have before. Mostly fields a patch\nadded to a table (a new setting on every weapon), not balance changes.")
@@ -110,7 +110,7 @@ func (w *Window) drawPatchNotesPopup(ci int) {
 		imgui.TextUnformatted(fnt.I.HourglassEmpty + " Writing...")
 	}
 	if n.msg != "" {
-		imgui.TextWrapped(n.msg)
+		imutils.TextWrapped(n.msg)
 	}
 	if n.path != "" && !n.busy {
 		if imgui.Button(fnt.I.OpenInNew + " Open file") {

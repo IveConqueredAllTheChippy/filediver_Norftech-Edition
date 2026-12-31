@@ -3048,7 +3048,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		if pv.stateMachineShown {
 			show = "Hide"
 		}
-		imgui.SetItemTooltip(show + " Animations")
+		imutils.SetItemTooltip(show + " Animations")
 	}
 	imgui.EndDisabled()
 	imgui.SameLine()
@@ -3060,7 +3060,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 	if pv.treeViewShown {
 		show = "Hide"
 	}
-	imgui.SetItemTooltip(show + " Object Hierarchy")
+	imutils.SetItemTooltip(show + " Object Hierarchy")
 	imgui.SameLine()
 	pv.drawLevelViewButton() // fork (FORK.md 152)
 	imgui.SameLine()
@@ -3076,7 +3076,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		if pv.udimsSettingsShown {
 			show = "Hide"
 		}
-		imgui.SetItemTooltip(show + " Visibility Masks")
+		imutils.SetItemTooltip(show + " Visibility Masks")
 	}
 	imgui.EndDisabled()
 
@@ -3089,7 +3089,7 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 	if pv.drawBakery {
 		show = "Hide"
 	}
-	imgui.SetItemTooltip(show + " Bake Controls")
+	imutils.SetItemTooltip(show + " Bake Controls")
 	pv.drawLevelVariationsButton() // fork (FORK.md 251)
 	imgui.SameLine()
 

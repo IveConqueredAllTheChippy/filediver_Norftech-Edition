@@ -112,6 +112,11 @@ func convert(name, to string, o printstl.Options) (_ string, r printstl.Report, 
 			to = fmt.Sprintf("%s %d.stl", base, i)
 		}
 	}
+	if a, err := os.Stat(name); err == nil {
+		if b, err := os.Stat(to); err == nil && os.SameFile(a, b) {
+			return "", r, errors.New("the .stl can't have the name of the model itself")
+		}
+	}
 	r, err = printstl.SaveFile(to, doc, o)
 	return to, r, err
 }

@@ -289,7 +289,7 @@ func (g *galaxyView) drawToolbar() {
 		if changed {
 			g.shown = -1
 		}
-		imgui.TextDisabled("Gloom, flags and station: known for " + g.extras.Date + " only")
+		imutils.TextDisabled("Gloom, flags and station: known for " + g.extras.Date + " only")
 		imgui.Checkbox("Rings: who holds it, how far the fight is", &g.scene.Rings)
 		imgui.Checkbox("Planet names", &g.labels)
 		imgui.Separator()
@@ -384,7 +384,7 @@ func (g *galaxyView) drawStatus() {
 	} else if fights > 1 {
 		text = fmt.Sprintf("%d defences, ", fights)
 	}
-	imgui.TextDisabled(text + "from the community's archive")
+	imutils.TextDisabled(text + "from the community's archive")
 }
 
 // camera is the view of the disc. Zooming moves it closer.
@@ -549,7 +549,7 @@ func (w *Window) drawGalaxy(src *Source) {
 	}
 	list.PopClipRect()
 	if over != nil && !imgui.IsItemActive() {
-		imgui.SetTooltip(g.describe(over))
+		imutils.SetTooltip(g.describe(over))
 	}
 }
 

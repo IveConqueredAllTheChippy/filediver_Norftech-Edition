@@ -633,7 +633,7 @@ func (v *shakeView) plot(title string, first int, size imgui.Vec2) {
 	for i := first; i < first+3; i++ {
 		if v.s.Channels[i].Used() {
 			imgui.SameLine()
-			imgui.TextColored(shakeColors[i], camera_shake.ChannelNames[i])
+			imutils.TextColored(shakeColors[i], camera_shake.ChannelNames[i])
 		}
 	}
 	pos := imgui.CursorScreenPos()

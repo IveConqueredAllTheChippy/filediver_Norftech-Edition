@@ -345,7 +345,7 @@ func (w *Window) Draw(src *Source, opened string) {
 			w.followAt = ""
 		}
 		if w.FollowTip != "" {
-			imgui.SetItemTooltip(w.FollowTip)
+			imutils.SetItemTooltip(w.FollowTip)
 		}
 	}
 
@@ -733,7 +733,7 @@ func (w *Window) drawItem(src *Source, cur *gamestats.Catalogue, ci int, q strin
 					col = statRemoved
 				}
 				imgui.SameLine()
-				imgui.TextColored(col, icon)
+				imutils.TextColored(col, icon)
 				if imgui.BeginItemTooltip() {
 					switch verdict {
 					case 1:
@@ -811,10 +811,10 @@ func (w *Window) drawAddLiveBuild(src *Source) bool {
 	} else if !ok {
 		tip += fmt.Sprintf("\n\nNeeds a name that sorts after the newest build in the history (%v).", last)
 	}
-	imgui.SetItemTooltip(tip)
+	imutils.SetItemTooltip(tip)
 	if w.saveMsg != "" {
 		imgui.SameLine()
-		imgui.TextDisabled(w.saveMsg)
+		imutils.TextDisabled(w.saveMsg)
 	}
 	if !clicked {
 		return false
@@ -861,7 +861,7 @@ func (w *Window) drawHistoryPopup() {
 	imutils.Textf("%s › %s", hp.Section, hp.Label)
 	if hp.Comment != "" {
 		imgui.PushStyleColorVec4(imgui.ColText, statGray)
-		imgui.TextWrapped(hp.Comment)
+		imutils.TextWrapped(hp.Comment)
 		imgui.PopStyleColor()
 	}
 	imgui.Separator()

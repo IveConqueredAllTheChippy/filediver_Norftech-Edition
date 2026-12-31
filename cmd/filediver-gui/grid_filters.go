@@ -329,7 +329,7 @@ func (a *guiApp) drawGridFilterControls(inDiff bool) {
 				d.dirty = true
 			}
 			imgui.PopStyleColor()
-			imgui.SetItemTooltip(fmt.Sprintf("Show %v units (%v in the diff; same switch as in the diff list)", k, d.counts[k]))
+			imutils.SetItemTooltip(fmt.Sprintf("Show %v units (%v in the diff; same switch as in the diff list)", k, d.counts[k]))
 			imgui.SameLine()
 		}
 		box(diffAdded, &d.hideAdded)
@@ -372,7 +372,7 @@ func (a *guiApp) drawGridFilterStatus() {
 		imutils.Textf("Filters show %v of %v", f.shown, f.total)
 		if f.scanning != "" {
 			imgui.SameLine()
-			imgui.TextDisabled(f.scanning)
+			imutils.TextDisabled(f.scanning)
 		}
 	}
 }

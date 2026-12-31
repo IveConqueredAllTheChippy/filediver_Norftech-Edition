@@ -722,14 +722,14 @@ Newer game builds keep video sound in Wwise, not in the video. Some videos (e.g.
 				pv.selectSound(i)
 			}
 			if s.Note != "" {
-				imgui.SetItemTooltip(s.Note)
+				imutils.SetItemTooltip(s.Note)
 			}
 			imgui.PopID()
 		}
 		imgui.EndCombo()
 	}
 	if pv.soundIdx >= 0 && pv.sounds[pv.soundIdx].Note != "" {
-		imgui.SetItemTooltip(pv.sounds[pv.soundIdx].Note)
+		imutils.SetItemTooltip(pv.sounds[pv.soundIdx].Note)
 	}
 
 	imgui.SameLine()
@@ -765,7 +765,7 @@ Newer game builds keep video sound in Wwise, not in the video. Some videos (e.g.
 			if imgui.BeginItemTooltip() {
 				imgui.TextUnformatted("The sound has some inaccuracies in preview mode:")
 				for _, n := range a.notes {
-					imgui.BulletText(n)
+					imutils.BulletText(n)
 				}
 				imgui.EndTooltip()
 			}
@@ -870,7 +870,7 @@ func (pv *BinkPreview) Draw() {
 	imgui.EndChild()
 	if filterNote {
 		imgui.SetCursorPosY(barPos.Y - imgui.TextLineHeightWithSpacing() - imgui.CurrentStyle().ItemSpacing().Y)
-		imgui.TextDisabled(fmt.Sprintf("%v KB2%c video: decoded without its filters, so dark blocks can build up between keyframes", fnt.I.Info, pv.header.Revision))
+		imutils.TextDisabled(fmt.Sprintf("%v KB2%c video: decoded without its filters, so dark blocks can build up between keyframes", fnt.I.Info, pv.header.Revision))
 		imgui.SetItemTooltip("Bink 2 pictures come from libbink2, which has no in-loop filters for this revision.\nExport as .bk2 and play it in RAD Video Tools for the exact video.")
 	}
 

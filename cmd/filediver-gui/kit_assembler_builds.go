@@ -160,13 +160,13 @@ func (a *guiApp) drawAsmSourcePicker(gd *GameData, w *kitAssemblerWindow) (ready
 	}
 	switch {
 	case w.src.data != nil:
-		imgui.TextDisabled(fmt.Sprintf("Mounts and units of %v from %v. Preview only (no export).", w.src.build.Label(), w.src.source))
+		imutils.TextDisabled(fmt.Sprintf("Mounts and units of %v from %v. Preview only (no export).", w.src.build.Label(), w.src.source))
 	case w.src.err != nil:
 		imgui.PushTextWrapPos()
 		imutils.TextError(fmt.Errorf("mount data of %v: %w; single units only", w.src.build.Label(), w.src.err))
 		imgui.PopTextWrapPos()
 	default:
-		imgui.TextDisabled(fmt.Sprintf("No mount data for %v (sealed, not built in, no key file): search single units by name.", w.src.build.Label()))
+		imutils.TextDisabled(fmt.Sprintf("No mount data for %v (sealed, not built in, no key file): search single units by name.", w.src.build.Label()))
 	}
 	return true
 }
@@ -289,7 +289,7 @@ func (a *guiApp) drawSingleUnits(gd *GameData, w *kitAssemblerWindow) {
 		return
 	}
 	if w.unitHitsMore > 0 {
-		imgui.TextDisabled(fmt.Sprintf("%v more: narrow the search.", w.unitHitsMore))
+		imutils.TextDisabled(fmt.Sprintf("%v more: narrow the search.", w.unitHitsMore))
 	}
 	rows := min(len(w.unitHits), 8)
 	h := float32(rows)*imgui.FrameHeightWithSpacing() + 2*imgui.CurrentStyle().WindowPadding().Y
@@ -309,7 +309,7 @@ func (a *guiApp) drawSingleUnits(gd *GameData, w *kitAssemblerWindow) {
 			imgui.TextUnformatted(gd.LookupHash(u))
 			if n := len(w.mounted.byUnit[u]); n > 0 {
 				imgui.SameLine()
-				imgui.TextDisabled(fmt.Sprintf("(in %v assemblies)", n))
+				imutils.TextDisabled(fmt.Sprintf("(in %v assemblies)", n))
 			}
 			imgui.PopID()
 		}

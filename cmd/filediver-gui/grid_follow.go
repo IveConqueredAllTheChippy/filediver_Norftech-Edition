@@ -23,6 +23,7 @@ import (
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews"
 	"github.com/xypwn/filediver/stingray"
 )
@@ -116,7 +117,7 @@ func (a *guiApp) drawGridFollowBar() {
 	}
 	imgui.SetItemTooltip("Scroll to the selected file's tile once (even with Follow selected off)")
 	if f.note != "" {
-		imgui.TextDisabled(f.note)
+		imutils.TextDisabled(f.note)
 		if f.hidden {
 			imgui.SameLine()
 			if imgui.SmallButton("Clear grid filters") {

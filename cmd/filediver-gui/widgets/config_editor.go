@@ -204,14 +204,14 @@ func ConfigEditor(cfg *appconfig.Config, showAdvanced *bool, queryBuf *string) (
 					changed = true
 				}
 			}
-			imgui.SetItemTooltip(tooltip)
+			imutils.SetItemTooltip(tooltip)
 		case reflect.Bool:
 			val := valV.Bool()
 			if imgui.Checkbox(label, &val) {
 				valV.SetBool(val)
 				changed = true
 			}
-			imgui.SetItemTooltip(tooltip)
+			imutils.SetItemTooltip(tooltip)
 		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 			reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
 			reflect.Float32, reflect.Float64:
@@ -229,7 +229,7 @@ func ConfigEditor(cfg *appconfig.Config, showAdvanced *bool, queryBuf *string) (
 					changed = true
 				}
 			}
-			imgui.SetItemTooltip(tooltip)
+			imutils.SetItemTooltip(tooltip)
 		}
 		imgui.PopItemWidth()
 

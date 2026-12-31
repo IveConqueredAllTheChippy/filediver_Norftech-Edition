@@ -342,7 +342,7 @@ func (a *guiApp) drawGridSortControls() {
 				if imgui.SelectableBoolV(gridSortNames[i], *k == i, 0, imgui.NewVec2(0, 0)) {
 					*k = i
 				}
-				imgui.SetItemTooltip(gridSortTips[i])
+				imutils.SetItemTooltip(gridSortTips[i])
 			}
 			imgui.EndCombo()
 		}

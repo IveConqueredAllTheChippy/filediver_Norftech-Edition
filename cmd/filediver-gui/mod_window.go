@@ -258,7 +258,7 @@ func (a *guiApp) drawModOptions() {
 		imgui.PushIDInt(int32(i))
 		changed = imgui.Checkbox(o.Name, &p.On) || changed
 		if o.About != "" {
-			imgui.SetItemTooltip(o.About)
+			imutils.SetItemTooltip(o.About)
 		}
 		if len(o.Choices) > 0 && p.On {
 			imgui.Indent()
@@ -314,7 +314,7 @@ func (a *guiApp) drawModBar() {
 	}
 	imutils.Textf("%v Mod: %v", fnt.I.Layers, gd.Mod.Mod.Name)
 	if c := gd.Mod.Mod.Chosen(gd.Mod.Picks); c != "" {
-		imgui.SetItemTooltip(c)
+		imutils.SetItemTooltip(c)
 	}
 	if imgui.SmallButton("Options##mod") {
 		a.isModWindowOpen = true

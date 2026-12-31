@@ -9,6 +9,7 @@ import (
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/ncruces/zenity"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
 	"github.com/xypwn/filediver/cmd/filediver-gui/imgui_wrapper"
@@ -28,7 +29,7 @@ func DrawLookEditor(look *imgui_wrapper.Look) (changed bool, err error) {
 				look.Accent = [3]float32{} // each skin starts with its own accent
 				changed = true
 			}
-			imgui.SetItemTooltip(s.About)
+			imutils.SetItemTooltip(s.About)
 		}
 		imgui.EndCombo()
 	}

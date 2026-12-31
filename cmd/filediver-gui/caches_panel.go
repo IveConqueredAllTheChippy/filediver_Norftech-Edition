@@ -62,7 +62,7 @@ func (a *guiApp) drawCachesPanel() {
 			imgui.TableNextColumn()
 			imgui.AlignTextToFramePadding()
 			imgui.TextUnformatted(k.Name)
-			imgui.SetItemTooltip(k.Help)
+			imutils.SetItemTooltip(k.Help)
 			imgui.TableNextColumn()
 			imgui.TextUnformatted(humanBytes(c.sizes[i]))
 			imgui.TableNextColumn()

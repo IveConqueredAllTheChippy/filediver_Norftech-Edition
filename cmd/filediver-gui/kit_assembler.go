@@ -450,16 +450,16 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 		imutils.Textf("%v %v", kit.Type.String(), kit.Name)
 		imgui.SameLine()
 		if a.isHD1() { // fork (FORK.md 128): no rarities and kit archives
-			imgui.TextDisabled(fmt.Sprintf("kit %v", kit.Id.Value))
+			imutils.TextDisabled(fmt.Sprintf("kit %v", kit.Id.Value))
 			imgui.PopID()
 			continue
 		}
-		imgui.TextDisabled(fmt.Sprintf("kit %v  rarity %v", kit.Id.Value, kit.Rarity.String()))
+		imutils.TextDisabled(fmt.Sprintf("kit %v  rarity %v", kit.Id.Value, kit.Rarity.String()))
 		if kit.Passive != nil && kit.Passive.Name != "" {
 			imgui.SameLine()
-			imgui.TextDisabled(" passive " + kit.Passive.Name)
+			imutils.TextDisabled(" passive " + kit.Passive.Name)
 			if imgui.IsItemHovered() {
-				imgui.SetTooltip(strings.Join(kit.Passive.ResolveDescription(), "\n"))
+				imutils.SetTooltip(strings.Join(kit.Passive.ResolveDescription(), "\n"))
 			}
 		}
 		imgui.SameLine()
@@ -472,7 +472,7 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 	}
 	if g.kits[0].Description != "" {
 		imgui.PushTextWrapPos()
-		imgui.TextDisabled(g.kits[0].Description)
+		imutils.TextDisabled(g.kits[0].Description)
 		imgui.PopTextWrapPos()
 	}
 
@@ -558,7 +558,7 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 			if _, ok := gd.DataDir.Files[id]; ok {
 				widgets.GamefileLinkTextF(id, "%v", gd.LookupHash(p.unit))
 			} else {
-				imgui.TextDisabled(gd.LookupHash(p.unit) + " (not in this build)")
+				imutils.TextDisabled(gd.LookupHash(p.unit) + " (not in this build)")
 			}
 			imgui.TableNextColumn()
 			if n := w.useCount[p.unit]; n <= 1 {
@@ -571,7 +571,7 @@ func (a *guiApp) drawArmourKitsTab(gd *GameData, w *kitAssemblerWindow, active s
 						k := gd.ArmorSets[arc]
 						fmt.Fprintf(&tt, "%v %v\n", k.Type.String(), k.Name)
 					}
-					imgui.SetTooltip(strings.TrimSpace(tt.String()))
+					imutils.SetTooltip(strings.TrimSpace(tt.String()))
 				}
 			}
 			imgui.PopID()

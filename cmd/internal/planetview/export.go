@@ -482,7 +482,7 @@ func (w *Window) drawSaveButton() {
 		imgui.OpenPopupStr("save planet")
 	}
 	if result != "" && imgui.IsItemHovered() {
-		imgui.SetTooltip(result)
+		imutils.SetTooltip(result)
 	}
 	if !imgui.BeginPopup("save planet") {
 		return
@@ -505,7 +505,7 @@ func (w *Window) drawSaveButton() {
 		if imgui.MenuItemBool(label) {
 			w.ask(kind, name)
 		}
-		imgui.SetItemTooltip(tip)
+		imutils.SetItemTooltip(tip)
 	}
 	if w.galaxy {
 		item("This view of the galaxy...", "A picture of what the window shows, on this day of the war.", ExportView, "Galaxy "+w.gx.war.Date(w.gx.day))

@@ -455,14 +455,14 @@ func (a *guiApp) drawBuildDiffRows(oldLabel string, haveHistory bool) {
 					imgui.Checkbox("##exp", &off)
 					imgui.EndDisabled()
 					if imgui.IsItemHoveredV(imgui.HoveredFlagsAllowWhenDisabled) {
-						imgui.SetTooltip("Removed files are only in " + d.madeOld + ": pick that build above to export it")
+						imutils.SetTooltip("Removed files are only in " + d.madeOld + ": pick that build above to export it")
 					}
 				} else {
 					_, on := a.filesSelectedForExport[r.id]
 					if imgui.Checkbox("##exp", &on) {
 						a.toggleExport(r.id)
 					}
-					imgui.SetItemTooltip("Select for export (from " + d.madeNew + ")")
+					imutils.SetItemTooltip("Select for export (from " + d.madeNew + ")")
 				}
 				imgui.PushStyleColorVec4(imgui.ColText, r.kind.color())
 				imgui.TableSetColumnIndex(dcStatus)
@@ -537,7 +537,7 @@ func (a *guiApp) drawBuildDiffRows(oldLabel string, haveHistory bool) {
 						fmt.Fprintf(&t, "  (the versions slider above the preview shows the older one)\n")
 					}
 					fmt.Fprintf(&t, "%v Right-click to copy the name hash", fnt.I.ContentCopy)
-					imgui.SetTooltip(t.String())
+					imutils.SetTooltip(t.String())
 				}
 				imgui.PopID()
 			}

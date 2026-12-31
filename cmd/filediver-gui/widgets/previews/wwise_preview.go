@@ -312,9 +312,9 @@ func (s *loadableWwiseStream) drawSource() {
 	if n := len(s.banks) - 1; n > 0 {
 		label += fmt.Sprintf(" and %d more", n)
 	}
-	imgui.TextDisabled(label)
+	imutils.TextDisabled(label)
 	imgui.PopTextWrapPos()
-	imgui.SetItemTooltip("Sound banks that play it:\n" + strings.Join(s.banks[:min(len(s.banks), 40)], "\n"))
+	imutils.SetItemTooltip("Sound banks that play it:\n" + strings.Join(s.banks[:min(len(s.banks), 40)], "\n"))
 }
 
 // drawSoundEvents lists the events that play a sound under its name.
@@ -332,7 +332,7 @@ func drawSoundEvents(events []soundinfo.Event) {
 	imgui.BeginGroup()
 	imgui.PushTextWrapPos()
 	for _, e := range events[:min(len(events), shown)] {
-		imgui.TextDisabled(line(e))
+		imutils.TextDisabled(line(e))
 	}
 	if n := len(events) - shown; n > 0 {
 		imgui.TextDisabled(fmt.Sprintf("and %d more", n))

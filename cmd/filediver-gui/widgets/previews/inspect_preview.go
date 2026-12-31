@@ -205,7 +205,7 @@ func (pv *InspectPreview) drawNode(n *inspect.Node, depth int) {
 	}
 	open := imgui.TreeNodeExStrV(n.Label, flags)
 	if n.Note != "" && imgui.IsItemHovered() {
-		imgui.SetTooltip(n.Note)
+		imutils.SetTooltip(n.Note)
 	}
 	if imgui.IsItemClickedV(imgui.MouseButtonRight) {
 		imgui.SetClipboardText(strings.TrimSpace(n.Label + " " + n.Value))

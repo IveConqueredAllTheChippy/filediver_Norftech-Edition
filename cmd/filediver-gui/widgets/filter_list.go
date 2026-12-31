@@ -7,6 +7,7 @@ import (
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/textutils"
 )
 
@@ -30,9 +31,9 @@ func FilterListButton[T comparable](title string, windowOpen *bool, sel map[T]st
 	}
 	*windowOpen = imgui.IsPopupOpenStr(filterPopupID(title))
 	if len(sel) > 0 {
-		imgui.SetItemTooltip(fmt.Sprintf("%v filter: %v ticked. Click to change", title, len(sel)))
+		imutils.SetItemTooltip(fmt.Sprintf("%v filter: %v ticked. Click to change", title, len(sel)))
 	} else {
-		imgui.SetItemTooltip("Filter by " + strings.ToLower(title))
+		imutils.SetItemTooltip("Filter by " + strings.ToLower(title))
 	}
 	return pressed
 }

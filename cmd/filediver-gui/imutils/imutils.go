@@ -334,7 +334,7 @@ func FilePicker(label string, path *string, directory bool) (changed bool) {
 			panic("error creating file picker: " + err.Error())
 		}
 	}
-	imgui.SetItemTooltip(tooltip)
+	SetItemTooltip(tooltip)
 	imgui.PopStyleColor()
 	imgui.SameLine()
 	imgui.TextUnformatted(label)

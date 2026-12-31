@@ -385,7 +385,7 @@ func (a *guiApp) drawCutExportBar() {
 		a.startCutExport()
 	}
 	imgui.EndDisabled()
-	imgui.SetItemTooltip("Export each ticked file from the first build that had it, into the export folder\n" +
+	imutils.SetItemTooltip("Export each ticked file from the first build that had it, into the export folder\n" +
 		"(" + a.preferences.ExportOutputDir + ") with the formats set in the extractor options.\n" +
 		"Opens those builds one after another.")
 	imgui.SameLine()

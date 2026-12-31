@@ -178,7 +178,7 @@ func (a *guiApp) drawLiveModelGrid() {
 	pending := st.split.pending
 	a.modelGridIDs = append(a.modelGridIDs[:0], st.split.out...)
 	if pending > 0 {
-		imgui.TextDisabled(fmt.Sprintf("Sorting units into tabs (reading unit files): %v still to read; they appear as they are sorted", pending))
+		imutils.TextDisabled(fmt.Sprintf("Sorting units into tabs (reading unit files): %v still to read; they appear as they are sorted", pending))
 	}
 	if a.gridFileTab() {
 		a.drawFileGrid()
@@ -262,7 +262,7 @@ func (a *guiApp) drawCutModelGrid() {
 	a.modelGridIDs, pending = a.splitCutGridTabs(a.modelGridIDs)
 	a.drawCutGridTabs(all)
 	if pending > 0 && cg.tab != gridTabAll {
-		imgui.TextDisabled(fmt.Sprintf("%v units are sorted into tabs once their build is open", pending))
+		imutils.TextDisabled(fmt.Sprintf("%v units are sorted into tabs once their build is open", pending))
 	}
 	a.modelGridIDs = a.filterGridIDs(a.modelGridIDs, true, func(id stingray.Hash) bool {
 		_, failed := g.State(id)

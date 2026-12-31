@@ -103,9 +103,9 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 		}
 		if !w.otherBuild() {
 			if a.isHD1() {
-				imgui.TextDisabled(fmt.Sprintf("Mounts from %v.", gd.EntitySource))
+				imutils.TextDisabled(fmt.Sprintf("Mounts from %v.", gd.EntitySource))
 			} else {
-				imgui.TextDisabled(fmt.Sprintf("Mounts and damage masks from %v.", gd.EntitySource))
+				imutils.TextDisabled(fmt.Sprintf("Mounts and damage masks from %v.", gd.EntitySource))
 			}
 		}
 		if !w.otherBuild() && gd.EntitySource == "embedded (live)" {
@@ -312,7 +312,7 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 		imgui.PopTextWrapPos()
 	}
 	if asm.NoUnit > 0 {
-		imgui.TextDisabled(fmt.Sprintf("%v mounted entities have no unit of their own (effects, logic) and are left out.", asm.NoUnit))
+		imutils.TextDisabled(fmt.Sprintf("%v mounted entities have no unit of their own (effects, logic) and are left out.", asm.NoUnit))
 	}
 
 	// ---- parts
@@ -335,7 +335,7 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 			case i < len(asm.MountName):
 				imgui.TextUnformatted(asm.MountName[i])
 				if imgui.IsItemHovered() {
-					imgui.SetTooltip("entity " + gd.LookupHash(asm.PartEntity[i]))
+					imutils.SetTooltip("entity " + gd.LookupHash(asm.PartEntity[i]))
 				}
 			default:
 				imgui.TextUnformatted("related")
@@ -353,7 +353,7 @@ func (a *guiApp) drawMountedTab(gd *GameData, w *kitAssemblerWindow, active stin
 			} else if w.srcHas(gd, id) {
 				widgets.GamefileLinkTextF(id, "%v: %v", i, gd.LookupHash(p.Unit))
 			} else {
-				imgui.TextDisabled(fmt.Sprintf("%v: %v (not in %v)", i, gd.LookupHash(p.Unit), w.srcName(a)))
+				imutils.TextDisabled(fmt.Sprintf("%v: %v (not in %v)", i, gd.LookupHash(p.Unit), w.srcName(a)))
 			}
 			imgui.TableNextColumn()
 			if n := len(m.byUnit[p.Unit]); n <= 1 {

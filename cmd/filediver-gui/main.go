@@ -1234,7 +1234,7 @@ func (a *guiApp) drawTypeFilterWindow() {
 			if ttExtra, ok := gameFileTypeTooltipsExtra[x]; ok {
 				tt += "\n" + ttExtra
 			}
-			imgui.SetItemTooltip(tt)
+			imutils.SetItemTooltip(tt)
 		},
 	) {
 		a.gameData.UpdateSearchQuery(a.gameFileSearchQuery, a.selectedGameFileTypes, a.selectedArchives)
@@ -1283,7 +1283,7 @@ func (a *guiApp) drawArchiveFilterWindow() {
 				copied = true
 			}
 			if imutils.StickyActivate(copied, 1) {
-				imgui.SetItemTooltip(fmt.Sprintf("%v Copied '%v'", fnt.I.Check, x))
+				imutils.SetItemTooltip(fmt.Sprintf("%v Copied '%v'", fnt.I.Check, x))
 			} else {
 				var tt strings.Builder
 				if name, ok := a.gameData.Hashes[x]; ok {
@@ -1297,7 +1297,7 @@ func (a *guiApp) drawArchiveFilterWindow() {
 				fmt.Fprintf(&tt, "Contains %v files\n", len(a.gameData.DataDir.Archives[x]))
 				fmt.Fprintf(&tt, "%v Left-click or Space to select/deselect\n", fnt.I.LeftClick)
 				fmt.Fprintf(&tt, "%v Right-click or Ctrl+C to copy name hash to clipboard\n", fnt.I.ContentCopy)
-				imgui.SetItemTooltip(tt.String())
+				imutils.SetItemTooltip(tt.String())
 			}
 			if copied {
 				imgui.SetClipboardText(x.String())
@@ -1708,13 +1708,13 @@ func (a *guiApp) drawExtensionsWarningPopup() {
 		if !a.ffmpegExtensionWidget.HaveRequestedVersion() {
 			imgui.TextWrapped("FFmpeg")
 			imgui.Indent()
-			imgui.TextWrapped(ffmpegFeatures)
+			imutils.TextWrapped(ffmpegFeatures)
 			imgui.Unindent()
 		}
 		if a.scriptsDistExtensionWidget.OutOfDate() { // fork (FORK.md 261)
 			imgui.TextWrapped("ScriptsDist")
 			imgui.Indent()
-			imgui.TextWrapped(scriptsDistFeatures)
+			imutils.TextWrapped(scriptsDistFeatures)
 			imgui.Unindent()
 		}
 		imgui.TextUnformatted("You can download these extensions by clicking \"Manage extensions\", or by going to Settings->Extensions.")

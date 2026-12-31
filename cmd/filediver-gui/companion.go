@@ -750,7 +750,7 @@ func (a *guiApp) drawCompanionWindow() {
 		}
 	}
 	imgui.SameLine()
-	imgui.TextDisabled(fmt.Sprintf("%v shown, %v ticked (%.1f MiB without what they use)", len(w.shown), nSel, float64(size)/(1<<20)))
+	imutils.TextDisabled(fmt.Sprintf("%v shown, %v ticked (%.1f MiB without what they use)", len(w.shown), nSel, float64(size)/(1<<20)))
 
 	tableH := imgui.ContentRegionAvail().Y - imutils.S(230)
 	if imgui.BeginTableV("##ctable", 6, imgui.TableFlagsRowBg|imgui.TableFlagsScrollY|imgui.TableFlagsBordersInnerV|imgui.TableFlagsResizable,
@@ -836,7 +836,7 @@ func (a *guiApp) drawCompanionWindow() {
 		if imgui.RadioButtonBool(d[1]+"##cdeps"+d[0], w.settings.Deps == d[0]) {
 			w.settings.Deps, changed = d[0], true
 		}
-		imgui.SetItemTooltip(d[2])
+		imutils.SetItemTooltip(d[2])
 	}
 	if imgui.Checkbox("Patch as a plain archive (opens in Filediver as a game folder, no patch number)##cloose", &w.settings.Loose) {
 		changed = true
@@ -874,7 +874,7 @@ func (a *guiApp) drawCompanionWindow() {
 			w.msg = err.Error()
 		}
 	}
-	imgui.SetItemTooltip(fmt.Sprintf("Download, then write the files as a patch archive into\n%v", filepath.Join(a.preferences.ExportOutputDir, "patches", "<time>")))
+	imutils.SetItemTooltip(fmt.Sprintf("Download, then write the files as a patch archive into\n%v", filepath.Join(a.preferences.ExportOutputDir, "patches", "<time>")))
 	imgui.EndDisabled()
 	if running {
 		imgui.SameLine()

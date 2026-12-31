@@ -432,7 +432,7 @@ func (a *AnimationPreview) drawControls() {
 	cursorPos.X += availSize.X - labelSize.X
 	cursorPos.Y += buttonHeight / 2
 	imgui.SetCursorScreenPos(cursorPos)
-	imgui.Text(controlsHintLabel)
+	imutils.Text(controlsHintLabel)
 	if imgui.IsItemHovered() {
 		imgui.BeginTooltip()
 		imgui.SeparatorText("Animation Controls")

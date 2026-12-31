@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/AllenDang/cimgui-go/imgui"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -270,7 +271,7 @@ func (a *guiApp) browserFilterNote() {
 			names = append(names, strings.TrimPrefix(bt.t.cols[i].name, "##"))
 		}
 	}
-	imgui.TextDisabled("Column filters on: " + strings.Join(names, ", "))
+	imutils.TextDisabled("Column filters on: " + strings.Join(names, ", "))
 	imgui.SameLine()
 	if imgui.SmallButton("Clear column filters") {
 		bt.t.clearFilters()

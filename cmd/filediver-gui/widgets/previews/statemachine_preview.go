@@ -369,7 +369,7 @@ func (pv *StateMachinePreview) drawSelectAllForExportCheckbox() {
 		if !pv.cfg.Model.EnableAnimations || pv.cfg.Animation.Glob != "*" {
 			warnConfigIssues(pv.cfg.Model.EnableAnimations, pv.cfg.Animation.Glob)
 		} else {
-			imgui.Text(label)
+			imutils.Text(label)
 		}
 		imgui.EndTooltip()
 	}

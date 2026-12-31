@@ -284,7 +284,7 @@ func (a *guiApp) drawNameReview() {
 				imgui.TextUnformatted(kind)
 				imgui.TableNextColumn()
 				imgui.TextUnformatted(x.name)
-				imgui.SetItemTooltip(x.hash)
+				imutils.SetItemTooltip(x.hash)
 				imgui.TableNextColumn()
 				imutils.Textcf(grey, "%v", x.note)
 				imgui.TableNextColumn()

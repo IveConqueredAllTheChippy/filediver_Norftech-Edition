@@ -570,7 +570,7 @@ func (a *guiApp) drawFileGrid() {
 	}
 	imgui.SetItemTooltip("Throw away these tiles and render them again")
 	imgui.SameLine()
-	imgui.TextDisabled(fmt.Sprintf("%v %v (%v drawn). Click: show in the Browser and Preview", len(ids), what, g.NumCached()))
+	imutils.TextDisabled(fmt.Sprintf("%v %v (%v drawn). Click: show in the Browser and Preview", len(ids), what, g.NumCached()))
 	if st.cur == gridTabLevels && !f.levelUnits {
 		imgui.Checkbox("Draw all level tiles##files", &f.levelAuto)
 		imgui.SetItemTooltip("Off: a level tile is drawn only when you click it, because a level\nloads every unit it places and the window stalls while it draws.\nOn: draw every visible level tile, one per frame.")

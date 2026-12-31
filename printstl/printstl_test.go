@@ -11,6 +11,8 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/qmuntal/gltf"
@@ -274,5 +276,36 @@ func TestClose(t *testing.T) {
 	about(t, "width", r.Size[0], 80, .02)
 	if _, _, _, err := Close(p, [][3]uint32{{0, 1, 99999}}, Options{}); err == nil {
 		t.Error("took a corner that is not there")
+	}
+}
+
+func TestSaveFile(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "a.stl")
+	if err := os.WriteFile(name, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveFile(name, gltf.NewDocument(), Options{}); err == nil {
+		t.Error("an empty model was saved")
+	}
+	if b, _ := os.ReadFile(name); string(b) != "old" {
+		t.Error("the old file is gone")
+	}
+	ball := bent(24, 12, func(u, v float64) (vec, vec) { return ball(40, vec{5, 6, 7})(u, v) })
+	if _, err := SaveFile(name, document(ball), Options{Points: 5000}); err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := os.ReadDir(filepath.Dir(name)); len(e) != 1 {
+		t.Errorf("%d files left", len(e))
+	}
+	if i, _ := os.Stat(name); i.Size() < 1000 {
+		t.Error("nothing was written")
+	}
+}
+
+func TestAbsentList(t *testing.T) {
+	doc := gltf.NewDocument()
+	doc.Accessors = []*gltf.Accessor{{Count: 1 << 31}}
+	if _, err := Write(&bytes.Buffer{}, doc, Options{}); err == nil || err == ErrEmpty {
+		t.Error(err)
 	}
 }

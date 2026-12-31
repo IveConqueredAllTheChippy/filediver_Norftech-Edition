@@ -345,7 +345,7 @@ func (a *guiApp) drawPatchExporterWindow() {
 		if imgui.RadioButtonBool(d[1]+"##deps"+d[0], w.settings.Deps == d[0]) {
 			w.settings.Deps, changed = d[0], true
 		}
-		imgui.SetItemTooltip(d[2])
+		imutils.SetItemTooltip(d[2])
 	}
 	if buildarchive.IsStore(a.extractorConfig.Gamedir) {
 		if imgui.Checkbox("Leave out files the newest build already has (the patch only adds)", &w.settings.Lean) {

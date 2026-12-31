@@ -180,7 +180,11 @@ func (m *Mod) readManifest(f *file) bool {
 		return strings.TrimSpace(s)
 	}
 	full := func(rel string) string {
-		return strings.TrimPrefix(path.Join(x.at, path.Clean("/"+strings.ReplaceAll(rel, `\`, "/"))), "/")
+		rel = strings.TrimPrefix(path.Clean("/"+strings.ReplaceAll(rel, `\`, "/")), "/")
+		if p, ok := cleanPath(rel); ok { // named the way the unpacked files are
+			rel = p
+		}
+		return strings.TrimPrefix(path.Join(x.at, rel), "/")
 	}
 	if s := text("Name"); s != "" {
 		m.Name = s

@@ -169,7 +169,7 @@ func (pv *UnitPreviewState) drawLevelVariationsButton() {
 		imgui.BeginDisabledV(n == 0)
 		changed = imgui.Checkbox(fmt.Sprintf("%v (%v)", label, n), on) || changed
 		imgui.EndDisabled()
-		imgui.SetItemTooltip(tooltip)
+		imutils.SetItemTooltip(tooltip)
 	}
 	check("Helper units", "Units that players never see: trigger boxes, markers, lights", len(lv.helpers), &lv.showHelpers)
 	check("Triggers", "Invisible boxes that notice who enters them", len(lv.extra.Boxes), &lv.showBoxes)

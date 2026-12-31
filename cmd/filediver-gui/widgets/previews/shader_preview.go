@@ -186,7 +186,7 @@ func (pv *ShaderPreview) Draw(name string) {
 	if pv.set == nil {
 		imutils.Textf("%d shader libraries", len(pv.libraries))
 	} else {
-		imgui.TextWrapped(pv.summary)
+		imutils.TextWrapped(pv.summary)
 	}
 	imgui.SetNextItemWidth(imgui.ContentRegionAvail().X)
 	if imgui.InputTextWithHint("##filter", fnt.I.Search+" Filter...", &pv.filter, 0, nil) {
@@ -219,7 +219,7 @@ func (pv *ShaderPreview) Draw(name string) {
 					pv.selectRow(i)
 				}
 				if imgui.IsItemHovered() {
-					imgui.SetTooltip(fmt.Sprintf("Shader %08x, %d bytes, used by %d passes", r.shader.ID, len(r.shader.Code), r.uses))
+					imutils.SetTooltip(fmt.Sprintf("Shader %08x, %d bytes, used by %d passes", r.shader.ID, len(r.shader.Code), r.uses))
 				}
 				imgui.PopID()
 			}

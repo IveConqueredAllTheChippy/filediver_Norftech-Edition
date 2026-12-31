@@ -598,7 +598,7 @@ func (a *guiApp) allBuildsDrawTable(l *allBuildsList, size imgui.Vec2) {
 				imgui.SetClipboardText(id.Name.String())
 			}
 			if imgui.IsItemHovered() {
-				imgui.SetTooltip(fmt.Sprintf("%v\nHash: %v\nIn %v of %v builds, %v to %v\n%v Left-click to preview\n%v Right-click to copy the name hash",
+				imutils.SetTooltip(fmt.Sprintf("%v\nHash: %v\nIn %v of %v builds, %v to %v\n%v Left-click to preview\n%v Right-click to copy the name hash",
 					w.cells.text(row, abName)+"."+w.cells.text(row, abType), id.Name, p.Count, len(l.idx.Builds),
 					l.idx.Builds[p.First].Label, l.idx.Builds[p.Last].Label, fnt.I.Preview, fnt.I.ContentCopy))
 			}
@@ -768,7 +768,7 @@ func (a *guiApp) allBuildsDrawPicked(l *allBuildsList) {
 		} else {
 			tip += "\nNot in this build"
 		}
-		imgui.SetTooltip(tip)
+		imutils.SetTooltip(tip)
 	}
 
 	if imgui.BeginChildStrV("##AllBuildsRuns", imgui.NewVec2(0, 0), 0, 0) {
@@ -778,7 +778,7 @@ func (a *guiApp) allBuildsDrawPicked(l *allBuildsList) {
 			if imgui.SmallButton(fnt.I.Preview + " Preview") {
 				w.pendingFor, w.pending = id, int(r.Last)
 			}
-			imgui.SetItemTooltip("Preview from " + to)
+			imutils.SetItemTooltip("Preview from " + to)
 			if a.versions.store == w.store {
 				imgui.SameLine()
 				imgui.BeginDisabledV(browsed == int(r.Last))
@@ -786,7 +786,7 @@ func (a *guiApp) allBuildsDrawPicked(l *allBuildsList) {
 					a.switchBuild(w.store.Builds[r.Last])
 				}
 				imgui.EndDisabled()
-				imgui.SetItemTooltip("Show " + to + " in the Browser")
+				imutils.SetItemTooltip("Show " + to + " in the Browser")
 			}
 			imgui.SameLine()
 			text := from

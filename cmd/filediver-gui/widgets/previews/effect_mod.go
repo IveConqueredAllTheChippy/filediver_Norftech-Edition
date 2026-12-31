@@ -221,7 +221,7 @@ func (pv *ParticlesPreview) drawModPanel() {
 			imgui.CloseCurrentPopup()
 			imgui.EndPopup()
 		}
-		imgui.SetItemTooltip(tip + "\nRight click to reset")
+		imutils.SetItemTooltip(tip + "\nRight click to reset")
 	}
 	apply = imgui.Checkbox("One colour", &m.change.Colored) || apply
 	imgui.SetItemTooltip("Give everything the same hue")
@@ -250,7 +250,7 @@ func (pv *ParticlesPreview) drawModPanel() {
 	if m.mod != nil && m.mod.Effect.Replacement.Value != 0 {
 		imgui.SameLine()
 		imgui.Checkbox("Simpler version too", &m.standIns)
-		imgui.SetItemTooltip(fmt.Sprintf("Change this effect in the same way, which the game shows\nwhen many play at once or far away:\n%v", m.lookupHash(m.mod.Effect.Replacement)))
+		imutils.SetItemTooltip(fmt.Sprintf("Change this effect in the same way, which the game shows\nwhen many play at once or far away:\n%v", m.lookupHash(m.mod.Effect.Replacement)))
 	}
 	if imgui.Button("Reset") {
 		m.change, apply = effectmod.New(), true
@@ -268,7 +268,7 @@ func (pv *ParticlesPreview) drawModPanel() {
 			open.Start(filepath.Dir(m.saved))
 		}
 		imgui.SameLine()
-		imgui.TextDisabled("Saved " + filepath.Base(m.saved))
+		imutils.TextDisabled("Saved " + filepath.Base(m.saved))
 	}
 	if apply {
 		pv.applyChange()
@@ -278,7 +278,7 @@ func (pv *ParticlesPreview) drawModPanel() {
 	}
 	if m.mod != nil {
 		for _, n := range m.mod.Notes {
-			imgui.TextDisabled("Note: " + n)
+			imutils.TextDisabled("Note: " + n)
 		}
 	}
 }

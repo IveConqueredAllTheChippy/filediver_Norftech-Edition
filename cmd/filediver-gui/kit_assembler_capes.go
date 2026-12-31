@@ -300,10 +300,10 @@ func (a *guiApp) drawMixTab(gd *GameData, w *kitAssemblerWindow) {
 		for _, k := range kits {
 			imutils.Textf("%v %v", k.Type.String(), k.Name)
 			imgui.SameLine()
-			imgui.TextDisabled(fmt.Sprintf("kit %v  set %v  rarity %v", k.Id.Value, k.SetId, k.Rarity.String()))
+			imutils.TextDisabled(fmt.Sprintf("kit %v  set %v  rarity %v", k.Id.Value, k.SetId, k.Rarity.String()))
 			if k.Passive != nil && k.Passive.Name != "" {
 				imgui.SameLine()
-				imgui.TextDisabled(" passive " + k.Passive.Name)
+				imutils.TextDisabled(" passive " + k.Passive.Name)
 			}
 		}
 	}

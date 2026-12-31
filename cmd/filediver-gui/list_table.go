@@ -280,7 +280,7 @@ func (t *listTable) begin(size imgui.Vec2, src cellSource, base func() []int) bo
 			}
 			if on {
 				imgui.PopStyleColor()
-				imgui.SetItemTooltip("Filtered: " + t.filterSummary(i) + "\nClick to change")
+				imutils.SetItemTooltip("Filtered: " + t.filterSummary(i) + "\nClick to change")
 			} else {
 				imgui.SetItemTooltip("Filter this column")
 			}
@@ -292,7 +292,7 @@ func (t *listTable) begin(size imgui.Vec2, src cellSource, base func() []int) bo
 		}
 		imgui.TableHeader(imgui.TableGetColumnNameIntV(int32(i)))
 		if c.tip != "" {
-			imgui.SetItemTooltip(c.tip + "\nClick to sort, right-click for columns, double-click the border to fit")
+			imutils.SetItemTooltip(c.tip + "\nClick to sort, right-click for columns, double-click the border to fit")
 		}
 		imgui.PopID()
 	}

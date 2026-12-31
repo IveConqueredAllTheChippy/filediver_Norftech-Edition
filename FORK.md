@@ -1425,6 +1425,12 @@ Then upstream master was merged in, and on top of that:
     triangles (`printstl.Close`). `norftech-stl` is the same as a small program for .glb files; the Blender add-on
     in `scripts/norftech_stl` calls it. The .stl has no colours, bones, animations or other levels of detail, and
     exports with "single file" on still write one .stl per model.
+288. **Audit 2026-12-31**: a "%" in a text that is not ours (a mod's description, a folder's name, a passive's
+    text) was read as a printf command by Dear ImGui, which could print rubbish or end the program; such texts now go
+    through `imutils` (`plain_text.go`), use those calls for every text that is not written out in the code. A mod whose
+    folder has a name that Windows can't keep ("Vol. J.R.") lost its files. An .stl is written beside the old one
+    and takes its place when it is whole; `norftech-stl` never writes over the model itself. brotli, compress and
+    x/text raised past known faults (GO-2026-6888, 6865, 5970).
 290. **Open a mod** (Tools > Open a mod; or drop the mod on the window or on the program; `--mod` and
     `--mod-options` in the command line version): a mod (.zip, .7z, .rar, an unpacked folder or one patch file)
     is laid over the game's files with the options you tick, the way the game would load it. Its models,

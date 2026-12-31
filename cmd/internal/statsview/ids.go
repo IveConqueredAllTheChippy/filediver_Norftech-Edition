@@ -148,9 +148,9 @@ func (w *Window) drawIDsPopup(src *Source) {
 			imgui.TableNextColumn()
 			if r := []rune(name); len(r) > 80 { // long texts (fluff): one line, all of it on hover
 				imgui.TextUnformatted(string(r[:80]) + "...")
-				imgui.SetItemTooltip(name)
+				imutils.SetItemTooltip(name)
 			} else {
-				imgui.TextWrapped(name)
+				imutils.TextWrapped(name)
 			}
 			if kind == gamestats.IDHash && src != nil && src.ShowFile != nil && src.FileTypes != nil {
 				if v, ok := gamestats.HashValue(p); ok {
@@ -160,7 +160,7 @@ func (w *Window) drawIDsPopup(src *Source) {
 							if imgui.SmallButton(fnt.I.FolderOpen + " " + t + "##show" + strconv.Itoa(i) + t) {
 								src.ShowFile(v, t)
 							}
-							imgui.SetItemTooltip("Pick this ." + t + " file in the file list")
+							imutils.SetItemTooltip("Pick this ." + t + " file in the file list")
 						}
 					}
 				}

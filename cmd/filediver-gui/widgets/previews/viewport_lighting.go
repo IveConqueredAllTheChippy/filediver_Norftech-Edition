@@ -8,6 +8,7 @@ import (
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.3-core/gl"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	preview_mats "github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/materials"
 )
 
@@ -163,7 +164,7 @@ func DrawViewportLookButton() {
 	if imgui.Button(fnt.I.Lightbulb) {
 		imgui.OpenPopupStr("Viewport lighting")
 	}
-	imgui.SetItemTooltip("Lighting: " + ViewportLooks[viewportLookIdx].Name)
+	imutils.SetItemTooltip("Lighting: " + ViewportLooks[viewportLookIdx].Name)
 	if imgui.BeginPopup("Viewport lighting") {
 		imgui.TextUnformatted("Lighting and background")
 		imgui.Separator()

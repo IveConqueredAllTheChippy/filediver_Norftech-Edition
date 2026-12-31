@@ -305,7 +305,7 @@ func (pv *MaterialPreview) drawShaders() {
 			widgets.GamefileLinkTextF(pv.shadersFrom, "%v", name)
 		}
 		if pv.shadersErr != nil {
-			imgui.TextWrapped(pv.shadersErr.Error())
+			imutils.TextWrapped(pv.shadersErr.Error())
 		} else if pv.shaders != nil {
 			pv.shaders.Draw("material shaders")
 		}

@@ -160,7 +160,7 @@ func (pv *UnitPreviewState) drawLayerChoice(s *scene) {
 				tags[i] = pv.lookupThinHash(t)
 			}
 			imgui.SameLine()
-			imgui.TextDisabled(strings.Join(tags, ", "))
+			imutils.TextDisabled(strings.Join(tags, ", "))
 		}
 		imgui.PopID()
 	}

@@ -80,13 +80,15 @@ func Write(w io.Writer, doc *gltf.Document, o Options) (Report, error) {
 	return r, s.write(w)
 }
 
-// SaveFile is Write into a file. A file that could not be finished is removed.
+// SaveFile is Write into a file. The file gets its name when it is whole: until then it is
+// called name.part, and a file that had the name before stays as it was.
 func SaveFile(name string, doc *gltf.Document, o Options) (Report, error) {
 	s, r, err := build(doc, o)
 	if err != nil {
 		return r, err
 	}
-	f, err := os.Create(name)
+	part := name + ".part"
+	f, err := os.Create(part)
 	if err != nil {
 		return r, err
 	}
@@ -94,8 +96,11 @@ func SaveFile(name string, doc *gltf.Document, o Options) (Report, error) {
 	if e := f.Close(); err == nil {
 		err = e
 	}
+	if err == nil {
+		err = os.Rename(part, name)
+	}
 	if err != nil {
-		os.Remove(name)
+		os.Remove(part)
 	}
 	return r, err
 }

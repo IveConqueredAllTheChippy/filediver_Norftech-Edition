@@ -25,6 +25,7 @@ import (
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/app/appconfig"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/cmd/filediver-gui/widgets/previews/common"
 	"github.com/xypwn/filediver/stingray"
 )
@@ -619,7 +620,7 @@ func (t *UnitThumbnails) Draw(ids []stingray.Hash, active stingray.Hash, scale f
 						tip += "\nIts materials drew nothing, so this tile is a wireframe"
 					}
 					tip += "\nClick to select, double-click to open in Preview"
-					imgui.SetTooltip(tip)
+					imutils.SetTooltip(tip)
 				}
 				if t.ShowLabels {
 					label := path.Base(t.lookupHash(id))

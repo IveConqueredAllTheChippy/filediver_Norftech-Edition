@@ -492,7 +492,7 @@ func (a *guiApp) drawCutGridTabs(total int) {
 			g.tab = t
 			imgui.EndTabItem()
 		}
-		imgui.SetItemTooltip(tip)
+		imutils.SetItemTooltip(tip)
 	}
 	imgui.EndTabBar()
 }

@@ -217,10 +217,10 @@ func (a *guiApp) usedInFileLabel(id stingray.FileID) string {
 func (a *guiApp) usedInLink(id stingray.FileID, label string) {
 	exists := len(a.gameData.DataDir.Files[id]) > 0
 	if !exists {
-		imgui.TextDisabled(label)
+		imutils.TextDisabled(label)
 		a.usedInCopyOnRightClick(id)
 		if imgui.IsItemHovered() {
-			imgui.SetTooltip(a.usedInTooltip(id, "Not in this build"))
+			imutils.SetTooltip(a.usedInTooltip(id, "Not in this build"))
 		}
 		return
 	}
@@ -229,7 +229,7 @@ func (a *guiApp) usedInLink(id stingray.FileID, label string) {
 	}
 	a.usedInCopyOnRightClick(id)
 	if imgui.IsItemHovered() {
-		imgui.SetTooltip(a.usedInTooltip(id, "Click: show it here and pick it in the Browser"))
+		imutils.SetTooltip(a.usedInTooltip(id, "Click: show it here and pick it in the Browser"))
 	}
 }
 
@@ -396,7 +396,7 @@ func (a *guiApp) drawUsedInWindow() {
 			w.seenSeq = a.browserSel.seq
 			id = prev
 		}
-		imgui.SetItemTooltip("Show " + backLabel + " again")
+		imutils.SetItemTooltip("Show " + backLabel + " again")
 		imgui.SameLine()
 	}
 	imgui.PushTextWrapPos()
@@ -404,7 +404,7 @@ func (a *guiApp) drawUsedInWindow() {
 	imgui.PopTextWrapPos()
 	a.usedInCopyOnRightClick(id)
 	if imgui.IsItemHovered() {
-		imgui.SetTooltip(a.usedInTooltip(id, ""))
+		imutils.SetTooltip(a.usedInTooltip(id, ""))
 	}
 	imutils.Textcf(grey, "%v", id.Name)
 
@@ -455,7 +455,7 @@ func (a *guiApp) drawUsedInTree(id stingray.FileID, users []usedin.Use, depth in
 		}
 		open := imgui.TreeNodeExStrV("", flags)
 		imgui.SameLine()
-		imgui.TextDisabled(u.Kind.String())
+		imutils.TextDisabled(u.Kind.String())
 		imgui.SameLine()
 		a.usedInLink(u.By, a.usedInFileLabel(u.By))
 		var extra []string
@@ -475,7 +475,7 @@ func (a *guiApp) drawUsedInTree(id stingray.FileID, users []usedin.Use, depth in
 		}
 		if len(extra) > 0 {
 			imgui.SameLine()
-			imgui.TextDisabled(strings.Join(extra, "  "))
+			imutils.TextDisabled(strings.Join(extra, "  "))
 		}
 		if open && flags&imgui.TreeNodeFlagsNoTreePushOnOpen == 0 {
 			path[u.By] = true
@@ -518,7 +518,7 @@ func (a *guiApp) drawUsedInVideoLinks(id stingray.FileID) {
 			if s := a.gameData.LookupString(l.Line); s != "" && s != fmt.Sprint(l.Line) {
 				imgui.Indent()
 				imgui.PushTextWrapPos()
-				imgui.TextDisabled(usedInSubtitlePreview(s))
+				imutils.TextDisabled(usedInSubtitlePreview(s))
 				imgui.PopTextWrapPos()
 				imgui.Unindent()
 			}
@@ -621,7 +621,7 @@ func (a *guiApp) drawUsedInScan(id stingray.FileID) {
 		if imgui.SmallButton(fnt.I.Cancel + " Stop##scan") {
 			w.scanCancel()
 		}
-		imgui.TextDisabled("Searching for " + a.usedInFileLabel(w.scanFor))
+		imutils.TextDisabled("Searching for " + a.usedInFileLabel(w.scanFor))
 		return
 	}
 	if imgui.Button(fnt.I.Search + " Search every file for this name") {
@@ -654,7 +654,7 @@ func (a *guiApp) drawUsedInScan(id stingray.FileID) {
 		if !users[h.ID] {
 			note += "  (new: not in the index)"
 		}
-		imgui.TextDisabled(note)
+		imutils.TextDisabled(note)
 		imgui.PopID()
 	}
 }

@@ -7,6 +7,7 @@ package printstl
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/draw"
@@ -110,7 +111,18 @@ func wide(m [16]float32) (o mat4) {
 	return
 }
 
+const mostAbsent = 1 << 26
+
 func gather(doc *gltf.Document, r *Report) (*model, error) {
+	// A list that is not in the file takes memory for as many numbers as the file claims.
+	n := 0
+	for _, a := range doc.Accessors {
+		if a != nil && a.BufferView == nil {
+			if n += max(int(a.Count), 0); int(a.Count) > mostAbsent || n > mostAbsent {
+				return nil, errors.New("the model is damaged: a list in it is too long")
+			}
+		}
+	}
 	m := &model{}
 	notes := map[string]bool{}
 	note := func(s string) {

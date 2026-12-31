@@ -92,7 +92,7 @@ func (a *guiApp) drawBrowserViewToggle() {
 		if on {
 			imgui.PopStyleColor()
 		}
-		imgui.SetItemTooltip(tip)
+		imutils.SetItemTooltip(tip)
 	}
 	set(folders, browserViewTree, "Show files in folders, like Windows Explorer")
 	imgui.SameLine()
@@ -242,7 +242,7 @@ func (a *guiApp) drawBrowserFileRow(row int32, id stingray.FileID, label string,
 			fmt.Fprintf(&text, "%v Down/up arrow keys to select next/previous\n", fnt.I.UnfoldMore)
 			fmt.Fprintf(&text, "%v Use the checkbox or space key to select/deselect for export\n", fnt.I.FileExport)
 		}
-		imgui.SetTooltip(text.String())
+		imutils.SetTooltip(text.String())
 	}
 	imgui.TableNextColumn()
 	typ := a.gameData.LookupHash(id.Type)

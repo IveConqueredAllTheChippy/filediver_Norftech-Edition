@@ -13,6 +13,7 @@ import (
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	fnt "github.com/xypwn/filediver/cmd/filediver-gui/fonts"
+	"github.com/xypwn/filediver/cmd/filediver-gui/imutils"
 	"github.com/xypwn/filediver/stingray"
 )
 
@@ -300,9 +301,9 @@ func (a *guiApp) drawBrowserTree(newActiveFileID *stingray.FileID) {
 			}
 			switch n.kind {
 			case navUnnamed:
-				imgui.SetItemTooltip(unnamedFolderTip)
+				imutils.SetItemTooltip(unnamedFolderTip)
 			case navUnnamedType:
-				imgui.SetItemTooltip(fmt.Sprintf("Files of type %q whose names nobody knows yet.\nRight-click for more.", n.name))
+				imutils.SetItemTooltip(fmt.Sprintf("Files of type %q whose names nobody knows yet.\nRight-click for more.", n.name))
 			default:
 				imgui.SetItemTooltip("Click to open or close. Right-click for more.")
 			}

@@ -500,7 +500,7 @@ func (w *Window) drawList() {
 			} else if n > 1 {
 				tip += fmt.Sprintf(", %d cities", n)
 			}
-			imgui.SetItemTooltip(tip + "\n" + p.TableName)
+			imutils.SetItemTooltip(tip + "\n" + p.TableName)
 		}
 	}
 	if q == "" {
@@ -605,11 +605,11 @@ func (w *Window) drawToolbar() {
 					w.projection = i
 					w.zoom, w.panX, w.panY = 1, 0, 0
 				}
-				imgui.SetItemTooltip(Projections[i].Tip)
+				imutils.SetItemTooltip(Projections[i].Tip)
 			}
 			imgui.EndCombo()
 		}
-		imgui.SetItemTooltip(w.proj().Tip)
+		imutils.SetItemTooltip(w.proj().Tip)
 		slider := func(name string, i, lo, hi int) {
 			v := int32(w.parts[i])
 			imgui.SameLine()
@@ -645,10 +645,10 @@ func (w *Window) drawStatus() {
 	}
 	imgui.TextUnformatted(w.planet.DisplayName())
 	imgui.SameLine()
-	imgui.TextDisabled(w.planet.TypeName())
+	imutils.TextDisabled(w.planet.TypeName())
 	if spots != "" {
 		imgui.SameLine()
-		imgui.TextDisabled(spots)
+		imutils.TextDisabled(spots)
 	}
 }
 
@@ -731,7 +731,7 @@ func (w *Window) drawView(src *Source) {
 		} else if t := w.layout.Cells[cell].Type; t == CellCity || t == CellCityArea {
 			tip += " spot, not in use"
 		}
-		imgui.SetTooltip(tip)
+		imutils.SetTooltip(tip)
 	}
 	list.PushClipRect(pos, pos.Add(size))
 	w.drawLabels(list, pos, size, place)
