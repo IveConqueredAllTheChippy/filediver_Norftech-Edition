@@ -1,0 +1,14 @@
+schema_version = "1.0.0"
+id = "norftech_stl"
+version = "0.1.0"
+name = "Norftech 3D Print Export"
+tagline = "Detailed, closed STL files, ready for a 3D printer"
+maintainer = "IveConqueredAllTheChippy"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Import-Export"]
+platforms = ["windows-x64", "linux-x64"]
+
+[permissions]
+files = "Writes the .stl file you ask for"

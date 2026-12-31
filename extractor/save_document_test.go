@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/qmuntal/gltf"
+	"github.com/qmuntal/gltf/modeler"
 	"github.com/xypwn/filediver/app/appconfig"
 	"github.com/xypwn/filediver/exec"
 	"github.com/xypwn/filediver/extractor"
@@ -87,5 +88,23 @@ func TestSaveBlendNoFileIsError(t *testing.T) {
 	doc := gltf.NewDocument()
 	if err := extractor.SaveDocument(newSaveCtx(r, filepath.Join(t.TempDir(), "z")), doc, "unit", "blend"); err == nil {
 		t.Error("no .blend written but reported success")
+	}
+}
+
+// An .stl is one closed print of the size asked for (FORK.md 286).
+func TestSaveStl(t *testing.T) {
+	doc := gltf.NewDocument()
+	doc.Meshes = []*gltf.Mesh{{Primitives: []*gltf.Primitive{{
+		Attributes: gltf.Attribute{gltf.POSITION: modeler.WritePosition(doc, [][3]float32{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}})},
+		Indices:    gltf.Index(modeler.WriteIndices(doc, []uint16{0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3})),
+	}}}}
+	doc.Nodes = []*gltf.Node{{Mesh: gltf.Index(0)}}
+	doc.Scenes[0].Nodes = []uint32{0}
+	name := filepath.Join(t.TempDir(), "x")
+	if err := extractor.SaveDocument(newSaveCtx(exec.NewRunner(), name), doc, "unit", "stl"); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := os.Stat(name + ".unit.stl"); err != nil || (s.Size()-84)%50 != 0 || s.Size() < 100_000 {
+		t.Errorf("%v %v", s, err)
 	}
 }

@@ -72,7 +72,7 @@ type baked struct {
 func New(ctx *extractor.Context, doc *gltf.Document, opts *extr_material.ImageOptions, planet func() *planet_look.Look) *Baker {
 	// Helldivers 1 has none of these materials, and its vertex colours are colours or have their
 	// own name already (FORK.md 252).
-	if f := ctx.Config().Model.Format; f != "glb" && f != "gltf" || ctx.IsHD1() {
+	if f := ctx.Config().Model.Format; f != "glb" && f != "gltf" && f != "stl" || ctx.IsHD1() {
 		return nil
 	}
 	opts.Sources = map[uint32]*material.Material{}

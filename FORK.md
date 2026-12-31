@@ -1409,6 +1409,14 @@ Then upstream master was merged in, and on top of that:
     blocks are filled follows the game's steps where they are known; what is a guess says so in the code. Size 768 m is
     new. Same map numbers still give the same countryside maps. Also fixes `datalibrary/region_settings.go`: only the
     first of a region's recipes was read right, now all are, with the districts and district maps of its cities.
+286. **Files for 3D printers** (`printstl`, `cmd/norftech-stl`): new model format "stl" with a print size in
+    millimetres (`--model-format stl --model-print-size 150`). An .stl holds flat triangles only, so the smooth shading
+    and the normal maps of a game model used to get lost, and its open, overlapping shells confused print programs.
+    `printstl` makes one closed skin around the model, turns the drawn normals into real shape, makes thin walls
+    0.8 mm thick and stands the result upright. It knows nothing about the game: it takes any glTF document, or loose
+    triangles (`printstl.Close`). `norftech-stl` is the same as a small program for .glb files; the Blender add-on
+    in `scripts/norftech_stl` calls it. The .stl has no colours, bones, animations or other levels of detail, and
+    exports with "single file" on still write one .stl per model.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

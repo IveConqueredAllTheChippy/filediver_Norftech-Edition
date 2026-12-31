@@ -674,7 +674,7 @@ func (a *guiApp) drawAnimExport(w *animationsWin, info *vs.Info) {
 		}
 	}
 	format := a.extractorConfig.Model.Format
-	if format == "raw" || format == "" {
+	if format == "raw" || format == "stl" || format == "" { // no clips in an .stl
 		format = "glb"
 	}
 	imgui.TextUnformatted(fmt.Sprintf("Export: %d clip(s) of the unit, %d diver(s) on seats. Format: %v (Extractor config > Model)", len(opts.VehicleClips), len(opts.Divers), format))

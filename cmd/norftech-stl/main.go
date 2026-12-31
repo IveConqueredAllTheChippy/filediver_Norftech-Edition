@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime/pprof"
 	"strings"
 
 	"github.com/qmuntal/gltf"
@@ -24,7 +23,7 @@ func main() {
 	var o printstl.Options
 	flag.Float64Var(&o.Size, "size", 0, "longest side in millimetres (normally 150)")
 	flag.BoolVar(&o.Real, "real", false, "life size: 1 metre in the model becomes 1000 mm")
-	flag.Float64Var(&o.Relief, "relief", 0, "strength of the fine relief: 1 as drawn, 2 twice as deep, -1 none (normally 1)")
+	flag.Float64Var(&o.Relief, "relief", 1, "strength of the fine relief: 1 as drawn, 2 twice as deep, 0 none")
 	flag.Float64Var(&o.Wall, "wall", 0, "thinnest wall in millimetres; thinner ones are made thicker (normally 0.8)")
 	flag.IntVar(&o.Points, "points", 0, "about how many points the surface gets; the file has 100 bytes for each (normally 1250000)")
 	flag.BoolVar(&o.Fill, "fill", false, "give open shapes, such as a scanned face, a back and make them solid")
@@ -35,13 +34,11 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+	if o.Relief == 0 {
+		o.Relief = -1 // the package reads 0 as "not set"
+	}
 	if !*plain {
 		o.Status = func(s string) { fmt.Println("  " + s + "...") }
-	}
-	if f := os.Getenv("STL_PROF"); f != "" {
-		w, _ := os.Create(f)
-		pprof.StartCPUProfile(w)
-		defer pprof.StopCPUProfile()
 	}
 	bad := false
 	if flag.NArg() == 0 {

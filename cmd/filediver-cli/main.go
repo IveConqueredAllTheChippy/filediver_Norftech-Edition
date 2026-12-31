@@ -225,6 +225,8 @@ Options:`)
 		}
 	}
 
+	cfg = cfg.ForPrinting()
+
 	runner := exec.NewRunner()
 	if ok := runner.Add("ffmpeg", "-y", "-hide_banner", "-loglevel", "error"); !ok {
 		if cfg.Video.Format != "bk2" && cfg.Video.Format != "raw" {

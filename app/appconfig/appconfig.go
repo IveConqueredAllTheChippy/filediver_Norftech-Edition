@@ -68,7 +68,8 @@ type Config struct {
 		ShaderFormat   string `cfg:"tags=advanced depends=Material.Format=folder options=none,dxbc,glsl help='material shader export format; if set to either dxbc or glsl will dump the shaders for the material in that format in the shaders/ subdirectory of the material folder'"`
 	} `cfg:"tags=t:material help='see unit options'"`
 	Model struct {
-		Format                    string `cfg:"options=blend,glb,gltf,raw help='model export format'"`
+		Format                    string `cfg:"options=blend,glb,gltf,stl,raw help='model export format; stl is for 3D printers: one closed model with the fine detail as real shape, but no colours, bones or animations'"`
+		PrintSize                 int    `cfg:"depends=Model.Format=stl range=10...2000 default=150 help='longest side of the print in millimetres'"` // fork (FORK.md 286)
 		IncludeLODS               bool   `cfg:"help='include meshes of all levels-of-detail'"`
 		IncludeGibs               bool   `cfg:"help='include meshes with gib materials'"`
 		EnableAnimations          bool   `cfg:"help='export model animations, can take much longer'"`
@@ -127,6 +128,17 @@ type Config struct {
 		Name string `cfg:"help='Name of planet to use for asset customization' truncate"`
 		City bool   `cfg:"help='Use city-specific overrides'"`
 	} `cfg:"help='Apply overrides from a specific planet to the exported assets'"`
+}
+
+// ForPrinting switches off what makes no sense in an .stl file: other levels of detail and gibs would
+// stand inside the model, and one file for everything would pile all models up in one spot.
+// (fork, FORK.md 286)
+func (c Config) ForPrinting() Config {
+	if c.Model.Format == "stl" {
+		c.Model.IncludeLODS, c.Model.IncludeGibs, c.Model.EnableAnimations, c.Model.BoundingBoxes = false, false, false, false
+		c.Unit.SingleFile = false
+	}
+	return c
 }
 
 // Config must be comparable
