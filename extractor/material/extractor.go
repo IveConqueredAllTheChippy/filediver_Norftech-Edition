@@ -1004,6 +1004,7 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 	var albedoPostProcess func(image.Image) (image.Image, error) = postProcessToOpaque
 	var normalPostProcess func(image.Image) (image.Image, error) = postProcessReconstructNormalZ
 	var colorFactor [4]float32
+	var metallicFactor, roughnessFactor *float32
 	var emissiveFactor [3]float32
 	var emissiveStrength float32 = 1.0
 	var alphaCutoff float32 = 0.5
@@ -1249,6 +1250,31 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 				usedTextures[texUsageStr] = index
 			}
 			albedoPostProcess = postProcessToOpaque
+		case "ring_lut":
+			index, err := writeTexture(ctx, doc, mat.Textures[texUsage], nil, imgOpts, "")
+			if err != nil {
+				ctx.Warnf("writeTexture: %v: %v", texUsageStr, err)
+				continue
+			}
+			baseColorTexture = &gltf.TextureInfo{
+				Index: index,
+			}
+			emissiveStrengthSetting, ok := mat.Settings[stingray.Sum("emissive_strength").Thin()]
+			if !ok {
+				continue
+			}
+			emissiveStrength = emissiveStrengthSetting[0]
+			emissiveColorSetting, ok := mat.Settings[stingray.Sum("emissive_color").Thin()]
+			if !ok {
+				continue
+			}
+			emissiveFactor[0] = emissiveColorSetting[0]
+			emissiveFactor[1] = emissiveColorSetting[1]
+			emissiveFactor[2] = emissiveColorSetting[2]
+			metallicFactor = gltf.Float(0)
+			alphaMode = gltf.AlphaBlend
+			doubleSided = true
+			usedTextures[texUsageStr] = index
 		case "normal_specular_ao", "base_data":
 			// GLTF normals will look wonky, but our own material will be able to use the specular+ao in this map
 			// in blender
@@ -1515,8 +1541,6 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			fallthrough
 		case "minimap_lut":
 			fallthrough
-		case "moon_lut":
-			fallthrough
 		case "palette_lut":
 			fallthrough
 		case "specular_brdf_lut":
@@ -1541,7 +1565,7 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			}
 			usedTextures[texUsageStr] = index
 			imgOpts = origImgOpts
-		case "smoke_pack", "ground_albedo", "ground_nar", "vista_detail_albedo", "vista_detail_nar", "base_normal_ao", "detail_normal_1", "texture_map_02", "clearcoat_roughness_ao_spec", "sclar_field_opacity", "water_normal_map", "water_noise", "flow_map", "water_pack_1", "water_pack_2", "distortion_tex", "concrete_sampler", "base_normal_ao_dirt", "triplanar_detail_albedo", "triplanar_detail_data", "weathering_albedo", "weathering_nar", "detail_mask_", "emissive_f_stop_10_intensity_map", "water_disruption_mask", "texture_map_0b1b5dad", "emissive_texture", "displacement_tex", "displacement_map", "snow_mask_texture", "glint_sample", "pattern_masks_array", "composite_array", "customization_camo_tiler_array", "customization_material_detail_tiler_array", "decal_sheet", "id_masks_array", "Detail_Data", "surface_data_array", "pattern_data", "texture_map_319d3bb5", "metal_surface_data", "concrete_surface_data", "bcm_tex_a", "bcm_tex_b", "nar_tex_a", "nar_tex_b", "blend_tex_mask", "mask", "albedo_array", "normal_array", "emissive", "noise_map_01", "noise_map_02", "edge_noise_map", "grayscale_skin", "noise_tiler_mask", "base_tiler_nar", "base_tiler_nan", "detail_trimsheet_metallic_ceramic_masking", "ceramic_detail_tiler_basecolor", "ceramic_detail_tiler_nar", "rock_detail_tiler_basecolor", "rock_detail_tiler_nar", "detail_trimsheet_nar", "metallic_lut", "blood_splatter_tiler", "bug_splatter_tiler", "weathering_dirt", "weathering_special", "cape_tear", "cape_scalar_fields", "cape_gradient":
+		case "smoke_pack", "ground_albedo", "ground_nar", "vista_detail_albedo", "vista_detail_nar", "base_normal_ao", "detail_normal_1", "texture_map_02", "clearcoat_roughness_ao_spec", "sclar_field_opacity", "water_normal_map", "water_noise", "flow_map", "water_pack_1", "water_pack_2", "distortion_tex", "concrete_sampler", "base_normal_ao_dirt", "triplanar_detail_albedo", "triplanar_detail_data", "weathering_albedo", "weathering_nar", "detail_mask_", "emissive_f_stop_10_intensity_map", "water_disruption_mask", "texture_map_0b1b5dad", "emissive_texture", "displacement_tex", "displacement_map", "snow_mask_texture", "glint_sample", "pattern_masks_array", "composite_array", "customization_camo_tiler_array", "customization_material_detail_tiler_array", "decal_sheet", "id_masks_array", "Detail_Data", "surface_data_array", "pattern_data", "texture_map_319d3bb5", "metal_surface_data", "concrete_surface_data", "bcm_tex_a", "bcm_tex_b", "nar_tex_a", "nar_tex_b", "blend_tex_mask", "mask", "albedo_array", "normal_array", "emissive", "noise_map_01", "noise_map_02", "edge_noise_map", "grayscale_skin", "noise_tiler_mask", "base_tiler_nar", "base_tiler_nan", "detail_trimsheet_metallic_ceramic_masking", "ceramic_detail_tiler_basecolor", "ceramic_detail_tiler_nar", "rock_detail_tiler_basecolor", "rock_detail_tiler_nar", "detail_trimsheet_nar", "metallic_lut", "blood_splatter_tiler", "bug_splatter_tiler", "weathering_dirt", "weathering_special", "cape_tear", "cape_scalar_fields", "cape_gradient", "moon_lut", "biome_a_66e90b33", "biome_b_66e90b33", "gas_giant_lookup", "dir_map_fad03be1", "flow_map_fad03be1", "data_map_fad03be1":
 			hash := mat.Textures[texUsage]
 			if unitData != nil && texUsageStr == "decal_sheet" && unitData.DecalSheet.Value != 0 {
 				hash = unitData.DecalSheet
@@ -1766,7 +1790,6 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 	}
 
 	// fork (FORK.md 273): skin and eyes
-	var metallicFactor, roughnessFactor *float32
 	if skin, err := writeSkinPictures(ctx, doc, mat, origImgOpts); err != nil {
 		ctx.Warnf("skin of %v: %v", matName, err)
 	} else if skin != nil {
@@ -1830,7 +1853,7 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 			doc.Materials[len(doc.Materials)-1].Extensions = make(map[string]interface{})
 		}
 		strength := make(map[string]interface{})
-		if emissiveStrength > 1.0 {
+		if emissiveStrength > 1.0 || emissiveStrength == 0.0 {
 			strength["emissiveStrength"] = emissiveStrength
 		} else if emissiveStrength != 0.0 {
 			strength["emissiveStrength"] = emissiveStrength // fork: was 1/x, dim lamps came out bright
@@ -1862,10 +1885,31 @@ func AddMaterial(ctx *extractor.Context, mat *material.Material, doc *gltf.Docum
 				doc.Materials[len(doc.Materials)-1].Extensions = make(map[string]interface{})
 			}
 			strength := make(map[string]interface{})
-			if emissiveIntensity[0] > 1.0 {
+			if emissiveIntensity[0] > 1.0 || emissiveIntensity[0] == 0.0 {
 				strength["emissiveStrength"] = emissiveIntensity[0]
 			} else if emissiveIntensity[0] != 0.0 {
 				strength["emissiveStrength"] = emissiveIntensity[0] // fork: was 1/x
+			}
+			if !slices.Contains(doc.ExtensionsUsed, "KHR_materials_emissive_strength") {
+				doc.ExtensionsUsed = append(doc.ExtensionsUsed, "KHR_materials_emissive_strength")
+			}
+			doc.Materials[len(doc.Materials)-1].Extensions["KHR_materials_emissive_strength"] = strength
+		}
+
+		// Sun material
+		emissiveColor, ok := mat.Settings[stingray.Sum("self_emissive_color").Thin()]
+		if ok {
+			doc.Materials[len(doc.Materials)-1].EmissiveFactor[0] = emissiveColor[0]
+			doc.Materials[len(doc.Materials)-1].EmissiveFactor[1] = emissiveColor[1]
+			doc.Materials[len(doc.Materials)-1].EmissiveFactor[2] = emissiveColor[2]
+		}
+
+		emissiveIntensity, ok = mat.Settings[stingray.Sum("self_emissive_intensity").Thin()]
+		if ok {
+			strength := make(map[string]any)
+			strength["emissiveStrength"] = emissiveIntensity[0]
+			if doc.Materials[len(doc.Materials)-1].Extensions == nil {
+				doc.Materials[len(doc.Materials)-1].Extensions = make(gltf.Extensions)
 			}
 			if !slices.Contains(doc.ExtensionsUsed, "KHR_materials_emissive_strength") {
 				doc.ExtensionsUsed = append(doc.ExtensionsUsed, "KHR_materials_emissive_strength")
@@ -2018,120 +2062,9 @@ func wantsLUTColorBake(ctx *extractor.Context) bool {
 	return format != "blend"
 }
 
-// Uses ctx.Config().Material.Format as format! Add an extra parameter for
-// format if this is made public!
-func convertOpts(ctx *extractor.Context, imgOpts *ImageOptions, gltfDoc *gltf.Document) error {
-	cfg := ctx.Config()
-
-	fMain, err := ctx.Open(ctx.FileID(), stingray.DataMain)
-	if err != nil {
-		return err
-	}
-
-	mat, err := material.LoadMain(fMain)
-	if err != nil {
-		return err
-	}
-
-	doc := extractor.GetDocument(ctx, gltfDoc)
-
-	positions := [][3]float32{
-		{-1.0, 0.0, -1.0},
-		{1.0, 0.0, -1.0},
-		{1.0, 0.0, 1.0},
-		{-1.0, 0.0, 1.0},
-	}
-
-	uvCoords := [][2]float32{
-		{0.0, 0.0},
-		{1.0, 0.0},
-		{1.0, 1.0},
-		{0.0, 1.0},
-	}
-
-	indices := []uint32{
-		2, 1, 0,
-		0, 3, 2,
-	}
-
-	if gltfDoc != nil && len(mat.Textures) == 0 {
-		return nil
-	}
-
-	_, containsIdMasks := mat.Textures[stingray.Sum("id_masks_array").Thin()]
-	if gltfDoc != nil && cfg.Unit.AccurateOnly && !containsIdMasks {
-		return nil
-	}
-
-	matIdx, err := AddMaterial(ctx, mat, doc, imgOpts, stingray.Sum("default").Thin(), ctx.FileID().Name.String(), nil)
-	if err != nil {
-		return err
-	}
-
-	// If we're writing a combined document and none of this material's
-	// textures made it in, skip it. (This used to check the extras against
-	// the wrong map type, which skipped every material in combined files.)
-	if gltfDoc != nil && !materialHasTexture(doc.Materials[matIdx]) {
-		return nil
-	}
-
-	// The preview quad gets its own accessors: in a combined document,
-	// accessors 0-2 belong to whatever was exported first.
-	indicesAcc := modeler.WriteIndices(doc, indices)
-	positionsAcc := modeler.WritePosition(doc, positions)
-	uvAcc := modeler.WriteTextureCoord(doc, uvCoords)
-
-	primitive := &gltf.Primitive{
-		Indices: gltf.Index(indicesAcc),
-		Attributes: map[string]uint32{
-			gltf.POSITION:   positionsAcc,
-			gltf.TEXCOORD_0: uvAcc,
-			// gltf.JOINTS_0:   modeler.WriteJoints(doc, boneIndices),
-			// gltf.WEIGHTS_0:  modeler.WriteWeights(doc, boneWeights),
-		},
-		Material: &matIdx,
-	}
-
-	doc.Meshes = append(doc.Meshes, &gltf.Mesh{
-		Name: ctx.FileID().Name.String(),
-		Primitives: []*gltf.Primitive{
-			primitive,
-		},
-	})
-	spiral := func(n int) (int, int) {
-		// Ulam spiral
-		K := math.Ceil(0.5 * (math.Sqrt(float64(n)) - 1))
-		d := math.Pow((2*K+1), 2.0) - float64(n)
-		if 0 <= d && d <= (2*K+1) {
-			return int(-K), int(K + 1 - d)
-		} else if d <= (4*K + 1) {
-			return int(-3*K - 1 + d), int(-K)
-		} else if d <= (6*K + 1) {
-			return int(K), int(-5*K - 1 + d)
-		} else {
-			return int(7*K + 1 - d), int(K)
-		}
-	}
-	y, x := spiral(len(doc.Nodes))
-	doc.Nodes = append(doc.Nodes, &gltf.Node{
-		Name:        ctx.FileID().Name.String() + " Visualizer",
-		Mesh:        gltf.Index(uint32(len(doc.Meshes) - 1)),
-		Translation: [3]float32{float32(2 * x), 0.0, float32(2 * y)},
-	})
-	doc.Scenes[0].Nodes = append(doc.Scenes[0].Nodes, uint32(len(doc.Nodes)-1))
-
-	if gltfDoc == nil {
-		err := extractor.SaveDocument(ctx, doc, "material", cfg.Material.Format)
-		if err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// materialHasTexture reports whether m uses at least one texture, either
+// HasTexture reports whether m uses at least one texture, either
 // in a standard glTF slot or as a texture index in its extras.
-func materialHasTexture(m *gltf.Material) bool {
+func HasTexture(m *gltf.Material) bool {
 	if m.NormalTexture != nil || m.OcclusionTexture != nil || m.EmissiveTexture != nil {
 		return true
 	}
@@ -2165,16 +2098,6 @@ func GetImageOpts(ctx *extractor.Context) (*ImageOptions, error) {
 		opts.PngCompression = png.BestCompression
 	}
 	return &opts, nil
-}
-
-func Convert(currDoc *gltf.Document) func(ctx *extractor.Context) error {
-	return func(ctx *extractor.Context) error {
-		opts, err := GetImageOpts(ctx)
-		if err != nil {
-			return err
-		}
-		return convertOpts(ctx, opts, currDoc)
-	}
 }
 
 // Uses ctx.Config().Material.TexturesFormat as format for individual textures!

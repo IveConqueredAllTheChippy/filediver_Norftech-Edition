@@ -57,6 +57,10 @@ func ShaderKind(mat *material.Material) string {
 		return "building"
 	case isEmissiveMaterial(mat):
 		return "emissive"
+	case isEmissiveMaskedMaterial(mat):
+		return "emissive_masked"
+	case isBotEmissiveMaterial(mat):
+		return "bot_emissive"
 	case isSignMaterial(mat):
 		return "sign"
 	case isSpeedtreeMaterial(mat):

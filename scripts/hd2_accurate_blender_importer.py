@@ -42,12 +42,14 @@ material_loaders: List[FilediverMaterialLoaderInterface] = [
     ConcreteMaterialLoader(),
     FenceMaterialLoader(),
     HD1MaterialLoader(),
+    GasGiantMaterialLoader(),
     IceRockMaterialLoader(),
     IlluminateBuildingMaterialLoader(),
     IlluminateBuildingMonoplanarMaterialLoader(),
     IlluminateRuinsMaterialLoader(),
     LightsMaterialLoader(),
     LutSkinMaterialLoader(),
+    MoonMaterialLoader(),
     PortalMaterialLoader(),
     RockMaterialLoader(),
     RiftPlantMaterialLoader(),
@@ -192,7 +194,7 @@ def convert_materials(gltf: Dict, node: Dict, variants: List[Dict], hasVariants:
             unique_slots.append(value)
         else:
             prim_to_slot[primIdx] = unique_slots.index(value)
-    
+
     for primIdx, primitive in enumerate(mesh["primitives"]):
         for varIdx in range(len(variants)):
             if "material" not in primitive:

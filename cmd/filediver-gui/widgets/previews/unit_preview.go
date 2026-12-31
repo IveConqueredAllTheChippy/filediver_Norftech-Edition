@@ -320,6 +320,8 @@ type UnitPreviewState struct {
 	reloadKit                func()   // fork (FORK.md 128): assembles the shown kit again, if one is shown
 	selectedCamo             enum.CamouflageType
 	selectedSet              int64
+	overrideEntity           *string    // the entity setting of the export
+	unitSkins                *unitSkins // fork (FORK.md 280)
 	getSelectedArchives      func() []stingray.Hash
 	previousSelectedArchives []stingray.Hash
 	// Archives of armor kits chosen in the Armor Set window: their LUTs apply to the shown
@@ -366,6 +368,7 @@ func NewUnitPreview(
 	pv.getSelectedArchives = ArmorParams.SelectedArchives
 	pv.getOverride = getOverride
 	pv.getResource = getResource
+	pv.overrideEntity = &cfg.Unit.EntityName
 
 	pv.animation = NewAnimationPreview(lookupHash, lookupThinHash, AnimationController)
 	pv.stateMachine = NewStateMachinePreview(cfg, lookupHash, lookupThinHash)
@@ -406,6 +409,9 @@ func NewUnitPreview(
 	pv.bakeIdx = -1
 	pv.bakeJobsMax = 4
 	pv.bakeJobs = 0
+	pv.bakeFlipFaces = true
+
+	datalib.ParseUnitComponents()
 
 	return pv, nil
 }
@@ -763,6 +769,7 @@ func (pv *UnitPreviewState) Clear() {
 	pv.levelVariations, pv.riderAlias = nil, nil             // fork: FORK.md 251
 	pv.materialSwaps = nil
 	pv.skin = nil
+	pv.dropSkins() // fork (FORK.md 280)
 	for hash := range pv.nodes {
 		pv.removeRenderedObject(hash)
 	}
@@ -1371,11 +1378,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		pv.doAutoZoomNextFrame = true
 	}
 
-	for i := range pv.udimsShownDefault {
-		pv.udimsShownDefault[i] = true
-		pv.udimNames[i] = ""
-	}
-	pv.numUdims = 1
+	pv.resetVisibilityMasks()
 	maskUnit := fileID
 	if src, ok := pv.riderAlias[fileID]; ok && !pv.enableAnimation { // fork (FORK.md 152, 251): a copy with other materials in a level
 		maskUnit = src
@@ -1385,28 +1388,7 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 		return err
 	}
 	if ok {
-		for name := range pv.objects[fileID] {
-			object := pv.objects[fileID][name]
-			object.hasVisibilityMasks = 1
-			pv.objects[fileID][name] = object
-			for _, material := range pv.objects[fileID][name].materials {
-				material.SetUniform("hasVisibilityMasks", 1, &object.hasVisibilityMasks)
-			}
-		}
-		for _, info := range visibilityMask.MaskInfos {
-			if int(info.Index) >= len(pv.udimsShownDefault) {
-				// No support for udims with index > 64 at the moment
-				continue
-			}
-			if info.Name.Value == 0 {
-				continue
-			}
-			pv.numUdims = max(uint32(info.Index)+1, pv.numUdims)
-
-			pv.udimsShownDefault[info.Index] = info.StartHidden == 0
-			name := pv.lookupThinHash(info.Name)
-			pv.udimNames[info.Index] = name
-		}
+		pv.updateVisibilityMasks(fileID, visibilityMask)
 		// fork: a mask list written for another mesh (the staff guy's decoy)
 		// hid the arms and legs; see visibility_mask_fit.go.
 		var shownMeshes []unit.Mesh
@@ -1436,6 +1418,39 @@ func (pv *UnitPreviewState) loadUnit(fileID stingray.FileID, mainData, gpuData [
 	}
 
 	return nil
+}
+
+func (pv *UnitPreviewState) resetVisibilityMasks() {
+	for i := range pv.udimsShownDefault {
+		pv.udimsShownDefault[i] = true
+		pv.udimNames[i] = ""
+	}
+	pv.numUdims = 1
+}
+
+func (pv *UnitPreviewState) updateVisibilityMasks(fileID stingray.FileID, visibilityMask datalib.VisibilityMaskComponent) {
+	for name := range pv.objects[fileID] {
+		object := pv.objects[fileID][name]
+		object.hasVisibilityMasks = 1
+		pv.objects[fileID][name] = object
+		for _, material := range pv.objects[fileID][name].materials {
+			material.SetUniform("hasVisibilityMasks", 1, &object.hasVisibilityMasks)
+		}
+	}
+	for _, info := range visibilityMask.MaskInfos {
+		if int(info.Index) >= len(pv.udimsShownDefault) {
+			// No support for udims with index > 64 at the moment
+			continue
+		}
+		if info.Name.Value == 0 {
+			continue
+		}
+		pv.numUdims = max(uint32(info.Index)+1, pv.numUdims)
+
+		pv.udimsShownDefault[info.Index] = info.StartHidden == 0
+		name := pv.lookupThinHash(info.Name)
+		pv.udimNames[info.Index] = name
+	}
 }
 
 func (pv *UnitPreviewState) loadSkeleton(info *unit.Info, fileID stingray.FileID) {
@@ -2818,12 +2833,12 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 			// Show axes
 			{
 				// Mirror across the x axis
-				mirror := mgl32.Mat4FromRows(
-					mgl32.Vec4{1.0, 0.0, 0.0, 0.0},
-					mgl32.Vec4{0.0, -1.0, 0.0, 0.0},
-					mgl32.Vec4{0.0, 0.0, 1.0, 0.0},
-					mgl32.Vec4{0.0, 0.0, 0.0, 1.0},
-				)
+				mirror := mgl32.Mat4{
+					1.0, 0.0, 0.0, 0.0,
+					0.0, -1.0, 0.0, 0.0,
+					0.0, 0.0, 1.0, 0.0,
+					0.0, 0.0, 0.0, 1.0,
+				}
 				xPoint := mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{1.0, 0.0, 0.0, 1.0}))
 				yPoint := mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{0.0, 1.0, 0.0, 1.0}))
 				zPoint := mirror.Mul4x1(view.Mul4x1(mgl32.Vec4{0.0, 0.0, 1.0, 1.0}))
@@ -3202,8 +3217,13 @@ func (pv *UnitPreviewState) Draw(previewId string) {
 		}
 	}
 
+	pv.drawSkinsCombo()
+
 	if len(pv.previousSelectedArchives) != len(currentArchives) {
 		pv.reapplyArmorMaterials()
+		if pv.unitSkins != nil && pv.unitSkins.unit == pv.rootHash {
+			pv.wearSkins(pv.unitSkins)
+		}
 		pv.previousSelectedArchives = currentArchives
 	}
 }
@@ -3543,6 +3563,7 @@ func saveBakes(imgColor, imgNormal, imgORM, imgGlow *image.NRGBA, dir, name stri
 
 	path = filepath.Join(dir, fmt.Sprintf("%v_orm.png", name))
 	createBakeFile(path, buf, statusf, warnf)
+	buf.Reset()
 
 	// fork (FORK.md 167): most armour does not glow, so there is a picture only if this part does
 	if !anyColour(imgGlow) {
@@ -3623,6 +3644,7 @@ func (pv *UnitPreviewState) drawBakeControls() {
 		imgui.EndGroup()
 		imgui.SetItemTooltip("Note: high resolution combined with many bake jobs can cause crashes.\nUse fewer jobs to improve stability of large bakes.")
 		imgui.InputIntV("Bake Jobs", &pv.bakeJobsMax, 1, 1, imgui.InputTextFlagsNone)
+		imgui.SetItemTooltip("The number of objects to bake simultaneously")
 		pv.bakeJobsMax = min(max(1, pv.bakeJobsMax), 16)
 		imgui.Checkbox("Flip faces"+fnt.I.Info, &pv.bakeFlipFaces)
 		imgui.SetItemTooltip("Capes are double-sided, so you may need to toggle this to get the side you want to bake.")
@@ -3735,6 +3757,10 @@ func (pv *UnitPreviewState) drawNodeTree(curr unitPreviewNode, nodeId stingray.F
 
 		if nodeId == pv.rootHash {
 			pv.ml.DrawGlobalBlocks(imgui.TreeNodeFlagsOpenOnArrow|imgui.TreeNodeFlagsDrawLinesToNodes, color)
+		}
+
+		if nodeId == pv.rootHash {
+			pv.drawEntityCombo()
 		}
 
 		children := slices.SortedFunc(slices.Values(curr.children), cmpHashStringsGenerator(pv.lookupHash, pv.nodes))
@@ -4004,7 +4030,10 @@ func (pv *UnitPreviewState) visibilityMaskOf(unitHash stingray.Hash) (datalib.Vi
 	}
 	visibilityMask, ok := visibilityMasks[unitHash]
 	if !ok {
-		visibilityMask, ok = visibilityMasks[datalib.UnitsToEntities(unitHash)]
+		visibilityMask, ok = visibilityMasks[datalib.EntityOfUnit(unitHash, func(e stingray.Hash) bool {
+			_, has := visibilityMasks[e]
+			return has
+		})]
 	}
 	return visibilityMask, ok, nil
 }

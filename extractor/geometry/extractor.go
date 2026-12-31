@@ -1243,7 +1243,10 @@ func LoadGLTF(ctx *extractor.Context, gpuR io.ReadSeeker, doc *gltf.Document, me
 			if !contains {
 				// Some model names do not match any of the names of the entities that include them
 				// so they need to be patched up to get the correct visibility masks
-				entityHash = datalib.UnitsToEntities(ctx.FileID().Name)
+				entityHash = datalib.EntityOfUnit(ctx.FileID().Name, func(e stingray.Hash) bool {
+					_, has := visibilityMaskData[e]
+					return has
+				})
 				mask, contains = visibilityMaskData[entityHash]
 			}
 			visibilityMasks = make(map[uint16]map[string]any)

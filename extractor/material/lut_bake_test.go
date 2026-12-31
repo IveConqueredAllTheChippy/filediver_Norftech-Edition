@@ -87,11 +87,11 @@ func TestPostProcessKey(t *testing.T) {
 
 func TestMaterialHasTexture(t *testing.T) {
 	m := &gltf.Material{PBRMetallicRoughness: &gltf.PBRMetallicRoughness{}, Extras: map[string]any{"roughness": []float32{1}}}
-	if materialHasTexture(m) {
+	if HasTexture(m) {
 		t.Error("settings only, no texture")
 	}
 	m.Extras.(map[string]any)["id_masks_array"] = uint32(3)
-	if !materialHasTexture(m) {
+	if !HasTexture(m) {
 		t.Error("texture in extras not seen")
 	}
 }

@@ -14,10 +14,12 @@ import (
 	datalib "github.com/xypwn/filediver/datalibrary"
 	"image"
 	"math"
+	"os"
 	"path"
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"strconv"
 
 	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/go-gl/gl/v4.3-core/gl"
@@ -201,7 +203,13 @@ func (t *UnitThumbnails) render(id stingray.Hash) (th *unitThumb) {
 		if err != nil {
 			return err
 		}
-		return pv.LoadUnit(id, mainData, gpuData, nil)
+		if err := pv.LoadUnit(id, mainData, gpuData, nil); err != nil {
+			return err
+		}
+		if n, err := strconv.Atoi(os.Getenv("HARNESS_SKIN")); err == nil { // fork: for tests, see HarnessSkin
+			fmt.Printf("SKINS\t%v\t%q\n", t.lookupHash(id), pv.HarnessSkin(n))
+		}
+		return nil
 	})
 }
 

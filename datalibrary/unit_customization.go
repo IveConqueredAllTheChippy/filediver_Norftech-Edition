@@ -785,7 +785,13 @@ func getOverrideArrayLengths(typelib *DLTypeLib) (int, int, int, int, error) {
 	return int(matTextOverridesLen), int(mountedWeaponOverridesLen), int(unknownOverridesLen), int(unknown2OverridesLen), nil
 }
 
+var unitCustomizationComponents map[stingray.Hash]UnitCustomizationComponent
+
 func ParseUnitCustomizationComponents() (map[stingray.Hash]UnitCustomizationComponent, error) {
+	if unitCustomizationComponents != nil {
+		return unitCustomizationComponents, nil
+	}
+
 	unitCustomizationComponentDataHash := Sum("UnitCustomizationComponentData")
 	typelib, err := ParseTypeLib(nil)
 	if err != nil {
@@ -877,5 +883,6 @@ func ParseUnitCustomizationComponents() (map[stingray.Hash]UnitCustomizationComp
 		result[component.Resource] = data[component.Index]
 	}
 
+	unitCustomizationComponents = result
 	return result, nil
 }

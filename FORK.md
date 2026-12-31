@@ -1362,6 +1362,19 @@ Then upstream master was merged in, and on top of that:
     colours are close rather than exact. Sun height, brightness and the stars are our choice (the game's
     picture of space holds only its mist), and clouds are left out. For tests: `HARNESS_SKY` and
     `HARNESS_PITCH` of gridharness, and `shaderinspect -glsl -vertex` for vertex shaders.
+280. **Skins and entities in the Preview** (`unit_skins.go`, `datalibrary/unit_entities.go`; the idea and the
+    tables are upstream's, ryanjsims, pull requests #349 and #354): a weapon or vehicle shown on its own has a
+    Skins menu with its paints and the other materials the game gives it, and, when several things in the
+    game use the model, an Entity choice in the settings. An export takes the entity you pick. Differs from
+    upstream: read once and only when a unit is on its own, skins an older build does not have are left out,
+    hidden parts of the entity before are forgotten, going back to the first material works, and the table of
+    who uses a unit follows the opened build. It also finds the entities that were listed by hand before.
+    For tests: `HARNESS_SKIN=<number>` of gridharness.
+281. **Upstream master 9d767e4 merged** (pull requests #349 to #354, BSD-3-Clause): Blender materials for moons and
+    gas giants, planets, rings and asteroid belts exported on their own models, two more glowing materials, and bakes
+    that leave out faces with negative UVs (mirrored parts were painted over). Kept ours: the lighting, the
+    glow picture of bakes, the packed and planet materials in the Preview, emission strength in glTF (upstream turns
+    values below 1 upside down). A build without the planet model gets the flat square, as before.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

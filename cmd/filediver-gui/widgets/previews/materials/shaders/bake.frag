@@ -45,3 +45,9 @@ vec4 addGlow(vec4 color, vec3 glow) {
     gGlow = vec4(pow(shown, vec3(1.0 / 2.2)), 1.0);
     return color;
 }
+
+// Upstream's form: the light the surface gives off comes along.
+vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, vec3 emissive_color, float emissive_intensity, float saturation, float contrast) {
+    vec4 color = calculateLighting(base_color, roughness, metallic, specular, ambient_occlusion, normal, saturation, contrast);
+    return addGlow(color, emissive_color * emissive_intensity);
+}

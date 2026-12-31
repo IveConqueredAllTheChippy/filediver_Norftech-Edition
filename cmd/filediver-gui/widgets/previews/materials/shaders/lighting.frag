@@ -209,3 +209,9 @@ vec4 addGlow(vec4 color, vec3 glow) {
     float top = max(glow.r, max(glow.g, glow.b));
     return vec4(color.rgb + glow * 1.5 / (1.0 + top), color.a);
 }
+
+// Upstream's form: the light the surface gives off comes along and is added as it is.
+vec4 calculateLighting(vec4 base_color, float roughness, float metallic, float specular, float ambient_occlusion, vec3 normal, vec3 emissive_color, float emissive_intensity, float saturation, float contrast) {
+    vec4 lit = calculateLighting(base_color, roughness, metallic, specular, ambient_occlusion, normal, saturation, contrast);
+    return vec4(lit.rgb + emissive_color * emissive_intensity, lit.a);
+}

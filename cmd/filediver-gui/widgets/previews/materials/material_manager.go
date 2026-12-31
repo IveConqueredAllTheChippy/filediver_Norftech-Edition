@@ -1088,6 +1088,28 @@ func (ml *MaterialManager) LoadMaterial(id stingray.FileID, name string, shown b
 		return toReturn
 	}
 
+	if isEmissiveMaskedMaterial(mat) {
+		toReturn, ok := existing.(*EmissiveMaskedMaterial)
+		if existing == nil || !ok {
+			toReturn = NewEmissiveMaskedMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateEmissiveMaskedMaterial(toReturn, mat)
+		return toReturn
+	}
+
+	if isBotEmissiveMaterial(mat) {
+		toReturn, ok := existing.(*BotEmissiveMaterial)
+		if existing == nil || !ok {
+			toReturn = NewBotEmissiveMaterial(id, name, shown)
+			err = toReturn.Generate()
+		}
+
+		ml.updateBotEmissiveMaterial(toReturn, mat)
+		return toReturn
+	}
+
 	if isSignMaterial(mat) {
 		toReturn, ok := existing.(*SignMaterial)
 		if existing == nil || !ok {

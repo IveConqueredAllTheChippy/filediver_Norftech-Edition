@@ -37,6 +37,7 @@ import (
 	extr_inspect "github.com/xypwn/filediver/extractor/inspect"
 	extr_level "github.com/xypwn/filediver/extractor/level"
 	extr_material "github.com/xypwn/filediver/extractor/material"
+	materialgeometry "github.com/xypwn/filediver/extractor/material_geometry"
 	extr_package "github.com/xypwn/filediver/extractor/package"
 	extr_physics "github.com/xypwn/filediver/extractor/physics"
 	extr_prefab "github.com/xypwn/filediver/extractor/prefab"
@@ -918,7 +919,7 @@ func (a *App) ExtractFile(ctx context.Context, id stingray.FileID, outDir string
 			if extrFormat == "folder" {
 				extr = extr_material.ConvertToFolder
 			} else {
-				extr = extr_material.Convert(gltfDoc)
+				extr = materialgeometry.Convert(gltfDoc)
 			}
 		case "unit":
 			extr = extr_unit.Convert(gltfDoc)
