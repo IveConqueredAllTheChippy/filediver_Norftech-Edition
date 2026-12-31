@@ -6,6 +6,7 @@ package damaged_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"io"
 	"runtime"
 	"testing"
@@ -90,5 +91,23 @@ func TestReadersOnDamagedFiles(t *testing.T) {
 				t.Errorf("%v: a file of %#x bytes took %d MB", name, b, mb)
 			}
 		}
+	}
+}
+
+// A material whose last setting claims more numbers than the file holds loads without it.
+func TestMaterialWithOneOddSetting(t *testing.T) {
+	var b bytes.Buffer
+	odd := material.SettingDefinition{Type: material.SettingTypeOther, Count: 1 << 26, Stride: 16}
+	for _, v := range []any{material.Header{Kind: material.KindMaterial, NumSettings: 1}, odd, [4]float32{}} {
+		if err := binary.Write(&b, binary.LittleEndian, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mat, err := material.LoadMain(bytes.NewReader(b.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := mat.Settings[odd.Usage]; !ok || len(v) != 0 {
+		t.Errorf("the setting is %v, want an empty one", v)
 	}
 }

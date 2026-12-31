@@ -58,16 +58,17 @@ func size(r io.Reader) int64 {
 	return end
 }
 
+// Fits says whether the file behind r is large enough for n entries of entrySize bytes, for
+// readers that can go on without the list.
+func Fits(r io.Reader, n uint64, entrySize int) bool {
+	entrySize = max(entrySize, 1)
+	return n <= small/uint64(entrySize) || n <= uint64(size(r))/uint64(entrySize)
+}
+
 // Check fails when n entries of entrySize bytes are more than the whole file behind r holds.
 func Check(r io.Reader, n uint64, entrySize int) {
-	if entrySize < 1 {
-		entrySize = 1
-	}
-	if n <= small/uint64(entrySize) {
-		return
-	}
-	if have := size(r); n > uint64(have)/uint64(entrySize) {
-		Fail("a list of %d entries of %d bytes does not fit in %d bytes", n, entrySize, have)
+	if !Fits(r, n, entrySize) {
+		Fail("a list of %d entries of %d bytes does not fit in %d bytes", n, max(entrySize, 1), size(r))
 	}
 }
 

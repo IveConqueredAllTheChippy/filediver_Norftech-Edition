@@ -4,7 +4,10 @@
 
 package plainlook
 
-import "testing"
+import (
+	"math"
+	"testing"
+)
 
 // A house takes its colours from the column that x + y picks, 150 metres for the whole table.
 func TestBuildingColumn(t *testing.T) {
@@ -24,6 +27,9 @@ func TestBuildingColumn(t *testing.T) {
 		if got := b.column(c.x, c.y); got != c.want {
 			t.Errorf("at %v, %v: column %v, want %v", c.x, c.y, got, c.want)
 		}
+	}
+	if got := b.column(float32(math.NaN()), 0); got != 0 {
+		t.Errorf("without a place: column %v", got)
 	}
 	b.paint(3)
 	if got := b.parts[5].color; got[0] != 30.0/255 || got[1] != 5.0/255 {

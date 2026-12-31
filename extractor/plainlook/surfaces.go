@@ -458,7 +458,7 @@ func (b *building) paint(column int) {
 func (b *building) column(x, y float32) int {
 	n := b.columns()
 	u := float64(x+y) / 150
-	c := min(int((u-math.Floor(u))*float64(n)), n-1)
+	c := max(min(int((u-math.Floor(u))*float64(n)), n-1), 0) // a broken place has no number
 	at := *b
 	at.paint(c)
 	for i := range c {
