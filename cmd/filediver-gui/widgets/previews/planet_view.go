@@ -65,6 +65,15 @@ func (pv *UnitPreviewState) withPlanet(override func(stingray.FileID) stingray.F
 	}
 }
 
+// skyAir is the air behind the model (FORK.md 279): that of the planet a level is shown on, or
+// else of the one chosen in the extractor config, or else Super Earth's.
+func (pv *UnitPreviewState) skyAir() *datalib.SkySetting {
+	if look := pv.look.Load(); look != nil {
+		return planet_look.SkyOf(look.Planet)
+	}
+	return planet_look.SkyOf(pv.chosenPlanet())
+}
+
 // planetFor is the planet to show a file on.
 func (pv *UnitPreviewState) planetFor(biome, file string) (*planet_look.Catalog, *datalib.PlanetData) {
 	catalog, err := planet_look.LoadCatalog()

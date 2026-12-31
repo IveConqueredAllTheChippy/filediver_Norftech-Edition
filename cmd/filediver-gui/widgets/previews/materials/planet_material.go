@@ -8,6 +8,8 @@ import (
 	"slices"
 
 	"github.com/go-gl/gl/v4.3-core/gl"
+	"github.com/go-gl/mathgl/mgl32"
+	"github.com/xypwn/filediver/extractor/planet_look"
 	"github.com/xypwn/filediver/stingray"
 	"github.com/xypwn/filediver/stingray/unit/material"
 )
@@ -18,8 +20,8 @@ import (
 // you turn before a mission, the planet seen from the ship, and the little ball on the galaxy
 // map, which is one shared picture read at several turns. planet.frag draws all three with the
 // recipes of the Planets window. The hologram and the ball follow the game's shaders; the one
-// seen from the ship uses the hologram's recipe without its lines, its lights only shine at
-// night (a guess), and it has no clouds.
+// seen from the ship has the hologram's ground under its own haze and clouds (FORK.md 275,
+// planet_space.glsl).
 
 const (
 	planetFolder     = "content/env_space/planets/materials/"
@@ -52,14 +54,17 @@ var (
 	planetTextureNames = []string{
 		"noise_01_texture", "basemap_highlands", "basemap_lowlands", "heightmap_highlands", "heightmap_lowlands",
 		"continents_LUT", "emissive_planet", "hologram_pattern", "continents_texture_map",
+		"cloud_mask",
 	}
 	planetBallTextureNames = []string{"texture_map", "bh_noise"}
 	planetFloats           = []string{
 		"tile_factor", "tile_factor_noise", "displace_uvs", "emissive_planet_tiling",
 		"color_variation_highland", "color_variation_lowland", "river_amount", "river_smooth",
 		"civilization_amount", "emissive_intensity",
+		"cloud_amount", "cloud_contrast", "tile_factor_clouds_edges", "tile_factor_clouds_inside",
+		"fog_height", "fog_intesity",
 	}
-	planetColors = []string{"color_tint", "deep_water_color", "shallow_water_color", "emissive_color"}
+	planetColors = []string{"color_tint", "deep_water_color", "shallow_water_color", "emissive_color", "cloud_color", "fog_color_hax"}
 	// The members of BallLook in planet_ball.glsl.
 	planetBallLook = [9][]string{
 		{"hologram_color", "city_emissive_amount"}, {"hologram_color_01", "water_opacity"},
@@ -110,6 +115,7 @@ type PlanetMaterial struct {
 	settings map[string][]float32
 	look     [9][4]float32
 	state    [4]float32
+	air      mgl32.Vec3
 }
 
 func NewPlanetMaterial(id stingray.FileID, name string, shown bool) *PlanetMaterial {
@@ -152,6 +158,7 @@ func (mat *PlanetMaterial) Use() bool {
 	}
 	// As in the Planets window.
 	gl.Uniform3f(mat.GetUniform("atmosphere"), .25, .62, 1)
+	gl.Uniform3fv(mat.GetUniform("air_color"), 1, &mat.air[0])
 	gl.Uniform1f(mat.GetUniform("sun_strength"), 2.2)
 	gl.Uniform1f(mat.GetUniform("ambient"), .12)
 	gl.Uniform1f(mat.GetUniform("relief"), 1)
@@ -159,6 +166,15 @@ func (mat *PlanetMaterial) Use() bool {
 }
 
 var _ Material = &PlanetMaterial{}
+
+// planetAir is the colour of the air around a planet model, 1 being the usual blue.
+func planetAir(unit stingray.Hash) mgl32.Vec3 {
+	air, ok := planet_look.AirOfUnit(unit)
+	if !ok {
+		air = mgl32.Vec3{5.5, 13, 24} // the game's own setting for its space scenes
+	}
+	return air.Mul(1.0 / 24)
+}
 
 func planetSetting(mat *material.Material, name string, size int, missing float32) []float32 {
 	v := slices.Clone(mat.Settings[stingray.Sum(name).Thin()])
@@ -168,8 +184,9 @@ func planetSetting(mat *material.Material, name string, size int, missing float3
 	return v[:size]
 }
 
-func (ml *MaterialManager) updatePlanetMaterial(m *PlanetMaterial, mat *material.Material) {
+func (ml *MaterialManager) updatePlanetMaterial(m *PlanetMaterial, mat *material.Material, unit stingray.Hash) {
 	m.kind = planetKindOf(mat)
+	m.air = planetAir(unit)
 	names := planetTextureNames
 	if m.kind == planetGlow {
 		names = nil

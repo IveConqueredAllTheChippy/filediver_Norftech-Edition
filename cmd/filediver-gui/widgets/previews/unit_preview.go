@@ -2573,7 +2573,7 @@ func (pv *UnitPreviewState) renderScene(size imgui.Vec2) {
 		pv.skyCamScene = sceneModel.Inv().Mul4x1(viewPosition.Vec4(1)).Vec3()
 	}
 	if pv.skyAllowed && viewportSkyIdx > 0 {
-		pv.sky.Draw(pv.ml, preview_mats.SkyChoices[viewportSkyIdx], view, pv.vfov, size.X/size.Y)
+		pv.sky.Draw(pv.ml, preview_mats.SkyChoices[viewportSkyIdx], view, pv.vfov, size.X/size.Y, pv.skyAir())
 	}
 
 	drawNode := pv.getDrawNodeRecursiveFunc(pv.drawObject, sceneModel)

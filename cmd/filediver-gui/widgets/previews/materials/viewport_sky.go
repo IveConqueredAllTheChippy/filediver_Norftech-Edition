@@ -10,25 +10,30 @@ import (
 	"github.com/go-gl/gl/v4.3-core/gl"
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/xypwn/filediver/cmd/filediver-gui/glutils"
+	datalib "github.com/xypwn/filediver/datalibrary"
 	"github.com/xypwn/filediver/stingray"
 )
 
-// Sky backgrounds (FORK.md 72). Helldivers 2 draws its mission skies procedurally (the
-// atmosphere, cloud and space backdrop shaders of the shading environment), so there is no
-// sky picture per planet in the data. What the data does hold are the Stingray engine's
-// equirectangular sky textures, which its two shading environments use as skydome_map.
-// The viewport can draw one of them behind the model.
+// Sky backgrounds (FORK.md 72, 279). Helldivers 2 works its mission skies out from each
+// planet's settings, so there is no sky picture per planet in the data. The viewport works them
+// out too (planet_sky.go), and it can show the game's picture of space and the Stingray
+// engine's own sky pictures, which its two shading environments use as skydome_map.
 
 // SkyChoice is one sky the viewport can draw.
 type SkyChoice struct {
 	Name     string
 	Texture  string // texture path in the game data
 	Exposure float32
+	Hour     SkyHour // not skyPicture: the planet's sky at this hour, or space
 }
 
 // SkyChoices are the skies on offer; index 0 is "no sky".
 var SkyChoices = []SkyChoice{
 	{Name: "Off"},
+	{Name: "Planet, day", Hour: SkyDay},
+	{Name: "Planet, sunset", Hour: SkySunset},
+	{Name: "Planet, night", Hour: SkyNight},
+	{Name: "Space", Hour: SkySpace},
 	{Name: "Editor sky (dusk, clouds)", Texture: "core/editor_slave/resources/level_resources/sky_neutral_blue", Exposure: 1.2},
 	{Name: "Midday (engine sky)", Texture: "core/stingray_renderer/environments/midday/skydome", Exposure: 6},
 }
@@ -44,6 +49,7 @@ type SkyBackground struct {
 	locTanHalf  int32
 	locExposure int32
 	locSky      int32
+	planet      planetSky
 }
 
 func (sky *SkyBackground) init() bool {
@@ -99,9 +105,12 @@ func (sky *SkyBackground) texture(ml *MaterialManager, name stingray.Hash) bool 
 
 // Draw fills the bound framebuffer with the sky seen through view (only its rotation is
 // used) at the given vertical field of view and aspect ratio. Call it right after
-// clearing; depth is left untouched. Returns false if the sky could not be drawn (no
+// clearing; depth is left untouched. air is the planet's, for its skies. Returns false if the sky could not be drawn (no
 // shader, or the texture is not in the open game data); the caller keeps its background.
-func (sky *SkyBackground) Draw(ml *MaterialManager, choice SkyChoice, view mgl32.Mat4, vfov, aspect float32) bool {
+func (sky *SkyBackground) Draw(ml *MaterialManager, choice SkyChoice, view mgl32.Mat4, vfov, aspect float32, air *datalib.SkySetting) bool {
+	if choice.Hour != skyPicture && ml != nil {
+		return sky.planet.draw(ml, choice.Hour, view, vfov, aspect, air)
+	}
 	if choice.Texture == "" || ml == nil || !sky.init() || !sky.texture(ml, stingray.Sum(choice.Texture)) {
 		return false
 	}
@@ -125,6 +134,7 @@ func (sky *SkyBackground) Draw(ml *MaterialManager, choice SkyChoice, view mgl32
 
 // Delete frees the GL objects.
 func (sky *SkyBackground) Delete() {
+	sky.planet.delete()
 	if sky.tex != 0 {
 		gl.DeleteTextures(1, &sky.tex)
 		sky.tex = 0

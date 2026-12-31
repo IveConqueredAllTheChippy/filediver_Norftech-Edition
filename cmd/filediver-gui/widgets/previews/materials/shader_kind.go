@@ -27,6 +27,8 @@ func ShaderKind(mat *material.Material) string {
 		return "glowfx"
 	case IsPlanetMaterial(mat):
 		return "planet"
+	case IsSpaceObject(mat):
+		return "space object"
 	case isSkinMaterial(mat):
 		return "skin"
 	case headKindOf(mat) != nil:

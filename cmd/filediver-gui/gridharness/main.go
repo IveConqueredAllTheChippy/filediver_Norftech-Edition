@@ -363,6 +363,13 @@ func main() {
 					vars = app.LoadEntityVariableMappings(a.DataDir)
 				}
 				th.SetPlanets(previews.ExtractorPlanetParameters{EntityVars: vars})
+				if sky := os.Getenv("HARNESS_SKY"); sky != "" { // a sky's name, and maybe ":" and a planet model's path
+					name, planet, _ := strings.Cut(sky, ":")
+					th.HarnessSky(name, stingray.Sum(planet))
+					if v, err := strconv.ParseFloat(os.Getenv("HARNESS_PITCH"), 32); err == nil {
+						th.Pitch = float32(v)
+					}
+				}
 			}
 			if *armorSet != 0 {
 				pix, size, err := th.HarnessRenderArmorSet(uint32(*armorSet), *match)
