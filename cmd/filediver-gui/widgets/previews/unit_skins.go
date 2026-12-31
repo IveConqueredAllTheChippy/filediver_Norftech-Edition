@@ -110,6 +110,15 @@ func (pv *UnitPreviewState) entitiesOf(name stingray.Hash) []stingray.Hash {
 	return res
 }
 
+// slotOf is the slot a material of the unit sits in; slots without a known name show their number.
+func slotOf(name string) stingray.ThinHash {
+	slot, err := stingray.ParseThinOrSum(name)
+	if err != nil {
+		return stingray.Sum(name).Thin()
+	}
+	return slot
+}
+
 // openedEntityData is the tables of the build the preview reads, nil for the live game's.
 func (pv *UnitPreviewState) openedEntityData() *datalib.BuildEntityData {
 	if pv.entityData == nil {
@@ -127,7 +136,7 @@ func (pv *UnitPreviewState) loadEntitySkins(s *unitSkins) {
 	slots := map[stingray.ThinHash]stingray.Hash{} // the unit's slots and what they hold
 	for mesh, object := range pv.objects[s.unit] {
 		for i, m := range object.materials {
-			slots[stingray.Sum(m.Name()).Thin()] = s.original[mesh][i].Name
+			slots[slotOf(m.Name())] = s.original[mesh][i].Name
 		}
 	}
 
@@ -285,7 +294,7 @@ func (pv *UnitPreviewState) wearSkins(s *unitSkins) error {
 	}
 	for mesh, object := range pv.objects[s.unit] {
 		for i, m := range object.materials {
-			slot := stingray.Sum(m.Name()).Thin()
+			slot := slotOf(m.Name())
 			id := s.original[mesh][i]
 			if swaps := s.swaps[slot]; s.swap[slot] > 0 && s.swap[slot] < len(swaps) {
 				id = stingray.NewFileID(swaps[s.swap[slot]].material, MATERIAL)
