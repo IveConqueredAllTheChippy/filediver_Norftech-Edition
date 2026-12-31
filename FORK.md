@@ -1398,6 +1398,7 @@ Then upstream master was merged in, and on top of that:
     model only; it was written into the export settings, so every other model got its skins too and the choice was
     saved. Colours over 1 of suns and rings go into the strength, as glTF wants. One setting that does not fit in a
     damaged file no longer costs the whole material, and a house without a valid place no longer stops a level export.
+    Weapon paints without a name in the opened build got one shared material; each has its own again.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

@@ -546,6 +546,12 @@ func AddMaterials(ctx *extractor.Context, doc *gltf.Document, imgOpts *extr_mate
 
 				var tempSkinOverride datalib.UnitSkinOverride
 				tempSkinOverride.Name = cases.Title(language.English).String(paintScheme.NameUpper)
+				if tempSkinOverride.Name == "" { // fork (FORK.md 283): unnamed paints replaced each other
+					if paintScheme.Archive.Value == 0 {
+						continue // the default
+					}
+					tempSkinOverride.Name = path.Base(ctx.LookupHash(paintScheme.Archive))
+				}
 				tempSkinOverride.ID = paintScheme.ID
 				tempSkinOverride.Overrides = make(map[stingray.ThinHash][]datalib.UnitCustomizationMaterialOverrides)
 				for _, matOverride := range component.MaterialOverride.DefaultWeaponSlotMaterial {

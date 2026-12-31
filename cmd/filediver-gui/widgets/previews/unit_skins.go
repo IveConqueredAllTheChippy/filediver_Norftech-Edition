@@ -388,6 +388,7 @@ func (pv *UnitPreviewState) drawSkinsCombo() {
 		}
 		imgui.EndCombo()
 	}
+	imgui.SetItemTooltip("Skins and other materials for this model.\nOnly for the preview: an exported model carries all of them, as material variants.")
 	if changed {
 		if err := pv.wearSkins(s); err != nil {
 			fmt.Printf("[error] skins: %v\n", err)
