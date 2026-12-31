@@ -5,6 +5,7 @@
 package printstl
 
 import (
+	"math"
 	"math/bits"
 )
 
@@ -15,16 +16,22 @@ type skin struct {
 	next  [][6]int32 // neighbours, -1 for none
 	quads [][4]int32
 	on    []spot
+	edge  []bool // sharp here
 	step  float64
 	parts int
 }
 
 // spot is the place on the model that a point of the skin lies on.
 type spot struct {
-	tri  int32 // -1: over a hole or on the rim of a sheet
+	tri  int32 // hole or rim if there is none
 	back bool  // on the back of a sheet
 	a, b float32
 }
+
+const (
+	hole = -1 // nothing near
+	rim  = -2 // on the round edge of something thin
+)
 
 // wrap lays the skin between inside and outside points (Gibson 1998, "surface nets").
 func wrap(g *grid) *skin {
@@ -233,10 +240,11 @@ func (s *skin) settle(t *tree) {
 	n := s.normals(s.even(s.pos, 4, nil))
 	s.on = make([]spot, len(s.pos))
 	reach := 1.5 * s.step
+	lie := make([]vec, len(s.pos)) // which way the surface looks there
 	each(len(s.pos), 1024, func(a, b int) {
 		for i := a; i < b; i++ {
 			p, d := s.pos[i], n[i]
-			at := spot{tri: -1}
+			at := spot{tri: hole}
 			best := -reach
 			grown := 0.
 			from := p.to(d, reach)
@@ -257,6 +265,9 @@ func (s *skin) settle(t *tree) {
 				at.a, at.b = x.shares(p.to(d, grown))
 				s.pos[i] = p.to(d, best)
 				thin = x.grow > 0
+				if lie[i] = x.face; at.back {
+					lie[i] = x.face.mul(-1)
+				}
 			}
 			if at.tri < 0 || thin { // round a rim the nearest place counts
 				if k, q, l := t.closest(p, reach+t.grown); k >= 0 && (!thin || t.tris[k].grow > 0) {
@@ -266,13 +277,20 @@ func (s *skin) settle(t *tree) {
 					}
 					if to.sub(p).len() < reach {
 						s.pos[i] = to
+						if lie[i] = p.sub(q).unit(); t.tris[k].grow == 0 {
+							lie[i] = t.tris[k].face
+						}
+						if o := p.sub(q); at.tri < 0 || math.Abs(o.dot(t.tris[k].face)) < .95*l {
+							at = spot{tri: rim}
+						}
 					}
 				}
 			}
 			s.on[i] = at
 		}
 	})
-	s.pos = s.even(s.pos, 40, func(i int) bool { return s.on[i].tri < 0 })
+	s.pos = s.even(s.pos, 40, func(i int) bool { return s.on[i].tri == hole })
+	s.calmEdges(lie)
 }
 
 // shares are how much the second and third corner count at p.
@@ -289,4 +307,42 @@ func (x *tri) shares(p vec) (a, b float32) {
 		u, v = u/(u+v), v/(u+v)
 	}
 	return float32(u), float32(v)
+}
+
+// calmEdges finds sharp edges and creases, where neighbours were pulled onto different sides, and
+// takes the ragged look off them. That rounds them by a step or two of the grid.
+func (s *skin) calmEdges(lie []vec) {
+	s.edge = make([]bool, len(s.pos))
+	each(len(s.edge), 4096, func(a, b int) {
+		for i := a; i < b; i++ {
+			for _, j := range s.next[i] {
+				if j < 0 || s.on[i].tri == hole || s.on[j].tri == hole {
+					continue
+				}
+				if e := s.pos[j].sub(s.pos[i]); e.dot(e) > 4*s.step*s.step || lie[i].dot(lie[j]) < .8 {
+					s.edge[i] = true
+				}
+			}
+		}
+	})
+	s.pos = s.even(s.pos, 4, func(i int) bool { return s.edge[i] })
+	for i := range s.edge {
+		if s.edge[i] && s.on[i].tri >= 0 {
+			s.on[i].tri = rim
+		}
+	}
+}
+
+// finish does the same once more after the relief, with a ring of points around for a soft end.
+func (s *skin) finish() {
+	wide := make([]bool, len(s.edge))
+	each(len(wide), 4096, func(a, b int) {
+		for i := a; i < b; i++ {
+			wide[i] = s.edge[i]
+			for _, j := range s.next[i] {
+				wide[i] = wide[i] || j >= 0 && s.edge[j]
+			}
+		}
+	})
+	s.pos = s.even(s.pos, 3, func(i int) bool { return wide[i] })
 }

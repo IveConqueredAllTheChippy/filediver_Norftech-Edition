@@ -47,7 +47,9 @@ func fill(t *tree, step float64) *grid {
 	}
 	g.row = g.n[0] / 64
 	g.bits = make([]uint64, g.row*g.n[1]*g.n[2])
-	g.inside(t)
+	if len(t.body.tris) > 0 {
+		g.inside(t)
+	}
 	g.addWalls(t)
 	g.fillCaves()
 	g.unpinch()
@@ -64,27 +66,30 @@ func (t *tree) thicken(wall float64) {
 		for i := a; i < b; i++ {
 			x := &t.tris[i]
 			mid := x.p[0].add(x.p[1]).add(x.p[2]).mul(1. / 3)
-			in := func(p vec, deep float64) bool { return t.winding(p.to(x.face, -deep)) > .5 }
+			in := func(p vec, deep float64) bool { return t.inside(p.to(x.face, -deep)) > .5 }
 			thick, laid := 0., true
 			for k := range 4 { // the middle and near the corners
 				p := mid
 				if k > 0 {
 					p = mid.to(x.p[k-1].sub(mid), .75)
 				}
-				if !in(p, wall) && !in(p, -wall) {
+				if in(p, wall) {
+					if !x.sheet {
+						thick = 1
+						break
+					}
+				} else if laid && !in(p, -wall) && !(x.sheet && t.under(x, p, .15*wall)) {
 					laid = false
 				}
-				if in(p, .02*wall) == in(p, -.02*wall) {
-					continue // a sheet: the same on both sides
+				if x.sheet || !in(p, .02*wall) || in(p, -.02*wall) {
+					continue
 				}
-				d := 1.
-				for _, f := range [4]float64{.25, .5, .75, 1} {
-					if !in(p, f*wall) {
-						d = f - .125
+				for _, f := range [3]float64{.75, .5, .25} {
+					if in(p, f*wall) {
+						thick = max(thick, f+.125)
 						break
 					}
 				}
-				thick = max(thick, d)
 			}
 			if !laid { // otherwise it is a sticker on something solid
 				x.grow = wall * (1 - thick) / 2
@@ -92,8 +97,18 @@ func (t *tree) thicken(wall float64) {
 		}
 	})
 	for i := range t.tris {
+		t.tris[i].gone = t.tris[i].sheet && t.tris[i].grow == 0
 		t.grown = max(t.grown, t.tris[i].grow)
 	}
+}
+
+// under tells whether a bigger part runs along right at p, as under an emblem.
+func (t *tree) under(x *tri, p vec, wall float64) (yes bool) {
+	t.hits(p.to(x.face, -wall), x.face, 2*wall, func(i int32, _ float64) {
+		o := &t.tris[i]
+		yes = yes || o.part != x.part && o.size > x.size && math.Abs(o.face.dot(x.face)) > .7
+	})
+	return
 }
 
 const lump = 8
@@ -110,7 +125,7 @@ func (g *grid) inside(t *tree) {
 		for i := a; i < b; i++ {
 			for x := range nx + 1 {
 				y, z := i%(ny+1), i/(ny+1)
-				corner[i*(nx+1)+x] = float32(t.winding(base.add(vec{float64(x) * side, float64(y) * side, float64(z) * side})))
+				corner[i*(nx+1)+x] = float32(t.inside(base.add(vec{float64(x) * side, float64(y) * side, float64(z) * side})))
 			}
 		}
 	})
@@ -130,7 +145,7 @@ func (g *grid) inside(t *tree) {
 				}
 				mid := base.add(vec{(float64(bx) + .5) * side, (float64(by) + .5) * side, (float64(bz) + .5) * side})
 				if all == 0 || all == 8 {
-					if i, _, _ := t.closest(mid, half); i < 0 {
+					if i, _, _ := t.body.closest(mid, half); i < 0 {
 						if all == 8 {
 							for y := range lump {
 								for z := range lump {
@@ -141,49 +156,114 @@ func (g *grid) inside(t *tree) {
 						continue
 					}
 				}
-				w.collect(t, mid, half, side/2)
-				g.split(t, &w, mid, side/2, bx*lump, by*lump, bz*lump, lump)
+				w.sum = [lump * lump * lump]float32{}
+				for _, s := range t.solo {
+					if !s.faint(mid, half) {
+						w.collect(s, mid, half, side/2)
+						if !g.count(s, &w, mid, side/2, bx*lump, by*lump, bz*lump) {
+							g.ask(s, &w, mid, side/2, bx*lump, by*lump, bz*lump)
+						}
+					}
+				}
+				for i, v := range w.sum {
+					if v > .5 {
+						x := bx*lump + i%lump
+						g.line(by*lump+i/lump%lump, bz*lump+i/lump/lump)[x>>6] |= 1 << (x & 63)
+					}
+				}
 			}
 		}
 	})
 }
 
-// split asks for all points of a cube, or only for its middle if no surface comes near.
-func (g *grid) split(t *tree, w *near, mid vec, h float64, x, y, z, n int) {
-	half := float64(n-1) / 2 * g.step
-	p := g.at(x, y, z).add(vec{half, half, half})
-	in := false
-	if n < lump {
-		if n > 1 {
-			if i, _, _ := t.closest(p, half*1.75); i >= 0 {
-				goto parts
+// count works a lump out by counting the surfaces between its middle and each point, which is much
+// faster than asking for each point. It can't where a surface has its rim, and says so.
+func (g *grid) count(t *tree, w *near, mid vec, h float64, x, y, z int) bool {
+	w.here = w.here[:0]
+	for _, i := range w.tris {
+		c := &t.tris[i]
+		apart := false
+		for k := range 3 {
+			apart = apart || min(c.p[0][k], c.p[1][k], c.p[2][k]) > mid[k]+h || max(c.p[0][k], c.p[1][k], c.p[2][k]) < mid[k]-h
+		}
+		if !apart {
+			if c.rim {
+				return false
 			}
+			w.here = append(w.here, i)
 		}
-		v := w.winding(t, p, mid, h)
-		if in = v > .5; n > 1 && math.Abs(v-.5) < .25 {
-			goto parts
-		}
-		if in {
-			for k := z; k < z+n; k++ {
-				for j := y; j < y+n; j++ {
-					g.line(j, k)[x>>6] |= (1<<n - 1) << (x & 63)
+	}
+	// an odd place, so that no line meets an edge exactly
+	from := mid.add(vec{.0731 * g.step, .1193 * g.step, -.0917 * g.step})
+	base := w.winding(t, from, mid, h)
+	crossed := func(to vec) (n float64) {
+		d := to.sub(from)
+		for _, i := range w.here {
+			c := &t.tris[i]
+			p, q, r := c.p[0].sub(from), c.p[1].sub(from), c.p[2].sub(from)
+			// on which side of each edge the line goes by
+			u, v, o := d.dot(p.cross(q)), d.dot(q.cross(r)), d.dot(r.cross(p))
+			if u > 0 != (v > 0) || v > 0 != (o > 0) {
+				continue
+			}
+			s := q.sub(p).cross(r.sub(p))
+			if a, b := s.dot(p), s.dot(d); a > 0 == (b > 0) && math.Abs(a) < math.Abs(b) {
+				if b > 0 {
+					n--
+				} else {
+					n++
 				}
 			}
 		}
 		return
 	}
-parts:
-	n /= 2
+	// far rims make the number drift, but gently
+	low, high := base, base
+	var drift [8]float64
 	for k := range 8 {
-		g.split(t, w, mid, h, x+k&1*n, y+k>>1&1*n, z+k>>2*n, n)
+		p := g.at(x+k&1*(lump-1), y+k>>1&1*(lump-1), z+k>>2*(lump-1))
+		v := w.winding(t, p, mid, h) - crossed(p)
+		drift[k] = v
+		low, high = min(low, v), max(high, v)
 	}
+	if high-low > .5 {
+		return false
+	}
+	i := 0
+	for c := range lump {
+		for b := range lump {
+			for a := range lump {
+				v := blend(&drift, float64(a)/(lump-1), float64(b)/(lump-1), float64(c)/(lump-1))
+				w.sum[i] += float32(max(v+crossed(g.at(x+a, y+b, z+c)), 0))
+				i++
+			}
+		}
+	}
+	return true
+}
+
+// ask asks for every point.
+func (g *grid) ask(t *tree, w *near, mid vec, h float64, x, y, z int) {
+	for i := range w.sum {
+		p := g.at(x+i%lump, y+i/lump%lump, z+i/lump/lump)
+		w.sum[i] += float32(max(w.winding(t, p, mid, h), 0))
+	}
+}
+
+// blend reads between the eight corners of a cube.
+func blend(c *[8]float64, u, v, w float64) float64 {
+	a := (c[0]*(1-u)+c[1]*u)*(1-v) + (c[2]*(1-u)+c[3]*u)*v
+	b := (c[4]*(1-u)+c[5]*u)*(1-v) + (c[6]*(1-u)+c[7]*u)*v
+	return a*(1-w) + b*w
 }
 
 // near is the view from one lump.
 type near struct {
+	sum   [lump * lump * lump]float32
 	far   [8]float64 // of all that is far away, at the lump's corners
 	nodes []int32
 	tris  []int32
+	here  []int32 // in the lump itself
 	todo  []int32
 }
 
@@ -214,17 +294,7 @@ func (w *near) collect(t *tree, mid vec, half, h float64) {
 
 func (w *near) winding(t *tree, p, mid vec, h float64) (s float64) {
 	u := p.sub(mid).mul(.5 / h)
-	for k, f := range w.far {
-		c := 1.
-		for a := range 3 {
-			if k>>a&1 != 0 {
-				c *= .5 + u[a]
-			} else {
-				c *= .5 - u[a]
-			}
-		}
-		s += c * f
-	}
+	s = blend(&w.far, u[0]+.5, u[1]+.5, u[2]+.5)
 	for _, i := range w.nodes {
 		s += t.nodes[i].far(p)
 	}

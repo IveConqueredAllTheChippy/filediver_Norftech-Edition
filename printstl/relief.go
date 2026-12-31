@@ -12,8 +12,8 @@ import (
 
 const (
 	steepest = 2.5 // steeper drawn slopes than this are cut off
-	calm     = .03 // shapes much bigger than this share of the model stay as they are
-	farthest = .02 // no point moves more than this share of the model
+	calm     = .1  // shapes much bigger than this share of the model stay as they are
+	farthest = .04 // no point moves more than this share of the model
 )
 
 // relief moves every point along its way out until the skin leans the way the drawn directions say.

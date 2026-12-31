@@ -36,6 +36,12 @@ type tri struct {
 	texels   float64 // picture widths per metre
 	look     int32
 	pictured bool
+	sheet    bool // part of something open, like cloth: it has no inside
+	rim      bool // one of its edges has no neighbour
+	gone     bool // a sticker: only its relief counts
+	open     bool // the part it belongs to has rims
+	part     int32
+	size     float64 // surface of the whole part
 }
 
 // look is a material, as far as it changes the shape.
@@ -105,7 +111,7 @@ func wide(m [16]float32) (o mat4) {
 }
 
 func gather(doc *gltf.Document, r *Report) (*model, error) {
-	m := &model{lo: vec{math.Inf(1), math.Inf(1), math.Inf(1)}, hi: vec{math.Inf(-1), math.Inf(-1), math.Inf(-1)}}
+	m := &model{}
 	notes := map[string]bool{}
 	note := func(s string) {
 		if !notes[s] {
@@ -204,13 +210,7 @@ func gather(doc *gltf.Document, r *Report) (*model, error) {
 	if len(m.tris) == 0 {
 		return nil, ErrEmpty
 	}
-	for i := range m.tris {
-		for _, p := range m.tris[i].p {
-			for k := range 3 {
-				m.lo[k], m.hi[k] = min(m.lo[k], p[k]), max(m.hi[k], p[k])
-			}
-		}
-	}
+	m.measure()
 	return m, nil
 }
 
@@ -318,10 +318,6 @@ func (m *model) addPrimitive(doc *gltf.Document, p *gltf.Primitive, at []mat4, o
 			normals[i] = b.normal(vec{float64(nrm[i][0]), float64(nrm[i][1]), float64(nrm[i][2])})
 		}
 	}
-	bad := func(p vec) bool {
-		s := p[0] + p[1] + p[2]
-		return math.IsNaN(s) || math.IsInf(s, 0) || max(math.Abs(p[0]), math.Abs(p[1]), math.Abs(p[2])) > 1e7
-	}
 	for i := 0; i+2 < len(index); i += 3 {
 		c := [3]uint32{index[i], index[i+1], index[i+2]}
 		if int(max(c[0], c[1], c[2])) >= len(points) {
@@ -334,7 +330,7 @@ func (m *model) addPrimitive(doc *gltf.Document, p *gltf.Primitive, at []mat4, o
 		for k, j := range c {
 			t.p[k], t.n[k] = points[j], normals[j]
 		}
-		if slices.ContainsFunc(t.p[:], bad) {
+		if slices.ContainsFunc(t.p[:], vec.lost) {
 			note("Points that are nowhere were left out.")
 			continue
 		}
@@ -492,4 +488,98 @@ func moveOf(x any) (m move, ok bool) {
 		m.set = *v.TexCoord
 	}
 	return m, true
+}
+
+// sort finds out what is a body and what is a sheet. The faces of a closed body look everywhere, so
+// their areas with directions add up to nothing; those of a sheet don't. A body may have holes.
+func (m *model) sort(fill bool) {
+	ids := make(map[vec]int32, len(m.tris)/2)
+	corner := make([][3]int32, len(m.tris))
+	var up []int32
+	root := func(i int32) int32 {
+		for up[i] != i {
+			up[i] = up[up[i]]
+			i = up[i]
+		}
+		return i
+	}
+	for i := range m.tris {
+		for k, p := range m.tris[i].p {
+			id, ok := ids[p]
+			if !ok {
+				id = int32(len(up))
+				ids[p] = id
+				up = append(up, id)
+			}
+			corner[i][k] = id
+		}
+		a := root(corner[i][0])
+		up[root(corner[i][1])] = a
+		up[root(corner[i][2])] = a
+	}
+	lean, area, volume := make([]vec, len(up)), make([]float64, len(up)), make([]float64, len(up))
+	first := make([]vec, len(up))
+	for p, i := range ids {
+		first[i] = p
+	}
+	edges := make(map[[2]int32]int8, len(m.tris)*3/2)
+	edge := func(c [3]int32, k int) ([2]int32, int8) {
+		a, b := c[k], c[(k+1)%3]
+		if a > b {
+			return [2]int32{b, a}, -1
+		}
+		return [2]int32{a, b}, 1
+	}
+	for i := range m.tris {
+		x := &m.tris[i]
+		w := x.p[1].sub(x.p[0]).cross(x.p[2].sub(x.p[0]))
+		r := root(corner[i][0])
+		lean[r] = lean[r].add(w)
+		area[r] += w.len()
+		volume[r] += w.dot(x.p[0].sub(first[r]))
+		for k := range 3 {
+			e, d := edge(corner[i], k)
+			edges[e] += d
+		}
+	}
+	open := make([]bool, len(up))
+	for i := range m.tris {
+		for k := range 3 {
+			e, _ := edge(corner[i], k)
+			if edges[e] != 0 {
+				m.tris[i].rim = true
+				open[root(corner[i][0])] = true
+			}
+		}
+	}
+	for i := range m.tris {
+		r := root(corner[i][0])
+		if x := &m.tris[i]; volume[r] < 0 && lean[r].len() <= openness*area[r] {
+			// an inside-out body would cut a hole into whatever it stands in
+			x.p[1], x.p[2] = x.p[2], x.p[1]
+			x.n[1], x.n[2] = x.n[2], x.n[1]
+			x.uv[1], x.uv[2] = x.uv[2], x.uv[1]
+			x.face = x.face.mul(-1)
+			for k := range x.n {
+				x.n[k] = x.n[k].mul(-1)
+			}
+		}
+		m.tris[i].part, m.tris[i].size = r, area[r]
+		m.tris[i].sheet = !fill && lean[r].len() > openness*area[r]
+		m.tris[i].open = open[r]
+	}
+}
+
+// openness is where a body with a big hole becomes a sheet. Half a ball has .5, a cup as high as wide .2.
+const openness = .4
+
+func (m *model) measure() {
+	m.lo, m.hi = vec{math.Inf(1), math.Inf(1), math.Inf(1)}, vec{math.Inf(-1), math.Inf(-1), math.Inf(-1)}
+	for i := range m.tris {
+		for _, p := range m.tris[i].p {
+			for k := range 3 {
+				m.lo[k], m.hi[k] = min(m.lo[k], p[k]), max(m.hi[k], p[k])
+			}
+		}
+	}
 }

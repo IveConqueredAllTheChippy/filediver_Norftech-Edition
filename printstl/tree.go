@@ -14,6 +14,9 @@ type tree struct {
 	tris  []tri
 	nodes []node
 	grown float64 // the farthest that any triangle grows
+	body  *tree   // only what has an inside
+	solo  []*tree // the same in groups: first all closed parts, then every open one by itself
+	area  float64
 }
 
 type node struct {
@@ -26,9 +29,58 @@ type node struct {
 }
 
 func newTree(m *model) *tree {
-	t := &tree{tris: m.tris}
+	t := &tree{tris: m.tris, body: &tree{}}
 	t.build(0, len(m.tris))
+	parts := map[int32]int{}
+	t.solo = []*tree{{}}
+	for _, x := range m.tris {
+		if x.sheet {
+			continue
+		}
+		t.body.tris = append(t.body.tris, x)
+		k := 0
+		if x.open {
+			var ok bool
+			if k, ok = parts[x.part]; !ok {
+				k = len(t.solo)
+				parts[x.part] = k
+				t.solo = append(t.solo, &tree{area: x.size / 2})
+			}
+		}
+		t.solo[k].tris = append(t.solo[k].tris, x)
+	}
+	for _, s := range append(t.solo, t.body) {
+		if len(s.tris) > 0 {
+			s.build(0, len(s.tris))
+		}
+	}
+	if len(t.solo[0].tris) == 0 {
+		t.solo = t.solo[1:]
+	}
 	return t
+}
+
+// slight is a winding number too small to matter.
+const slight = .004
+
+// faint tells whether a part takes too little of the view from anywhere within near of p.
+func (t *tree) faint(p vec, near float64) bool {
+	if t.area == 0 {
+		return false // closed parts
+	}
+	d := math.Sqrt(t.nodes[0].away(p)) - near
+	return d > 0 && t.area < slight*4*math.Pi*d*d
+}
+
+// inside is above .5 inside. Every open part counts by itself and never below 0: seen from its outside
+// an open part has a negative winding number, which would cut holes into its neighbours.
+func (t *tree) inside(p vec) (w float64) {
+	for _, s := range t.solo {
+		if !s.faint(p, 0) {
+			w += max(s.winding(p), 0)
+		}
+	}
+	return
 }
 
 func (t *tree) build(from, to int) int32 {
@@ -116,6 +168,9 @@ func (n *node) far(p vec) float64 {
 
 // winding is 1 inside, 0 outside, and in between near holes.
 func (t *tree) winding(p vec) (w float64) {
+	if len(t.nodes) == 0 {
+		return 0
+	}
 	s := turns{re: 1}
 	var stack [64]int32
 	todo := append(stack[:0], 0)
@@ -138,7 +193,9 @@ func (t *tree) winding(p vec) (w float64) {
 
 // closest is the nearest point on the model within reach; -1 if there is none.
 func (t *tree) closest(p vec, reach float64) (which int32, q vec, d float64) {
-	which, d = -1, reach*reach
+	if which, d = -1, reach*reach; len(t.nodes) == 0 {
+		return
+	}
 	var stack [64]int32
 	todo := append(stack[:0], 0)
 	for len(todo) > 0 {
