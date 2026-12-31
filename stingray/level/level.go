@@ -250,10 +250,15 @@ type RawLevel struct {
 	DataCount                      uint32
 	BackgroundUnitCount            uint32 // fork (FORK.md 150): the last units of the list
 	MetadataOffset                 uint32
-	UnkOffsets01                   [13]uint32
+	UnkOffsets01                   [6]uint32
+	TriggerBoxCount                uint32 // fork (FORK.md 268)
+	TriggerBoxOffset               uint32
+	UnkOffsets07                   [5]uint32
 	ParticleCount                  uint32
 	ParticleOffset                 uint32
-	UnkOffsets02                   [7]uint32
+	SplineCount                    uint32 // fork (FORK.md 268)
+	SplineOffset                   uint32
+	UnkOffsets02                   [5]uint32
 	PrefabCount                    uint32
 	PrefabOffset                   uint32
 	EmbeddedPrefabsCount           uint32
@@ -301,8 +306,10 @@ type Level struct {
 	UnkHashIndexRange5           []HashIndexRange
 	Layers                       []Layer // fork (FORK.md 150)
 	NestedLevels                 []NestedLevel
-	BackgroundUnits              int    // fork (FORK.md 150): how many of the last units are background
-	Extra                        *Extra // fork (FORK.md 251), nil for Helldivers 2
+	BackgroundUnits              int      // fork (FORK.md 150): how many of the last units are background
+	Extra                        *Extra   // fork (FORK.md 251), nil for Helldivers 2
+	Splines                      []Spline // fork (FORK.md 268)
+	TriggerBoxes                 []TriggerBox
 }
 
 func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvironmentEntityToShaderMapping) (_ *Level, err error) {
@@ -586,6 +593,15 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 		return nil, err
 	}
 
+	splines, err := readSplines(r, raw.SplineCount, raw.SplineOffset)
+	if err != nil {
+		return nil, err
+	}
+	triggerBoxes, err := readTriggerBoxes(r, raw.TriggerBoxCount, raw.TriggerBoxOffset)
+	if err != nil {
+		return nil, err
+	}
+
 	var extra *Extra
 	if raw.Magic == ExtraMagic { // fork (FORK.md 251)
 		if _, err := r.Seek(int64(raw.UnkCount01), io.SeekStart); err != nil {
@@ -598,6 +614,8 @@ func LoadLevel(r io.ReadSeeker, entityVarMapping shading_environment.ShadingEnvi
 
 	return &Level{
 		Extra:                        extra,
+		Splines:                      splines,
+		TriggerBoxes:                 triggerBoxes,
 		Name:                         raw.Name,
 		Metadata:                     metadata,
 		Prefabs:                      prefabs,

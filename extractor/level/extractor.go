@@ -108,7 +108,16 @@ type SimpleLevel struct {
 	PrefabHashIndexRange         []SimpleHashIndexRange   `json:"prefab_hash_index_range"`
 	EmbeddedPrefabHashIndexRange []SimpleHashIndexRange   `json:"embedded_prefab_hash_index_range"`
 	UnkHashIndexRange5           []SimpleHashIndexRange   `json:"unk_hash_index_range_5"`
-	Extra                        *SimpleExtra             `json:"extra,omitempty"` // fork (FORK.md 252)
+	Extra                        *SimpleExtra             `json:"extra,omitempty"`   // fork (FORK.md 252)
+	Splines                      []SimpleRoute            `json:"splines,omitempty"` // fork (FORK.md 268): Bezier points
+	TriggerBoxes                 []SimpleTriggerBox       `json:"trigger_boxes,omitempty"`
+}
+
+// SimpleTriggerBox is a trigger box of a Helldivers 2 level. fork (FORK.md 268)
+type SimpleTriggerBox struct {
+	Matrix      mgl32.Mat4 `json:"matrix"`
+	HalfExtents mgl32.Vec3 `json:"half_extents"`
+	FlowNode    uint32     `json:"flow_node"`
 }
 
 func ExtractLevelJSON(ctx *extractor.Context) error {
@@ -250,6 +259,12 @@ func ExtractLevelJSON(ctx *extractor.Context) error {
 		Entity:            simpleEntity,
 		EmbeddedPrefabs:   embeddedPrefabs,
 		Extra:             toSimpleExtra(ctx, levelData.Extra),
+	}
+	for _, s := range levelData.Splines {
+		outData.Splines = append(outData.Splines, SimpleRoute{Name: ctx.LookupThinHash(s.Name), Points: s.Points})
+	}
+	for _, b := range levelData.TriggerBoxes {
+		outData.TriggerBoxes = append(outData.TriggerBoxes, SimpleTriggerBox{Matrix: b.Matrix, HalfExtents: b.HalfExtents, FlowNode: b.FlowNode})
 	}
 
 	if levelData.UnitHashIndexRange != nil {

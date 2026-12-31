@@ -188,36 +188,8 @@ func (pv *UnitPreviewState) drawLevelOverlay(dl *imgui.DrawList, pos, size imgui
 	if lv == nil {
 		return
 	}
-	toScreen := func(v mgl32.Vec4) imgui.Vec2 {
-		return pos.Add(imgui.NewVec2((v[0]/v[3]+1)*size.X/2, (1-v[1]/v[3])*size.Y/2))
-	}
-	const near = 0.01 // what is behind the camera has a W below 0
-	line := func(a, b mgl32.Vec3, color uint32) {
-		p, q := transform.Mul4x1(a.Vec4(1)), transform.Mul4x1(b.Vec4(1))
-		if p[3] < near && q[3] < near {
-			return
-		}
-		if p[3] < near {
-			p, q = q, p
-		}
-		if q[3] < near {
-			q = p.Add(q.Sub(p).Mul((p[3] - near) / (p[3] - q[3])))
-		}
-		dl.AddLineArgs(toScreen(p), toScreen(q), color, imutils.S(1.5))
-	}
-	text := func(at mgl32.Vec3, color uint32, s string) {
-		if p := transform.Mul4x1(at.Vec4(1)); p[3] >= near {
-			dl.AddTextVec2(toScreen(p), color, s)
-		}
-	}
-	outline := func(lines [][]mgl32.Vec3, color uint32) {
-		for _, l := range lines {
-			for i := range len(l) - 1 {
-				line(l[i], l[i+1], color)
-			}
-		}
-	}
-	color := func(r, g, b float32) uint32 { return imgui.ColorU32Vec4(imgui.NewVec4(r, g, b, 0.9)) }
+	o := overlay{dl, pos, size, transform}
+	outline, text, color := o.outline, o.text, overlayColor
 
 	if lv.showBoxes {
 		c := color(1, 0.6, 0.2)
@@ -245,6 +217,50 @@ func (pv *UnitPreviewState) drawLevelOverlay(dl *imgui.DrawList, pos, size imgui
 		for _, s := range lv.extra.Sounds {
 			outline(s.Outline(), c)
 			text(s.Matrix.Col(3).Vec3(), c, pv.lookupThinHash(s.Event))
+		}
+	}
+}
+
+// overlay draws lines and text of the level over its picture. transform goes from the level
+// to clip space.
+type overlay struct {
+	dl        *imgui.DrawList
+	pos, size imgui.Vec2
+	transform mgl32.Mat4
+}
+
+const overlayNear = 0.01 // what is behind the camera has a W below 0
+
+func overlayColor(r, g, b float32) uint32 { return imgui.ColorU32Vec4(imgui.NewVec4(r, g, b, 0.9)) }
+
+func (o overlay) toScreen(v mgl32.Vec4) imgui.Vec2 {
+	return o.pos.Add(imgui.NewVec2((v[0]/v[3]+1)*o.size.X/2, (1-v[1]/v[3])*o.size.Y/2))
+}
+
+func (o overlay) line(a, b mgl32.Vec3, color uint32) {
+	p, q := o.transform.Mul4x1(a.Vec4(1)), o.transform.Mul4x1(b.Vec4(1))
+	if p[3] < overlayNear && q[3] < overlayNear {
+		return
+	}
+	if p[3] < overlayNear {
+		p, q = q, p
+	}
+	if q[3] < overlayNear {
+		q = p.Add(q.Sub(p).Mul((p[3] - overlayNear) / (p[3] - q[3])))
+	}
+	o.dl.AddLineArgs(o.toScreen(p), o.toScreen(q), color, imutils.S(1.5))
+}
+
+func (o overlay) text(at mgl32.Vec3, color uint32, s string) {
+	if p := o.transform.Mul4x1(at.Vec4(1)); p[3] >= overlayNear {
+		o.dl.AddTextVec2(o.toScreen(p), color, s)
+	}
+}
+
+func (o overlay) outline(lines [][]mgl32.Vec3, color uint32) {
+	for _, l := range lines {
+		for i := range len(l) - 1 {
+			o.line(l[i], l[i+1], color)
 		}
 	}
 }
