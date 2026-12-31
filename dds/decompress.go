@@ -7,6 +7,9 @@ import (
 	"image/color"
 	"io"
 	"math/bits"
+	"runtime"
+	"sync"
+	"sync/atomic"
 
 	"github.com/x448/float16"
 )
@@ -805,25 +808,25 @@ func Decompress3Dc(buf []uint8, r io.Reader, width, height int, info Info) ([]ui
 	return raw, nil
 }
 
-func readBC7Endpoints(block [16]uint8, mode uint64, startBit *uint64) (r [6]uint8, g [6]uint8, b [6]uint8, a [6]uint8) {
+func readBC7Endpoints(from *bc7Bits, mode uint64) (r [6]uint8, g [6]uint8, b [6]uint8, a [6]uint8) {
 	numSubsets := bc7ModeInfo[mode].NumSubsets
 	colorBits := bc7ModeInfo[mode].ColorPrecision
 
 	for i := 0; i < int(numSubsets)*2; i++ {
-		r[i] = getBits(block[:], startBit, colorBits)
+		r[i] = from.take(colorBits)
 	}
 	for i := 0; i < int(numSubsets)*2; i++ {
-		g[i] = getBits(block[:], startBit, colorBits)
+		g[i] = from.take(colorBits)
 	}
 	for i := 0; i < int(numSubsets)*2; i++ {
-		b[i] = getBits(block[:], startBit, colorBits)
+		b[i] = from.take(colorBits)
 	}
 
 	alphaBits := bc7ModeInfo[mode].AlphaPrecision
 	hasAlpha := mode >= 4
 	if hasAlpha {
 		for i := 0; i < int(numSubsets)*2; i++ {
-			a[i] = getBits(block[:], startBit, alphaBits)
+			a[i] = from.take(alphaBits)
 		}
 	} else {
 		for i := 0; i < int(numSubsets)*2; i++ {
@@ -842,8 +845,8 @@ func readBC7Endpoints(block [16]uint8, mode uint64, startBit *uint64) (r [6]uint
 		}
 
 		if mode == 1 {
-			pBit0 := getBit(block[:], startBit)
-			pBit1 := getBit(block[:], startBit)
+			pBit0 := from.take(1) == 1
+			pBit1 := from.take(1) == 1
 
 			if pBit0 {
 				r[0] |= 1
@@ -864,7 +867,7 @@ func readBC7Endpoints(block [16]uint8, mode uint64, startBit *uint64) (r [6]uint
 			}
 		} else {
 			for i := 0; i < int(numSubsets)*2; i++ {
-				pBit := getBit(block[:], startBit)
+				pBit := from.take(1) == 1
 				if pBit {
 					r[i] |= 1
 					g[i] |= 1
@@ -924,156 +927,194 @@ func isBC7PixelAnchorIndex(subsetIndex, numSubsets uint8, pixelIndex int, partit
 	return int(bc7AnchorIndexTable[tableIndex][partitionID]) == pixelIndex
 }
 
+// bc7Bits hands out the bits of a block from the lowest on.
+type bc7Bits struct{ lo, hi uint64 }
+
+func (b *bc7Bits) take(n uint8) uint8 {
+	v := uint8(b.lo & (1<<n - 1))
+	b.lo = b.lo>>n | b.hi<<(64-n)
+	b.hi >>= n
+	return v
+}
+
+// DecompressBC7 reads all blocks first and decodes them on all processor cores: this was
+// more than half of the time of an export (FORK.md 291).
 func DecompressBC7(buf []uint8, r io.Reader, width, height int, info Info) ([]uint8, error) {
 	if info.ColorModel != color.NRGBAModel {
 		return nil, errors.New("BC7 compression expects NRGBA color model")
 	}
-
-	raw := make([]uint8, 0)
-	for y := 0; y < height; y += 4 {
-		for x := 0; x < width; x += 4 {
-			var block [16]uint8
-			if _, err := io.ReadFull(r, block[:]); err != nil {
-				return nil, err
+	perRow, rows := (width+3)/4, (height+3)/4
+	raw := make([]uint8, 16*perRow*rows)
+	if _, err := io.ReadFull(r, raw); err != nil {
+		return nil, err
+	}
+	row := func(n int) error {
+		for i := range perRow {
+			if err := decodeBC7Block(buf, raw[16*(n*perRow+i):][:16], 4*i, 4*n, width, height); err != nil {
+				return err
 			}
-
-			var err error
-			raw, err = binary.Append(raw, binary.LittleEndian, block)
-			if err != nil {
-				return nil, err
+		}
+		return nil
+	}
+	workers := min(runtime.GOMAXPROCS(0), rows)
+	if perRow*rows < 1024 { // small pictures are done before the others have started
+		workers = 1
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	errs := make([]error, workers)
+	work := func(w int) {
+		for errs[w] == nil {
+			n := int(next.Add(1)) - 1
+			if n >= rows {
+				return
 			}
-
-			startBit := uint64(0)
-			for startBit <= 8 && !getBit(block[:], &startBit) {
-			}
-			mode := startBit - 1
-
-			if mode > 7 {
-				return nil, fmt.Errorf("invalid mode: %v", mode)
-			}
-
-			numSubsets := bc7ModeInfo[mode].NumSubsets
-			partitionID := uint8(0)
-
-			if mode == 0 || mode == 1 || mode == 2 || mode == 3 || mode == 7 {
-				partitionID = getBits(block[:], &startBit, bc7ModeInfo[mode].PartitionBits)
-				if partitionID > 63 {
-					return nil, fmt.Errorf("invalid partition ID: %v", partitionID)
-				}
-			}
-
-			rotation := uint8(0)
-			if mode == 4 || mode == 5 {
-				rotation = getBits(block[:], &startBit, 2)
-			}
-
-			selectorBit := false
-			if mode == 4 {
-				selectorBit = getBit(block[:], &startBit)
-			}
-
-			cR, cG, cB, cA := readBC7Endpoints(block, mode, &startBit)
-
-			indexPrec := bc7ModeInfo[mode].IndexPrecision
-			index2Prec := bc7ModeInfo[mode].Index2Precision
-
-			var alphaIndices [16]uint8
-			if mode == 4 && selectorBit {
-				indexPrec = 3
-				if getBit(block[:], &startBit) {
-					alphaIndices[0] = 1
-				}
-				for i := 1; i < 16; i++ {
-					alphaIndices[i] = getBits(block[:], &startBit, 2)
-				}
-			}
-
-			var numBits uint8
-			var subsetIndices [16]uint8
-			var colorIndices [16]uint8
-			for i := 0; i < 16; i++ {
-				subsetIndices[i] = getBC7SubsetIndex(numSubsets, partitionID, i)
-				numBits = indexPrec
-				if isBC7PixelAnchorIndex(subsetIndices[i], numSubsets, i, partitionID) {
-					numBits--
-				}
-				colorIndices[i] = getBits(block[:], &startBit, numBits)
-			}
-
-			if mode == 5 || (mode == 4 && !selectorBit) {
-				alphaIndices[0] = getBits(block[:], &startBit, index2Prec-1)
-				for i := 1; i < 16; i++ {
-					alphaIndices[i] = getBits(block[:], &startBit, index2Prec)
-				}
-			}
-
-			var areaW, areaH int
-			if width-x < 4 {
-				areaW = width - x
-			} else {
-				areaW = 4
-			}
-			if height-y < 4 {
-				areaH = height - y
-			} else {
-				areaH = 4
-			}
-			for i := 0; i < areaW*areaH; i++ {
-				c0 := 2 * subsetIndices[i]
-				c1 := 2*subsetIndices[i] + 1
-				c2 := colorIndices[i]
-
-				weight := uint8(64)
-				switch indexPrec {
-				case 2:
-					if int(c2) < len(bc7Weight2) {
-						weight = bc7Weight2[c2]
-					}
-				case 3:
-					if int(c2) < len(bc7Weight3) {
-						weight = bc7Weight3[c2]
-					}
-				default:
-					if int(c2) < len(bc7Weight4) {
-						weight = bc7Weight4[c2]
-					}
-				}
-
-				r := uint8(((64-int(weight))*int(cR[c0]) + int(weight)*int(cR[c1]) + 32) >> 6)
-				g := uint8(((64-int(weight))*int(cG[c0]) + int(weight)*int(cG[c1]) + 32) >> 6)
-				b := uint8(((64-int(weight))*int(cB[c0]) + int(weight)*int(cB[c1]) + 32) >> 6)
-				a := uint8(((64-int(weight))*int(cA[c0]) + int(weight)*int(cA[c1]) + 32) >> 6)
-
-				if mode == 4 || mode == 5 {
-					a0 := alphaIndices[i]
-					if int(a0) < len(bc7Weight2) {
-						weight = bc7Weight2[a0]
-					}
-					if mode == 4 && !selectorBit && int(a0) < len(bc7Weight3) {
-						weight = bc7Weight3[a0]
-					}
-					if c0 < 6 && c1 < 6 {
-						a = uint8(((64-int(weight))*int(cA[c0]) + int(weight)*int(cA[c1]) + 32) >> 6)
-					}
-				}
-
-				switch rotation {
-				case 1:
-					a, r = r, a
-				case 2:
-					a, g = g, a
-				case 3:
-					a, b = b, a
-				}
-
-				areaX, areaY := i%areaW, i/areaW
-				idx := 4 * ((y+areaY)*width + (x + areaX))
-				buf[idx+0] = r
-				buf[idx+1] = g
-				buf[idx+2] = b
-				buf[idx+3] = a
-			}
+			errs[w] = row(n)
+		}
+	}
+	for w := 1; w < workers; w++ {
+		wg.Go(func() { work(w) })
+	}
+	if workers > 0 {
+		work(0)
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
 		}
 	}
 	return raw, nil
+}
+
+func decodeBC7Block(buf, block []uint8, x, y, width, height int) error {
+	mode := uint64(bits.TrailingZeros8(block[0]))
+	if mode > 7 {
+		return fmt.Errorf("invalid mode: %v", mode)
+	}
+	from := &bc7Bits{binary.LittleEndian.Uint64(block), binary.LittleEndian.Uint64(block[8:])}
+	from.take(uint8(mode) + 1)
+
+	numSubsets := bc7ModeInfo[mode].NumSubsets
+	partitionID := uint8(0)
+
+	if mode == 0 || mode == 1 || mode == 2 || mode == 3 || mode == 7 {
+		partitionID = from.take(bc7ModeInfo[mode].PartitionBits)
+		if partitionID > 63 {
+			return fmt.Errorf("invalid partition ID: %v", partitionID)
+		}
+	}
+
+	rotation := uint8(0)
+	if mode == 4 || mode == 5 {
+		rotation = from.take(2)
+	}
+
+	selectorBit := false
+	if mode == 4 {
+		selectorBit = from.take(1) == 1
+	}
+
+	cR, cG, cB, cA := readBC7Endpoints(from, mode)
+
+	indexPrec := bc7ModeInfo[mode].IndexPrecision
+	index2Prec := bc7ModeInfo[mode].Index2Precision
+
+	var alphaIndices [16]uint8
+	if mode == 4 && selectorBit {
+		indexPrec = 3
+		if from.take(1) == 1 {
+			alphaIndices[0] = 1
+		}
+		for i := 1; i < 16; i++ {
+			alphaIndices[i] = from.take(2)
+		}
+	}
+
+	var numBits uint8
+	var subsetIndices [16]uint8
+	var colorIndices [16]uint8
+	for i := 0; i < 16; i++ {
+		subsetIndices[i] = getBC7SubsetIndex(numSubsets, partitionID, i)
+		numBits = indexPrec
+		if isBC7PixelAnchorIndex(subsetIndices[i], numSubsets, i, partitionID) {
+			numBits--
+		}
+		colorIndices[i] = from.take(numBits)
+	}
+
+	if mode == 5 || (mode == 4 && !selectorBit) {
+		alphaIndices[0] = from.take(index2Prec - 1)
+		for i := 1; i < 16; i++ {
+			alphaIndices[i] = from.take(index2Prec)
+		}
+	}
+
+	var areaW, areaH int
+	if width-x < 4 {
+		areaW = width - x
+	} else {
+		areaW = 4
+	}
+	if height-y < 4 {
+		areaH = height - y
+	} else {
+		areaH = 4
+	}
+	for i := 0; i < areaW*areaH; i++ {
+		c0 := 2 * subsetIndices[i]
+		c1 := 2*subsetIndices[i] + 1
+		c2 := colorIndices[i]
+
+		weight := uint8(64)
+		switch indexPrec {
+		case 2:
+			if int(c2) < len(bc7Weight2) {
+				weight = bc7Weight2[c2]
+			}
+		case 3:
+			if int(c2) < len(bc7Weight3) {
+				weight = bc7Weight3[c2]
+			}
+		default:
+			if int(c2) < len(bc7Weight4) {
+				weight = bc7Weight4[c2]
+			}
+		}
+
+		r := uint8(((64-int(weight))*int(cR[c0]) + int(weight)*int(cR[c1]) + 32) >> 6)
+		g := uint8(((64-int(weight))*int(cG[c0]) + int(weight)*int(cG[c1]) + 32) >> 6)
+		b := uint8(((64-int(weight))*int(cB[c0]) + int(weight)*int(cB[c1]) + 32) >> 6)
+		a := uint8(((64-int(weight))*int(cA[c0]) + int(weight)*int(cA[c1]) + 32) >> 6)
+
+		if mode == 4 || mode == 5 {
+			a0 := alphaIndices[i]
+			if int(a0) < len(bc7Weight2) {
+				weight = bc7Weight2[a0]
+			}
+			if mode == 4 && !selectorBit && int(a0) < len(bc7Weight3) {
+				weight = bc7Weight3[a0]
+			}
+			if c0 < 6 && c1 < 6 {
+				a = uint8(((64-int(weight))*int(cA[c0]) + int(weight)*int(cA[c1]) + 32) >> 6)
+			}
+		}
+
+		switch rotation {
+		case 1:
+			a, r = r, a
+		case 2:
+			a, g = g, a
+		case 3:
+			a, b = b, a
+		}
+
+		areaX, areaY := i%areaW, i/areaW
+		idx := 4 * ((y+areaY)*width + (x + areaX))
+		buf[idx+0] = r
+		buf[idx+1] = g
+		buf[idx+2] = b
+		buf[idx+3] = a
+	}
+	return nil
 }

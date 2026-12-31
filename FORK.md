@@ -1431,6 +1431,9 @@ Then upstream master was merged in, and on top of that:
     folder has a name that Windows can't keep ("Vol. J.R.") lost its files. An .stl is written beside the old one
     and takes its place when it is whole; `norftech-stl` never writes over the model itself. brotli, compress and
     x/text raised past known faults (GO-2026-6888, 6865, 5970).
+289. **The cache is kept** (`app/cache.go`, upstream bug): where the local time is UTC, as in Britain and Portugal in
+    winter, the saved list of game files never counted as valid, so every start read the whole game again. Putting a
+    mod into the game or taking one out no longer makes the list old either; mods are not read from there.
 290. **Open a mod** (Tools > Open a mod; or drop the mod on the window or on the program; `--mod` and
     `--mod-options` in the command line version): a mod (.zip, .7z, .rar, an unpacked folder or one patch file)
     is laid over the game's files with the options you tick, the way the game would load it. Its models,
@@ -1440,6 +1443,8 @@ Then upstream master was merged in, and on top of that:
     The Patch Exporter add-on still works on the game's files. Models without a triangle, which is how
     many mods take a piece away, no longer crash the export and the Preview. Package `modkit` is the reading half of
     the package that the Norftech tools use to change mods and save them again.
+291. **Faster exports** (`dds/decompress.go`): the most used kind of game picture (BC7) is read on all processor cores
+    instead of one, with the same pixels.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:

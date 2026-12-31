@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"time"
 
 	datalib "github.com/xypwn/filediver/datalibrary"
@@ -29,7 +30,7 @@ type CacheKey struct {
 	MajorVersion uint64
 	// Hash for CacheData structure.
 	CacheDataStructHash uint64
-	// All files in data and data/game with their mod times
+	// All files in data and data/game with their mod times, without mods
 	DataFileModTimes map[string]time.Time
 }
 
@@ -139,7 +140,9 @@ func getDataFileModTimes(gameDir string) (map[string]time.Time, error) {
 			return err
 		}
 		for _, ent := range ents {
-			if !ent.Type().IsRegular() {
+			// Installed mods (.patch_N files) are never opened from here, so
+			// putting one in or out does not make the cache old (FORK.md 289).
+			if !ent.Type().IsRegular() || strings.Contains(ent.Name(), ".patch_") {
 				continue
 			}
 			info, err := ent.Info()
@@ -221,7 +224,10 @@ func readCache(gameDir, cacheDir string) (validKey CacheKey, cacheData CacheData
 	if cacheOk {
 		if savedKey.MajorVersion != validKey.MajorVersion ||
 			savedKey.CacheDataStructHash != validKey.CacheDataStructHash ||
-			!maps.Equal(savedKey.DataFileModTimes, validKey.DataFileModTimes) {
+			!maps.EqualFunc(savedKey.DataFileModTimes, validKey.DataFileModTimes, time.Time.Equal) {
+			// time.Time.Equal and not ==: a time read back from JSON has another
+			// time zone pointer where the local time is UTC (Britain and Portugal
+			// in winter), and the cache was never used there (FORK.md 289).
 			cacheOk = false
 		}
 	}
