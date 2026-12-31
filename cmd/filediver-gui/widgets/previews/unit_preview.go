@@ -3346,12 +3346,15 @@ func (pv *UnitPreviewState) Bake() error {
 	var oldViewport [4]int32
 	gl.GetIntegerv(gl.VIEWPORT, &oldViewport[0])
 	depthTest := gl.IsEnabled(gl.DEPTH_TEST)
+	var depthFunc int32
+	gl.GetIntegerv(gl.DEPTH_FUNC, &depthFunc)
 	// fork: deferred, so an error or a skipped object does not leave the bake target bound
 	defer func() {
 		gl.FrontFace(gl.CW)
-		if depthTest {
-			gl.Enable(gl.DEPTH_TEST)
+		if !depthTest {
+			gl.Disable(gl.DEPTH_TEST)
 		}
+		gl.DepthFunc(uint32(depthFunc))
 		gl.BindTexture(gl.TEXTURE_2D, 0)
 		gl.BindVertexArray(0)
 		gl.BindRenderbuffer(gl.RENDERBUFFER, 0)
@@ -3367,7 +3370,8 @@ func (pv *UnitPreviewState) Bake() error {
 
 	gl.DrawBuffers(int32(len(bakeAttachments)), &bakeAttachments[0])
 	gl.ClearColor(0.0, 0.0, 0.0, 0.0)
-	gl.Disable(gl.DEPTH_TEST)
+	gl.Enable(gl.DEPTH_TEST) // mirrored faces lie behind, see bake.vert
+	gl.DepthFunc(gl.LEQUAL)
 	if pv.bakeFlipFaces {
 		gl.FrontFace(gl.CCW)
 	}

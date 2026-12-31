@@ -1384,8 +1384,9 @@ Then upstream master was merged in, and on top of that:
     who uses a unit follows the opened build. It also finds the entities that were listed by hand before.
     For tests: `HARNESS_SKIN=<number>` of gridharness.
 281. **Upstream master 9d767e4 merged** (pull requests #349 to #354, BSD-3-Clause): Blender materials for moons and
-    gas giants, planets, rings and asteroid belts exported on their own models, two more glowing materials, and bakes
-    that leave out faces with negative UVs (mirrored parts were painted over). Kept ours: the lighting, the
+    gas giants, planets, rings and asteroid belts exported on their own models, two more glowing materials. Its
+    bakes leave out faces with negative UVs, which painted over the right ones; here they only fill what nothing
+    else paints, or some armour pieces would have holes. Kept ours: the lighting, the
     glow picture of bakes, the packed and planet materials in the Preview, emission strength in glTF (upstream turns
     values below 1 upside down). A build without the planet model gets the flat square, as before.
 282. **Game tables read with the right entry size** (upstream bug): ten component structs were a few bytes

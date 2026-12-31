@@ -53,11 +53,10 @@ uniform vec3 viewPosition;
 void main() {
     instanceModel = mat4(1.0);
     fragTangentKeyDir = fragTangentFillDir = fragTangentRimDir = fragTangentUpDir = vec3(0.0);
-    vec2 uvs = inUV;
-    if (inUV.x >= 1.0) {
-        uvs = mod(inUV, 1.0);
-    }
-    gl_Position = vec4(uvs * 2.0 - 1.0, 0.0, 1.0);
+    // fork (FORK.md 281): faces with negative UVs are mirrored copies. They lie behind, so they only fill
+    // what no other face paints (the forearm plates of some armours have nothing else).
+    float mirrored = inUV.x < 0.0 || inUV.y < 0.0 ? 0.5 : 0.0;
+    gl_Position = vec4(mod(abs(inUV), 1.0) * 2.0 - 1.0, mirrored, 1.0);
     fragPosition = vec3(model * vec4(inPosition, 1.0));
     fragInstPosition = vec3(instanceModel * vec4(inPosition, 1.0));
     objPosition = inPosition;
