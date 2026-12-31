@@ -1399,6 +1399,8 @@ Then upstream master was merged in, and on top of that:
     saved. Colours over 1 of suns and rings go into the strength, as glTF wants. One setting that does not fit in a
     damaged file no longer costs the whole material, and a house without a valid place no longer stops a level export.
     Weapon paints without a name in the opened build got one shared material; each has its own again.
+284. **344 more names** (name guessing of 31 December 2026): 211 file paths and 133 sound events. Every name matches
+    its hash; the sounds match their second id too.
 
 ## Adding newly found names
 `cmd/tools/addnames` reads name guesser result files and adds the names Filediver does not know yet:
